@@ -1,0 +1,37 @@
+# Changelog
+
+## 2.2.0 — 2026-11-28
+
+- **New look**, matching My Finances: icon rail and breadcrumb bar on a computer; top bar and
+  tab bar on a phone; content in cards; Geist font; Lucide icons; a violet app icon.
+- **Light, Dark or System**, from the Appearance button in the rail (or top bar on a phone) or
+  in Preferences. Remembered on the device, applied before the page paints (no flash).
+- **What's new**: a sparkles button with a dot until you've seen the latest release, a short
+  pop-up and a full timeline screen. Notes live in `web/changelog.js`.
+- Screens are now Search, Preferences and Security (hash routes, so back/forward work).
+- Every screen has an empty state; saving shows a toast; "Delete all data" needs a second click
+  as well as your password.
+- Dates read "28 Nov 2026".
+- No new dependencies: the design is ported to plain CSS/JS (see README).
+
+## 2.1.0 — 2026-11-28
+
+- **31 VPN providers** instead of NordVPN only: NordVPN, ExpressVPN, Surfshark, Proton VPN,
+  CyberGhost, Private Internet Access, Mullvad, IPVanish, PureVPN, Windscribe, Hotspot Shield,
+  hide.me, HMA, TunnelBear, PrivateVPN, VyprVPN, Ivacy, PrivadoVPN, Astrill, FastestVPN,
+  TorGuard, IVPN, StrongVPN, AirVPN, Mozilla VPN, Norton VPN, McAfee VPN, Bitdefender VPN,
+  Avast SecureLine, AVG Secure VPN, Kaspersky VPN. Also "Custom list" and "No VPN".
+  Country lists are approximate and dated (see `server/vpns.js`).
+- **Dropdowns everywhere:** home country (all 250 countries and territories), VPN, custom VPN
+  countries and streaming services are searchable dropdowns.
+- **Result filters** above the table: VPN (switching it saves your choice), Country (covered
+  by your VPN / all / one country) and Streaming service (all / mine / one service).
+- **Migration:** a 2.0 NordVPN list you edited becomes your custom list; the untouched default
+  becomes "NordVPN". Nothing to do by hand.
+- **Preview:** the test page has a "Try demo data" mode with made-up titles (no TMDB key
+  needed). CI builds it on every change and attaches it to each release.
+- API: report rows now carry `vpn` (was `nord`) and the report has `vpn: { id, name }`.
+
+## 2.0.0
+
+- First release.

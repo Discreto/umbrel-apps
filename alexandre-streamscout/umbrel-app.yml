@@ -1,0 +1,47 @@
+manifestVersion: 1
+id: alexandre-streamscout
+storage:
+  dataRoot: data
+category: media
+name: StreamScout
+version: "2.2.0"
+tagline: See which country streams each season, home country first
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-streamscout/icon.svg
+description: >-
+  On first open, StreamScout asks you to create its own account and shows 10 recovery
+  codes once. Save them: they are the only way back in if you forget the password.
+
+
+  Search any series or movie and StreamScout checks every season. If a season streams in
+  your home country, it says so. If not, it lists every country where it streams, with
+  platform logos, country flags and whether your VPN has servers there. Pick from
+  31 VPN providers (NordVPN, ExpressVPN, Surfshark, Proton VPN, CyberGhost, PIA, Mullvad and
+  more) or enter your own country list.
+
+
+  Needs a free TMDB API key or read access token (themoviedb.org → Settings → API), which you
+  paste into the app after creating your account. It is stored encrypted. Streaming data by
+  JustWatch, via TMDB.
+releaseNotes: >-
+  A new look: light, dark or follow your device, an icon rail on a computer and a tab bar on a
+  phone, and a What's new button. Also new since 2.0: pick your VPN from 31 providers (or a
+  custom country list), and filter results by VPN, country and streaming service.
+
+developer: Alexandre
+website: https://github.com/Discreto/umbrel-apps
+dependencies: []
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+
+port: 3417
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+backupIgnore:
+  - data/cache/*
+
+submitter: Alexandre
+submission: https://github.com/Discreto/umbrel-apps

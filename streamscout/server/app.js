@@ -1,0 +1,202 @@
+"use strict";
+// HTTP app. Middleware order (as in My Finances):
+//   requestId → securityHeaders → csrfGuard → requireSession → bodyLimit → routes → errorHandler
+// Every route is declared below with its access level; anything not listed is denied [A01-1, A01-3].
+
+const fs = require("node:fs");
+const path = require("node:path");
+const http = require("node:http");
+const H = require("./security/http");
+const makeRateLimiter = require("./security/ratelimit").makeRateLimiter;
+const stripControl = require("./text").stripControl;
+const SCHEMA = require("./settings").SCHEMA;
+const vpnCatalog = require("./vpns").catalog;
+
+const { HttpError } = H;
+const BODY_LIMIT = 1024 * 1024; // 1 MB: the app has no uploads
+const WEB_DIR = path.join(__dirname, "..", "web");
+const STATIC = {
+  "/": ["index.html", "text/html; charset=utf-8"],
+  "/app.js": ["app.js", "text/javascript; charset=utf-8"],
+  "/ui.js": ["ui.js", "text/javascript; charset=utf-8"],
+  "/style.css": ["style.css", "text/css; charset=utf-8"],
+  "/icon.svg": ["icon.svg", "image/svg+xml"],
+  "/icons.js": ["icons.js", "text/javascript; charset=utf-8"],
+  "/changelog.js": ["changelog.js", "text/javascript; charset=utf-8"],
+  "/theme-init.js": ["theme-init.js", "text/javascript; charset=utf-8"],
+  "/fonts/geist-variable.woff2": ["fonts/geist-variable.woff2", "font/woff2"],
+};
+// Unauthenticated API paths. Keep this list short; it is tested.
+const PUBLIC_API = new Set(["GET /api/auth/status", "POST /api/auth/setup", "POST /api/auth/login", "POST /api/auth/recover"]);
+
+const TYPE_RE = /^(tv|movie)$/;
+const ID_RE = /^\d{1,10}$/;
+
+function createApp({ config, logger, auth, settings, core, images, state }) {
+  const staticFiles = new Map(Object.entries(STATIC).map(([route, [file, type]]) => [route, { buf: fs.readFileSync(path.join(WEB_DIR, file)), type }]));
+  const limits = {
+    setup: makeRateLimiter({ windowMs: 15 * 60_000, max: 10 }),
+    search: makeRateLimiter({ windowMs: 60_000, max: 30 }),
+    title: makeRateLimiter({ windowMs: 60_000, max: 20 }),
+    img: makeRateLimiter({ windowMs: 60_000, max: 600 }),
+    settings: makeRateLimiter({ windowMs: 60_000, max: 30 }),
+  };
+  const limit = (name, key, req) => {
+    const wait = limits[name].check(key);
+    if (wait) {
+      logger.security("rate_limited", { ip: req.ip, requestId: req.id, detail: { what: name } });
+      const e = new HttpError(429, "Too many requests. Wait a moment and try again.");
+      e.retryAfter = wait;
+      throw e;
+    }
+  };
+  const json = (res, status, body, cookie) => H.sendJson(res, status, body, cookie ? { "Set-Cookie": cookie } : {});
+
+  // ---- route table: [method, pattern, handler] — all need a session unless listed in PUBLIC_API ----
+  const routes = [
+    ["GET", "/api/auth/status", (req, res) => json(res, 200, auth.status(req.session))],
+    ["POST", "/api/auth/setup", async (req, res) => {
+      limit("setup", req.ip, req);
+      const r = await auth.setup(req, req.body);
+      json(res, 201, { ok: true, recoveryCodes: r.recoveryCodes }, r.cookie);
+    }],
+    ["POST", "/api/auth/login", async (req, res) => { const r = await auth.login(req, req.body); json(res, 200, { ok: true }, r.cookie); }],
+    ["POST", "/api/auth/recover", async (req, res) => {
+      const r = await auth.recover(req, req.body);
+      json(res, 200, { ok: true, codesLeft: r.codesLeft }, r.cookie);
+    }],
+    ["POST", "/api/auth/logout", (req, res) => { auth.logout(req, req.session); json(res, 200, { ok: true }, auth.clearCookie(req.isHttps)); }],
+    ["POST", "/api/auth/reauth", async (req, res) => json(res, 200, await auth.reauth(req, req.session, req.body))],
+    ["POST", "/api/auth/password", async (req, res) => { const r = await auth.changePassword(req, req.session, req.body); json(res, 200, { ok: true }, r.cookie); }],
+    ["POST", "/api/auth/recovery-codes", (req, res) => json(res, 200, auth.regenerateCodes(req, req.session))],
+    ["GET", "/api/me", (req, res) => json(res, 200, { username: req.session.username, codesLeft: auth.codesLeft(req.session) })],
+    ["GET", "/api/sessions", (req, res) => json(res, 200, { sessions: auth.listSessions(req.session) })],
+    ["POST", "/api/sessions/revoke-others", (req, res) => json(res, 200, auth.revokeOthers(req, req.session))],
+    ["DELETE", /^\/api\/sessions\/(\d{1,12})$/, (req, res, m) => {
+      const id = Number(m[1]);
+      auth.revokeSession(req, req.session, id);
+      json(res, 200, { ok: true }, id === req.session.id ? auth.clearCookie(req.isHttps) : undefined);
+    }],
+    ["GET", "/api/security/events", (req, res) => {
+      const limitN = intParam(req.query.get("limit"), 50, 1, 100);
+      const page = intParam(req.query.get("page"), 0, 0, 10000);
+      const rows = state.db.prepare("SELECT id, ts, event, ip, request_id, detail FROM security_events ORDER BY id DESC LIMIT ? OFFSET ?").all(limitN + 1, page * limitN);
+      json(res, 200, { events: rows.slice(0, limitN).map((r) => ({ id: r.id, ts: r.ts, event: r.event, ip: r.ip, requestId: r.request_id, detail: safeParse(r.detail) })), page, hasMore: rows.length > limitN });
+    }],
+    ["GET", "/api/settings", (req, res) => json(res, 200, settings.publicView())],
+    ["POST", "/api/settings", async (req, res) => {
+      limit("settings", req.session.id, req);
+      // A new TMDB key is tried against TMDB first, so a wrong key is caught right away.
+      if (typeof req.body.tmdbKey === "string" && req.body.tmdbKey.trim()) {
+        const key = SCHEMA.tmdbKey(req.body.tmdbKey);
+        await core.checkKey(key);
+        req.body = { ...req.body, tmdbKey: key };
+      }
+      json(res, 200, settings.update(req, req.session, req.body));
+    }],
+    ["POST", "/api/data/delete-all", (req, res) => {
+      auth.requireRecentReauth(req.session);
+      settings.deleteAll(); images.clear(); state.clearCaches();
+      logger.security("delete_all", { ip: req.ip, requestId: req.id, userId: req.session.userId });
+      json(res, 200, { ok: true });
+    }],
+    ["GET", "/api/vpns", (req, res) => json(res, 200, vpnCatalog())],
+    ["GET", "/api/providers", async (req, res) => {
+      limit("search", req.session.id, req);
+      json(res, 200, await core.providers());
+    }],
+    ["GET", "/api/search", async (req, res) => {
+      limit("search", req.session.id, req);
+      const q = stripControl(req.query.get("q") || "").trim();
+      if (!q || q.length > 100) throw new HttpError(400, "Search for 1 to 100 characters.");
+      json(res, 200, await core.search(q));
+    }],
+    ["GET", /^\/api\/title\/([a-z]{2,5})\/([a-z0-9]{1,20})$/, async (req, res, m) => {
+      if (!TYPE_RE.test(m[1]) || !ID_RE.test(m[2])) throw new HttpError(400, "Invalid title.");
+      limit("title", req.session.id, req);
+      json(res, 200, await core.report(m[1], m[2]));
+    }],
+    ["GET", "/api/img", async (req, res) => {
+      limit("img", req.session.id, req);
+      const { type, buf } = await images.get(req.query.get("u"));
+      res.writeHead(200, { "Content-Type": type, "Content-Length": buf.length, "Cache-Control": "private, max-age=86400", "Content-Disposition": "inline" });
+      res.end(buf);
+    }],
+  ];
+
+  function match(method, pathname) {
+    let pathMatched = false;
+    for (const [m, pattern, handler] of routes) {
+      const hit = typeof pattern === "string" ? (pattern === pathname ? [pathname] : null) : pathname.match(pattern);
+      if (!hit) continue;
+      pathMatched = true;
+      if (m === method) return { handler, params: hit };
+    }
+    return pathMatched ? { methodNotAllowed: true } : null;
+  }
+
+  async function handle(req, res) {
+    // 1. requestId
+    H.requestId(req, res);
+    const info = H.clientInfo(req, config.trustProxy);
+    req.ip = info.ip; req.isHttps = info.https;
+    let url;
+    try { url = new URL(req.url, "http://localhost"); } catch { url = new URL("/", "http://localhost"); }
+    req.pathname = url.pathname; req.query = url.searchParams;
+    // 2. securityHeaders
+    H.securityHeaders(req, res);
+    try {
+      if (req.pathname === "/health") {
+        if (req.method !== "GET") throw new HttpError(405, "Method not allowed.");
+        return json(res, state.degraded ? 503 : 200, { ok: !state.degraded });
+      }
+      if (!req.pathname.startsWith("/api/")) {
+        const f = req.method === "GET" || req.method === "HEAD" ? staticFiles.get(req.pathname) : null;
+        if (!f) throw new HttpError(404, "Not found.");
+        res.writeHead(200, { "Content-Type": f.type, "Content-Length": f.buf.length, "Cache-Control": "no-cache" });
+        return res.end(req.method === "HEAD" ? undefined : f.buf);
+      }
+      if (state.degraded) throw new HttpError(503, "Storage is unavailable. StreamScout is retrying; check the disk if this persists.", "degraded");
+      // 3. csrfGuard
+      if (!H.csrfOk(req)) {
+        logger.security("csrf_refused", { ip: req.ip, requestId: req.id, detail: { method: req.method, path: req.pathname } });
+        throw new HttpError(403, "Request refused: it did not come from this app's page.", "csrf");
+      }
+      // 4. requireSession (deny by default)
+      req.session = auth.loadSession(req);
+      const key = `${req.method} ${req.pathname}`;
+      if (!PUBLIC_API.has(key) && !req.session) {
+        logger.security("auth_refused", { ip: req.ip, requestId: req.id, detail: { method: req.method, path: req.pathname } });
+        throw new HttpError(401, "Sign in first.", "auth");
+      }
+      // 5. bodyLimit
+      req.body = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) ? await H.readJsonBody(req, BODY_LIMIT) : {};
+      // 6. routes
+      const r = match(req.method, req.pathname);
+      if (!r) throw new HttpError(404, "Not found.");
+      if (r.methodNotAllowed) throw new HttpError(405, "Method not allowed.");
+      await r.handler(req, res, r.params);
+    } catch (err) {
+      // 7. errorHandler
+      if (err && err.code === "reauth") err.expose = true;
+      H.errorHandler(err, req, res, logger);
+    }
+  }
+
+  const server = http.createServer((req, res) => { handle(req, res).catch((e) => H.errorHandler(e, req, res, logger)); });
+  server.headersTimeout = 20_000;
+  server.requestTimeout = 60_000;
+  server.keepAliveTimeout = 5_000;
+  return { server, handle, PUBLIC_API, routes };
+}
+
+function intParam(v, def, min, max) {
+  if (v === null || v === undefined || v === "") return def;
+  if (!/^\d{1,6}$/.test(v)) throw new HttpError(400, "Invalid number.");
+  const n = Number(v);
+  if (n < min || n > max) throw new HttpError(400, `Number must be between ${min} and ${max}.`);
+  return n;
+}
+function safeParse(s) { try { return JSON.parse(s); } catch { return {}; } }
+
+module.exports = { createApp, PUBLIC_API, BODY_LIMIT };
