@@ -12,9 +12,9 @@ on:
   push:
     branches: [main]
     tags: ["streamscout-v*"]
-    paths: ["streamscout/**", "umbrel-apps-streamscout/umbrel-app.yml", ".github/workflows/build-streamscout.yml"]
+    paths: ["streamscout/**", "umbrel-apps-streamscout/umbrel-app.yml", "app/web/src/components/ui/**", "app/web/src/components/kit/**", "app/web/src/styles/theme.css", "scripts/sync-ui-kit.mjs", ".github/workflows/build-streamscout.yml"]
   pull_request:
-    paths: ["streamscout/**", "umbrel-apps-streamscout/umbrel-app.yml", ".github/workflows/build-streamscout.yml"]
+    paths: ["streamscout/**", "umbrel-apps-streamscout/umbrel-app.yml", "app/web/src/components/ui/**", "app/web/src/components/kit/**", "app/web/src/styles/theme.css", "scripts/sync-ui-kit.mjs", ".github/workflows/build-streamscout.yml"]
   workflow_dispatch:
 
 permissions: {}
@@ -40,11 +40,15 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: streamscout/package-lock.json
+      - name: Shared UI kit is the same as in MyFinances
+        working-directory: .
+        run: node scripts/sync-ui-kit.mjs --check
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm test
       - run: npm audit --audit-level=high
-      - run: node scripts/build-test-page.js
+      - run: npm run build:test-page
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: streamscout-preview

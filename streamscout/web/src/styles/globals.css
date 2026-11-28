@@ -1,0 +1,5 @@
+/* StreamScout stylesheet: Tailwind and the shared look and feel (theme.css, the same in every app of the
+   store). Put app-only rules below. */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./theme.css";

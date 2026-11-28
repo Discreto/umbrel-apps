@@ -14,18 +14,30 @@ const vpnCatalog = require("./vpns").catalog;
 
 const { HttpError } = H;
 const BODY_LIMIT = 1024 * 1024; // 1 MB: the app has no uploads
-const WEB_DIR = path.join(__dirname, "..", "web");
-const STATIC = {
-  "/": ["index.html", "text/html; charset=utf-8"],
-  "/app.js": ["app.js", "text/javascript; charset=utf-8"],
-  "/ui.js": ["ui.js", "text/javascript; charset=utf-8"],
-  "/style.css": ["style.css", "text/css; charset=utf-8"],
-  "/icon.svg": ["icon.svg", "image/svg+xml"],
-  "/icons.js": ["icons.js", "text/javascript; charset=utf-8"],
-  "/changelog.js": ["changelog.js", "text/javascript; charset=utf-8"],
-  "/theme-init.js": ["theme-init.js", "text/javascript; charset=utf-8"],
-  "/fonts/geist-variable.woff2": ["fonts/geist-variable.woff2", "font/woff2"],
+// The built UI (npm run build → web/dist). Read once at startup into a fixed map of routes, so a request
+// can only ever get one of these files: no path from the URL touches the file system [A01-6].
+const WEB_DIR = path.join(__dirname, "..", "web", "dist");
+const TYPES = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+  ".woff2": "font/woff2", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json",
 };
+function loadStatic(dir) {
+  if (!fs.existsSync(path.join(dir, "index.html"))) throw new Error(`The UI isn't built: ${dir}/index.html is missing. Run "npm run build" first.`);
+  const map = new Map();
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) { walk(full); continue; }
+      const type = TYPES[path.extname(e.name).toLowerCase()];
+      if (!type) continue;
+      const rel = "/" + path.relative(dir, full).split(path.sep).join("/");
+      const hashed = rel.startsWith("/assets/");
+      map.set(rel === "/index.html" ? "/" : rel, { buf: fs.readFileSync(full), type, cache: hashed ? "public, max-age=31536000, immutable" : "no-cache" });
+    }
+  };
+  walk(dir);
+  return map;
+}
 // Unauthenticated API paths. Keep this list short; it is tested.
 const PUBLIC_API = new Set(["GET /api/auth/status", "POST /api/auth/setup", "POST /api/auth/login", "POST /api/auth/recover"]);
 
@@ -33,7 +45,7 @@ const TYPE_RE = /^(tv|movie)$/;
 const ID_RE = /^\d{1,10}$/;
 
 function createApp({ config, logger, auth, settings, core, images, state }) {
-  const staticFiles = new Map(Object.entries(STATIC).map(([route, [file, type]]) => [route, { buf: fs.readFileSync(path.join(WEB_DIR, file)), type }]));
+  const staticFiles = loadStatic(WEB_DIR);
   const limits = {
     setup: makeRateLimiter({ windowMs: 15 * 60_000, max: 10 }),
     search: makeRateLimiter({ windowMs: 60_000, max: 30 }),
@@ -153,7 +165,7 @@ function createApp({ config, logger, auth, settings, core, images, state }) {
       if (!req.pathname.startsWith("/api/")) {
         const f = req.method === "GET" || req.method === "HEAD" ? staticFiles.get(req.pathname) : null;
         if (!f) throw new HttpError(404, "Not found.");
-        res.writeHead(200, { "Content-Type": f.type, "Content-Length": f.buf.length, "Cache-Control": "no-cache" });
+        res.writeHead(200, { "Content-Type": f.type, "Content-Length": f.buf.length, "Cache-Control": f.cache });
         return res.end(req.method === "HEAD" ? undefined : f.buf);
       }
       if (state.degraded) throw new HttpError(503, "Storage is unavailable. StreamScout is retrying; check the disk if this persists.", "degraded");

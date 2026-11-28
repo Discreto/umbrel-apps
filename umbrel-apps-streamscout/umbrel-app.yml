@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.2.0"
+version: "2.3.0"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,9 +23,9 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  A new look: light, dark or follow your device, an icon rail on a computer and a tab bar on a
-  phone, and a What's new button. Also new since 2.0: pick your VPN from 31 providers (or a
-  custom country list), and filter results by VPN, country and streaming service.
+  StreamScout now uses the exact same app frame and building blocks as MyFinances and CV Matcher:
+  the same icon rail, a sidebar with your setup (home country, VPN, subscriptions), the same cards,
+  dropdowns and sign-in screens. Preferences and Security are together in Settings.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps

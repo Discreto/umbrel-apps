@@ -1,6 +1,25 @@
-# MyFinances: a personal finance app for Umbrel
+# umbrel-apps: MyFinances, StreamScout and CV Matcher for Umbrel
 
-This repository is two things:
+This repository is your own **Umbrel Community App Store** (`umbrel-app-store.yml`) with three apps that look and work the same:
+
+| App | Source | Store package | Port |
+| --- | --- | --- | --- |
+| **MyFinances**: bank uploads, spending, mortgage and Dutch taxes | `app/` (+ `dutch-tax/` for the Taxes section) | `umbrel-apps-myfinances/` | 8742 |
+| **StreamScout**: where a series streams, season by season | `streamscout/` | `umbrel-apps-streamscout/` | 3417 |
+| **CV Matcher**: score CVs against job criteria, with evidence and a human sign-off | `cvmatcher/` | `umbrel-apps-cvmatcher/` | 3877 |
+
+## One look for every app: the shared UI kit
+
+MyFinances is the lead design. Its app frame and building blocks are the **shared UI kit**, and the other apps use exact copies:
+
+- `src/components/kit/`: the app frame (icon rail, optional sidebar, breadcrumb bar, phone top bar and tab bar, theme menu), page blocks (page header, section cards, stat cards, fields, notices, empty states, two-click delete), the sign-in pieces (centred card, recovery codes, "Confirm it's you"), What's new (pop-up and full screen) and a searchable dropdown for long lists.
+- `src/components/ui/`: the shadcn/ui components (buttons, inputs, native selects for short lists, dialogs, tables, …).
+- `src/styles/theme.css`: the colour tokens for light and dark, Geist, card shadows and the segmented control. `src/lib/theme.tsx`, `toast.tsx`, `utils.ts` and the Geist font.
+
+Each app keeps only its own `src/app.config.ts` (name, icon, storage prefix), `src/lib/changelog.ts`, icon, routes and screens.
+Change the kit in `app/web/src/…`, then run `node scripts/sync-ui-kit.mjs` to copy it into `streamscout/web` and `cvmatcher/web`. CI runs `node scripts/sync-ui-kit.mjs --check` and fails when a copy differs.
+
+# MyFinances
 
 - **The app** (`app/`): TypeScript throughout. A Node server (Hono) with a SQLite database (Drizzle ORM) that also serves the web app (React 19 + Vite, styled with [shadcn/ui](https://ui.shadcn.com) and Tailwind CSS v4, with Lucide icons and Geist), all in one container.
 - **Your own Umbrel Community App Store** (`umbrel-app-store.yml` + `umbrel-apps-myfinances/`), so the app installs from the Umbrel App Store like any other app.
@@ -176,13 +195,13 @@ Bump `version` in `dutch-tax/module/package.json`, add an entry at the top of `d
 If you used the earlier standalone Dutch Tax Helper app: export your figures there under Settings → Export, then in MyFinances open Taxes → Settings → Import figures. Uploaded documents aren't included, so add those again.
 
 
-# StreamScout: the second app in this store
+# StreamScout
 
 `umbrel-apps-streamscout/` (store package) and `streamscout/` (source) hold StreamScout: search a
 series or movie and see, season by season, whether it streams in your home country, and if not,
 every country that has it, on which service, and whether your VPN (31 providers built in, or your
-own list) has servers there. Data: TMDB's watch-provider API (by JustWatch). Same look as
-MyFinances: icon rail, Light/Dark/System, What's new.
+own list) has servers there. Data: TMDB's watch-provider API (by JustWatch). Built on the shared UI
+kit, so it looks and works like MyFinances.
 
 ## Install
 Same steps as MyFinances above, with these names:
@@ -194,17 +213,51 @@ Same steps as MyFinances above, with these names:
   login, then asks you to create its own account and paste a free TMDB API key.
 
 ## How it differs from MyFinances
-- **Plain JavaScript, no build step.** Node 22.13+ with the built-in `node:sqlite`; one runtime
-  dependency (`hash-wasm`, Argon2id). The UI is the design baseline ported to plain CSS/JS.
+- **Plain JavaScript server.** Node 22.13+ with the built-in `node:sqlite`; one runtime
+  dependency (`hash-wasm`, Argon2id). The UI (React + the kit, in `web/`) is built into `web/dist`,
+  which the server reads once at start.
 - **One outbound host.** It only talks to `api.themoviedb.org` and `image.tmdb.org`, through an
   SSRF-safe fetch. The TMDB key is stored encrypted (AES-256-GCM).
 
 ## Develop and preview
 ```bash
 cd streamscout
-npm ci && npm run lint && npm test
-DATA_DIR=$PWD/data npm start          # http://localhost:3000
-node scripts/build-test-page.js      # dist/streamscout-test.html: open it, click "Try demo data"
+npm ci && npm run check             # lint, type check, build, tests, audit
+DATA_DIR=$PWD/data npm start          # http://localhost:3000 (after npm run build)
+npm run build:test-page              # dist/streamscout-test.html: open it, click "Try demo data"
 ```
 Every CI run attaches that preview file as the artifact `streamscout-preview`. Details:
 `streamscout/README.md`, release notes in `streamscout/CHANGELOG.md`.
+
+
+# CV Matcher
+
+`umbrel-apps-cvmatcher/` (store package) and `cvmatcher/` (source) hold CV Matcher: paste a job posting,
+set weighted criteria (the AI can suggest them), upload CVs (PDF, Word or text), and get an AI draft per
+CV: each criterion rated 0–4 with quotes copied from the CV, quotes checked against the CV text, a score
+calculated by the app and a confidence level. A person signs off every decision. Built on the shared UI kit.
+
+## Install
+Same steps as MyFinances above, with these names:
+- Pushing to `main` runs `.github/workflows/build-cvmatcher.yml`, which tests, scans and builds
+  `ghcr.io/discreto/cvmatcher:<version>` (version from `umbrel-apps-cvmatcher/umbrel-app.yml`).
+  Copy the `tag@digest` from the run summary into `umbrel-apps-cvmatcher/docker-compose.yml`
+  (or run `cvmatcher/scripts/pin-images.sh`), and make the `cvmatcher` package public as in step 3.
+- In the umbrel-apps store, install **CV Matcher**. It uses port 3877, opens behind your Umbrel login,
+  then asks you to create its own account. Add an Anthropic API key in Settings to run assessments.
+
+## How it differs from MyFinances
+- **Express server, TypeScript, `node:sqlite`.** The secret key comes from `exports.sh` on Umbrel, or is
+  generated into the data folder when run with plain Docker Compose (`cvmatcher/app/docker-compose.yml`).
+- **One optional outbound call.** Only when you press Assess or Suggest criteria are the CV text and the
+  criteria sent to Anthropic, with your own key. Contact details are masked first.
+
+## Develop
+```bash
+cd cvmatcher
+npm ci
+npm run dev:server   # API on :8080, data in DATA_DIR
+npm run dev:web      # Vite on :5173, proxies /api
+npm run typecheck && npm test && npm run build
+```
+Details: `cvmatcher/README.md`, security notes in `cvmatcher/docs/security/`.

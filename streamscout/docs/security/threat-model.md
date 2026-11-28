@@ -182,3 +182,20 @@ no widgets. If any of these are added, extend this file first.
   `script-src 'self'`. Static paths are exact keys in a map (traversal gives 404, tested). The
   test page's data: icon is only accepted when it equals the page's own base64 SVG.
 
+
+## Feature: shared UI kit (2.3)
+
+- **Entry points:** the UI is now built with Vite into `web/dist` (an `index.html`, hashed files
+  under `/assets/`, `theme-init.js`, the icon and a web manifest). At start the server reads that
+  folder once into the same kind of fixed in-memory map of routes; no new API routes.
+- **Data touched:** unchanged. Browser storage keeps the same two per-device keys plus
+  `streamscout-sidebar` (sidebar open or closed).
+- **Abuse cases:** HTML from TMDB data (titles, overviews, provider names) reaching the page;
+  `javascript:` links from upstream data; path traversal through `/assets/`; a build step that
+  pulls in unvetted packages.
+- **Mitigations:** React renders all data as text (no `dangerouslySetInnerHTML` anywhere in the
+  UI). Links from upstream data go through `safeHref` (https or our own paths only), images
+  through `safeSrc` (our `/api/img` proxy, or image.tmdb.org on the test page). Static routes are
+  exact keys in the map (traversal gives 404, tested). The CSP stays `script-src 'self'` (no inline
+  scripts, tested). Front-end packages are the ones MyFinances already uses, at the same versions,
+  as dev dependencies only: the runtime image still has one dependency (`hash-wasm`).

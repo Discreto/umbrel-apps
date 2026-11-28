@@ -3,14 +3,14 @@ const js = require("@eslint/js");
 const globals = require("globals");
 
 module.exports = [
-  { ignores: ["node_modules/**", "data/**"] },
+  { ignores: ["node_modules/**", "data/**", "dist/**", "web/**"] }, // web/ is TypeScript, checked by tsc (npm run typecheck)
   js.configs.recommended,
   {
     files: ["server/**/*.js", "tests/**/*.js", "scripts/*.js", "eslint.config.js"],
     languageOptions: { sourceType: "commonjs", ecmaVersion: 2024, globals: { ...globals.node } },
   },
   {
-    files: ["web/**/*.js", "scripts/test-page/**/*.js"],
+    files: ["web/public/**/*.js", "scripts/test-page/**/*.js"],
     languageOptions: { sourceType: "script", ecmaVersion: 2024, globals: { ...globals.browser } },
   },
   {

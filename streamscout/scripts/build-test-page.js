@@ -34,11 +34,14 @@ const coreLoader = [
   "};",
 ].join("\n");
 const defaults = JSON.stringify({ homeCountry: "NL", myServices: settings.DEFAULT_SERVICES, vpnProvider: "nordvpn", customVpnCountries: [], includeSpecials: false, hideChannels: true });
-const iconSvg = fs.readFileSync(path.join(root, "web/icon.svg"));
+const iconSvg = fs.readFileSync(path.join(root, "web/src/assets/icon.svg"));
 const icon = "data:image/svg+xml;base64," + iconSvg.toString("base64");
-const font = "data:font/woff2;base64," + fs.readFileSync(path.join(root, "web/fonts/geist-variable.woff2")).toString("base64");
-// The page loads icon.svg and the font by relative URL; in one file they become data: URLs.
-const css = read("web/style.css").replace(/url\("fonts\/geist-variable\.woff2"\)/g, `url("${font}")`);
+// The UI, built as one self-contained file by `vite build --config vite.testpage.config.ts`
+// (npm run build:test-page runs both steps). Its styles and its module script are inlined below.
+const built = read("dist/test-page-build/index.html");
+const styles = [...built.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
+const appScript = (built.match(/<script type="module"[^>]*>([\s\S]*?)<\/script>/) || [])[1];
+if (!styles || !appScript) throw new Error("dist/test-page-build/index.html has no inlined styles or script; run npm run build:test-page");
 const csp = [
   "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'",
   "img-src https://image.tmdb.org data:", "font-src data:", "connect-src https://api.themoviedb.org",
@@ -57,26 +60,23 @@ const parts = [
   "<meta name=\"referrer\" content=\"no-referrer\">",
   "<title>StreamScout test page</title>",
   "<link rel=\"icon\" href=\"" + icon + "\">",
-  "<style>", css,
+  "<style>", styles,
   ".test-note { background:var(--muted); border-bottom:1px solid var(--border); padding:8px 16px; font-size:13px; color:var(--muted-foreground); text-align:center; }",
-  "@media (min-width:1024px) { body { display:flex; flex-direction:column; height:100svh; } .test-note { flex:none; } #root { flex:1; min-height:0; } .shell { height:100%; } }",
+  "@media (min-width:1024px) { body { display:flex; flex-direction:column; height:100svh; } .test-note { flex:none; } #root { flex:1; min-height:0; } #root > div { height:100%; } }",
   "</style>",
-  "<script>", inline(read("web/theme-init.js")), "</script>",
+  "<script>", inline(read("web/public/theme-init.js")), "</script>",
   "</head>",
   "<body>",
   "<div class=\"test-note\">Preview " + require(path.join(root, "package.json")).version + ". Try the demo data, or paste a TMDB key for real data straight from this browser. Your key stays in this page's memory only and is gone when you close or reload it. No account here; the Umbrel app adds login and encrypted storage.</div>",
-  "<div id=\"root\"><p class=\"spinner\">Loading…</p></div>",
-  "<noscript><p class=\"spinner\">This page needs JavaScript. Open it in Safari, Chrome or Firefox itself, not in a preview window.</p></noscript>",
+  "<div id=\"root\"></div>",
+  "<noscript><p>This page needs JavaScript. Open it in Safari, Chrome or Firefox itself, not in a preview window.</p></noscript>",
   "<script>window.STREAMSCOUT_ICON = " + JSON.stringify(icon) + ";</script>",
   "<script type=\"application/json\" id=\"ss-defaults\">" + inline(defaults) + "</script>",
   "<script>", inline(vpnLoader), "</script>",
   "<script>", inline(coreLoader), "</script>",
   "<script>", inline(read("scripts/test-page/demo-data.js")), "</script>",
   "<script>", inline(backend), "</script>",
-  "<script>", inline(read("web/icons.js")), "</script>",
-  "<script>", inline(read("web/changelog.js")), "</script>",
-  "<script>", inline(read("web/ui.js")), "</script>",
-  "<script>", inline(read("web/app.js")), "</script>",
+  "<script type=\"module\">", inline(appScript), "</script>",
   "</body>",
   "</html>",
   "",

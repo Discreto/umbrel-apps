@@ -24,7 +24,7 @@ E-mail addresses and phone numbers are masked before the CV is sent to the AI. T
 
 ## Install
 
-**Umbrel:** add the package in `umbrel/cv-matcher/` to your community app store or umbrel-apps fork. Open the app, create your account and **save the 10 recovery codes**.
+**Umbrel:** install it from the umbrel-apps community store (package `umbrel-apps-cvmatcher/` at the repository root). Open the app, create your account and **save the 10 recovery codes**.
 
 **Plain Docker:**
 
@@ -45,9 +45,13 @@ git config core.hooksPath .githooks   # gitleaks + type check before each commit
 
 ## Release
 
-1. One time only: `scripts/pin-base-image.sh`, which writes the real `node:22-alpine` digest into the Dockerfile.
-2. Replace `OWNER` in `umbrel/cv-matcher/*` and `app/docker-compose.yml` with your GitHub user.
-3. Tag `v1.0.0` and push. CI tests, scans, builds amd64 and arm64, pushes to GHCR, scans the pushed image, signs it and prints the `scripts/pin-images.sh` diff. Commit that diff.
+1. Bump `version` in `umbrel-apps-cvmatcher/umbrel-app.yml` (and `package.json`), add the release to `web/src/lib/changelog.ts` and `CHANGELOG.md`.
+2. Push to `main`. `.github/workflows/build-cvmatcher.yml` at the repository root tests, scans, builds amd64 and arm64, pushes `ghcr.io/discreto/cvmatcher:<version>`, signs it and prints the `tag@digest` in the run summary.
+3. Pin it: `scripts/pin-images.sh ghcr.io/discreto/cvmatcher <version> <digest>` writes it into both compose files. Commit that.
+
+## Look and feel
+
+The UI uses the shared UI kit of the umbrel-apps store (MyFinances is the source): the same app frame, cards, dropdowns and sign-in screens as MyFinances and StreamScout. Don't edit `web/src/components/ui`, `web/src/components/kit`, `web/src/styles/theme.css` or `web/src/lib/{theme,toast,utils}` here; change them in `app/web` and run `node scripts/sync-ui-kit.mjs` from the repository root.
 
 ## Security
 

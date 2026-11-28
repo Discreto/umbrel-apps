@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.0 — 2026-11-28
+
+- The UI is rebuilt on the shared UI kit of the umbrel-apps store (React, shadcn/ui, Tailwind CSS),
+  so it is the same as MyFinances and CV Matcher: icon rail, a "Your setup" sidebar, breadcrumb bar,
+  cards, native dropdowns for short lists and a searchable dropdown for long ones, the same sign-in
+  screens and What's new.
+- Preferences and Security are combined in Settings (gear button); #prefs and #security links still work.
+- The server serves the built UI from web/dist (read once at start into a fixed map of routes).
+- The test page is built from the same UI (npm run build:test-page).
+
 ## 2.2.0 — 2026-11-28
 
 - **New look**, matching My Finances: icon rail and breadcrumb bar on a computer; top bar and

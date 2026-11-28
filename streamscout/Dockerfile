@@ -1,4 +1,14 @@
 # Base image pinned by digest [A03-4]. Run scripts/pin-images.sh base to fill in or refresh the digest.
+# 1. Build the UI (React + the shared UI kit) into web/dist. Plain JavaScript output, any architecture.
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS web
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY vite.config.ts ./
+COPY web ./web
+RUN npx vite build
+
+# 2. Production dependencies of the server.
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -10,7 +20,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY server ./server
-COPY web ./web
+COPY --from=web /src/web/dist ./web/dist
 # The app runs with plain node; npm, npx, corepack and yarn are only needed to build. Removing them
 # drops their bundled packages (e.g. undici, brace-expansion) from the image and its attack surface.
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \

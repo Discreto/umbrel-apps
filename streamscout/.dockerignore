@@ -10,3 +10,5 @@ data
 .env
 .env.*
 eslint.config.js
+dist
+web/dist

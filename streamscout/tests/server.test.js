@@ -155,15 +155,21 @@ test("2.0's NordVPN list migrates: an edited list becomes the custom list, the d
 });
 
 test("the UI's static files are served with the right types, the font included", async () => {
-  for (const [p, type] of [["/", /text\/html/], ["/icons.js", /javascript/], ["/changelog.js", /javascript/], ["/theme-init.js", /javascript/], ["/fonts/geist-variable.woff2", /^font\/woff2$/], ["/icon.svg", /svg/]]) {
+  const html = await (await fetch(env.base + "/")).text();
+  const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(assets.some((a) => a.endsWith(".js")) && assets.some((a) => a.endsWith(".css")), "the built page links its script and stylesheet");
+  const css = await (await fetch(env.base + assets.find((a) => a.endsWith(".css")))).text();
+  const font = css.match(/url\((\/assets\/geist-variable[^)]*\.woff2)\)/);
+  assert.ok(font, "the stylesheet bundles the Geist font");
+  for (const [p, type] of [["/", /text\/html/], ...assets.map((a) => [a, a.endsWith(".js") ? /javascript/ : /css/]), [font[1], /^font\/woff2$/], ["/theme-init.js", /javascript/], ["/icon.svg", /svg/], ["/manifest.webmanifest", /manifest/]]) {
     const r = await fetch(env.base + p);
     assert.equal(r.status, 200, p);
     assert.match(r.headers.get("content-type"), type, p);
     assert.equal(r.headers.get("x-content-type-options"), "nosniff", p);
   }
-  const html = await (await fetch(env.base + "/")).text();
   assert.ok(!/<script>[^<]/.test(html), "no inline scripts (CSP script-src 'self')");
-  assert.equal((await fetch(env.base + "/fonts/../server/app.js")).status, 404, "no path traversal through the static map");
+  assert.equal((await fetch(env.base + "/assets/../server/app.js")).status, 404, "no path traversal through the static map");
+  assert.equal((await fetch(env.base + "/assets/../../package.json")).status, 404, "no path traversal through the static map");
 });
 
 test("movies get a single row", async () => {

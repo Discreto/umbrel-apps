@@ -17,7 +17,7 @@ Security rules: `CLAUDE.md` and `SECURITY-BASELINE.md`. Status: `docs/security/c
 ## Preview (no install)
 
 ```
-node scripts/build-test-page.js      # → dist/streamscout-test.html
+npm ci && npm run build:test-page    # → dist/streamscout-test.html
 ```
 
 Open `dist/streamscout-test.html` in Chrome, Safari or Firefox. Click **Try demo data** to
@@ -38,18 +38,20 @@ Data lives in `./data` (database, encrypted settings, image cache, and `secret.k
 
 ## Look and feel
 
-The UI follows the My Finances design baseline (rail + breadcrumb bar on a computer, top bar +
-tab bar on a phone, cards, Light/Dark/System, What's new). It is ported to plain CSS and
-JavaScript instead of React/Tailwind, so the app keeps zero front-end dependencies and no build
-step. Tokens live at the top of `web/style.css`; edit them there only.
+The UI uses the shared UI kit of the umbrel-apps store, with MyFinances as the source: the same
+app frame (icon rail, "Your setup" sidebar, breadcrumb bar, phone top bar), cards, dropdowns,
+sign-in screens and What's new as MyFinances and CV Matcher. It is React + shadcn/ui + Tailwind,
+built into `web/dist` (`npm run build`). Don't edit `web/src/components/ui`, `web/src/components/kit`,
+`web/src/styles/theme.css` or `web/src/lib/{theme,toast,utils}` here: change them in `../app/web`
+and run `node ../scripts/sync-ui-kit.mjs`.
 
 ## Develop
 
 ```
 npm ci
-npm run lint
-npm test                    # 43 tests, uses a fake TMDB; no network needed
+npm run check               # lint, type check, build the UI, tests (fake TMDB, no network), audit
 DATA_DIR=$PWD/data npm start
+npm run dev:web             # Vite on :5173 with hot reload, proxies /api to :3000
 ```
 
 Node 22.13+ (uses the built-in `node:sqlite`). One runtime dependency: `hash-wasm` (Argon2id).
@@ -60,7 +62,7 @@ This folder lives in the `Discreto/umbrel-apps` store; the Umbrel package is `..
 
 1. Bump `version` in `../umbrel-apps-streamscout/umbrel-app.yml` (and its `releaseNotes`), the image
    tag in `../umbrel-apps-streamscout/docker-compose.yml`, `package.json`, `CHANGELOG.md` and
-   `web/changelog.js`.
+   `web/src/lib/changelog.ts`.
 2. Push to `main`. `.github/workflows/build-streamscout.yml` tests, scans, builds amd64 + arm64,
    signs and publishes `ghcr.io/discreto/streamscout:<version>`; the run summary shows `tag@digest`.
 3. Put that line in `../umbrel-apps-streamscout/docker-compose.yml` (or run
@@ -76,11 +78,11 @@ The Node base image is pinned in `Dockerfile`; refresh it with `scripts/pin-imag
 server/            app code (Node, no framework)
   vpns.js          VPN providers and their server countries (hand-maintained data)
   security/        auth, passwords, sessions, CSRF/headers, rate limits, SSRF-safe fetch, crypto, logging
-web/               static UI (no inline scripts; DOM built with textContent)
-  style.css        the My Finances design tokens and components, as plain CSS (light + dark)
-  icons.js         the Lucide icons the UI uses (ISC), built with createElementNS
-  changelog.js     release notes for the What's new screen: add an entry per version
-  fonts/           Geist (SIL OFL 1.1), bundled so it works offline
+web/               the UI (React + the shared UI kit), built into web/dist; no inline scripts
+  src/views/       Search, Settings
+  src/components/  kit/ and ui/ (shared, copied from ../app/web), stream.tsx, setup-sidebar.tsx
+  src/lib/         api, auth, data, router, countries, changelog (What's new: one entry per version)
+  public/          theme-init.js (light/dark before paint), icon, web manifest
 tests/             security + functional tests (node:test)
 docs/security/     threat model, compliance map
 .claude/skills/    Umbrel's official agent skills (vendored)

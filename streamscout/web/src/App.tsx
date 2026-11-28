@@ -1,0 +1,30 @@
+import { Search as SearchIcon } from "lucide-react";
+import { AppShell, type NavEntry } from "@/components/kit/app-shell";
+import { WhatsNewPage } from "@/components/kit/whats-new";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { SetupSidebar } from "@/components/setup-sidebar";
+import { AuthGate, useAuth } from "./lib/auth";
+import { DataProvider } from "./lib/data";
+import { Router, useNav, type View } from "./lib/router";
+import { ThemeProvider } from "./lib/theme";
+import { ToastProvider } from "./lib/toast";
+import Search from "./views/Search";
+import Settings from "./views/Settings";
+
+const NAV: NavEntry[] = [{ id: "search", label: "Search", icon: SearchIcon }];
+const TITLES: Record<string, string> = { search: "Search", settings: "Settings", whatsnew: "What's new" };
+const SCREENS: Record<View, () => React.JSX.Element | null> = { search: Search, settings: Settings, whatsnew: WhatsNewPage };
+
+function Shell() {
+  const { view, go, nonce } = useNav();
+  const { signOut } = useAuth();
+  const Screen = SCREENS[view];
+  return <AppShell nav={NAV} view={view} go={go} titles={TITLES} onSignOut={() => void signOut()}
+    sidebar={{ label: "Your setup", render: (close) => <SetupSidebar onNavigate={close} /> }}>
+    <Screen key={`${view}-${nonce}`} />
+  </AppShell>;
+}
+
+export default function App() {
+  return <ThemeProvider><TooltipProvider><ToastProvider><AuthGate><Router><DataProvider><Shell /></DataProvider></Router></AuthGate></ToastProvider></TooltipProvider></ThemeProvider>;
+}
