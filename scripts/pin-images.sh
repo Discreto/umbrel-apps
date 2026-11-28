@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pins container images by their multi-arch index digest (CLAUDE.md U-03, A03-4).
 #   scripts/pin-images.sh            pins the Node base image in app/Dockerfile
-#   scripts/pin-images.sh <version>  also pins ghcr.io/<you>/my-finances:<version> in myfinances-app/docker-compose.yml
+#   scripts/pin-images.sh <version>  also pins ghcr.io/<you>/myfinances:<version> in umbrel-apps-myfinances/docker-compose.yml
 # Needs Docker with buildx, and network access to the registries.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,9 +22,9 @@ for f in app/Dockerfile; do
 done
 
 if [ "${1:-}" != "" ]; then
-  IMG=$(grep -E '^\s+image: ghcr.io/' myfinances-app/docker-compose.yml | sed -E 's/^\s+image: ([^:@]+).*/\1/')
+  IMG=$(grep -E '^\s+image: ghcr.io/' umbrel-apps-myfinances/docker-compose.yml | sed -E 's/^\s+image: ([^:@]+).*/\1/')
   check_multiarch "$IMG:$1"
   D=$(digest "$IMG:$1")
-  sed -i.bak -E "s#(image: ${IMG}):[^ ]+#\1:$1@${D}#" myfinances-app/docker-compose.yml && rm -f myfinances-app/docker-compose.yml.bak
-  echo "pinned $IMG:$1@$D in myfinances-app/docker-compose.yml"
+  sed -i.bak -E "s#(image: ${IMG}):[^ ]+#\1:$1@${D}#" umbrel-apps-myfinances/docker-compose.yml && rm -f umbrel-apps-myfinances/docker-compose.yml.bak
+  echo "pinned $IMG:$1@$D in umbrel-apps-myfinances/docker-compose.yml"
 fi

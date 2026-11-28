@@ -85,7 +85,7 @@ function Shell() {
       {/* desktop: narrow icon rail */}
       <aside className="rail hidden border-r lg:block">
         <nav className="flex h-full w-[84px] shrink-0 flex-col py-4">
-          <a href="#overview" onClick={nav("overview")} className="mb-3 block pl-2"><img src={iconUrl} alt="My Finances" className="mx-auto size-9 rounded-[10px]" /></a>
+          <a href="#overview" onClick={nav("overview")} className="mb-3 block pl-2"><img src={iconUrl} alt="MyFinances" className="mx-auto size-9 rounded-[10px]" /></a>
           <ul className="sidenav space-y-0.5">{NAV.map(([v, label, I]) => <li key={v}><NavItem view={v} label={label} Icon={I} active={view === v} onClick={nav(v)} /></li>)}</ul>
           <div className="mx-auto mt-auto flex flex-col items-center gap-1 pl-2">
             <WhatsNewButton variant="icon" />
@@ -108,7 +108,7 @@ function Shell() {
           <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Accounts" onClick={() => setDrawer(true)}><PanelLeft /></Button>
           <WhatsNewButton variant="icon" />
         </div>
-        <a href="#overview" onClick={nav("overview")} className="absolute left-1/2 -translate-x-1/2"><img src={iconUrl} alt="My Finances" className="size-9 rounded-[10px]" /></a>
+        <a href="#overview" onClick={nav("overview")} className="absolute left-1/2 -translate-x-1/2"><img src={iconUrl} alt="MyFinances" className="size-9 rounded-[10px]" /></a>
         <div className="flex items-center gap-1">
           <PrivacyButton />
           <Button variant={view === "settings" ? "secondary" : "ghost"} size="icon" className={cn("gear", view !== "settings" && "text-muted-foreground")} asChild>

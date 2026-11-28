@@ -1,11 +1,11 @@
-# My Finances: a personal finance app for Umbrel
+# MyFinances: a personal finance app for Umbrel
 
 This repository is two things:
 
 - **The app** (`app/`): TypeScript throughout. A Node server (Hono) with a SQLite database (Drizzle ORM) that also serves the web app (React 19 + Vite, styled with [shadcn/ui](https://ui.shadcn.com) and Tailwind CSS v4, with Lucide icons and Geist), all in one container.
-- **Your own Umbrel Community App Store** (`umbrel-app-store.yml` + `myfinances-app/`), so the app installs from the Umbrel App Store like any other app.
+- **Your own Umbrel Community App Store** (`umbrel-app-store.yml` + `umbrel-apps-myfinances/`), so the app installs from the Umbrel App Store like any other app.
 
-Your financial data stays on your Umbrel, in `~/umbrel/app-data/myfinances-app/data/finances.db`. The Docker image published on GitHub contains only code.
+Your financial data stays on your Umbrel, in `~/umbrel/app-data/umbrel-apps-myfinances/data/finances.db`. The Docker image published on GitHub contains only code.
 
 ## Look and feel
 
@@ -44,13 +44,13 @@ Built with shadcn/ui, Tailwind CSS, Radix UI and Lucide icons.
 
 ### 1. Put this repository on GitHub
 Create a **public** repository named `umbrel-apps` and upload all the files from this folder, including the hidden `.github` folder. This copy lives at `Discreto/umbrel-apps`, and the GitHub username is already filled in:
-- `myfinances-app/docker-compose.yml` (the `image:` line)
-- `myfinances-app/umbrel-app.yml` (the icon and links)
+- `umbrel-apps-myfinances/docker-compose.yml` (the `image:` line)
+- `umbrel-apps-myfinances/umbrel-app.yml` (the icon and links)
 
 ### 2. Build the multi-arch image
 Umbrel Home and other x86 machines need `linux/amd64`; a Raspberry Pi needs `linux/arm64`. The image has to contain both.
 
-**Option A: GitHub Actions (recommended).** Pushing to `main` runs `.github/workflows/build.yml`. It type-checks, runs the tests, `npm audit`, semgrep and gitleaks; then builds the image, scans it with Trivy, builds both architectures with `docker buildx` and pushes `ghcr.io/<you>/my-finances:<version>` with an SBOM and provenance, and signs it with cosign. Follow it in the repository's **Actions** tab; it takes about 5–10 minutes. The run's summary shows the image as `tag@sha256:…`: put that line in `myfinances-app/docker-compose.yml` (CLAUDE.md U-03), or run `scripts/pin-images.sh <version>`.
+**Option A: GitHub Actions (recommended).** Pushing to `main` runs `.github/workflows/build.yml`. It type-checks, runs the tests, `npm audit`, semgrep and gitleaks; then builds the image, scans it with Trivy, builds both architectures with `docker buildx` and pushes `ghcr.io/<you>/myfinances:<version>` with an SBOM and provenance, and signs it with cosign. Follow it in the repository's **Actions** tab; it takes about 5–10 minutes. The run's summary shows the image as `tag@sha256:…`: put that line in `umbrel-apps-myfinances/docker-compose.yml` (CLAUDE.md U-03), or run `scripts/pin-images.sh <version>`.
 
 **Option B: on your own computer** (needs Docker Desktop or Docker Engine with buildx):
 ```bash
@@ -62,7 +62,7 @@ docker run --privileged --rm tonistiigi/binfmt --install arm64,amd64
 
 cd app
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t ghcr.io/discreto/my-finances:0.7.0 \
+  -t ghcr.io/discreto/myfinances:0.7.0 \
   --push .
 cd .. && scripts/pin-images.sh 0.6.0   # writes tag@sha256 into the compose file
 ```
@@ -74,14 +74,14 @@ The Dockerfile has three stages:
 - **Runtime:** a slim Node 22 image that runs as user 1000 and keeps all data in `/data`.
 
 ### 3. Make the image public
-On GitHub: your profile → **Packages** → `my-finances` → **Package settings** → **Change visibility** → Public. Umbrel can't sign in to GitHub, so it can only download public images. The image contains code only, never your data.
+On GitHub: your profile → **Packages** → `myfinances` → **Package settings** → **Change visibility** → Public. Umbrel can't sign in to GitHub, so it can only download public images. The image contains code only, never your data.
 
 ### 4. Add the store to Umbrel and install
-On your Umbrel: **App Store** → `⋯` (top right) → **Community App Stores** → paste `https://github.com/Discreto/umbrel-apps` → **Add**. Open the **MyFinances** store and install **My Finances**. It opens behind your normal Umbrel login; the first time, you create the app's own password and save your recovery codes.
+On your Umbrel: **App Store** → `⋯` (top right) → **Community App Stores** → paste `https://github.com/Discreto/umbrel-apps` → **Add**. Open the **umbrel-apps** store and install **MyFinances**. It opens behind your normal Umbrel login; the first time, you create the app's own password and save your recovery codes.
 
 How it fits umbrelOS 1.x:
-- The app folder is named after the app ID (`myfinances-app`).
-- `app_proxy` points `APP_HOST: myfinances-app_web_1` at `APP_PORT: 8000`. `PROXY_AUTH_ADD` isn't set, so Umbrel's login stays on.
+- The app folder is named after the app ID (`umbrel-apps-myfinances`).
+- `app_proxy` points `APP_HOST: umbrel-apps-myfinances_web_1` at `APP_PORT: 8000`. `PROXY_AUTH_ADD` isn't set, so Umbrel's login stays on.
 - The only persistent data is the `${APP_DATA_DIR}/data:/data` bind mount (database, cached shop logos, and `secret.key` when no `SECRET_KEY` is given). `storage: dataRoot: data` lets umbrelOS 2.0 move it to another drive; the logo cache is left out of backups.
 - `exports.sh` derives a per-install `SECRET_KEY` with `derive_entropy`; it encrypts secrets at rest (the tax module's API key).
 - The container runs as user 1000 with a read-only root filesystem, no capabilities, `no-new-privileges` and memory/CPU limits.
@@ -91,12 +91,12 @@ Open the app on your phone through your Umbrel's address, then use **Add to Home
 
 ### Store assets
 
-- **Icon:** `myfinances-app/icon.svg`, a full square with no rounded corners (umbrelOS rounds it).
-- **Screenshots:** `myfinances-app/gallery/1.jpg`, `2.jpg`, `3.jpg`, 1920×1080 (16:9), taken from the preview after pressing Show me an example (made-up data). Retake them whenever the look changes.
+- **Icon:** `umbrel-apps-myfinances/icon.svg`, a full square with no rounded corners (umbrelOS rounds it).
+- **Screenshots:** `umbrel-apps-myfinances/gallery/1.jpg`, `2.jpg`, `3.jpg`, 1920×1080 (16:9), taken from the preview after pressing Show me an example (made-up data). Retake them whenever the look changes.
 - In a community store, `icon` and `gallery` in `umbrel-app.yml` are full URLs to these files on GitHub (raw.githubusercontent.com). Plain file names only work in Umbrel's official store, which hosts images in its separate `umbrel-apps-gallery` repository. If you ever submit there, you'd add the same files to that repository and switch to the file names.
 
 ### Updating
-Bump `version` in `myfinances-app/umbrel-app.yml` and the image tag in `myfinances-app/docker-compose.yml` to the same number (e.g. `0.6.1`), and after the build paste the new digest, add a short entry at the top of `app/web/src/lib/changelog.ts` (it feeds the What's new button), then push. GitHub builds the new image and Umbrel offers the update. Database migrations run automatically when the app starts, and your data is kept.
+Bump `version` in `umbrel-apps-myfinances/umbrel-app.yml` and the image tag in `umbrel-apps-myfinances/docker-compose.yml` to the same number (e.g. `0.6.1`), and after the build paste the new digest, add a short entry at the top of `app/web/src/lib/changelog.ts` (it feeds the What's new button), then push. GitHub builds the new image and Umbrel offers the update. Database migrations run automatically when the app starts, and your data is kept.
 
 ## Security
 
@@ -116,7 +116,7 @@ npm run dev:web           # web app on http://localhost:5173, proxies /api to th
 npm test                  # unit + API tests (vitest)
 npm run typecheck
 npm run build             # web/dist + server/dist/server.mjs
-npm run build:preview     # preview/my-finances-preview.html (single file, runs in the browser)
+npm run build:preview     # preview/myfinances-preview.html (single file, runs in the browser)
 ```
 
 ### Project layout
@@ -154,7 +154,7 @@ The Taxes section is the `@myfinances/dutch-tax-module` package, installed from 
 
 # The Taxes source (`dutch-tax/`)
 
-`dutch-tax/` is the source of the Taxes section in My Finances. It isn't a separate app: it is packed into `@myfinances/dutch-tax-module` and installed into `app/` from `app/vendor/` (see "Taxes (Dutch Tax Helper module)" above).
+`dutch-tax/` is the source of the Taxes section in MyFinances. It isn't a separate app: it is packed into `@myfinances/dutch-tax-module` and installed into `app/` from `app/vendor/` (see "Taxes (Dutch Tax Helper module)" above).
 
 It estimates the whole Dutch income tax return (box 1, 2 and 3) for 2021–2026 and compares it with your assessment: paid too much, accurate (within €10) or paid too little. Every rate is taken from belastingdienst.nl and linked in the app. Tax amounts are rounded down to whole euros, as the Belastingdienst does.
 
@@ -168,12 +168,12 @@ npm run typecheck && npm test
 cd module && npm run pack   # → dutch-tax/dist-module/myfinances-dutch-tax-module-<version>.tgz
 ```
 
-Layout: `shared/src` (tax engine: `tax.ts` box 3, `income.ts` box 1 and 2, with sources), `server/src` (`app.ts` the Hono API, `module.ts` the router My Finances mounts, `store.ts` the storage interface), `web/src` (React screens; `module/` is what the package exports), `module/` (package build), `tests/`.
+Layout: `shared/src` (tax engine: `tax.ts` box 3, `income.ts` box 1 and 2, with sources), `server/src` (`app.ts` the Hono API, `module.ts` the router MyFinances mounts, `store.ts` the storage interface), `web/src` (React screens; `module/` is what the package exports), `module/` (package build), `tests/`.
 
 ## Updating
 Bump `version` in `dutch-tax/module/package.json`, add an entry at the top of `dutch-tax/web/src/lib/changelog.ts`, pack the module and install it into `app/` as described above. When the Belastingdienst publishes final 2026 box 3 rates, update `RATES[2026]` in `shared/src/tax.ts` and drop `prov`.
 
-If you used the earlier standalone Dutch Tax Helper app: export your figures there under Settings → Export, then in My Finances open Taxes → Settings → Import figures. Uploaded documents aren't included, so add those again.
+If you used the earlier standalone Dutch Tax Helper app: export your figures there under Settings → Export, then in MyFinances open Taxes → Settings → Import figures. Uploaded documents aren't included, so add those again.
 
 
 # StreamScout: the third app in this store
@@ -185,7 +185,7 @@ own list) has servers there. Data: TMDB's watch-provider API (by JustWatch). Sam
 Finances: icon rail, Light/Dark/System, What's new.
 
 ## Install
-Same steps as My Finances above, with these names:
+Same steps as MyFinances above, with these names:
 - Pushing to `main` runs `.github/workflows/build-streamscout.yml`, which tests, scans and builds
   `ghcr.io/discreto/streamscout:<version>` (version from `alexandre-streamscout/umbrel-app.yml`).
   Copy the `tag@digest` from the run summary into `alexandre-streamscout/docker-compose.yml`,
@@ -193,7 +193,7 @@ Same steps as My Finances above, with these names:
 - In the Alexandre store, install **StreamScout**. It uses port 3417, opens behind your Umbrel
   login, then asks you to create its own account and paste a free TMDB API key.
 
-## How it differs from My Finances
+## How it differs from MyFinances
 - **Plain JavaScript, no build step.** Node 22.13+ with the built-in `node:sqlite`; one runtime
   dependency (`hash-wasm`, Argon2id). The UI is the design baseline ported to plain CSS/JS.
 - **One outbound host.** It only talks to `api.themoviedb.org` and `image.tmdb.org`, through an

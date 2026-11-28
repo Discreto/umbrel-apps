@@ -1,6 +1,6 @@
 # @myfinances/dutch-tax-module
 
-Dutch Tax Helper as a module for another app. Built for **My Finances**, and usable in any app with the same stack (React 19, Tailwind 4, shadcn/radix UI, Hono).
+Dutch Tax Helper as a module for another app. Built for **MyFinances**, and usable in any app with the same stack (React 19, Tailwind 4, shadcn/radix UI, Hono).
 
 It estimates the whole Dutch income tax return (box 1, 2 and 3) for 2021–2026 and compares it with your assessment: paid too much, accurate (within €10) or paid too little. It also has step-by-step guides with Belastingdienst links, and stores your documents. Every rate is taken from belastingdienst.nl and linked in the screens. An estimate, not tax advice.
 
@@ -14,14 +14,14 @@ The module doesn't bring its own theme, privacy button, toasts, What's new or UR
 - **Dark mode:** `.dark` on `<html>`
 - **Privacy mode:** `html.privacy-mode` blurs `.privacy-sensitive`
 - **Toasts:** the host's Sonner `<Toaster />`
-- **Design tokens:** My Finances' CSS variables, such as `--positive`, `--negative`, `shadow-border-xs` and `.segmented`
+- **Design tokens:** MyFinances' CSS variables, such as `--positive`, `--negative`, `shadow-border-xs` and `.segmented`
 
 ## Install
 
 ```bash
 npm install ./vendor/myfinances-dutch-tax-module-1.0.0.tgz   # in the host's web and server workspaces
 ```
-Peer dependencies (already in My Finances): `react`, `react-dom`, `lucide-react`, `radix-ui`, `sonner`, `clsx`, `tailwind-merge`, `class-variance-authority`, and `hono` on the server.
+Peer dependencies (already in MyFinances): `react`, `react-dom`, `lucide-react`, `radix-ui`, `sonner`, `clsx`, `tailwind-merge`, `class-variance-authority`, and `hono` on the server.
 
 ## 1. Server: mount the API with your storage
 

@@ -64,7 +64,7 @@ export async function safeGet(url: string, limit = 400_000, hops = 3, deadline =
   if (!["https:", "http:"].includes(u.protocol) || !isPublicHostname(u.hostname) || (u.port && !["80", "443"].includes(u.port)) || u.username || u.password) return null;
   const mod = u.protocol === "https:" ? https : http;
   const res = await new Promise<{ status: number; location?: string; type: string; bytes: Uint8Array } | null>((done) => {
-    const req = mod.get(u, { lookup: safeLookup as never, timeout: Math.max(500, deadline - Date.now()), headers: { "User-Agent": "Mozilla/5.0 (My Finances on Umbrel)", Accept: "text/html,image/*;q=0.9" } }, (r) => {
+    const req = mod.get(u, { lookup: safeLookup as never, timeout: Math.max(500, deadline - Date.now()), headers: { "User-Agent": "Mozilla/5.0 (MyFinances on Umbrel)", Accept: "text/html,image/*;q=0.9" } }, (r) => {
       const chunks: Buffer[] = []; let size = 0;
       r.on("data", (d: Buffer) => { size += d.length; if (size > limit) { r.destroy(); done(null); } else chunks.push(d); });
       r.on("end", () => done({ status: r.statusCode || 0, location: r.headers.location, type: String(r.headers["content-type"] || "").split(";")[0].trim().toLowerCase(), bytes: new Uint8Array(Buffer.concat(chunks)) }));

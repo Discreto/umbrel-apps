@@ -23,7 +23,7 @@ export default function Overview() {
   return <Dashboard />;
 }
 
-/** First launch: a short setup wizard, the same shape as My Finances'. Nothing to configure on the server. */
+/** First launch: a short setup wizard, the same shape as MyFinances'. Nothing to configure on the server. */
 function Welcome() {
   const d = useData();
   const { go } = useNav();

@@ -4,21 +4,21 @@ services:
   app_proxy:
     environment:
       # <app-id>_<service-name>_1
-      APP_HOST: myfinances-app_web_1
+      APP_HOST: umbrel-apps-myfinances_web_1
       APP_PORT: 8000
       # Umbrel's login stays on (defence in depth); the app also has its own login (CLAUDE.md U-05, U-06)
 
   web:
     # Pin as tag@digest (CLAUDE.md U-03). The build workflow prints the digest in its summary;
     # replace the placeholder below with it before publishing.
-    image: ghcr.io/discreto/my-finances:0.7.0@sha256:REPLACE_WITH_DIGEST_FROM_THE_BUILD_SUMMARY
+    image: ghcr.io/discreto/myfinances:0.7.0@sha256:REPLACE_WITH_DIGEST_FROM_THE_BUILD_SUMMARY
     user: "1000:1000"
     init: true
     restart: on-failure
     environment:
       DATA_DIR: /data
       # Per-install key for encrypting secrets at rest, from exports.sh (derive_entropy, U-09)
-      SECRET_KEY: ${APP_MYFINANCES_APP_SECRET_KEY}
+      SECRET_KEY: ${APP_UMBREL_APPS_MYFINANCES_SECRET_KEY}
       NETWORK_IP: ${NETWORK_IP}
     volumes:
       - ${APP_DATA_DIR}/data:/data

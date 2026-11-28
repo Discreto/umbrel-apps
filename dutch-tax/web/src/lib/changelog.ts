@@ -5,16 +5,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "3.0.0", date: "2026-11-27", title: "Same look and home as My Finances",
-    summary: "Dutch Tax Helper now looks, works and installs like My Finances: same sidebar, privacy button and setup, from the same app store.",
+    version: "3.0.0", date: "2026-11-27", title: "Same look and home as MyFinances",
+    summary: "Dutch Tax Helper now looks, works and installs like MyFinances: same sidebar, privacy button and setup, from the same app store.",
     items: [
       "Next to the icon rail, a tax years sidebar shows what you paid too much in the years you can still correct, and every year with its outcome. Hide or show it with the panel button.",
       "The eye button blurs every amount, also in the input fields, handy when someone looks over your shoulder.",
-      "The same calm greys, cards, black buttons (white in dark mode), Geist font and tabular figures as My Finances. Pick Light, Dark or System under the sun/moon button.",
+      "The same calm greys, cards, black buttons (white in dark mode), Geist font and tabular figures as MyFinances. Pick Light, Dark or System under the sun/moon button.",
       "The home screen opens with four key figures: paid too much, paid too little, box 3 savings with your actual return, and the next deadline.",
       "On first launch, a three-step setup asks your name and whether you have a tax partner, then your first documents.",
       "Messages after saving, uploading or exporting, and an export of everything you entered as one file.",
-      "Installs from the same MyFinances app store as My Finances, and can be added to your phone's home screen.",
+      "Installs from the same umbrel-apps store as MyFinances, and can be added to your phone's home screen.",
     ],
   },
   {
@@ -40,7 +40,7 @@ export const RELEASES: Release[] = [
   },
   {
     version: "1.3.0", date: "2026-11-27", title: "A calmer look, matching Umbrel's finance apps",
-    summary: "The app now has a calmer look that matches My Finances, with the selected year always in view.",
+    summary: "The app now has a calmer look that matches MyFinances, with the selected year always in view.",
     items: [
       "Calm colours, the Geist font and soft cards, in light and dark mode. The fonts ship with the app, so nothing loads from the internet.",
       "A narrow icon rail replaces the sidebar, with Home, Year, Documents, Guide and Settings. On a phone they sit in a tab bar at the bottom.",

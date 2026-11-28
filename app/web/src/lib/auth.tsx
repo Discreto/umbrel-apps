@@ -41,7 +41,7 @@ const Err = ({ msg }: { msg: string }) => msg ? <p role="alert" className="text-
 export function RecoveryCodes({ codes, onDone, doneLabel = "Continue" }: { codes: string[]; onDone: () => void; doneLabel?: string }) {
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
-  const text = `My Finances recovery codes\nEach code works once. Keep them somewhere safe, away from this device.\n\n${codes.join("\n")}\n`;
+  const text = `MyFinances recovery codes\nEach code works once. Keep them somewhere safe, away from this device.\n\n${codes.join("\n")}\n`;
   return <div className="recovery-codes flex flex-col gap-4">
     <div className="grid gap-1.5 rounded-xl bg-container-inset p-3 font-mono text-[13px] sm:grid-cols-1">{codes.map((c) => <span key={c} className="rounded-md bg-card px-2 py-1.5 text-center shadow-border-xs">{c}</span>)}</div>
     <div className="flex gap-2">
@@ -49,7 +49,7 @@ export function RecoveryCodes({ codes, onDone, doneLabel = "Continue" }: { codes
       <Button variant="outline" className="flex-1" onClick={() => {
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-        a.download = "my-finances-recovery-codes.txt";
+        a.download = "myfinances-recovery-codes.txt";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       }}><Download />Download</Button>
@@ -64,7 +64,7 @@ function Setup({ onDone }: { onDone: () => void }) {
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const [codes, setCodes] = useState<string[] | null>(null);
   if (codes) return <Shell title="Save your recovery codes" subtitle="If you forget your password, one of these codes lets you set a new one. There's no email reset.">
-    <RecoveryCodes codes={codes} onDone={onDone} doneLabel="Open My Finances" />
+    <RecoveryCodes codes={codes} onDone={onDone} doneLabel="Open MyFinances" />
   </Shell>;
   return <Shell title="Create your account" subtitle="This password protects your finances, even when someone reaches the app without your Umbrel login.">
     <form className="setup flex flex-col gap-4" onSubmit={async (e) => {
@@ -108,9 +108,9 @@ function Login({ onDone }: { onDone: () => void }) {
       <Button type="button" variant="ghost" onClick={() => { setMode("login"); setErr(""); }}>Back to sign in</Button>
     </form>
   </Shell>;
-  return <Shell title="Welcome back" subtitle="Enter your password to open My Finances.">
+  return <Shell title="Welcome back" subtitle="Enter your password to open MyFinances.">
     <form className="login flex flex-col gap-4" onSubmit={submit}>
-      <input type="text" name="username" autoComplete="username" value="My Finances" readOnly hidden />
+      <input type="text" name="username" autoComplete="username" value="MyFinances" readOnly hidden />
       <PasswordField label="Password" name="password" value={pw} onChange={setPw} autoComplete="current-password" autoFocus />
       <Err msg={err} />
       <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}Sign in</Button>

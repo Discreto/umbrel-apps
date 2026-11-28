@@ -1,4 +1,4 @@
-/** App building blocks on top of shadcn/ui, in the same style as My Finances' finance.tsx:
+/** App building blocks on top of shadcn/ui, in the same style as MyFinances' finance.tsx:
  *  stat cards, sections, page headers, fields, segmented chips and outcome pills. */
 import { CircleCheck, CircleDashed, TrendingDown, TrendingUp } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -72,7 +72,7 @@ export function initials(name: string) {
 
 export type OutcomeLike = { out: string; refund: number; owed: number };
 export const outcomeTone = (out: string) => (out === "over" ? "#12b76a" : out === "under" ? "#f04438" : out === "ok" ? "#1570ef" : "#737373");
-/** Soft pill in the colour of the outcome, like My Finances' category chips. */
+/** Soft pill in the colour of the outcome, like MyFinances' category chips. */
 export function OutcomePill({ c, short = false }: { c: OutcomeLike; short?: boolean }) {
   const base = "inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap";
   if (c.out === "none") return <span className={cn(base, "border-dashed text-muted-foreground")}><CircleDashed className="size-3" />Enter figures</span>;

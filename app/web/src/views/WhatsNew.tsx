@@ -23,7 +23,7 @@ export default function WhatsNew() {
           {[40, 62, 84].map((h, i) => <div key={h} className="w-14 rounded-t-lg bg-gradient-to-t from-primary/5 to-primary/30" style={{ height: `${h}%`, opacity: 0.5 + i * 0.25 }} />)}
         </div>
         <div className="relative">
-          <div className="text-xs font-medium tracking-[0.14em] text-primary uppercase">My Finances</div>
+          <div className="text-xs font-medium tracking-[0.14em] text-primary uppercase">MyFinances</div>
           <h1 className="mt-1 text-3xl font-medium tracking-tight">What's new</h1>
           <p className="mt-1 text-muted-foreground">Every release, newest first.</p>
         </div>

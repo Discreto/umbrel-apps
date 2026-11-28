@@ -1,8 +1,8 @@
-/* Dutch Tax Helper: same look and feel as My Finances. The design tokens (gray ramp, surface/container colours, shadow-border
+/* Dutch Tax Helper: same look and feel as MyFinances. The design tokens (gray ramp, surface/container colours, shadow-border
    cards, Geist) are mapped onto shadcn/ui's variables so the shadcn components follow them.
    Light and dark mode follow the system unless you pick one.
    Neutral throughout: primary buttons are black (light) or white (dark); green and red only
-   for money coming back or still owed. Shared with My Finances so the two apps feel like one. */
+   for money coming back or still owed. Shared with MyFinances so the two apps feel like one. */
 @import "tailwindcss";
 @import "tw-animate-css";
 

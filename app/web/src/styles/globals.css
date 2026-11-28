@@ -1,4 +1,4 @@
-/* My Finances: look and feel. The design tokens (gray ramp, surface/container colours, shadow-border
+/* MyFinances: look and feel. The design tokens (gray ramp, surface/container colours, shadow-border
    cards, Geist) are mapped onto shadcn/ui's variables so the shadcn components follow them.
    Light and dark mode follow the system unless you pick one.
    Neutral throughout: primary buttons are black (light) or white (dark); green and red only

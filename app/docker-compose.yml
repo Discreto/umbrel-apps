@@ -1,10 +1,10 @@
-# Run My Finances with plain Docker Compose, outside Umbrel (CLAUDE.md U-01):
+# Run MyFinances with plain Docker Compose, outside Umbrel (CLAUDE.md U-01):
 #   cd app && docker compose up --build      then open http://localhost:8000
 # Data (database, logos, secret.key) is kept in ./data.
 services:
   web:
     build: .
-    image: my-finances:local
+    image: myfinances:local
     user: "1000:1000"
     init: true
     restart: on-failure

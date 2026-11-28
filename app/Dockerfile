@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# My Finances: one container (Node + Hono API serving the built React app), data in /data.
+# MyFinances: one container (Node + Hono API serving the built React app), data in /data.
 # Multi-arch: docker buildx build --platform linux/amd64,linux/arm64 …
 # Base image: pin it by digest (CLAUDE.md A03-4) with ../scripts/pin-images.sh, which rewrites this line
 # to node:22-bookworm-slim@sha256:<index digest>; Dependabot then keeps the digest current.

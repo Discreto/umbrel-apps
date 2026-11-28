@@ -1,12 +1,12 @@
 manifestVersion: 1
-id: myfinances-app
+id: umbrel-apps-myfinances
 storage:
   dataRoot: data
 category: finance
-name: My Finances
+name: MyFinances
 version: "0.7.0"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
-icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/myfinances-app/icon.svg
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
   On first launch you create the app's own password and get recovery codes. The app
   stays protected by that password even if you turn off "Require Umbrel login" or open it
@@ -37,9 +37,9 @@ support: https://github.com/Discreto/umbrel-apps/issues
 
 port: 8742
 gallery:
-  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/myfinances-app/gallery/1.jpg
-  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/myfinances-app/gallery/2.jpg
-  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/myfinances-app/gallery/3.jpg
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/gallery/1.jpg
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/gallery/2.jpg
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/gallery/3.jpg
 path: ""
 
 defaultUsername: ""

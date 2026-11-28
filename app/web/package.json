@@ -6,12 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:preview": "vite build --config vite.preview.config.ts && mv ../../preview/preview.html ../../preview/my-finances-preview.html && node scripts/ascii-preview.mjs ../../preview/my-finances-preview.html",
+    "build:preview": "vite build --config vite.preview.config.ts && mv ../../preview/preview.html ../../preview/myfinances-preview.html && node scripts/ascii-preview.mjs ../../preview/myfinances-preview.html",
     "assets": "node scripts/make-assets.mjs"
   },
   "dependencies": {
-    "@myfinances/dutch-tax-module": "file:../vendor/myfinances-dutch-tax-module-1.0.0.tgz",
     "@finances/shared": "*",
+    "@myfinances/dutch-tax-module": "file:../vendor/myfinances-dutch-tax-module-1.0.0.tgz",
     "chart.js": "^4.4.7",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

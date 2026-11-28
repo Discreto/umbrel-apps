@@ -25,7 +25,7 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: "0.5.0", date: "2026-11-27", title: "Your taxes, inside My Finances",
+    version: "0.5.0", date: "2026-11-27", title: "Your taxes, inside MyFinances",
     summary: "A new Taxes section brings Dutch Tax Helper into the app: check your income tax for 2021–2026 and correct earlier years.",
     items: [
       "Taxes in the rail (and the tab bar on a phone) opens Dutch Tax Helper, with Overview, Return, Documents, Guide and Settings.",

@@ -587,7 +587,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
       mortgageParts: db.select().from(S.mortgageParts).all(), mortgageEvents: db.select().from(S.mortgageEvents).all(),
       subscriptions: db.select().from(S.subscriptions).all(), subscriptionPayers: db.select().from(S.subscriptionPayers).all(),
     };
-    return c.body(JSON.stringify(dump, null, 2), 200, { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="my-finances-${today()}.json"` });
+    return c.body(JSON.stringify(dump, null, 2), 200, { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="myfinances-${today()}.json"` });
   });
 
   return app;

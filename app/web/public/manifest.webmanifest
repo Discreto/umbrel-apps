@@ -1,5 +1,5 @@
 {
-  "name": "My Finances",
+  "name": "MyFinances",
   "short_name": "Finances",
   "description": "Personal finances on your Umbrel: bank imports, categories, holidays, subscriptions and mortgage.",
   "start_url": "/#overview",
