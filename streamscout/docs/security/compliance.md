@@ -8,9 +8,9 @@ Maps every rule in `CLAUDE.md` and every item in `SECURITY-BASELINE.md` to **don
 
 | # | Item | Rule | Owner | How to close |
 |---|---|---|---|---|
-| O-1 | The base image is pinned (node:24-alpine index digest, amd64 + arm64 verified). The app image is not pinned yet: `../alexandre-streamscout/docker-compose.yml` has the placeholder `REPLACE_WITH_DIGEST_FROM_THE_BUILD_SUMMARY` until the first CI build on `main`. | U-03 | Owner | Copy the `tag@digest` from the "Build StreamScout" run summary into the compose file |
+| O-1 | The base image is pinned (node:24-alpine index digest, amd64 + arm64 verified). The app image is not pinned yet: `../umbrel-apps-streamscout/docker-compose.yml` has the placeholder `REPLACE_WITH_DIGEST_FROM_THE_BUILD_SUMMARY` until the first CI build on `main`. | U-03 | Owner | Copy the `tag@digest` from the "Build StreamScout" run summary into the compose file |
 | O-2 | Not yet installed on a real Umbrel: install → setup → restart → update → data persists, on amd64 **and** arm64, with "Require Umbrel login" **off**; writes to `/data` as 1000:1000 after first start and restart. | U-08, DoD | Owner | Follow `.claude/skills/umbrel-test-app/SKILL.md` |
-| O-3 | `npm run lint:apps -- alexandre-streamscout --check-images` not run (needs the umbrel-apps repo and the real digest). | DoD | Owner | Run after O-1 |
+| O-3 | `npm run lint:apps -- umbrel-apps-streamscout --check-images` not run (needs the umbrel-apps repo and the real digest). | DoD | Owner | Run after O-1 |
 | O-4 | Trivy image scan not run locally (no Docker in the build environment). Configured in CI to fail on High/Critical. | A03-3 | CI | First CI run |
 | O-5 | OWASP ZAP baseline scan against the running app. | DoD | Owner | `docker run -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://<host>:3417` |
 | O-6 | Human review of auth, file handling, compose/manifest and dependency changes. Label the PR `security-review`. | C-07 | Owner | Review before merge |

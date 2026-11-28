@@ -1,12 +1,12 @@
 manifestVersion: 1
-id: alexandre-streamscout
+id: umbrel-apps-streamscout
 storage:
   dataRoot: data
 category: media
 name: StreamScout
 version: "2.2.0"
 tagline: See which country streams each season, home country first
-icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-streamscout/icon.svg
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
   On first open, StreamScout asks you to create its own account and shows 10 recovery
   codes once. Save them: they are the only way back in if you forget the password.

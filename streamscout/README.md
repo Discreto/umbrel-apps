@@ -56,15 +56,15 @@ Node 22.13+ (uses the built-in `node:sqlite`). One runtime dependency: `hash-was
 
 ## Release
 
-This folder lives in the `Discreto/umbrel-apps` store; the Umbrel package is `../alexandre-streamscout/`.
+This folder lives in the `Discreto/umbrel-apps` store; the Umbrel package is `../umbrel-apps-streamscout/`.
 
-1. Bump `version` in `../alexandre-streamscout/umbrel-app.yml` (and its `releaseNotes`), the image
-   tag in `../alexandre-streamscout/docker-compose.yml`, `package.json`, `CHANGELOG.md` and
+1. Bump `version` in `../umbrel-apps-streamscout/umbrel-app.yml` (and its `releaseNotes`), the image
+   tag in `../umbrel-apps-streamscout/docker-compose.yml`, `package.json`, `CHANGELOG.md` and
    `web/changelog.js`.
 2. Push to `main`. `.github/workflows/build-streamscout.yml` tests, scans, builds amd64 + arm64,
    signs and publishes `ghcr.io/discreto/streamscout:<version>`; the run summary shows `tag@digest`.
-3. Put that line in `../alexandre-streamscout/docker-compose.yml` (or run
-   `scripts/pin-images.sh app ghcr.io/discreto/streamscout:<version> ../alexandre-streamscout/docker-compose.yml`), push.
+3. Put that line in `../umbrel-apps-streamscout/docker-compose.yml` (or run
+   `scripts/pin-images.sh app ghcr.io/discreto/streamscout:<version> ../umbrel-apps-streamscout/docker-compose.yml`), push.
 4. First time only: make the GHCR package `streamscout` public.
 5. Optional: tag `streamscout-v<version>` to get a GitHub Release with the preview file attached.
 

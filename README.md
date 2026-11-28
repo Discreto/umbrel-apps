@@ -196,7 +196,7 @@ If you used the earlier standalone `nltax` store for this app: remove that store
 
 # StreamScout: the third app in this store
 
-`alexandre-streamscout/` (store package) and `streamscout/` (source) hold StreamScout: search a
+`umbrel-apps-streamscout/` (store package) and `streamscout/` (source) hold StreamScout: search a
 series or movie and see, season by season, whether it streams in your home country, and if not,
 every country that has it, on which service, and whether your VPN (31 providers built in, or your
 own list) has servers there. Data: TMDB's watch-provider API (by JustWatch). Same look as My
@@ -205,10 +205,10 @@ Finances: icon rail, Light/Dark/System, What's new.
 ## Install
 Same steps as My Finances above, with these names:
 - Pushing to `main` runs `.github/workflows/build-streamscout.yml`, which tests, scans and builds
-  `ghcr.io/discreto/streamscout:<version>` (version from `alexandre-streamscout/umbrel-app.yml`).
-  Copy the `tag@digest` from the run summary into `alexandre-streamscout/docker-compose.yml`,
+  `ghcr.io/discreto/streamscout:<version>` (version from `umbrel-apps-streamscout/umbrel-app.yml`).
+  Copy the `tag@digest` from the run summary into `umbrel-apps-streamscout/docker-compose.yml`,
   and make the `streamscout` package public as in step 3.
-- In the Alexandre store, install **StreamScout**. It uses port 3417, opens behind your Umbrel
+- In the umbrel-apps store, install **StreamScout**. It uses port 3417, opens behind your Umbrel
   login, then asks you to create its own account and paste a free TMDB API key.
 
 ## How it differs from My Finances

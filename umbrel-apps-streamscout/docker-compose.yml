@@ -3,7 +3,7 @@ version: "3.7"
 services:
   app_proxy:
     environment:
-      APP_HOST: alexandre-streamscout_web_1
+      APP_HOST: umbrel-apps-streamscout_web_1
       APP_PORT: 3000
       # Umbrel login stays on (default). No PROXY_AUTH_WHITELIST: every path needs Umbrel auth too.
 
@@ -25,7 +25,7 @@ services:
     cpus: "1.0"
     environment:
       DATA_DIR: /data
-      SECRET_KEY: ${APP_ALEXANDRE_STREAMSCOUT_SECRET_KEY}
+      SECRET_KEY: ${APP_UMBREL_APPS_STREAMSCOUT_SECRET_KEY}
       TRUST_PROXY: "1"
       HOME_COUNTRY: NL
     volumes:
