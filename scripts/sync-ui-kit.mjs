@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+// Keeps the shared UI kit identical in every app of the umbrel-apps store.
+// MyFinances (app/web) is the source; CV Matcher and StreamScout get exact copies.
+//   node scripts/sync-ui-kit.mjs          copy the kit from app/web into the other apps
+//   node scripts/sync-ui-kit.mjs --check  fail (exit 1) when a copy differs or is missing (CI)
+// Each app keeps its own src/app.config.ts (name, icon, storage prefix), src/lib/changelog.ts,
+// src/assets/icon.svg, routes and screens. Everything listed in KIT is shared and must not be
+// edited in the copies: change it in app/web and run this script.
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const SOURCE = "app/web";
+const TARGETS = ["cvmatcher/web", "streamscout/web"];
+// Folders are copied whole (files that exist only in a copy are removed); files one by one.
+const KIT = [
+  "src/components/ui",
+  "src/components/kit",
+  "src/lib/utils.ts",
+  "src/lib/theme.tsx",
+  "src/lib/toast.tsx",
+  "src/styles/theme.css",
+  "src/assets/fonts",
+];
+
+const files = (p) => (statSync(p).isDirectory() ? readdirSync(p).flatMap((f) => files(join(p, f))) : [p]);
+const check = process.argv.includes("--check");
+const problems = [];
+
+for (const target of TARGETS) {
+  for (const item of KIT) {
+    const src = join(root, SOURCE, item), dst = join(root, target, item);
+    if (check) {
+      const want = files(src).map((f) => relative(src, f));
+      const have = existsSync(dst) ? files(dst).map((f) => relative(dst, f)) : [];
+      for (const f of want) {
+        const a = join(src, f), b = join(dst, f);
+        if (!existsSync(b)) problems.push(`${target}/${item}${f ? "/" + f : ""} is missing`);
+        else if (!readFileSync(a).equals(readFileSync(b))) problems.push(`${target}/${item}${f ? "/" + f : ""} differs from ${SOURCE}`);
+      }
+      for (const f of have) if (!want.includes(f)) problems.push(`${target}/${item}/${f} is not in ${SOURCE}`);
+    } else {
+      if (statSync(src).isDirectory()) rmSync(dst, { recursive: true, force: true });
+      mkdirSync(dirname(dst), { recursive: true });
+      cpSync(src, dst, { recursive: true });
+    }
+  }
+  for (const own of ["src/app.config.ts", "src/lib/changelog.ts", "src/assets/icon.svg"])
+    if (!existsSync(join(root, target, own))) problems.push(`${target}/${own} is missing (each app needs its own)`);
+}
+
+if (problems.length) {
+  console.error(`UI kit out of sync:\n  ${problems.join("\n  ")}\nRun: node scripts/sync-ui-kit.mjs`);
+  process.exit(1);
+}
+console.log(check ? "UI kit: every app matches app/web." : `UI kit copied from ${SOURCE} to ${TARGETS.join(", ")}.`);

@@ -1,0 +1,29 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: umbrel-apps-cvmatcher_web_1
+      APP_PORT: 8080
+      # Umbrel login stays ON (default). No PROXY_AUTH_WHITELIST: nothing is public [U-05].
+
+  web:
+    image: ghcr.io/discreto/cvmatcher:1.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 200
+    environment:
+      DATA_DIR: /data
+      SECRET_KEY: ${APP_UMBREL_APPS_CVMATCHER_SECRET_KEY}
+      # One proxy hop (Umbrel's app proxy) in front of the app.
+      TRUST_PROXY: "1"
+    volumes:
+      - ${APP_DATA_DIR}/data:/data

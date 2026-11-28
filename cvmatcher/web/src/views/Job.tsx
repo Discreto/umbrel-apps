@@ -1,0 +1,177 @@
+/** One job: title, posting and weighted criteria (with AI suggestions), then its CVs and their drafts. */
+import { ArrowDown, ArrowUp, Download, FileText, Loader2, Plus, Save, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CheckRow, ConfirmButton, EmptyState, ErrorText, Field, Loading, Notice, PageHeader, Section, tableBox, tableHead } from "@/components/kit/blocks";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { DECISION_LABELS, ScoreBadge, StatusBadge } from "@/components/cv";
+import { jobsChanged } from "@/components/jobs-sidebar";
+import { api, download, errorText, uploadCv } from "@/lib/api";
+import { useCrumbs } from "@/lib/crumbs";
+import { dayLabel } from "@/lib/format";
+import { useNav } from "@/lib/router";
+import { notify } from "@/lib/toast";
+
+interface Criterion { id?: string; text: string; weight: number; mustHave: boolean }
+interface JobData { id: string; title: string; postingText: string; criteria: Criterion[] }
+interface Latest { id: string; aiScore: number; aiConfidence: number; confidenceLabel: string; flagCount: number; status: "ai_draft" | "signed_off"; finalScore: number | null; decision: string | null }
+interface Candidate { id: string; label: string; fileName: string; createdAt: number; latest: Latest | null }
+
+export default function Job({ id }: { id: string }) {
+  const { go } = useNav();
+  const [job, setJob] = useState<JobData | null>(null);
+  const [savedTitle, setSavedTitle] = useState("");
+  const [error, setError] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [suggestions, setSuggestions] = useState<Criterion[] | null>(null);
+  const [busy, setBusy] = useState("");
+  useEffect(() => { api<JobData>("GET", `/api/jobs/${id}`).then((j) => { setJob(j); setSavedTitle(j.title); }, (e) => setError(errorText(e))); }, [id]);
+  useCrumbs([{ label: savedTitle || "Job" }], [savedTitle]);
+
+  if (error && !job) return <Notice tone="error">{error}</Notice>;
+  if (!job) return <Loading />;
+
+  const update = (patch: Partial<JobData>) => { setJob({ ...job, ...patch }); setDirty(true); };
+  const setCriterion = (i: number, patch: Partial<Criterion>) => update({ criteria: job.criteria.map((c, k) => (k === i ? { ...c, ...patch } : c)) });
+  const move = (i: number, d: number) => { const list = [...job.criteria]; const [c] = list.splice(i, 1); list.splice(i + d, 0, c!); update({ criteria: list }); };
+  const short = job.postingText.trim().length < 50;
+
+  const save = async (e?: FormEvent) => {
+    e?.preventDefault(); setBusy("save"); setError("");
+    try {
+      const r = await api<{ criteria: Criterion[] }>("PUT", `/api/jobs/${job.id}`, {
+        title: job.title, postingText: job.postingText,
+        criteria: job.criteria.filter((c) => c.text.trim()).map(({ text, weight, mustHave }) => ({ text, weight, mustHave })),
+      });
+      setJob({ ...job, criteria: r.criteria }); setSavedTitle(job.title); setDirty(false); jobsChanged();
+      notify("Job saved. New assessments use these criteria; earlier ones keep theirs.");
+    } catch (err) { setError(errorText(err)); } finally { setBusy(""); }
+  };
+  const suggest = async () => {
+    setBusy("suggest"); setError("");
+    try { const r = await api<{ suggestions: Criterion[] }>("POST", `/api/jobs/${job.id}/suggest-criteria`, { postingText: job.postingText }); setSuggestions(r.suggestions); }
+    catch (err) { setError(errorText(err)); } finally { setBusy(""); }
+  };
+
+  return <>
+    <PageHeader title={savedTitle} description="The criteria every CV for this job is checked against, and the CVs themselves."
+      action={<>
+        <Button variant="outline" onClick={() => void download(`/api/jobs/${job.id}/export.csv`, "candidates.csv").catch((e) => notify(errorText(e), true))}><Download />Export CSV</Button>
+        <ConfirmButton size="default" confirmText="Delete job and its CVs?" onConfirm={async () => {
+          try { await api("DELETE", `/api/jobs/${job.id}`); jobsChanged(); notify("Job deleted"); go("jobs"); } catch (err) { notify(errorText(err), true); }
+        }}><Trash2 />Delete job</ConfirmButton>
+      </>} />
+    <div className="flex flex-col gap-4">
+      <form onSubmit={save} className="flex flex-col gap-4">
+        <Section title="Job" description="Paste the posting; the AI can turn it into criteria.">
+          <div className="flex flex-col gap-4">
+            <Field label="Job title"><Input value={job.title} onChange={(e) => update({ title: e.target.value })} required maxLength={200} /></Field>
+            <Field label="Job posting" hint={short ? "Paste at least a few sentences of the posting to get suggestions." : undefined}>
+              <Textarea rows={7} value={job.postingText} onChange={(e) => update({ postingText: e.target.value })} maxLength={30000} className="max-h-96" /></Field>
+            <div><Button type="button" variant="secondary" onClick={() => void suggest()} disabled={busy !== "" || short}>
+              {busy === "suggest" ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy === "suggest" ? "Asking the AI…" : "Suggest criteria from posting"}</Button></div>
+            {suggestions && <div className="rounded-xl border border-primary/30 bg-primary/[0.04] p-4">
+              <div className="mb-3 flex items-center gap-2 text-sm font-medium"><Sparkles className="size-4" />AI suggestions. Check them before you use them.</div>
+              <ul className="flex flex-col divide-y rounded-lg border bg-card">{suggestions.map((s, i) => <li key={i} className="flex items-center gap-3 px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1">{s.text} <span className="text-muted-foreground">· weight {s.weight}{s.mustHave ? " · must-have" : ""}</span></span>
+                <Button type="button" size="sm" variant="outline" onClick={() => update({ criteria: [...job.criteria, s] })}><Plus />Add</Button></li>)}</ul>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" size="sm" onClick={() => { update({ criteria: suggestions }); setSuggestions(null); }}>Replace my criteria with these</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setSuggestions(null)}>Close</Button></div>
+            </div>}
+          </div>
+        </Section>
+
+        <Section title="Criteria" description="Each CV is rated 0–4 per criterion, only on evidence quoted from the CV. Weight sets how much a criterion counts toward the 0–100 score."
+          action={<Button type="button" size="sm" variant="outline" onClick={() => update({ criteria: [...job.criteria, { text: "", weight: 3, mustHave: false }] })}><Plus />Add criterion</Button>}>
+          {job.criteria.length === 0 ? <p className="text-sm text-muted-foreground">No criteria yet. Add your own or let the AI suggest them from the posting.</p>
+            : <ol className="flex flex-col divide-y rounded-lg border">{job.criteria.map((c, i) => <li key={c.id ?? `new-${i}`} className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:flex-nowrap">
+              <span className="w-5 shrink-0 text-sm text-muted-foreground tabular-nums">{i + 1}</span>
+              <Input className="h-8 min-w-48 flex-1" value={c.text} onChange={(e) => setCriterion(i, { text: e.target.value })} placeholder="e.g. 5+ years of TypeScript" maxLength={300} aria-label={`Criterion ${i + 1}`} />
+              <NativeSelect size="sm" value={c.weight} onChange={(e) => setCriterion(i, { weight: Number(e.target.value) })} aria-label="Weight">
+                {[1, 2, 3, 4, 5].map((w) => <NativeSelectOption key={w} value={w}>Weight {w}</NativeSelectOption>)}</NativeSelect>
+              <CheckRow label="Must-have" className="shrink-0 whitespace-nowrap"><Checkbox checked={c.mustHave} onCheckedChange={(v) => setCriterion(i, { mustHave: v === true })} /></CheckRow>
+              <div className="flex shrink-0 items-center">
+                <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
+                <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label="Move down" disabled={i === job.criteria.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
+                <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" aria-label="Remove" onClick={() => update({ criteria: job.criteria.filter((_, k) => k !== i) })}><X /></Button>
+              </div>
+            </li>)}</ol>}
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
+            <ErrorText msg={error} />
+            {dirty && <span className="text-sm text-muted-foreground">Unsaved changes</span>}
+            <Button type="submit" disabled={busy !== "" || !dirty}>{busy === "save" ? <Loader2 className="animate-spin" /> : <Save />}Save job</Button>
+          </div>
+        </Section>
+      </form>
+
+      <Candidates jobId={job.id} hasCriteria={job.criteria.some((c) => c.id)} unsaved={dirty} />
+    </div>
+  </>;
+}
+
+function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteria: boolean; unsaved: boolean }) {
+  const { go } = useNav();
+  const [list, setList] = useState<Candidate[] | null>(null);
+  const [label, setLabel] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const load = () => api<{ candidates: Candidate[] }>("GET", `/api/jobs/${jobId}/candidates?limit=100`).then((r) => setList(r.candidates), (e) => setError(errorText(e)));
+  useEffect(() => { void load(); }, [jobId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const upload = async (e: FormEvent) => {
+    e.preventDefault(); if (!file) return;
+    setBusy("upload"); setError("");
+    try {
+      await uploadCv(jobId, file, label.trim() || file.name.replace(/\.[^.]+$/, ""));
+      setLabel(""); setFile(null); if (fileInput.current) fileInput.current.value = "";
+      await load(); jobsChanged(); notify("CV uploaded");
+    } catch (err) { setError(errorText(err)); } finally { setBusy(""); }
+  };
+  const assess = async (c: Candidate) => {
+    setBusy(c.id); setError("");
+    try { const r = await api<{ id: string }>("POST", `/api/candidates/${c.id}/assess`); go(`assessment/${r.id}`); }
+    catch (err) { setError(errorText(err)); setBusy(""); }
+  };
+
+  return <Section title="CVs" description="PDF (with selectable text), Word .docx or .txt, up to 16 MB. Scanned images can't be read.">
+    <form className="flex flex-col gap-2 lg:flex-row" onSubmit={upload}>
+      <Input ref={fileInput} type="file" className="lg:w-80" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" onChange={(e) => setFile(e.target.files?.[0] ?? null)} aria-label="CV file" />
+      <Input placeholder="Name or reference (defaults to the file name)" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} aria-label="Candidate label" />
+      <Button type="submit" className="shrink-0" disabled={!file || busy !== ""}>{busy === "upload" ? <Loader2 className="animate-spin" /> : <Upload />}{busy === "upload" ? "Reading CV…" : "Upload CV"}</Button>
+    </form>
+    <div className="mt-3 flex flex-col gap-3">
+      {unsaved && <Notice tone="warn">Save the job first: assessments use the saved criteria.</Notice>}
+      {!hasCriteria && !unsaved && <Notice>Add and save criteria before running assessments.</Notice>}
+      <ErrorText msg={error} />
+      {list === null ? <Loading />
+        : !list.length ? <EmptyState icon={FileText} title="No CVs yet">Upload a CV above; it's read on your Umbrel and only sent to the AI when you press Assess.</EmptyState>
+        : <div className={tableBox}><Table>
+          <TableHeader className={tableHead}><TableRow><TableHead>Candidate</TableHead><TableHead>AI draft</TableHead><TableHead>Your decision</TableHead><TableHead>Uploaded</TableHead><TableHead /></TableRow></TableHeader>
+          <TableBody>{list.map((c) => <TableRow key={c.id}>
+            <TableCell><div className="font-medium">{c.label}</div><div className="text-xs text-muted-foreground">{c.fileName}</div></TableCell>
+            <TableCell>{c.latest
+              ? <a href={`#assessment/${c.latest.id}`} onClick={(e) => { e.preventDefault(); go(`assessment/${c.latest!.id}`); }} className="flex items-center gap-2 hover:underline">
+                <ScoreBadge score={c.latest.aiScore} /><span className="text-xs text-muted-foreground">confidence {c.latest.aiConfidence}% ({c.latest.confidenceLabel}){c.latest.flagCount ? ` · ${c.latest.flagCount} flag${c.latest.flagCount === 1 ? "" : "s"}` : ""}</span></a>
+              : <span className="text-muted-foreground">Not assessed</span>}</TableCell>
+            <TableCell>{c.latest && <StatusBadge status={c.latest.status} />}
+              {c.latest?.decision && <div className="mt-1 text-xs text-muted-foreground">{DECISION_LABELS[c.latest.decision] ?? c.latest.decision} · {c.latest.finalScore}</div>}</TableCell>
+            <TableCell className="text-muted-foreground">{dayLabel(c.createdAt)}</TableCell>
+            <TableCell><div className="flex items-center justify-end gap-1">
+              <Button size="sm" variant="outline" disabled={busy !== "" || !hasCriteria || unsaved} onClick={() => void assess(c)}>
+                {busy === c.id ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy === c.id ? "Assessing…" : c.latest ? "Re-assess" : "Assess"}</Button>
+              <ConfirmButton confirmText="Delete?" onConfirm={async () => {
+                try { await api("DELETE", `/api/candidates/${c.id}`); await load(); jobsChanged(); notify("CV deleted"); } catch (err) { notify(errorText(err), true); }
+              }}>Delete</ConfirmButton>
+            </div></TableCell>
+          </TableRow>)}</TableBody>
+        </Table></div>}
+    </div>
+  </Section>;
+}

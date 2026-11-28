@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { APP } from "@/app.config";
 
+/** Shared UI kit (same in every umbrel-apps app; MyFinances is the source, see scripts/sync-ui-kit.mjs). */
 /** "system" follows the device's light/dark setting (the default); light/dark are a fixed choice. */
 export type ThemeChoice = "system" | "light" | "dark";
 export type Theme = "light" | "dark";
-const KEY = "finances-theme";
+const KEY = `${APP.id}-theme`;
 const query = () => window.matchMedia("(prefers-color-scheme: dark)");
 const Ctx = createContext<{ theme: Theme; choice: ThemeChoice; setChoice: (t: ThemeChoice) => void }>({ theme: "dark", choice: "system", setChoice: () => {} });
 /** theme = what is shown now (light or dark); choice = what the person picked. */

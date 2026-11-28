@@ -1,0 +1,417 @@
+import fs from "node:fs";
+import { Router } from "express";
+import { z } from "zod";
+import { tx, type DB } from "../db.js";
+import { runAssessment, suggestCriteria, type AssessmentResult, type Criterion } from "../ai/assess.js";
+import { extractCvText } from "../cv/extract.js";
+import { toCsv } from "../csv.js";
+import { newId } from "../security/crypto.js";
+import { HttpError, badRequest, ctx, notFound } from "../security/http.js";
+import { logSecurityEvent } from "../security/log.js";
+import { rateLimit } from "../security/ratelimit.js";
+import { requireRecentAuth } from "../security/auth.js";
+import { cleanFileName, detectCvType, removeUpload, storeUpload, uploadPath, MAX_UPLOAD_BYTES } from "../security/uploads.js";
+import type { AiFactory } from "../settings.js";
+import { idParam, pagination, parseBody } from "../validation.js";
+
+export const DECISIONS = ["advance", "hold", "needs_info", "reject"] as const;
+
+const criterionInput = z.object({
+  text: z.string().trim().min(3).max(300),
+  weight: z.number().int().min(1).max(5),
+  mustHave: z.boolean(),
+});
+
+const jobInput = z.object({
+  title: z.string().trim().min(1).max(200),
+  postingText: z.string().max(30_000).default(""),
+});
+
+const jobUpdate = jobInput.extend({ criteria: z.array(criterionInput).max(30) });
+
+interface JobRow {
+  id: string;
+  title: string;
+  posting_text: string;
+  created_at: number;
+  updated_at: number;
+}
+interface CandidateRow {
+  id: string;
+  job_id: string;
+  label: string;
+  original_name: string;
+  stored_name: string;
+  file_type: string;
+  file_size: number;
+  cv_text: string;
+  text_truncated: number;
+  created_at: number;
+}
+interface AssessmentRow {
+  id: string;
+  candidate_id: string;
+  job_id: string;
+  created_at: number;
+  model: string;
+  criteria_snapshot: string;
+  result_json: string;
+  ai_score: number;
+  ai_confidence: number;
+  status: "ai_draft" | "signed_off";
+  final_score: number | null;
+  decision: string | null;
+  review_notes: string | null;
+  override_reason: string | null;
+  reviewed_by: string | null;
+  reviewed_at: number | null;
+}
+
+function getJob(db: DB, id: string): JobRow {
+  const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(id) as JobRow | undefined;
+  if (!job) throw notFound();
+  return job;
+}
+
+function getCriteria(db: DB, jobId: string): Criterion[] {
+  return (
+    db.prepare("SELECT id, text, weight, must_have FROM criteria WHERE job_id = ? ORDER BY position").all(jobId) as {
+      id: string;
+      text: string;
+      weight: number;
+      must_have: number;
+    }[]
+  ).map((c) => ({ id: c.id, text: c.text, weight: c.weight, mustHave: c.must_have === 1 }));
+}
+
+function getCandidate(db: DB, id: string): CandidateRow {
+  const c = db.prepare("SELECT * FROM candidates WHERE id = ?").get(id) as CandidateRow | undefined;
+  if (!c) throw notFound();
+  return c;
+}
+
+function assessmentSummary(a: AssessmentRow | undefined) {
+  if (!a) return null;
+  const result = JSON.parse(a.result_json) as AssessmentResult;
+  return {
+    id: a.id,
+    createdAt: a.created_at,
+    aiScore: a.ai_score,
+    aiConfidence: a.ai_confidence,
+    confidenceLabel: result.confidenceLabel,
+    flagCount: result.flags.length,
+    status: a.status,
+    finalScore: a.final_score,
+    decision: a.decision,
+    reviewedBy: a.reviewed_by,
+    reviewedAt: a.reviewed_at,
+  };
+}
+
+function latestAssessment(db: DB, candidateId: string): AssessmentRow | undefined {
+  return db.prepare("SELECT * FROM assessments WHERE candidate_id = ? ORDER BY created_at DESC LIMIT 1").get(candidateId) as AssessmentRow | undefined;
+}
+
+function decodeHeader(v: string | undefined, max: number): string {
+  if (!v) return "";
+  try {
+    return decodeURIComponent(v).slice(0, max);
+  } catch {
+    throw badRequest("A request header was not valid.");
+  }
+}
+
+/** Stored CV file names for a job's candidates, or for candidates older than a cutoff. */
+export function candidateFiles(db: DB, scope: { jobId: string } | { olderThan: number }): string[] {
+  const rows = (
+    "jobId" in scope
+      ? db.prepare("SELECT stored_name FROM candidates WHERE job_id = ?").all(scope.jobId)
+      : db.prepare("SELECT stored_name FROM candidates WHERE created_at < ?").all(scope.olderThan)
+  ) as { stored_name: string }[];
+  return rows.map((r) => r.stored_name);
+}
+
+export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiFactory): Router {
+  const r = Router();
+  const uploadLimit = rateLimit("upload", 60, 10 * 60_000);
+  const aiLimit = rateLimit("ai", 60, 60 * 60_000);
+  const exportLimit = rateLimit("export", 20, 10 * 60_000);
+
+  // ---- Jobs
+
+  r.get("/jobs", (req, res) => {
+    const db = getDb();
+    const { limit, offset } = pagination(req);
+    const rows = db
+      .prepare(
+        `SELECT j.id, j.title, j.updated_at,
+          (SELECT COUNT(*) FROM criteria c WHERE c.job_id = j.id) AS criteria_count,
+          (SELECT COUNT(*) FROM candidates c WHERE c.job_id = j.id) AS candidate_count
+         FROM jobs j ORDER BY j.updated_at DESC LIMIT ? OFFSET ?`,
+      )
+      .all(limit, offset) as { id: string; title: string; updated_at: number; criteria_count: number; candidate_count: number }[];
+    const total = (db.prepare("SELECT COUNT(*) AS n FROM jobs").get() as { n: number }).n;
+    res.json({
+      total,
+      jobs: rows.map((j) => ({ id: j.id, title: j.title, updatedAt: j.updated_at, criteriaCount: j.criteria_count, candidateCount: j.candidate_count })),
+    });
+  });
+
+  r.post("/jobs", (req, res) => {
+    const db = getDb();
+    const body = parseBody(jobInput, req.body);
+    const id = newId();
+    const now = Date.now();
+    db.prepare("INSERT INTO jobs (id, title, posting_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(id, body.title, body.postingText, now, now);
+    res.status(201).json({ id });
+  });
+
+  r.get("/jobs/:jobId", (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    res.json({ id: job.id, title: job.title, postingText: job.posting_text, createdAt: job.created_at, updatedAt: job.updated_at, criteria: getCriteria(db, job.id) });
+  });
+
+  r.put("/jobs/:jobId", (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    const body = parseBody(jobUpdate, req.body);
+    tx(db, () => {
+      db.prepare("UPDATE jobs SET title = ?, posting_text = ?, updated_at = ? WHERE id = ?").run(body.title, body.postingText, Date.now(), job.id);
+      db.prepare("DELETE FROM criteria WHERE job_id = ?").run(job.id);
+      body.criteria.forEach((c, i) => {
+        db.prepare("INSERT INTO criteria (id, job_id, position, text, weight, must_have) VALUES (?, ?, ?, ?, ?, ?)").run(newId(), job.id, i, c.text, c.weight, c.mustHave ? 1 : 0);
+      });
+    });
+    res.json({ ok: true, criteria: getCriteria(db, job.id) });
+  });
+
+  r.delete("/jobs/:jobId", (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    // Rows first (in a transaction), then files: a crash leaves at worst an orphan file, never a row without its file.
+    const files = tx(db, () => {
+      const names = candidateFiles(db, { jobId: job.id });
+      db.prepare("DELETE FROM jobs WHERE id = ?").run(job.id);
+      return names;
+    });
+    for (const f of files) removeUpload(dataDir, f);
+    const count = files.length;
+    logSecurityEvent(db, "delete", ctx(req, res), { what: "job", jobId: job.id, candidates: count });
+    res.json({ ok: true });
+  });
+
+  r.post("/jobs/:jobId/suggest-criteria", aiLimit, async (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    const posting = parseBody(z.object({ postingText: z.string().trim().min(50).max(30_000) }), req.body).postingText;
+    const suggestions = await suggestCriteria(aiFactory(db), posting);
+    res.json({ suggestions, note: "AI suggestions. Review and edit them before saving.", jobId: job.id });
+  });
+
+  // ---- Candidates
+
+  r.get("/jobs/:jobId/candidates", (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    const { limit, offset } = pagination(req);
+    const rows = db
+      .prepare("SELECT id, label, original_name, file_type, created_at FROM candidates WHERE job_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?")
+      .all(job.id, limit, offset) as { id: string; label: string; original_name: string; file_type: string; created_at: number }[];
+    const total = (db.prepare("SELECT COUNT(*) AS n FROM candidates WHERE job_id = ?").get(job.id) as { n: number }).n;
+    res.json({
+      total,
+      candidates: rows.map((c) => ({
+        id: c.id,
+        label: c.label,
+        fileName: c.original_name,
+        fileType: c.file_type,
+        createdAt: c.created_at,
+        latest: assessmentSummary(latestAssessment(db, c.id)),
+      })),
+    });
+  });
+
+  r.post("/jobs/:jobId/candidates", uploadLimit, async (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    if (!Buffer.isBuffer(req.body)) throw new HttpError(415, "unsupported_type", "Send the CV file as application/octet-stream.");
+    const buf = req.body as Buffer;
+    if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) throw new HttpError(413, "too_large", "The upload is empty or too large.");
+    const originalName = cleanFileName(decodeHeader(req.get("x-file-name"), 300));
+    const label = decodeHeader(req.get("x-candidate-label"), 300).trim();
+    if (label.length < 1 || label.length > 120) throw badRequest("Give the candidate a label of 1-120 characters (a name or reference).");
+    let type;
+    try {
+      type = detectCvType(buf);
+    } catch (err) {
+      logSecurityEvent(db, "upload_rejected", ctx(req, res), { reason: (err as HttpError).code ?? "unknown", size: buf.length });
+      throw err;
+    }
+    const { text, truncated } = await extractCvText(buf, type);
+    const stored = storeUpload(dataDir, buf);
+    const id = newId();
+    try {
+      db.prepare(
+        "INSERT INTO candidates (id, job_id, label, original_name, stored_name, file_type, file_size, cv_text, text_truncated, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).run(id, job.id, label, originalName, stored, type, buf.length, text, truncated ? 1 : 0, Date.now());
+    } catch (err) {
+      removeUpload(dataDir, stored);
+      throw err;
+    }
+    res.status(201).json({ id, fileType: type, textChars: text.length, truncated });
+  });
+
+  r.get("/candidates/:candidateId", (req, res) => {
+    const db = getDb();
+    const c = getCandidate(db, idParam(req, "candidateId"));
+    const assessments = (db.prepare("SELECT * FROM assessments WHERE candidate_id = ? ORDER BY created_at DESC LIMIT 50").all(c.id) as unknown as AssessmentRow[]).map(assessmentSummary);
+    res.json({
+      id: c.id,
+      jobId: c.job_id,
+      label: c.label,
+      fileName: c.original_name,
+      fileType: c.file_type,
+      fileSize: c.file_size,
+      createdAt: c.created_at,
+      cvText: c.cv_text,
+      truncated: c.text_truncated === 1,
+      assessments,
+    });
+  });
+
+  r.get("/candidates/:candidateId/file", (req, res) => {
+    const db = getDb();
+    const c = getCandidate(db, idParam(req, "candidateId"));
+    const ext = c.file_type === "docx" ? "docx" : c.file_type === "pdf" ? "pdf" : "txt";
+    const name = c.original_name.replace(/\.[^.]*$/, "") + "." + ext;
+    // Always a download, never rendered inline, so a crafted file can't run in our origin.
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Content-Disposition", `attachment; filename="cv.${ext}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    fs.createReadStream(uploadPath(dataDir, c.stored_name))
+      .on("error", () => res.destroy())
+      .pipe(res);
+  });
+
+  r.delete("/candidates/:candidateId", (req, res) => {
+    const db = getDb();
+    const c = getCandidate(db, idParam(req, "candidateId"));
+    tx(db, () => {
+      db.prepare("DELETE FROM candidates WHERE id = ?").run(c.id);
+    });
+    removeUpload(dataDir, c.stored_name);
+    logSecurityEvent(db, "delete", ctx(req, res), { what: "candidate", candidateId: c.id });
+    res.json({ ok: true });
+  });
+
+  // ---- Assessments
+
+  r.post("/candidates/:candidateId/assess", aiLimit, async (req, res) => {
+    const db = getDb();
+    const c = getCandidate(db, idParam(req, "candidateId"));
+    const criteria = getCriteria(db, c.job_id);
+    const ai = aiFactory(db);
+    const result = await runAssessment(ai, criteria, c.cv_text, c.text_truncated === 1);
+    const id = newId();
+    db.prepare(
+      `INSERT INTO assessments (id, candidate_id, job_id, created_at, model, criteria_snapshot, result_json, ai_score, ai_confidence, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ai_draft')`,
+    ).run(id, c.id, c.job_id, Date.now(), ai.model, JSON.stringify(criteria), JSON.stringify(result), result.score, result.confidence);
+    logSecurityEvent(db, "ai_assessment", ctx(req, res), { assessmentId: id, candidateId: c.id, model: ai.model });
+    if (result.confidenceBreakdown.injectionCap) logSecurityEvent(db, "ai_injection_suspected", ctx(req, res), { assessmentId: id, candidateId: c.id });
+    res.status(201).json({ id });
+  });
+
+  r.get("/assessments/:assessmentId", (req, res) => {
+    const db = getDb();
+    const a = db.prepare("SELECT * FROM assessments WHERE id = ?").get(idParam(req, "assessmentId")) as AssessmentRow | undefined;
+    if (!a) throw notFound();
+    const c = getCandidate(db, a.candidate_id);
+    const job = getJob(db, a.job_id);
+    res.json({
+      ...assessmentSummary(a),
+      model: a.model,
+      result: JSON.parse(a.result_json),
+      reviewNotes: a.review_notes,
+      overrideReason: a.override_reason,
+      candidate: { id: c.id, label: c.label, cvText: c.cv_text, fileName: c.original_name },
+      job: { id: job.id, title: job.title },
+    });
+  });
+
+  const signOff = z
+    .object({
+      decision: z.enum(DECISIONS),
+      finalScore: z.number().int().min(0).max(100),
+      overrideReason: z.string().trim().max(1000).default(""),
+      notes: z.string().trim().max(4000).default(""),
+      confirmReviewed: z.literal(true),
+      confirmInjectionChecked: z.boolean().default(false),
+    })
+    .strict();
+
+  // The human decision. Required for every assessment; locks it afterwards.
+  r.post("/assessments/:assessmentId/sign-off", (req, res) => {
+    const db = getDb();
+    const a = db.prepare("SELECT * FROM assessments WHERE id = ?").get(idParam(req, "assessmentId")) as AssessmentRow | undefined;
+    if (!a) throw notFound();
+    const body = parseBody(signOff, req.body);
+    if (a.status !== "ai_draft") throw new HttpError(409, "already_signed", "This assessment was already signed off.");
+    const result = JSON.parse(a.result_json) as AssessmentResult;
+    if (result.confidenceBreakdown.injectionCap && !body.confirmInjectionChecked) {
+      throw badRequest("This CV may contain text aimed at the AI. Confirm that you read the CV yourself.");
+    }
+    if (body.finalScore !== a.ai_score && body.overrideReason.length < 10) {
+      throw badRequest("You changed the score. Please explain why (at least 10 characters).");
+    }
+    const reviewer = db.prepare("SELECT display_name FROM users WHERE id = ?").get(res.locals.userId) as { display_name: string };
+    const changed = db
+      .prepare(
+        `UPDATE assessments SET status = 'signed_off', final_score = ?, decision = ?, review_notes = ?, override_reason = ?, reviewed_by = ?, reviewed_at = ?
+         WHERE id = ? AND status = 'ai_draft'`,
+      )
+      .run(body.finalScore, body.decision, body.notes, body.overrideReason || null, reviewer.display_name, Date.now(), a.id);
+    if (Number(changed.changes) !== 1) throw new HttpError(409, "already_signed", "This assessment was already signed off.");
+    logSecurityEvent(db, "review_signed_off", ctx(req, res), { assessmentId: a.id, decision: body.decision, overridden: body.finalScore !== a.ai_score });
+    res.json({ ok: true });
+  });
+
+  // ---- Export (personal data, so the password is asked again)
+
+  r.get("/jobs/:jobId/export.csv", exportLimit, requireRecentAuth, (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    const cands = db.prepare("SELECT id, label, original_name, created_at FROM candidates WHERE job_id = ? ORDER BY created_at").all(job.id) as {
+      id: string;
+      label: string;
+      original_name: string;
+      created_at: number;
+    }[];
+    const rows: unknown[][] = [
+      ["Candidate", "File", "Uploaded", "AI score (draft)", "AI confidence", "Status", "Final score", "Decision", "Reviewed by", "Reviewed at", "Override reason"],
+    ];
+    for (const c of cands) {
+      const a = latestAssessment(db, c.id);
+      rows.push([
+        c.label,
+        c.original_name,
+        new Date(c.created_at).toISOString(),
+        a?.ai_score ?? "",
+        a?.ai_confidence ?? "",
+        a ? (a.status === "signed_off" ? "Signed off by human" : "Awaiting human review") : "Not assessed",
+        a?.final_score ?? "",
+        a?.decision ?? "",
+        a?.reviewed_by ?? "",
+        a?.reviewed_at ? new Date(a.reviewed_at).toISOString() : "",
+        a?.override_reason ?? "",
+      ]);
+    }
+    logSecurityEvent(db, "export", ctx(req, res), { what: "job_csv", jobId: job.id, rows: cands.length });
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="candidates.csv"');
+    res.send("\ufeff" + toCsv(rows));
+  });
+
+  return r;
+}

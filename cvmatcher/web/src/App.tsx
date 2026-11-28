@@ -1,0 +1,36 @@
+import { BriefcaseBusiness } from "lucide-react";
+import { AppShell, type NavEntry } from "@/components/kit/app-shell";
+import { Notice } from "@/components/kit/blocks";
+import { WhatsNewPage } from "@/components/kit/whats-new";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { JobsSidebar } from "@/components/jobs-sidebar";
+import { AuthGate, useAuth } from "./lib/auth";
+import { CrumbsProvider, useCrumbState } from "./lib/crumbs";
+import { Router, useNav, type View } from "./lib/router";
+import { ThemeProvider } from "./lib/theme";
+import { ToastProvider } from "./lib/toast";
+import Assessment from "./views/Assessment";
+import Job from "./views/Job";
+import Jobs from "./views/Jobs";
+import Settings from "./views/Settings";
+
+const NAV: NavEntry[] = [{ id: "jobs", label: "Jobs", icon: BriefcaseBusiness }];
+const TITLES: Record<string, string> = { jobs: "Jobs", job: "Job", assessment: "Assessment", settings: "Settings", whatsnew: "What's new" };
+const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { jobs: Jobs, job: Job, assessment: Assessment, settings: Settings, whatsnew: WhatsNewPage };
+
+function Shell() {
+  const { view, id, go, nonce } = useNav();
+  const { signOut } = useAuth();
+  const { crumbs } = useCrumbState();
+  const Screen = SCREENS[view];
+  return <AppShell nav={NAV} view={view} go={go} titles={TITLES} crumbs={view === "job" || view === "assessment" ? crumbs ?? [] : undefined}
+    activeNav={view === "job" || view === "assessment" ? "jobs" : undefined} onSignOut={() => void signOut()}
+    sidebar={{ label: "Jobs", render: (close) => <JobsSidebar onNavigate={close} /> }}
+    banner={view === "settings" || view === "whatsnew" ? undefined : <Notice className="mb-6">AI scores are drafts based only on quotes from the CV. A person reviews every CV and signs off every decision.</Notice>}>
+    <Screen key={`${view}-${id}-${nonce}`} id={id} />
+  </AppShell>;
+}
+
+export default function App() {
+  return <ThemeProvider><TooltipProvider><ToastProvider><AuthGate><Router><CrumbsProvider><Shell /></CrumbsProvider></Router></AuthGate></ToastProvider></TooltipProvider></ThemeProvider>;
+}

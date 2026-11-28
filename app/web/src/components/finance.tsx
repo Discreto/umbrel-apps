@@ -3,10 +3,7 @@
 import { Chart, type ChartConfiguration } from "chart.js/auto";
 import { ChevronRight, TrendingDown, TrendingUp, Minus } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FLAGS, ICONS } from "@/lib/assets";
 import { useData } from "@/lib/data";
 import { money, pct } from "@/lib/format";
@@ -149,67 +146,7 @@ export function PointsPill({ now, before }: { now: number; before: number }) {
   return <Trend dir={Math.abs(d) < 0.1 ? 0 : Math.sign(d)} good={d > 0}>{Math.abs(d).toFixed(1)} pt</Trend>;
 }
 
-/** A button that asks "are you sure?" by needing a second click. */
-export function ConfirmButton({ onConfirm, children, confirmText = "Click again to confirm", variant = "ghost", size = "sm", className }:
-  { onConfirm: () => void; children: ReactNode; confirmText?: string; variant?: "ghost" | "outline" | "destructive"; size?: "sm" | "default"; className?: string }) {
-  const [armed, setArmed] = useState(false);
-  return <Button variant={armed ? "destructive" : variant} size={size} className={cn(!armed && "text-destructive hover:text-destructive", className)}
-    onClick={() => (armed ? onConfirm() : setArmed(true))} onBlur={() => setArmed(false)}>{armed ? confirmText : children}</Button>;
-}
-
-/** KPI card: small grey label, big medium-weight number. */
-export function Stat({ label, value, hint, badge, className, valueClass }: { label: string; value: ReactNode; hint?: ReactNode; badge?: ReactNode; className?: string; valueClass?: string }) {
-  return <Card className={cn("@container/card gap-2 py-5", className)}>
-    <CardHeader className="gap-1.5">
-      <CardDescription>{label}</CardDescription>
-      <CardTitle className={cn("privacy-sensitive text-2xl leading-tight font-medium tabular-nums @[250px]/card:text-[1.75rem]", valueClass)}>{value}</CardTitle>
-      {badge && <CardAction>{badge}</CardAction>}
-    </CardHeader>
-    {hint !== undefined && <CardFooter className="text-sm text-muted-foreground"><div className="privacy-sensitive min-w-0">{hint}</div></CardFooter>}
-  </Card>;
-}
-
-/** Card with a title row (and optional actions on the right). */
-export function Section({ title, description, action, children, className, contentClassName }:
-  { title: ReactNode; description?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; contentClassName?: string }) {
-  return <Card className={cn("min-w-0 gap-4", className)}>
-    <CardHeader>
-      <CardTitle className="flex items-center gap-2 text-base">{title}</CardTitle>
-      {description && <CardDescription>{description}</CardDescription>}
-      {action && <CardAction className="flex items-center gap-2">{action}</CardAction>}
-    </CardHeader>
-    <CardContent className={contentClassName}>{children}</CardContent>
-  </Card>;
-}
-
-/** A form shown in a glass dialog (dialog=true) or as a card on the page (e.g. the first loan part).
- *  footer holds the Save / Cancel buttons. */
-export function FormPanel({ title, description, children, footer, onClose, dialog = true, wide = false }:
-  { title: ReactNode; description?: ReactNode; children: ReactNode; footer: ReactNode; onClose?: () => void; dialog?: boolean; wide?: boolean }) {
-  if (!dialog) return <Section title={title} description={description} contentClassName="flex flex-col gap-4">{children}<div className="flex flex-wrap gap-2">{footer}</div></Section>;
-  return <Dialog open onOpenChange={(o) => !o && onClose?.()}>
-    <DialogContent className={cn("form-dialog gap-5 [&_.form-grid]:sm:grid-cols-2 [&_.form-grid]:lg:grid-cols-2", wide ? "sm:max-w-3xl" : "sm:max-w-2xl")} onOpenAutoFocus={(e) => e.preventDefault()}>
-      <DialogHeader><DialogTitle>{title}</DialogTitle>{description ? <DialogDescription>{description}</DialogDescription> : <DialogDescription className="sr-only">Form</DialogDescription>}</DialogHeader>
-      <div className="flex flex-col gap-4">{children}</div>
-      <DialogFooter className="flex-row flex-wrap gap-2 sm:justify-end">{footer}</DialogFooter>
-    </DialogContent>
-  </Dialog>;
-}
-
-export function PageHeader({ title, description, action }: { title: string; description?: ReactNode; action?: ReactNode }) {
-  return <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-    <div className="space-y-1"><h1 className="text-xl font-medium lg:text-3xl">{title}</h1>
-      {description && <p className="max-w-3xl text-sm text-muted-foreground lg:text-base">{description}</p>}</div>
-    {action && <div className="flex items-center gap-2">{action}</div>}
-  </div>;
-}
-
-/** Labelled form control. */
-export function Field({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
-  return <label className={cn("grid content-start gap-2 text-sm font-medium [&_[data-slot=native-select-wrapper]]:w-full", className)}><span className="leading-none">{label}</span>{children}</label>;
-}
-export const FormGrid = ({ children, className }: { children: ReactNode; className?: string }) =>
-  <div className={cn("form-grid grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-3 [&_[data-slot=native-select-wrapper]]:w-full", className)}>{children}</div>;
+export { ConfirmButton, Field, FormGrid, FormPanel, PageHeader, Section, Stat } from "./kit/blocks";
 
 export const amountClass = (cents: number, transfer = false) => (transfer ? "text-muted-foreground" : cents > 0 ? "text-positive" : "");
 export const signClass = (v: number) => (v >= 0 ? "text-positive" : "text-negative");

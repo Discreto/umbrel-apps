@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Enable with: git config core.hooksPath .githooks
+set -euo pipefail
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact
+else
+  echo "pre-commit: gitleaks not installed; install it so commits are scanned for secrets." >&2
+  exit 1
+fi
+npm run --silent typecheck

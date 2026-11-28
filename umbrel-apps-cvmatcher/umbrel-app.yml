@@ -1,0 +1,47 @@
+manifestVersion: 1
+id: umbrel-apps-cvmatcher
+storage:
+  dataRoot: data
+category: ai
+name: CV Matcher
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
+version: "1.0.0"
+tagline: Score CVs against job criteria, with evidence and a human sign-off
+description: >-
+  ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
+  To run assessments you need an Anthropic API key, which you add in Settings. Each assessment sends the CV text and the job criteria to Anthropic.
+
+
+  CV Matcher helps you screen applications against the criteria from a job posting. Upload CVs (PDF, Word or plain text) to a job, and the AI rates each criterion from 0 to 4 with quotes copied from the CV.
+  The app checks every quote against the CV text. A rating whose quotes aren't in the CV counts as 0, so every score is backed by something the candidate actually wrote.
+
+
+  - A score from 0 to 100, calculated by the app from the criterion ratings and your weights
+
+  - A confidence level that combines the AI's own confidence, how many of its quotes were found, and how readable the CV was
+
+  - Warnings when a CV seems to contain instructions aimed at the AI
+
+  - A required human sign-off: a person chooses the decision and final score, gives a reason when changing the score, and their name is recorded
+
+  - Automatic deletion of old CVs after a period you choose, plus export and delete-all for data requests
+
+
+  AI scores are suggestions. They can be wrong and must not be the only basis for a hiring decision.
+releaseNotes: ""
+
+developer: CV Matcher
+website: https://github.com/Discreto/umbrel-apps
+dependencies: []
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+
+port: 3877
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+submitter: CV Matcher
+submission: https://github.com/Discreto/umbrel-apps
