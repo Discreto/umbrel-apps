@@ -1,0 +1,26 @@
+# Run My Finances with plain Docker Compose, outside Umbrel (CLAUDE.md U-01):
+#   cd app && docker compose up --build      then open http://localhost:8000
+# Data (database, logos, secret.key) is kept in ./data.
+services:
+  web:
+    build: .
+    image: my-finances:local
+    user: "1000:1000"
+    init: true
+    restart: on-failure
+    ports:
+      - "8000:8000"
+    environment:
+      DATA_DIR: /data
+      # Optional: SECRET_KEY (64 hex characters). Without it a key is generated once into ./data/secret.key.
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 200

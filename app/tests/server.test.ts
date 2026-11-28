@@ -1,0 +1,306 @@
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import { createApp } from "../server/src/app";
+import { orderedMigrations, runMigrations } from "../server/src/db/migrate";
+import * as schema from "../server/src/db/schema";
+import { seed } from "../server/src/db/seed";
+
+const MIG = join(__dirname, "../server/drizzle");
+const migrations = orderedMigrations(JSON.parse(readFileSync(join(MIG, "meta/_journal.json"), "utf8")),
+  Object.fromEntries(readdirSync(MIG).filter((f) => f.endsWith(".sql")).map((f) => [f.replace(/\.sql$/, ""), readFileSync(join(MIG, f), "utf8")])));
+
+let app: ReturnType<typeof createApp>;
+let db: ReturnType<typeof drizzle<typeof schema>>;
+let clock = Date.parse("2026-11-15T12:00:00Z");
+let cookie = "";
+const PASSWORD = "correct horse battery staple";
+/** Like a browser on the app's own page: session cookie plus Sec-Fetch-Site. */
+const req = (path: string, init: RequestInit = {}) =>
+  app.request(path, { ...init, headers: { "sec-fetch-site": "same-origin", ...(cookie ? { cookie } : {}), ...(init.headers as Record<string, string> || {}) } });
+const cookieFrom = (res: Response) => (res.headers.get("set-cookie") || "").split(";")[0];
+beforeEach(async () => {
+  const sqlite = new Database(":memory:");
+  sqlite.pragma("foreign_keys = ON");
+  db = drizzle(sqlite, { schema });
+  runMigrations(db, migrations);
+  seed(db);
+  clock = Date.parse("2026-11-15T12:00:00Z");
+  app = createApp({ db, today: () => "2026-11-15", now: () => clock });
+  cookie = "";
+  const res = await req("/api/auth/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: PASSWORD }) });
+  cookie = cookieFrom(res);
+});
+
+const json = async (path: string, init?: RequestInit) => {
+  const res = await req(`/api${path}`, init);
+  return { status: res.status, body: await res.json() as any };
+};
+const send = (method: string, path: string, body: unknown) => json(path, { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+const upload = async (name: string, extra: Record<string, string> = {}, content?: string | Uint8Array) => {
+  const form = new FormData();
+  form.append("file", new File([content ?? readFileSync(join(__dirname, "samples", name))], name));
+  for (const [k, v] of Object.entries(extra)) form.append(k, v);
+  return json("/import", { method: "POST", body: form });
+};
+const txByName = async () => Object.fromEntries((await json("/transactions?limit=500")).body.items.map((t: any) => [t.counterparty, t]));
+
+describe("migrations", () => {
+  it("are idempotent and record what ran", () => {
+    expect(runMigrations(db, migrations)).toEqual([]);
+    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log"]);
+  });
+  it("store every amount as INTEGER", () => {
+    const cols = (t: string) => db.all<{ name: string; type: string }>(sql.raw(`PRAGMA table_info(${t})`));
+    for (const t of ["transactions", "accounts", "mortgage_parts", "mortgage_events", "subscriptions"])
+      for (const c of cols(t)) if (/cents|_bp$/.test(c.name)) expect([t, c.name, c.type.toLowerCase()]).toEqual([t, c.name, "integer"]);
+    expect(cols("transactions").some((c) => c.type.toLowerCase() === "real")).toBe(false);
+  });
+});
+
+describe("import", () => {
+  it("categorises, detects countries and never imports a file twice", async () => {
+    const r = await upload("ing.csv");
+    expect(r.body).toMatchObject({ bank: "ING", added: 10, skipped: 0 });
+    expect((await upload("ing.csv")).body).toMatchObject({ added: 0, skipped: 10 });
+    const t = await txByName();
+    expect(t["Albert Heijn 1234"]).toMatchObject({ category: "Groceries", amountCents: -4567 });
+    expect(t["ING Hypotheken"].category).toBe("Mortgage");
+    expect(t["Werkgever BV"].category).toBe("Salary & income");
+    expect(t["Oranje Spaarrekening"].category).toBe("Transfers & savings");
+    expect(t["Hotel Avenida LISBOA PRT"].effCountry).toBe("PT");
+    expect(t["Pizzeria Italia"].effCountry).toBe("NL");
+  });
+  it("CAMT.053 from three banks, and the same statement again adds nothing", async () => {
+    for (const f of ["ing-camt053.xml", "rabo-camt053.xml", "abn-camt053-v8.xml"]) expect((await upload(f)).status).toBe(200);
+    expect((await upload("rabo-camt053.xml")).body).toMatchObject({ added: 0, skipped: 4 });
+    const t = await txByName();
+    expect(t["Vattenfall Klantenservice N.V."]).toMatchObject({ category: "Energy", amountCents: -8999 });
+    expect(t["Waternet"].category).toBe("Water");
+    expect(t["Bar Pinotxo"].effCountry).toBe("ES");
+    const ing = (await json("/accounts")).body.find((a: any) => a.account === "NL11INGB0001234567");
+    expect(ing).toMatchObject({ balanceCents: 453208, balanceSource: "bank file" });
+  });
+  it("keeps two identical coffees on one day", async () => {
+    const head = '"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"\n';
+    const row = '"20251110";"Coffee Company";"NL11INGB0001234567";"";"BA";"Af";"3,50";"Betaalautomaat";"";"";""\n';
+    expect((await upload("c.csv", {}, head + row + row)).body.added).toBe(2);
+    expect((await upload("c.csv", {}, head + row + row)).body).toMatchObject({ added: 0, skipped: 2 });
+  });
+  it("column mapping for unknown CSVs", async () => {
+    const r = await upload("weird.csv");
+    expect(r.body).toMatchObject({ needsMapping: true, columns: ["Quando", "Quanto", "O que"] });
+    const ok = await upload("weird.csv", { mapping: JSON.stringify({ header_row: r.body.headerRow, date: "Quando", amount: "Quanto", description: "O que" }) });
+    expect(ok.body.added).toBe(1);
+  });
+  it("rejects Excel with a clear message", async () => {
+    const r = await upload("x.xlsx", {}, "PK..");
+    expect(r.status).toBe(400);
+    expect(r.body.detail).toMatch(/CSV or CAMT/);
+  });
+});
+
+describe("rules", () => {
+  it("apply on import, can be added, and re-run without touching hand-picked categories", async () => {
+    await upload("ing.csv");
+    const cats = Object.fromEntries((await json("/categories")).body.map((c: any) => [c.name, c.id]));
+    const r = await send("POST", "/rules", { pattern: "Pizzeria Italia", categoryId: cats["Entertainment"] });
+    expect(r.body.changed).toBe(1);
+    const t = await txByName();
+    expect(t["Pizzeria Italia"].category).toBe("Entertainment");
+    await send("PATCH", `/transactions/${t["Albert Heijn 1234"].id}`, { categoryId: cats["Shopping"], country: "BE" });
+    await json("/rules/apply", { method: "POST" });
+    expect((await txByName())["Albert Heijn 1234"]).toMatchObject({ category: "Shopping", effCountry: "BE" });
+  });
+  it("a card payment at the VodafoneZiggo canteen isn't a phone bill", async () => {
+    const head = '"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"\n';
+    await upload("v.csv", {}, head + '"20251110";"VodafoneZiggo HQ CCE UTRECHT NLD";"NL11INGB0001234567";"";"BA";"Af";"6,40";"Betaalautomaat";"Pasvolgnr: 002";"";""\n'
+      + '"20251101";"Vodafone Libertel B.V.";"NL11INGB0001234567";"NL55INGB0000000003";"IC";"Af";"21,00";"Incasso";"Abonnement";"";""\n');
+    const t = await txByName();
+    expect(t["VodafoneZiggo HQ CCE UTRECHT NLD"].category).toBe("Restaurants & cafés");
+    expect(t["Vodafone Libertel B.V."].category).toBe("Mobile phone");
+  });
+});
+
+describe("money in cents end to end", () => {
+  it("transfers between own accounts are not income or spending", async () => {
+    const ing = '"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"\n'
+      + '"20251101";"Werkgever BV";"NL11INGB0001234567";"NL22ABNA0123456789";"OV";"Bij";"1000,00";"Overschrijving";"Salaris";"";""\n'
+      + '"20251102";"A Ferreira";"NL11INGB0001234567";"LT123250000000000001";"OV";"Af";"1000,00";"Overschrijving";"Naar mijn rekening";"";""\n';
+    const rev = "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n"
+      + "TOPUP,Current,2025-11-03 09:00:00,2025-11-03 10:00:00,Payment from A Ferreira,1000.00,0.00,EUR,COMPLETED,1000\n"
+      + "CARD_PAYMENT,Current,2025-11-04 09:00:00,2025-11-04 10:00:00,Albert Heijn,-40.00,0.00,EUR,COMPLETED,960\n";
+    await upload("ing.csv", {}, ing);
+    await upload("revolut.csv", {}, rev);
+    const s = (await json("/summary?start=2025-01-01&end=2025-12-31")).body;
+    expect(s).toMatchObject({ incomeCents: 100000, spendCents: 4000, transfersCents: 100000 });
+  });
+  it("rejects non-integer amounts in the API", async () => {
+    const r = await send("POST", "/mortgage/parts", { name: "A", principalCents: 30000000.5, rateBp: 400, type: "annuity", startDate: "2024-01-01", termMonths: 360 });
+    expect(r.status).toBe(400);
+    expect((await send("PUT", "/accounts", { account: "Savings", manualBalanceCents: 10.5 })).status).toBe(400);
+  });
+  it("net worth = balances + home − mortgage", async () => {
+    await upload("ing.csv");
+    await send("PUT", "/accounts", { account: "Savings", name: "Oranje Spaarrekening", kind: "savings", manualBalanceCents: 1000000 });
+    await send("PUT", "/settings", { property_value_cents: 45000000 });
+    await send("POST", "/mortgage/parts", { name: "A", principalCents: 30000000, rateBp: 400, type: "annuity", startDate: "2099-01-01", termMonths: 360 });
+    const nw = (await json("/networth")).body;
+    expect(nw.accounts.find((a: any) => a.account === "NL11INGB0001234567")).toMatchObject({ balanceCents: 151483, balanceDate: "2025-07-20" });
+    expect(nw).toMatchObject({ cashCents: 1151483, netWorthCents: 1151483 + 45000000 - 30000000 });
+  });
+});
+
+describe("holidays, subscriptions, mortgage", () => {
+  it("trips and suggestions", async () => {
+    await upload("ing.csv");
+    const sugg = (await json("/trips/suggestions")).body;
+    expect(sugg[0]).toMatchObject({ country: "PT", startDate: "2025-07-15" });
+    await send("POST", "/trips", { name: "Portugal", country: "PT", startDate: "2025-07-14", endDate: "2025-07-21" });
+    expect((await json("/trips")).body[0].totalCents).toBe(58950);
+    const countries = Object.fromEntries((await json("/summary")).body.byCountry.map((c: any) => [c.code, c.amountCents]));
+    expect(countries).toMatchObject({ PT: 52550, FR: 6400 });
+  });
+  it("subscriptions with price change, yearly ones and shared rotation", async () => {
+    const lines = ['"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"'];
+    for (let m = 1; m <= 10; m++) lines.push(`"2026${String(m).padStart(2, "0")}06";"Netflix.com";"NL11INGB0001234567";"";"ID";"Af";"${m < 7 ? "13,99" : "15,99"}";"Online bankieren";"";"";""`);
+    for (const y of [2024, 2025, 2026]) lines.push(`"${y}0926";"Disney Plus";"NL11INGB0001234567";"";"ID";"Af";"71,88";"Online bankieren";"";"";""`);
+    await upload("s.csv", {}, lines.join("\n"));
+    let data = (await json("/subscriptions")).body;
+    let by = Object.fromEntries(data.items.map((i: any) => [i.name, i]));
+    expect(by["Netflix.com"]).toMatchObject({ period: "monthly", priceChangeCents: 200, monthlyCents: 1599 });
+    expect(by["Disney Plus"]).toMatchObject({ period: "yearly", monthlyCents: 599 });
+    const sid = (await send("PUT", "/subscriptions", { key: by["Disney Plus"].key, name: "Disney+", period: "yearly", shared: true })).body.id;
+    await send("PUT", `/subscriptions/${sid}/payers`, { year: 2026, payer: "Jo & Kim" });
+    await send("PUT", "/subscriptions", { name: "Gmail storage", amountCents: 3000, period: "yearly" });
+    data = (await json("/subscriptions")).body;
+    by = Object.fromEntries(data.items.map((i: any) => [i.name, i]));
+    expect(by["Disney+"]).toMatchObject({ shared: true, youPay: false });
+    expect(data.totals.sharedByOthers).toContain("Disney+");
+    expect(by["Gmail storage"]).toMatchObject({ source: "manual", monthlyCents: 250 });
+  });
+  it("mortgage parts, events and validation", async () => {
+    const pid = (await send("POST", "/mortgage/parts", { name: "Linear", principalCents: 12000000, rateBp: 300, type: "linear", startDate: "2024-01-01",
+      termMonths: 120, extraMode: "term", taxReliefBp: 4000 })).body.id;
+    for (const [date, type, valueCents, rateBp] of [["2025-01-01", "extra", 1000000, 0], ["2026-01-01", "rate", 0, 250]] as const)
+      expect((await send("POST", "/mortgage/events", { partId: pid, date, type, valueCents, rateBp })).status).toBe(200);
+    const m = (await json("/mortgage")).body;
+    expect(m.months.find((r: any) => r.month === "2024-12").repaidCents).toBe(1200000);
+    expect(m.months.find((r: any) => r.month === "2024-01").interestCents).toBe(30000);
+    expect(m.totals.endMonth < "2033-12").toBe(true);
+    expect((await send("POST", "/mortgage/events", { partId: pid, date: "2026-01-01", type: "extra", valueCents: 99.5 })).status).toBe(400);
+  });
+});
+
+describe("export", () => {
+  it("CSV per table and a JSON dump of everything, amounts in cents", async () => {
+    await upload("ing.csv");
+    const csv = await (await req("/api/export/transactions.csv")).text();
+    expect(csv.split("\n")[0]).toContain("amount,amount_cents");
+    expect(csv).toContain("-45.67,-4567");
+    for (const t of ["categories", "rules", "accounts", "trips", "mortgage_parts", "mortgage_events", "subscriptions"])
+      expect((await req(`/api/export/${t}.csv`)).status).toBe(200);
+    expect((await req("/api/export/nope.csv")).status).toBe(404);
+    const dump = await (await req("/api/export/all.json")).json() as any;
+    expect(dump).toMatchObject({ format: "my-finances-export", moneyUnit: "cents" });
+    expect(dump.transactions).toHaveLength(10);
+    expect(dump.transactions.every((t: any) => Number.isInteger(t.amountCents))).toBe(true);
+    expect(dump.categories.length).toBeGreaterThan(10);
+  });
+});
+
+describe("example data", () => {
+  it("loads only into an empty app and is removed completely, with defaults restored", async () => {
+    expect((await send("DELETE", "/example", {})).status).toBe(409);           // nothing to remove
+    expect((await send("POST", "/example/start", {})).status).toBe(200);
+    expect((await json("/settings")).body.example_data).toBe("1");
+    await upload("ing.csv");
+    await send("PUT", "/settings", { property_value_cents: 45000000, household_name: "The Jansens" });
+    const cats = (await json("/categories")).body.length;
+    await send("POST", "/categories", { name: "Made up", color: "#123456" });
+    expect((await send("DELETE", "/example", {})).status).toBe(200);
+    const s = (await json("/settings")).body;
+    expect(s).toMatchObject({ transaction_count: 0, property_value_cents: "", household_name: "The Jansens" });
+    expect(s.example_data).toBeUndefined();
+    expect((await json("/categories")).body.length).toBe(cats);
+    expect((await json("/imports")).body).toHaveLength(0);
+  });
+  it("won't load the example on top of real data", async () => {
+    await upload("ing.csv");
+    expect((await send("POST", "/example/start", {})).status).toBe(409);
+  });
+});
+
+describe("Dutch Tax Helper module", () => {
+  it("is mounted at /api/tax and keeps its data in SQLite", async () => {
+    const st = (await (await req("/api/tax/state")).json()).state;
+    expect(st.years).toBeTypeOf("object");
+    const put = await req("/api/tax/state", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...st, name: "Test" }) });
+    expect(put.status).toBe(200);
+    expect(JSON.parse(db.get<{ value: string }>(sql`SELECT value FROM tax_kv WHERE key = 'state'`)!.value).name).toBe("Test");
+    const up = await (await req("/api/tax/files", { method: "POST", headers: { "content-type": "text/plain", "x-file-name": "jaaropgaaf.txt" }, body: "loon 50000" })).json();
+    expect(await (await req(`/api/tax/files/${up.id}`)).text()).toBe("loon 50000");
+    await req(`/api/tax/files/${up.id}`, { method: "DELETE" });
+    expect(db.all(sql`SELECT id FROM tax_blobs`)).toEqual([]);
+  });
+  it("Remove example data leaves your tax figures alone", async () => {
+    db.run(sql`INSERT INTO tax_kv (key, value) VALUES ('state', '{"name":"Kept"}')`);
+    await send("POST", "/example/start", {});
+    await upload("ing.csv");
+    expect((await send("DELETE", "/example", {})).status).toBe(200);
+    expect(db.get<{ value: string }>(sql`SELECT value FROM tax_kv WHERE key = 'state'`)!.value).toBe('{"name":"Kept"}');
+  });
+});
+
+describe("bank files used across screens", () => {
+  it("an upload lists the accounts in the file so they can be named, and naming keeps other settings", async () => {
+    const r = await upload("ing.csv");
+    expect(r.body.accounts.length).toBeGreaterThan(0);
+    const acc = r.body.accounts[0].account;
+    expect(r.body.accounts[0].name).toBe("");
+    await send("PUT", "/accounts", { account: acc, name: "Joint", kind: "bank", manualBalanceCents: 12345 });
+    await send("PUT", "/accounts", { account: acc, name: "Joint account" });
+    const a = (await json("/accounts")).body.find((x: any) => x.account === acc);
+    expect(a).toMatchObject({ name: "Joint account", manualBalanceCents: 12345 });
+    expect((await upload("ing.csv")).body.accounts[0].name).toBe("Joint account");
+    expect((await send("PUT", "/accounts", { account: acc, name: "x".repeat(61) })).status).toBe(400);
+  });
+  it("tax insights: 1 January balances, mortgage interest, income per payer; figures go into the return only on request", async () => {
+    const mk = (date: string, name: string, amount: string, saldo: string, afbij = "Af") => `"${date}";"${name}";"NL11INGB0001234567";"";"OV";"${afbij}";"${amount}";"Overschrijving";"";"${saldo}";""`;
+    const head = '"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"';
+    const rows = [head, mk("20241230", "Albert Heijn", "10,00", "1.000,00")];
+    for (let m = 1; m <= 12; m++) {
+      const mm = String(m).padStart(2, "0");
+      rows.push(mk(`2025${mm}01`, "Werkgever BV", "3000,00", "4.000,00", "Bij"), mk(`2025${mm}02`, "ING Hypotheken", "1000,00", "3.000,00"));
+    }
+    const form = new FormData(); form.append("file", new File([rows.join("\n") + "\n"], "ing.csv"));
+    expect((await json("/import", { method: "POST", body: form })).status).toBe(200);
+    await send("POST", "/mortgage/parts", { name: "Loan", principalCents: 12000000, rateBp: 300, type: "linear", startDate: "2024-01-01", termMonths: 120, extraMode: "term", taxReliefBp: 0 });
+    const m = (await json("/mortgage")).body;
+    expect(m.bank, JSON.stringify(Object.keys(m))).toMatchObject({ count: 12, typicalCents: 100000 });
+    const i = (await json("/insights/tax?year=2025")).body;
+    expect(i.box3.totalCents).toBe(100000);                         // balance after 30 Dec 2024
+    expect(i.box3.accounts[0]).toMatchObject({ how: "before", from: "2024-12-30", check: false });
+    expect(i.mortgage.interestCents).toBe(250 * (108 + 107 + 106 + 105 + 104 + 103 + 102 + 101 + 100 + 99 + 98 + 97)); // months 13–24 of the hand-checked loan
+    expect(i.mortgage.bankMonths).toBe(12);
+    expect(i.income[0]).toMatchObject({ payer: expect.stringMatching(/Werkgever/), totalCents: 3600000, months: 12, regular: true });
+    expect(i.box3.inReturn).toBe("");
+    // nothing was written to the tax return yet; now on request
+    expect((await send("POST", "/insights/tax/apply", { year: 2025, field: "box3_bank", cents: 100000 })).status).toBe(200);
+    expect((await send("POST", "/insights/tax/apply", { year: 2025, field: "mortgage_interest", cents: i.mortgage.interestCents })).status).toBe(200);
+    const st = (await json("/tax/state")).body.state;
+    expect(st.years["2025"].bank).toBe("1000.00");
+    expect(Number(st.income["2025"].me.interest) * 100).toBe(i.mortgage.interestCents);
+    expect((await json("/insights/tax?year=2025")).body.box3.inReturn).toBe("1000.00");
+  });
+  it("refuses bad input to the tax bridge", async () => {
+    expect((await send("POST", "/insights/tax/apply", { year: 2019, field: "box3_bank", cents: 1 })).status).toBe(400);
+    expect((await send("POST", "/insights/tax/apply", { year: 2025, field: "wage", cents: 1 })).status).toBe(400);
+    expect((await send("POST", "/insights/tax/apply", { year: 2025, field: "box3_bank", cents: 1.5 })).status).toBe(400);
+    expect((await send("POST", "/insights/tax/apply", { year: 2025, field: "box3_bank", cents: -1 })).status).toBe(400);
+    expect((await json("/insights/tax?year=1999")).status).toBe(400);
+  });
+});

@@ -1,0 +1,594 @@
+/**
+ * The HTTP API (Hono). Runs on the Umbrel (Node + better-sqlite3) and, unchanged, inside the
+ * browser for the preview (sql.js). All amounts in requests and responses are integer cents.
+ */
+import {
+  ImportError, NeedsMapping, PERIODS, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, centsToDecimal, cleanDomain, countryList,
+  defaultRange, detectCountries, detectSubscriptions, isValidDomain, mergeSubscriptions, mortgageOverview, netWorth, parseBankFile,
+  rulePattern, transactionHash, tripSuggestions, tripTotals,
+  type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule, type Subscription,
+  type Transaction, type TransactionView, type Trip,
+} from "@finances/shared";
+import { and, eq, sql } from "drizzle-orm";
+import { Hono, type Context } from "hono";
+import * as S from "./db/schema";
+import type { DB } from "./db/types";
+import { seed } from "./db/seed";
+import { bodyLimit } from "hono/body-limit";
+import { taxRouter } from "./tax";
+import { createAuth } from "./security/auth";
+import { randomBytes } from "./security/crypto";
+import { clientIp, csrfGuard, securityHeaders } from "./security/http";
+import { log } from "./security/log";
+import { RateLimiter } from "./security/ratelimit";
+import { looksLikeTextFile } from "./security/uploads";
+
+export interface AppOptions {
+  db: DB;
+  /** Today's date as YYYY-MM-DD (tests pass a fixed date). */
+  today?: () => string;
+  /** Downloads a merchant's icon (Umbrel only; the preview has none). */
+  fetchLogo?: (domain: string) => Promise<{ bytes: Uint8Array; type: string } | null>;
+  /** Dutch Tax Helper module: may it send documents to the Anthropic API (with the user's own key)? false in the preview. */
+  taxCanExtract?: boolean;
+  /** 32-byte key for encrypting secrets at rest (the tax module's API key). From SECRET_KEY or /data/secret.key. */
+  secretKey?: Uint8Array;
+  /** Clock in epoch milliseconds (tests move it forward to check timeouts). */
+  now?: () => number;
+  /** Browser preview only: told the session cookie, since a page can't read Set-Cookie. */
+  onSessionCookie?: (cookie: string) => void;
+}
+
+class HttpError extends Error { constructor(public status: 400 | 404 | 409 | 413, message: string) { super(message); } }
+const bad = (msg: string) => new HttpError(400, msg);
+
+const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isCents = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
+const optCents = (v: unknown, field: string): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  if (!isCents(v)) throw bad(`${field} must be a whole number of cents`);
+  return v;
+};
+const reqCents = (v: unknown, field: string): number => { const c = optCents(v, field); if (c === null) throw bad(`${field} is required`); return c; };
+/** Text input, capped at 500 characters (A05-4). */
+const str = (v: unknown, fallback = "") => (typeof v === "string" ? v.slice(0, 500) : fallback);
+
+export function createApp({ db, today = () => new Date().toISOString().slice(0, 10), fetchLogo, taxCanExtract = true, secretKey = randomBytes(32), now = Date.now, onSessionCookie }: AppOptions) {
+  const app = new Hono().basePath("/api");
+  const auth = createAuth(db, now, onSessionCookie);
+
+  // Global error handler (A10-2): generic message to the browser, details only in the log.
+  app.onError((err, c) => {
+    if (err instanceof HttpError) return c.json({ detail: err.message }, err.status);
+    log("error", "unhandled_error", { requestId: c.get("requestId" as never), path: c.req.path, error: String(err), stack: err instanceof Error ? err.stack?.split("\n").slice(0, 6).join(" | ") : undefined });
+    return c.json({ detail: "Something went wrong on the server." }, 500);
+  });
+  app.notFound((c) => c.json({ detail: "Not found" }, 404));
+
+  // Order matters: every request passes these before reaching any route, including the tax module.
+  app.use("*", async (c, next) => { c.set("requestId" as never, Array.from(randomBytes(8), (b) => b.toString(16).padStart(2, "0")).join("") as never); await next(); c.header("X-Request-Id", c.get("requestId" as never) as string); });
+  app.use("*", securityHeaders());
+  app.use("*", csrfGuard());
+  app.use("*", auth.requireSession);   // no request body is read before the session check
+  app.use("*", bodyLimit({ maxSize: 16 * 1024 * 1024, onError: (c) => c.json({ detail: "That's too large (16 MB at most)." }, 413) }));
+  /** Per-IP limits on expensive operations (A06-2, A06-3). */
+  const limit = (max: number, windowMs: number) => { const rl = new RateLimiter(max, windowMs); return async (c: Context, next: () => Promise<void>) => {
+    const wait = rl.hit(clientIp(c), now());
+    if (wait) { c.header("Retry-After", String(wait)); return c.json({ detail: "Slow down a little and try again shortly." }, 429); }
+    return next();
+  }; };
+  app.use("/import", limit(60, 10 * 60_000));
+  app.use("/rules/apply", limit(30, 10 * 60_000));
+  app.use("/export/*", limit(30, 10 * 60_000));
+  app.use("/logo/*", limit(300, 60_000));
+  app.use("/tax/files/:id/extract", limit(10, 10 * 60_000));
+  app.route("/auth", auth.routes);
+  app.route("/tax", taxRouter(db, { canExtract: taxCanExtract, secretKey, onEvent: (c, name, detail) => auth.event(c, name, detail) })); // Dutch Tax Helper module
+
+  // ---------------------------------------------------------------- data access helpers
+  const getSettings = (): Record<string, string> => Object.fromEntries(db.select().from(S.settings).all().map((r) => [r.key, r.value]));
+  const home = () => getSettings().home_country || "NL";
+  const allCategories = (): Category[] => db.select().from(S.categories).all();
+  const allRules = (): Rule[] => db.select().from(S.rules).all();
+  const allTrips = (): Trip[] => db.select().from(S.trips).all();
+  const allTx = (): Transaction[] => db.select().from(S.transactions).all();
+  const merchantDomains = () => Object.fromEntries(db.select().from(S.merchantDomains).all().map((r) => [r.merchant.toLowerCase(), r.domain]));
+  const views = (): TransactionView[] => buildViews(allTx(), allCategories(), allTrips(), home(), merchantDomains());
+
+  /** Re-run transfer pairing, rules and country detection over everything; returns how many changed category. */
+  function recategorize(): number {
+    let changed = 0;
+    db.transaction((tx) => {
+      const txs = tx.select().from(S.transactions).all();
+      for (const ch of categorizeAll(txs, tx.select().from(S.rules).all(), tx.select().from(S.categories).all())) {
+        const before = txs.find((t) => t.id === ch.id)!;
+        if (before.categoryId !== ch.categoryId) changed++;
+        tx.update(S.transactions).set({ categoryId: ch.categoryId, transferId: ch.transferId }).where(eq(S.transactions.id, ch.id)).run();
+      }
+    });
+    return changed;
+  }
+  function redetectCountries() {
+    const h = home();
+    db.transaction((tx) => {
+      for (const ch of detectCountries(tx.select().from(S.transactions).all(), h))
+        tx.update(S.transactions).set({ country: ch.country }).where(eq(S.transactions.id, ch.id)).run();
+    });
+  }
+  const body = async (c: Context): Promise<Record<string, any>> => { try { return await c.req.json(); } catch { throw bad("Expected a JSON body"); } };
+  const idParam = (c: Context) => { const n = Number(c.req.param("id")); if (!Number.isInteger(n)) throw bad("Bad id"); return n; };
+
+  app.get("/health", (c) => c.json({ ok: true }));
+
+  // ---------------------------------------------------------------- import
+  app.post("/import", async (c) => {
+    const form = await c.req.formData();
+    const file = form.get("file");
+    if (!file || typeof file === "string") throw bad("No file uploaded");
+    if (file.size > 10 * 1024 * 1024) throw new HttpError(413, "That file is larger than 10 MB. Bank exports are much smaller; check it's the right file.");
+    const mappingText = str(form.get("mapping"));
+    const account = str(form.get("account")).trim();
+    let parsed;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      // A05-6: only text exports (CSV, TXT, CAMT.053 XML); binaries such as Excel, zip or PDF are refused by content, not by name
+      const kind = looksLikeTextFile(bytes);
+      if (kind !== "text") throw bad(kind === "excel" ? "Excel files can't be read. Export CSV or CAMT.053 from your bank instead." : "That isn't a text bank export (CSV, TXT or CAMT.053 XML).");
+      let mapping: ColumnMapping | null = null;
+      if (mappingText) { try { mapping = JSON.parse(mappingText) as ColumnMapping; } catch { throw bad("The column choice couldn't be read."); } if (!mapping || typeof mapping !== "object") throw bad("The column choice couldn't be read."); }
+      parsed = parseBankFile((file.name || "upload.csv").slice(0, 200), bytes, mapping);
+    } catch (e) {
+      if (e instanceof NeedsMapping) return c.json({ needsMapping: true, columns: e.columns, headerRow: e.headerRow, sample: e.sample.map((r) => r.map(String)) });
+      if (e instanceof ImportError) throw bad(e.message);
+      throw bad(`Couldn't read this file: ${(e as Error).message}`);
+    }
+    const txs = parsed.transactions.filter((t) => isDate(t.date) && Number.isSafeInteger(t.amountCents));
+    if (!txs.length) throw bad("No transactions found in this file.");
+    const newestFirst = txs[0].date > txs[txs.length - 1].date; // ING CSV exports are newest first
+    let added = 0, skipped = 0, importId = 0;
+    db.transaction((tx) => {
+      importId = tx.insert(S.imports).values({ filename: file.name, bank: parsed.bank, importedAt: new Date().toISOString().slice(0, 19).replace("T", " ") }).returning({ id: S.imports.id }).get().id;
+      const existing = new Set(tx.select({ hash: S.transactions.hash }).from(S.transactions).all().map((r) => r.hash));
+      const seen = new Map<string, number>();
+      txs.forEach((t, idx) => {
+        // files without an account number (e.g. Revolut) get a name, so transfers between your accounts can be recognised
+        if (!t.account) t.account = account || parsed.bank;
+        const base = transactionHash(t, 1);
+        const n = (seen.get(base) || 0) + 1;
+        seen.set(base, n);
+        const hash = n === 1 ? base : transactionHash(t, n);
+        if (existing.has(hash)) { skipped++; return; }
+        existing.add(hash);
+        tx.insert(S.transactions).values({ ...t, importId, pos: newestFirst ? txs.length - idx : idx, hash }).run();
+        added++;
+      });
+      if (added) tx.update(S.imports).set({ added, skipped }).where(eq(S.imports.id, importId)).run();
+      else tx.delete(S.imports).where(eq(S.imports.id, importId)).run();
+    });
+    recategorize();
+    redetectCountries();
+    const dates = txs.map((t) => t.date).sort();
+    const uncategorized = added ? db.select({ n: sql<number>`count(*)` }).from(S.transactions)
+      .where(and(eq(S.transactions.importId, importId), sql`${S.transactions.categoryId} IS NULL`)).get()!.n : 0;
+    const names = new Map(db.select().from(S.accounts).all().map((a) => [a.account, a.name]));
+    const accounts = [...new Set(parsed.transactions.map((t) => t.account))].filter(Boolean).map((account) => ({ account, name: names.get(account) || "" }));
+    return c.json({ bank: parsed.bank, added, skipped, from: dates[0], to: dates[dates.length - 1], uncategorized, accounts });
+  });
+
+  app.get("/imports", (c) => c.json(db.select().from(S.imports).all().reverse()));
+  app.delete("/imports/:id", (c) => {
+    const id = idParam(c);
+    auth.event(c, "upload_removed", { importId: id });
+    db.transaction((tx) => {
+      tx.delete(S.transactions).where(eq(S.transactions.importId, id)).run();
+      tx.delete(S.imports).where(eq(S.imports.id, id)).run();
+    });
+    recategorize();
+    return c.json({ ok: true });
+  });
+
+  // ---------------------------------------------------------------- transactions
+  app.get("/transactions", (c) => {
+    const q = c.req.query();
+    let items = views();
+    if (q.q) { const n = q.q.toLowerCase(); items = items.filter((t) => [t.counterparty, t.description, t.note].some((v) => (v || "").toLowerCase().includes(n))); }
+    if (q.category === "none") items = items.filter((t) => t.categoryId === null);
+    else if (q.category) { const id = Number(q.category); items = items.filter((t) => t.categoryId === id || t.categoryParent === id); } // main category includes its sub-categories
+    if (q.country) items = items.filter((t) => t.effCountry === q.country);
+    if (q.month) items = items.filter((t) => t.date.slice(0, 7) === q.month);
+    if (q.trip) items = items.filter((t) => t.effTripId === Number(q.trip));
+    if (q.direction === "out") items = items.filter((t) => t.amountCents < 0);
+    if (q.direction === "in") items = items.filter((t) => t.amountCents > 0);
+    if (q.start) items = items.filter((t) => t.date >= q.start);
+    if (q.end) items = items.filter((t) => t.date <= q.end);
+    const offset = Math.max(0, Number(q.offset) || 0), limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
+    return c.json({ items: items.slice(offset, offset + limit), total: items.length, sumCents: items.reduce((a, t) => a + t.amountCents, 0) });
+  });
+
+  app.patch("/transactions/:id", async (c) => {
+    const id = idParam(c), b = await body(c);
+    const t = db.select().from(S.transactions).where(eq(S.transactions.id, id)).get();
+    if (!t) throw new HttpError(404, "No such transaction");
+    const set: Partial<typeof S.transactions.$inferInsert> = {};
+    if (b.clearCategory) Object.assign(set, { categoryId: null, categoryManual: true });
+    else if (b.categoryId !== undefined) Object.assign(set, { categoryId: Number(b.categoryId), categoryManual: true });
+    if (b.country !== undefined) {
+      if (b.country === "") set.countryManual = false;
+      else Object.assign(set, { country: String(b.country).toUpperCase(), countryManual: true });
+    }
+    if (b.tripId !== undefined) set.tripId = b.tripId ? Number(b.tripId) : null;
+    if (b.note !== undefined) set.note = String(b.note);
+    if (Object.keys(set).length) db.update(S.transactions).set(set).where(eq(S.transactions.id, id)).run();
+    if (b.country === "") redetectCountries();
+    return c.json({ ok: true });
+  });
+
+  app.put("/merchants", async (c) => {
+    const b = await body(c);
+    const merchant = str(b.merchant).trim(), domain = cleanDomain(str(b.domain));
+    if (!merchant) throw bad("Merchant is missing");
+    if (!domain) db.delete(S.merchantDomains).where(eq(S.merchantDomains.merchant, merchant)).run();
+    else if (!isValidDomain(domain)) throw bad("That doesn't look like a website, e.g. ah.nl");
+    else db.insert(S.merchantDomains).values({ merchant, domain }).onConflictDoUpdate({ target: S.merchantDomains.merchant, set: { domain } }).run();
+    return c.json({ domain });
+  });
+
+  app.get("/logo/:domain", async (c) => {
+    const domain = c.req.param("domain").toLowerCase();
+    const found = fetchLogo && isValidDomain(domain) ? await fetchLogo(domain) : null;
+    if (!found) return c.json({ detail: "No logo" }, 404);
+    return c.body(found.bytes as unknown as ArrayBuffer, 200, {
+      "Content-Type": found.type, "Cache-Control": "public, max-age=2592000",
+      "Content-Security-Policy": "default-src 'none'; sandbox", "X-Content-Type-Options": "nosniff",
+    });
+  });
+
+  // ---------------------------------------------------------------- categories & rules
+  app.get("/categories", (c) => {
+    const counts = new Map(db.select({ id: S.transactions.categoryId, n: sql<number>`count(*)` }).from(S.transactions).groupBy(S.transactions.categoryId).all().map((r) => [r.id, r.n]));
+    return c.json(allCategories().map((cat) => ({ ...cat, count: counts.get(cat.id) || 0 })));
+  });
+
+  function checkParent(catId: number | null, parentId: number | null): number | null {
+    if (parentId === null || parentId === undefined) return null;
+    if (parentId === catId) throw bad("A category can't be inside itself");
+    const p = db.select().from(S.categories).where(eq(S.categories.id, parentId)).get();
+    if (!p) throw bad("Unknown parent category");
+    if (p.parentId !== null) throw bad("Only one level of sub-categories is supported");
+    if (catId && db.select().from(S.categories).where(eq(S.categories.parentId, catId)).get()) throw bad("This category has its own sub-categories");
+    return parentId;
+  }
+  const categoryValues = (b: Record<string, any>, id: number | null) => {
+    const name = str(b.name).trim();
+    if (!name) throw bad("Give the category a name");
+    const kind = ["expense", "income", "transfer"].includes(b.kind) ? b.kind : "expense";
+    return { name, color: str(b.color, "#888888"), kind, fixed: !!b.fixed, icon: str(b.icon, "tag"), parentId: checkParent(id, b.parentId ?? null) };
+  };
+  app.post("/categories", async (c) => {
+    const v = categoryValues(await body(c), null);
+    if (db.select().from(S.categories).where(eq(S.categories.name, v.name)).get()) throw bad("A category with that name already exists");
+    return c.json({ id: db.insert(S.categories).values(v).returning({ id: S.categories.id }).get().id });
+  });
+  app.put("/categories/:id", async (c) => {
+    const id = idParam(c);
+    db.update(S.categories).set(categoryValues(await body(c), id)).where(eq(S.categories.id, id)).run();
+    return c.json({ ok: true });
+  });
+  app.delete("/categories/:id", (c) => {
+    const id = idParam(c);
+    db.transaction((tx) => {
+      tx.update(S.categories).set({ parentId: null }).where(eq(S.categories.parentId, id)).run();
+      tx.delete(S.categories).where(eq(S.categories.id, id)).run();
+    });
+    return c.json({ ok: true });
+  });
+
+  app.get("/rules", (c) => {
+    const cats = new Map(allCategories().map((x) => [x.id, x]));
+    const rows = allRules().map((r) => ({ ...r, category: cats.get(r.categoryId)?.name, color: cats.get(r.categoryId)?.color, icon: cats.get(r.categoryId)?.icon }));
+    return c.json(rows.sort((a, b) => Number(a.builtin) - Number(b.builtin) || b.priority - a.priority || a.id - b.id));
+  });
+  app.post("/rules", async (c) => {
+    const b = await body(c);
+    // user text is always matched literally (escaped), so a rule can never be a slow regular expression (ReDoS)
+    const pattern = rulePattern(str(b.pattern).slice(0, 200), true);
+    if (!pattern) throw bad("Pattern is empty");
+    if (!db.select().from(S.categories).where(eq(S.categories.id, Number(b.categoryId))).get()) throw bad("Unknown category");
+    const direction = ["any", "out", "in"].includes(b.direction) ? b.direction : "any";
+    db.insert(S.rules).values({ pattern, categoryId: Number(b.categoryId), direction, priority: 100, builtin: false, noCard: false }).run();
+    return c.json({ changed: b.applyNow === false ? 0 : recategorize() });
+  });
+  app.delete("/rules/:id", (c) => {
+    db.delete(S.rules).where(eq(S.rules.id, idParam(c))).run();
+    recategorize();
+    return c.json({ ok: true });
+  });
+  app.post("/rules/apply", (c) => c.json({ changed: recategorize() }));
+
+  // ---------------------------------------------------------------- overview
+  app.get("/years", (c) => c.json([...new Set(allTx().map((t) => t.date.slice(0, 4)))].sort().reverse()));
+  app.get("/summary", (c) => {
+    const v = views();
+    let { start, end } = c.req.query();
+    if (!start || !end) ({ start, end } = { ...defaultRange(v, today()), ...(start ? { start } : {}), ...(end ? { end } : {}) });
+    return c.json(buildSummary(v, allCategories(), start, end));
+  });
+  app.get("/countries", (c) => c.json(countryList()));
+
+  // ---------------------------------------------------------------- holidays
+  const tripValues = (b: Record<string, any>) => {
+    if (!str(b.name).trim()) throw bad("Give the holiday a name");
+    if (!isDate(b.startDate) || !isDate(b.endDate)) throw bad("Start and end dates are required");
+    if (b.endDate < b.startDate) throw bad("End date is before start date");
+    return { name: str(b.name).trim(), country: str(b.country).toUpperCase() || null, startDate: b.startDate, endDate: b.endDate, notes: str(b.notes) };
+  };
+  app.get("/trips", (c) => {
+    const v = views();
+    return c.json(allTrips().sort((a, b) => (a.startDate < b.startDate ? 1 : -1)).map((t) => tripTotals(t, v)));
+  });
+  app.get("/trips/suggestions", (c) => c.json(tripSuggestions(allTx(), allTrips(), home())));
+  app.post("/trips", async (c) => c.json({ id: db.insert(S.trips).values(tripValues(await body(c))).returning({ id: S.trips.id }).get().id }));
+  app.put("/trips/:id", async (c) => {
+    db.update(S.trips).set(tripValues(await body(c))).where(eq(S.trips.id, idParam(c))).run();
+    return c.json({ ok: true });
+  });
+  app.delete("/trips/:id", (c) => {
+    db.delete(S.trips).where(eq(S.trips.id, idParam(c))).run();
+    return c.json({ ok: true });
+  });
+
+  // ---------------------------------------------------------------- mortgage
+  /** Mortgage payments found in the bank files: transactions in the Mortgage category. */
+  const mortgagePayments = () => {
+    const mortgageCat = allCategories().find((x) => x.name === "Mortgage");
+    return mortgageCat ? allTx().filter((t) => t.categoryId === mortgageCat.id && t.amountCents < 0 && !t.transferId) : [];
+  };
+  const mortgageNow = () => {
+    const bankPaid: Record<string, number> = {};
+    for (const t of mortgagePayments()) bankPaid[t.date.slice(0, 7)] = (bankPaid[t.date.slice(0, 7)] || 0) - t.amountCents;
+    const pv = getSettings().property_value_cents;
+    return mortgageOverview(db.select().from(S.mortgageParts).all(), db.select().from(S.mortgageEvents).all(), today(), pv ? Number(pv) : null, bankPaid);
+  };
+  app.get("/mortgage", (c) => {
+    const o = mortgageNow();
+    // what the bank files show, also before any loan part is entered: who's paid, how much a month, since when
+    const pays = mortgagePayments().sort((a, b) => (a.date < b.date ? -1 : 1));
+    const lenders = new Map<string, number>();
+    for (const t of pays) { const k = merchantKey(t.counterparty, t.description) || t.counterparty; lenders.set(k, (lenders.get(k) || 0) + 1); }
+    const recent = pays.slice(-6).map((t) => -t.amountCents).sort((a, b) => a - b);
+    const bank = pays.length ? { count: pays.length, first: pays[0].date, last: pays[pays.length - 1].date, lender: [...lenders.entries()].sort((a, b) => b[1] - a[1])[0][0],
+      typicalCents: recent[Math.floor(recent.length / 2)], totalCents: pays.reduce((a, t) => a - t.amountCents, 0) } : null;
+    return c.json({ ...o, bank });
+  });
+  // ---------------------------------------------------------------- bank files → tax return
+  // Figures for the Taxes section worked out from the uploaded files (aids; annual statements stay the source).
+  const TAX_YEARS = [2021, 2022, 2023, 2024, 2025, 2026];
+  const taxYear = (v: unknown) => { const y = Number(v); if (!TAX_YEARS.includes(y)) throw bad("Tax years 2021–2026 only"); return y; };
+  type TaxState = { version?: number; years?: Record<string, Record<string, unknown>>; income?: Record<string, { me?: Record<string, unknown>; partner?: Record<string, unknown> }> };
+  const readTaxState = (): TaxState => {
+    const raw = db.get<{ value: string } | undefined>(sql`SELECT value FROM tax_kv WHERE key = 'state'`)?.value;
+    try { return raw ? JSON.parse(raw) as TaxState : {}; } catch { return {}; }
+  };
+  app.get("/insights/tax", (c) => {
+    const txs = allTx();
+    const years = TAX_YEARS.filter((y) => txs.some((t) => t.date.startsWith(`${y}-`) || t.date.startsWith(`${y - 1}-12`)));
+    const year = c.req.query("year") ? taxYear(c.req.query("year")) : years[years.length - 2] ?? years[years.length - 1] ?? TAX_YEARS[TAX_YEARS.length - 2];
+    const accounts = db.select().from(S.accounts).all() as Account[];
+    const balances = balancesOn(`${year}-01-01`, txs, accounts).filter((b) => b.kind === "bank" || b.kind === "savings" || b.cents !== null);
+    const counted = balances.filter((b) => b.cents !== null && (b.kind === "bank" || b.kind === "savings") && !accounts.find((a) => a.account === b.account)?.hidden);
+    const mortgage = db.select().from(S.mortgageParts).all().length ? mortgageInterestForYear(year, mortgageNow().months) : null;
+    const state = readTaxState();
+    return c.json({
+      year, years,
+      box3: { date: `${year}-01-01`, accounts: balances, totalCents: counted.reduce((a, b) => a + (b.cents as number), 0), inReturn: state.years?.[year]?.bank ?? "" },
+      mortgage: mortgage && { ...mortgage, inReturn: state.income?.[year]?.me?.interest ?? "" },
+      income: incomeByPayer(year, txs, allCategories()),
+      taxOffice: taxOfficeFlows(year, txs),
+    });
+  });
+  /** Puts a figure from the bank files into the tax return (the module's saved state), on request. */
+  app.post("/insights/tax/apply", async (c) => {
+    const b = await body(c);
+    const year = taxYear(b.year);
+    if (!["box3_bank", "mortgage_interest"].includes(b.field)) throw bad("Unknown field");
+    if (!Number.isInteger(b.cents) || b.cents < 0 || b.cents > 10_000_000_000) throw bad("Amount must be whole cents");
+    const state = readTaxState();
+    if (state.version !== undefined && state.version !== 2) throw new HttpError(409, "The tax section has a newer format; fill this in there.");
+    const value = centsToDecimal(b.cents);
+    const next: TaxState = { version: 2, years: {}, income: {}, ...state };
+    if (b.field === "box3_bank") next.years = { ...next.years, [year]: { ...(next.years?.[year] || {}), bank: value } };
+    else next.income = { ...next.income, [year]: { ...(next.income?.[year] || {}), me: { ...(next.income?.[year]?.me || {}), interest: value } } };
+    db.run(sql`INSERT INTO tax_kv (key, value) VALUES ('state', ${JSON.stringify(next)}) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
+    auth.event(c, "tax_figure_filled_from_bank", { year, field: b.field });
+    return c.json({ ok: true, value });
+  });
+
+  const partValues = (b: Record<string, any>): Omit<MortgagePart, "id"> => {
+    if (!["annuity", "linear", "interest_only"].includes(b.type)) throw bad("Unknown type");
+    if (!["term", "payment"].includes(b.extraMode ?? "term")) throw bad("Unknown extra repayment mode");
+    if (!isDate(b.startDate)) throw bad("First payment date is required");
+    const term = Number(b.termMonths);
+    if (!Number.isInteger(term) || term < 1 || term > 600) throw bad("Term must be 1–600 months");
+    const rate = Number(b.rateBp), relief = Number(b.taxReliefBp ?? 0);
+    if (!Number.isInteger(rate) || rate < 0 || rate > 5000) throw bad("Rate must be whole basis points (1.59% = 159)");
+    if (!Number.isInteger(relief) || relief < 0 || relief > 10000) throw bad("Tax relief must be whole basis points (40% = 4000)");
+    return { name: str(b.name, "Loan part").trim() || "Loan part", principalCents: reqCents(b.principalCents, "principalCents"), rateBp: rate, type: b.type,
+      startDate: b.startDate, termMonths: term, fixedUntil: isDate(b.fixedUntil) ? b.fixedUntil : null, extraMode: b.extraMode ?? "term", taxReliefBp: relief,
+      firstInterestCents: optCents(b.firstInterestCents, "firstInterestCents") };
+  };
+  app.post("/mortgage/parts", async (c) => c.json({ id: db.insert(S.mortgageParts).values(partValues(await body(c))).returning({ id: S.mortgageParts.id }).get().id }));
+  app.put("/mortgage/parts/:id", async (c) => {
+    db.update(S.mortgageParts).set(partValues(await body(c))).where(eq(S.mortgageParts.id, idParam(c))).run();
+    return c.json({ ok: true });
+  });
+  app.delete("/mortgage/parts/:id", (c) => {
+    db.delete(S.mortgageParts).where(eq(S.mortgageParts.id, idParam(c))).run();
+    return c.json({ ok: true });
+  });
+  app.post("/mortgage/events", async (c) => {
+    const b = await body(c);
+    if (!["extra", "rate", "note"].includes(b.type)) throw bad("Unknown event type");
+    if (!isDate(b.date)) throw bad("Date is required");
+    const ev: Omit<MortgageEvent, "id"> = { partId: Number(b.partId), date: b.date, type: b.type, note: str(b.note),
+      valueCents: b.type === "extra" ? reqCents(b.valueCents, "valueCents") : 0, rateBp: b.type === "rate" ? Number(b.rateBp) : 0 };
+    if (b.type === "rate" && (!Number.isInteger(ev.rateBp) || ev.rateBp < 0)) throw bad("Rate must be whole basis points");
+    if (b.type === "note" && !ev.note) throw bad("Write a note");
+    return c.json({ id: db.insert(S.mortgageEvents).values(ev).returning({ id: S.mortgageEvents.id }).get().id });
+  });
+  app.delete("/mortgage/events/:id", (c) => {
+    db.delete(S.mortgageEvents).where(eq(S.mortgageEvents.id, idParam(c))).run();
+    return c.json({ ok: true });
+  });
+
+  // ---------------------------------------------------------------- subscriptions
+  app.get("/subscriptions", (c) => {
+    const payers: Record<number, Record<string, string>> = {};
+    for (const p of db.select().from(S.subscriptionPayers).all()) (payers[p.subscriptionId] ||= {})[String(p.year)] = p.payer;
+    const year = +today().slice(0, 4);
+    const data = mergeSubscriptions(detectSubscriptions(views().filter((t) => t.amountCents < 0), today()), db.select().from(S.subscriptions).all() as Subscription[],
+      payers, getSettings().household_name || "Us", year);
+    const years = allTx().map((t) => +t.date.slice(0, 4));
+    const minY = Math.min(year - 2, ...years);
+    return c.json({ ...data, years: Array.from({ length: year + 4 - minY }, (_, k) => minY + k) });
+  });
+  app.put("/subscriptions", async (c) => {
+    const b = await body(c);
+    if (!(b.period in PERIODS)) throw bad("Unknown period");
+    const name = str(b.name).trim();
+    if (!name) throw bad("Give it a name");
+    const vals = { name, amountCents: optCents(b.amountCents, "amountCents"), period: b.period, payDay: str(b.payDay), notes: str(b.notes),
+      shared: !!b.shared, hidden: !!b.hidden, ended: !!b.ended };
+    let row = b.id ? db.select().from(S.subscriptions).where(eq(S.subscriptions.id, Number(b.id))).get()
+      : b.key ? db.select().from(S.subscriptions).where(eq(S.subscriptions.key, String(b.key))).get() : undefined;
+    if (row) db.update(S.subscriptions).set(vals).where(eq(S.subscriptions.id, row.id)).run();
+    else row = db.insert(S.subscriptions).values({ key: b.key ? String(b.key) : null, ...vals }).returning().get();
+    return c.json({ id: row!.id });
+  });
+  app.delete("/subscriptions/:id", (c) => {
+    db.delete(S.subscriptions).where(eq(S.subscriptions.id, idParam(c))).run();
+    return c.json({ ok: true });
+  });
+  app.put("/subscriptions/:id/payers", async (c) => {
+    const id = idParam(c), b = await body(c);
+    const year = Number(b.year), payer = str(b.payer).trim();
+    if (!Number.isInteger(year)) throw bad("Year is required");
+    const where = and(eq(S.subscriptionPayers.subscriptionId, id), eq(S.subscriptionPayers.year, year));
+    if (!payer) db.delete(S.subscriptionPayers).where(where).run();
+    else db.insert(S.subscriptionPayers).values({ subscriptionId: id, year, payer })
+      .onConflictDoUpdate({ target: [S.subscriptionPayers.subscriptionId, S.subscriptionPayers.year], set: { payer } }).run();
+    return c.json({ ok: true });
+  });
+
+  // ---------------------------------------------------------------- accounts & net worth
+  const accountsList = () => accountsInfo(allTx(), db.select().from(S.accounts).all() as Account[], db.select().from(S.imports).all() as ImportRecord[]);
+  app.get("/accounts", (c) => c.json(accountsList()));
+  app.put("/accounts", async (c) => {
+    const b = await body(c);
+    const account = str(b.account).trim();
+    if (!account) throw bad("Give the account a name");
+    if (!["bank", "savings", "investment", "other"].includes(b.kind ?? "bank")) throw bad("Unknown account type");
+    if ("name" in b && str(b.name).trim().length > 60) throw bad("Account name: 60 characters at most");
+    const manual = optCents(b.manualBalanceCents, "manualBalanceCents");
+    const vals = { name: str(b.name).trim(), kind: b.kind ?? "bank", manualBalanceCents: manual, manualDate: manual !== null ? today() : null, hidden: !!b.hidden };
+    // on an existing account only the fields sent are changed (naming an account after an upload keeps its other settings)
+    const set: Partial<typeof vals> = {};
+    if ("name" in b) set.name = vals.name;
+    if ("kind" in b) set.kind = vals.kind;
+    if ("manualBalanceCents" in b) { set.manualBalanceCents = vals.manualBalanceCents; set.manualDate = vals.manualDate; }
+    if ("hidden" in b) set.hidden = vals.hidden;
+    db.insert(S.accounts).values({ account, ...vals }).onConflictDoUpdate({ target: S.accounts.account, set: Object.keys(set).length ? set : { name: vals.name } }).run();
+    return c.json({ ok: true });
+  });
+  app.delete("/accounts/:account", (c) => {
+    db.delete(S.accounts).where(eq(S.accounts.account, c.req.param("account"))).run();
+    return c.json({ ok: true });
+  });
+  app.get("/networth", (c) => {
+    const parts = db.select().from(S.mortgageParts).all();
+    const pv = Number(getSettings().property_value_cents || 0);
+    const mortgageBalance = parts.length ? (mortgageOverview(parts, db.select().from(S.mortgageEvents).all(), today(), pv || null).totals.balanceCents as number) : 0;
+    return c.json(netWorth(accountsList(), pv, mortgageBalance));
+  });
+
+  // ---------------------------------------------------------------- settings
+  // ---------------------------------------------------------------- example data ("Show me an example")
+  // Only on an empty app; the data is marked so one click can remove all of it again.
+  app.post("/example/start", (c) => {
+    if (allTx().length) throw new HttpError(409, "Example data can only be loaded into an empty app.");
+    db.insert(S.settings).values({ key: "example_data", value: "1" }).onConflictDoUpdate({ target: S.settings.key, set: { value: "1" } }).run();
+    return c.json({ ok: true });
+  });
+  app.delete("/example", auth.requireRecentAuth, (c) => {
+    if (getSettings().example_data !== "1") throw new HttpError(409, "There is no example data to remove.");
+    db.transaction((tx) => {
+      for (const t of [S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories])
+        tx.delete(t).run();
+      tx.delete(S.settings).where(eq(S.settings.key, "example_data")).run();
+      tx.update(S.settings).set({ value: "" }).where(eq(S.settings.key, "property_value_cents")).run();
+    });
+    seed(db); // default categories and rules back
+    auth.event(c, "example_data_removed");
+    return c.json({ ok: true });
+  });
+
+  app.get("/settings", (c) => c.json({ ...getSettings(), transaction_count: allTx().length }));
+  app.put("/settings", async (c) => {
+    const b = await body(c);
+    if ("home_country" in b && !(typeof b.home_country === "string" && countryList().some((x) => x.code === b.home_country))) throw bad("Unknown country");
+    if ("household_name" in b && !(typeof b.household_name === "string" && b.household_name.length <= 60)) throw bad("Household name: 60 characters at most");
+    for (const k of ["home_country", "household_name"]) if (k in b) db.insert(S.settings).values({ key: k, value: String(b[k]) }).onConflictDoUpdate({ target: S.settings.key, set: { value: String(b[k]) } }).run();
+    if ("property_value_cents" in b) {
+      const v = optCents(b.property_value_cents, "property_value_cents");
+      db.insert(S.settings).values({ key: "property_value_cents", value: v === null ? "" : String(v) }).onConflictDoUpdate({ target: S.settings.key, set: { value: v === null ? "" : String(v) } }).run();
+    }
+    if ("home_country" in b) redetectCountries();
+    auth.event(c, "settings_changed", { fields: Object.keys(b).filter((k) => ["home_country", "household_name", "property_value_cents"].includes(k)) });
+    return c.json({ ok: true });
+  });
+
+  // ---------------------------------------------------------------- export (CSV per table, JSON of everything)
+  // CSV export: quote when needed, and prefix cells that spreadsheets would run as a formula (= + - @, tab, CR) with '
+  const csvCell = (v: unknown) => {
+    let s = v === null || v === undefined ? "" : String(v);
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\n;\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const toCsv = (header: string[], rows: unknown[][]) => [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+  const tableExports: Record<string, () => string> = {
+    transactions: () => {
+      const v = views().reverse();
+      return toCsv(["id", "date", "account", "amount", "amount_cents", "currency", "counterparty", "counter_iban", "description", "category", "country", "trip_id", "transfer_id", "balance_cents", "note"],
+        v.map((t) => [t.id, t.date, t.account, centsToDecimal(t.amountCents), t.amountCents, t.currency, t.counterparty, t.counterIban, t.description, t.category ?? "", t.effCountry, t.tripId ?? "", t.transferId ?? "", t.balanceCents ?? "", t.note]));
+    },
+    categories: () => toCsv(["id", "name", "color", "kind", "fixed", "icon", "parent_id"], allCategories().map((x) => [x.id, x.name, x.color, x.kind, x.fixed, x.icon, x.parentId ?? ""])),
+    rules: () => toCsv(["id", "pattern", "category_id", "direction", "priority", "builtin", "no_card"], allRules().map((r) => [r.id, r.pattern, r.categoryId, r.direction, r.priority, r.builtin, r.noCard])),
+    accounts: () => toCsv(["account", "name", "kind", "balance", "balance_cents", "balance_date", "balance_source", "hidden"],
+      accountsList().map((a) => [a.account, a.name, a.kind, a.balanceCents === null ? "" : centsToDecimal(a.balanceCents), a.balanceCents ?? "", a.balanceDate ?? "", a.balanceSource ?? "", a.hidden])),
+    trips: () => toCsv(["id", "name", "country", "start_date", "end_date", "notes"], allTrips().map((t) => [t.id, t.name, t.country ?? "", t.startDate, t.endDate, t.notes])),
+    mortgage_parts: () => toCsv(["id", "name", "principal_cents", "rate_bp", "type", "start_date", "term_months", "fixed_until", "extra_mode", "tax_relief_bp", "first_interest_cents"],
+      db.select().from(S.mortgageParts).all().map((p) => [p.id, p.name, p.principalCents, p.rateBp, p.type, p.startDate, p.termMonths, p.fixedUntil ?? "", p.extraMode, p.taxReliefBp, p.firstInterestCents ?? ""])),
+    mortgage_events: () => toCsv(["id", "part_id", "date", "type", "value_cents", "rate_bp", "note"], db.select().from(S.mortgageEvents).all().map((e) => [e.id, e.partId, e.date, e.type, e.valueCents, e.rateBp, e.note])),
+    subscriptions: () => toCsv(["id", "key", "name", "amount_cents", "period", "pay_day", "notes", "shared", "hidden", "ended"],
+      db.select().from(S.subscriptions).all().map((s) => [s.id, s.key ?? "", s.name, s.amountCents ?? "", s.period, s.payDay, s.notes, s.shared, s.hidden, s.ended])),
+  };
+  app.get("/export/:table{[a-z_]+\\.csv}", (c) => {
+    const table = c.req.param("table").replace(/\.csv$/, "");
+    const make = Object.hasOwn(tableExports, table) ? tableExports[table] : undefined;
+    if (!make) throw new HttpError(404, "Unknown table");
+    auth.event(c, "data_exported", { table });
+    return c.body(make(), 200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${table}.csv"` });
+  });
+  app.get("/export/all.json", (c) => {
+    auth.event(c, "data_exported", { table: "all" });
+    const dump = {
+      format: "my-finances-export", version: 1, exportedAt: new Date().toISOString(), moneyUnit: "cents", rateUnit: "basis points",
+      settings: getSettings(), accounts: db.select().from(S.accounts).all(), categories: allCategories(), rules: allRules(),
+      imports: db.select().from(S.imports).all(), transactions: allTx(), trips: allTrips(), merchantDomains: db.select().from(S.merchantDomains).all(),
+      mortgageParts: db.select().from(S.mortgageParts).all(), mortgageEvents: db.select().from(S.mortgageEvents).all(),
+      subscriptions: db.select().from(S.subscriptions).all(), subscriptionPayers: db.select().from(S.subscriptionPayers).all(),
+    };
+    return c.body(JSON.stringify(dump, null, 2), 200, { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="my-finances-${today()}.json"` });
+  });
+
+  return app;
+}

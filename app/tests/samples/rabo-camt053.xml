@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>RABO-2025-08</MsgId><CreDtTm>2025-09-01T00:00:00</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>RABO-1</Id>
+      <Acct><Id><IBAN>NL44RABO0123456789</IBAN></Id><Ccy>EUR</Ccy><Svcr><FinInstnId><BIC>RABONL2U</BIC></FinInstnId></Svcr></Acct>
+      <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">1059.57</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2025-08-31</Dt></Dt></Bal>
+      <Ntry>
+        <Amt Ccy="EUR">23.45</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2025-08-02</Dt></BookgDt>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Jumbo Utrecht</Nm></Cdtr></RltdPties>
+          <RmtInf><Ustrd>Betaalautomaat 12:01 pasnr. 001</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">55.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2025-08-10</Dt></BookgDt>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Taverna Mykonos&gt;MYKONOS GRC</Nm></Cdtr></RltdPties>
+          <RmtInf><Ustrd>Betaalautomaat 20:15 pasnr. 001</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">120.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2025-08-15</Dt></BookgDt>
+        <NtryDtls>
+          <TxDtls><AmtDtls><TxAmt><Amt Ccy="EUR">89.99</Amt></TxAmt></AmtDtls>
+            <RltdPties><Cdtr><Nm>Vattenfall Klantenservice N.V.</Nm></Cdtr><CdtrAcct><Id><IBAN>NL55INGB0000000001</IBAN></Id></CdtrAcct></RltdPties>
+            <RmtInf><Ustrd>Termijnbedrag energie</Ustrd></RmtInf></TxDtls>
+          <TxDtls><AmtDtls><TxAmt><Amt Ccy="EUR">30.01</Amt></TxAmt></AmtDtls>
+            <RltdPties><Cdtr><Nm>Waternet</Nm></Cdtr><CdtrAcct><Id><IBAN>NL55INGB0000000004</IBAN></Id></CdtrAcct></RltdPties>
+            <RmtInf><Ustrd>Waterkosten</Ustrd></RmtInf></TxDtls>
+        </NtryDtls>
+        <AddtlNtryInf>Incasso batch</AddtlNtryInf>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

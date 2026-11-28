@@ -1,0 +1,175 @@
+/**
+ * Drizzle schema. Every money column is an INTEGER number of cents (`*_cents`);
+ * interest rates and tax relief are INTEGER basis points (1.59% = 159).
+ * Migrations in ../../drizzle are generated from this file with `npm run db:generate`.
+ */
+import { blob, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+
+export const categories = sqliteTable("categories", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  color: text("color").notNull().default("#888888"),
+  kind: text("kind", { enum: ["expense", "income", "transfer"] }).notNull().default("expense"),
+  fixed: integer("fixed", { mode: "boolean" }).notNull().default(false),
+  icon: text("icon").notNull().default("tag"),
+  parentId: integer("parent_id"),
+});
+
+export const rules = sqliteTable("rules", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  pattern: text("pattern").notNull(),
+  categoryId: integer("category_id").notNull().references(() => categories.id, { onDelete: "cascade" }),
+  direction: text("direction", { enum: ["any", "out", "in"] }).notNull().default("any"),
+  priority: integer("priority").notNull().default(0),
+  builtin: integer("builtin", { mode: "boolean" }).notNull().default(false),
+  noCard: integer("no_card", { mode: "boolean" }).notNull().default(false),
+});
+
+export const imports = sqliteTable("imports", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  filename: text("filename").notNull().default(""),
+  bank: text("bank").notNull().default(""),
+  importedAt: text("imported_at").notNull(),
+  added: integer("added").notNull().default(0),
+  skipped: integer("skipped").notNull().default(0),
+});
+
+export const trips = sqliteTable("trips", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  country: text("country"),
+  startDate: text("start_date").notNull(),
+  endDate: text("end_date").notNull(),
+  notes: text("notes").notNull().default(""),
+});
+
+export const transactions = sqliteTable("transactions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  importId: integer("import_id").references(() => imports.id, { onDelete: "cascade" }),
+  account: text("account").notNull().default(""),
+  date: text("date").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  currency: text("currency").notNull().default("EUR"),
+  counterparty: text("counterparty").notNull().default(""),
+  counterIban: text("counter_iban").notNull().default(""),
+  description: text("description").notNull().default(""),
+  foreignAmountCents: integer("foreign_amount_cents"),
+  foreignCurrency: text("foreign_currency"),
+  categoryId: integer("category_id").references(() => categories.id, { onDelete: "set null" }),
+  categoryManual: integer("category_manual", { mode: "boolean" }).notNull().default(false),
+  country: text("country"),
+  countryManual: integer("country_manual", { mode: "boolean" }).notNull().default(false),
+  tripId: integer("trip_id").references(() => trips.id, { onDelete: "set null" }),
+  note: text("note").notNull().default(""),
+  transferId: integer("transfer_id"),
+  balanceCents: integer("balance_cents"),
+  pos: integer("pos").notNull().default(0),
+  hash: text("hash").notNull().unique(),
+}, (t) => [index("ix_transactions_date").on(t.date), index("ix_transactions_account").on(t.account)]);
+
+export const accounts = sqliteTable("accounts", {
+  account: text("account").primaryKey(),
+  name: text("name").notNull().default(""),
+  kind: text("kind", { enum: ["bank", "savings", "investment", "other"] }).notNull().default("bank"),
+  manualBalanceCents: integer("manual_balance_cents"),
+  manualDate: text("manual_date"),
+  hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+});
+
+export const merchantDomains = sqliteTable("merchant_domains", {
+  merchant: text("merchant").primaryKey(),
+  domain: text("domain").notNull(),
+});
+
+export const mortgageParts = sqliteTable("mortgage_parts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  principalCents: integer("principal_cents").notNull(),
+  rateBp: integer("rate_bp").notNull(),
+  type: text("type", { enum: ["annuity", "linear", "interest_only"] }).notNull().default("annuity"),
+  startDate: text("start_date").notNull(),
+  termMonths: integer("term_months").notNull().default(360),
+  fixedUntil: text("fixed_until"),
+  extraMode: text("extra_mode", { enum: ["term", "payment"] }).notNull().default("term"),
+  taxReliefBp: integer("tax_relief_bp").notNull().default(0),
+  firstInterestCents: integer("first_interest_cents"),
+});
+
+export const mortgageEvents = sqliteTable("mortgage_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  partId: integer("part_id").notNull().references(() => mortgageParts.id, { onDelete: "cascade" }),
+  date: text("date").notNull(),
+  type: text("type", { enum: ["extra", "rate", "note"] }).notNull(),
+  valueCents: integer("value_cents").notNull().default(0),
+  rateBp: integer("rate_bp").notNull().default(0),
+  note: text("note").notNull().default(""),
+});
+
+export const subscriptions = sqliteTable("subscriptions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  key: text("key").unique(),
+  name: text("name").notNull(),
+  amountCents: integer("amount_cents"),
+  period: text("period", { enum: ["weekly", "monthly", "quarterly", "yearly"] }).notNull().default("monthly"),
+  payDay: text("pay_day").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  shared: integer("shared", { mode: "boolean" }).notNull().default(false),
+  hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+  ended: integer("ended", { mode: "boolean" }).notNull().default(false),
+});
+
+export const subscriptionPayers = sqliteTable("subscription_payers", {
+  subscriptionId: integer("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "cascade" }),
+  year: integer("year").notNull(),
+  payer: text("payer").notNull(),
+}, (t) => [primaryKey({ columns: [t.subscriptionId, t.year] })]);
+
+// Dutch Tax Helper module (@alexandre/dutch-tax-module): its figures as JSON per key, and uploaded documents.
+export const taxKv = sqliteTable("tax_kv", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+export const taxBlobs = sqliteTable("tax_blobs", {
+  id: text("id").primaryKey(),
+  bytes: blob("bytes", { mode: "buffer" }).notNull(),
+});
+
+// ---------------------------------------------------------------- the app's own login (CLAUDE.md U-06, A07)
+/** The one household account. password_hash is Argon2id (encoded string). */
+export const authUser = sqliteTable("auth_user", {
+  id: integer("id").primaryKey(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: text("created_at").notNull(),
+  passwordChangedAt: text("password_changed_at").notNull(),
+});
+/** Recovery codes (A07-7): SHA-256 of 128-bit random codes, single use. */
+export const authRecoveryCodes = sqliteTable("auth_recovery_codes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  codeHash: text("code_hash").notNull().unique(),
+  usedAt: text("used_at"),
+  createdAt: text("created_at").notNull(),
+});
+/** Sessions (A07-3): only the SHA-256 of the cookie token is stored. Times in epoch milliseconds. */
+export const authSessions = sqliteTable("auth_sessions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  tokenHash: text("token_hash").notNull().unique(),
+  createdAt: integer("created_at").notNull(),
+  lastSeenAt: integer("last_seen_at").notNull(),
+  reauthAt: integer("reauth_at"),
+  ip: text("ip").notNull().default(""),
+  userAgent: text("user_agent").notNull().default(""),
+});
+/** Security events (A09-1, A09-4): shown under Settings → Security; the newest 1000 are kept. */
+export const securityEvents = sqliteTable("security_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  at: text("at").notNull(),
+  event: text("event").notNull(),
+  ip: text("ip").notNull().default(""),
+  requestId: text("request_id").notNull().default(""),
+  detail: text("detail").notNull().default(""),
+}, (t) => [index("security_events_at").on(t.at)]);

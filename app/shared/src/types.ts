@@ -1,0 +1,150 @@
+/** Types shared by the server (Hono) and the web app (React). All money is in integer cents. */
+import type { Cents } from "./money";
+
+export type CategoryKind = "expense" | "income" | "transfer";
+export type Direction = "any" | "out" | "in";
+export type AccountKind = "bank" | "savings" | "investment" | "other";
+export type MortgageType = "annuity" | "linear" | "interest_only";
+export type ExtraMode = "term" | "payment";
+export type Period = "weekly" | "monthly" | "quarterly" | "yearly";
+
+export interface Account {
+  account: string;            // IBAN / account name from the bank files, or a name you made up
+  name: string;
+  kind: AccountKind;
+  hidden: boolean;            // left out of net worth
+  manualBalanceCents: Cents | null;
+  manualDate: string | null;
+}
+
+export interface AccountInfo extends Account {
+  count: number;
+  first: string | null;
+  last: string | null;
+  transfers: number;
+  balanceCents: Cents | null;
+  balanceDate: string | null;
+  balanceSource: "bank file" | "entered by you" | null;
+  hasTransactions: boolean;
+}
+
+export interface Category {
+  id: number;
+  name: string;
+  color: string;
+  kind: CategoryKind;
+  fixed: boolean;             // fixed costs are left out of holiday totals
+  icon: string;
+  parentId: number | null;    // e.g. Energy belongs to Utilities
+}
+
+export interface Rule {
+  id: number;
+  pattern: string;            // regular expression, matched case-insensitively
+  categoryId: number;
+  direction: Direction;
+  priority: number;           // your own rules 100, built-ins 0
+  builtin: boolean;
+  noCard: boolean;            // skip payments at a card terminal (bills aren't paid at a till)
+}
+
+export interface Transaction {
+  id: number;
+  importId: number | null;
+  account: string;
+  date: string;               // YYYY-MM-DD
+  amountCents: Cents;         // negative = money out
+  currency: string;
+  counterparty: string;
+  counterIban: string;
+  description: string;
+  foreignAmountCents: Cents | null;
+  foreignCurrency: string | null;
+  categoryId: number | null;
+  categoryManual: boolean;
+  country: string | null;     // ISO2; null = home / not detected
+  countryManual: boolean;
+  tripId: number | null;      // linked by hand
+  note: string;
+  transferId: number | null;  // the matching transaction on your other account
+  balanceCents: Cents | null; // account balance after this transaction, when the file has it
+  pos: number;                // order within the file, oldest first
+  hash: string;
+}
+
+/** A transaction as the API returns it: with category info, effective country/trip and merchant. */
+export interface TransactionView extends Transaction {
+  category: string | null;
+  categoryColor: string | null;
+  categoryKind: CategoryKind | null;
+  categoryFixed: boolean;
+  categoryIcon: string | null;
+  categoryParent: number | null;
+  effTripId: number | null;
+  effCountry: string;
+  merchant: string;
+  logoDomain: string | null;
+}
+
+export interface Trip { id: number; name: string; country: string | null; startDate: string; endDate: string; notes: string }
+
+export interface MortgagePart {
+  id: number;
+  name: string;
+  principalCents: Cents;
+  rateBp: number;             // yearly interest in basis points: 1.59% = 159
+  type: MortgageType;
+  startDate: string;          // first payment
+  termMonths: number;
+  fixedUntil: string | null;
+  extraMode: ExtraMode;
+  taxReliefBp: number;        // share of interest you get back: 40% = 4000
+  firstInterestCents: Cents | null;
+}
+
+export interface MortgageEvent {
+  id: number;
+  partId: number;
+  date: string;
+  type: "extra" | "rate" | "note";
+  valueCents: Cents;          // extra repayment in cents (type extra)
+  rateBp: number;             // new rate (type rate)
+  note: string;
+}
+
+export interface Subscription {
+  id: number;
+  key: string | null;         // merchant key of one found in the bank data; null = added by hand
+  name: string;
+  amountCents: Cents | null;
+  period: Period;
+  payDay: string;
+  notes: string;
+  shared: boolean;
+  hidden: boolean;
+  ended: boolean;
+}
+
+export interface ImportRecord { id: number; filename: string; bank: string; importedAt: string; added: number; skipped: number }
+
+export interface Settings { home_country: string; currency: string; property_value_cents: string; household_name: string }
+
+/** One transaction read from a bank file, before it is stored. */
+export interface ParsedTransaction {
+  date: string;
+  amountCents: Cents;
+  counterparty: string;
+  description: string;
+  account: string;
+  counterIban: string;
+  currency: string;
+  foreignAmountCents: Cents | null;
+  foreignCurrency: string | null;
+  balanceCents: Cents | null;
+}
+
+export interface ColumnMapping {
+  header_row?: number;
+  date?: string; amount?: string; debit?: string; credit?: string;
+  description?: string; counterparty?: string; currency?: string;
+}

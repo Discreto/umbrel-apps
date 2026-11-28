@@ -1,0 +1,27 @@
+{
+  "name": "@finances/server",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "DATA_DIR=./data-dev tsx watch src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/server.mjs --external:better-sqlite3 --banner:js=\"import{createRequire as __cr}from'module';const require=__cr(import.meta.url);\"",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@alexandre/dutch-tax-module": "file:../vendor/alexandre-dutch-tax-module-1.0.0.tgz",
+    "@finances/shared": "*",
+    "@hono/node-server": "^2.1.11",
+    "better-sqlite3": "^11.7.0",
+    "drizzle-orm": "^0.45.4",
+    "hash-wasm": "^4.13.0",
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.10.2",
+    "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.19.2"
+  }
+}

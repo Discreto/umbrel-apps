@@ -1,0 +1,35 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      # <app-id>_<service-name>_1
+      APP_HOST: alexandre-finances_web_1
+      APP_PORT: 8000
+      # Umbrel's login stays on (defence in depth); the app also has its own login (CLAUDE.md U-05, U-06)
+
+  web:
+    # Pin as tag@digest (CLAUDE.md U-03). The build workflow prints the digest in its summary;
+    # replace the placeholder below with it before publishing.
+    image: ghcr.io/discreto/my-finances:0.7.0@sha256:REPLACE_WITH_DIGEST_FROM_THE_BUILD_SUMMARY
+    user: "1000:1000"
+    init: true
+    restart: on-failure
+    environment:
+      DATA_DIR: /data
+      # Per-install key for encrypting secrets at rest, from exports.sh (derive_entropy, U-09)
+      SECRET_KEY: ${APP_ALEXANDRE_FINANCES_SECRET_KEY}
+      NETWORK_IP: ${NETWORK_IP}
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+    # Hardening (U-07, U-12): no extra rights, read-only root filesystem, limits for a Raspberry Pi 4/5
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.5
+    pids_limit: 200

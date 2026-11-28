@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)", "Read(./.env.*)", "Read(./**/secrets/**)",
+      "Bash(git push --force:*)", "Bash(git commit --no-verify:*)",
+      "Bash(curl * | sh)", "Bash(rm -rf /*)"
+    ]
+  }
+}

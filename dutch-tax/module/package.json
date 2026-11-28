@@ -1,0 +1,34 @@
+{
+  "name": "@alexandre/dutch-tax-module",
+  "version": "1.0.0",
+  "description": "Dutch Tax Helper as a module: React screens plus a Hono API router, with storage supplied by the host app. Built for My Finances.",
+  "type": "module",
+  "license": "MIT",
+  "files": ["dist", "styles.css", "README.md"],
+  "exports": {
+    ".": { "types": "./dist/web.d.ts", "import": "./dist/web.js" },
+    "./server": { "types": "./dist/server.d.ts", "import": "./dist/server.js" },
+    "./styles.css": "./styles.css"
+  },
+  "sideEffects": ["*.css"],
+  "scripts": {
+    "build": "node build.mjs",
+    "pack": "node build.mjs && mkdir -p ../dist-module && npm pack --pack-destination ../dist-module"
+  },
+  "peerDependencies": {
+    "class-variance-authority": ">=0.7",
+    "clsx": ">=2",
+    "hono": ">=4.6",
+    "lucide-react": ">=1",
+    "radix-ui": ">=1.4",
+    "react": ">=19",
+    "react-dom": ">=19",
+    "sonner": ">=2",
+    "tailwind-merge": ">=3"
+  },
+  "peerDependenciesMeta": {
+    "react": { "optional": true }, "react-dom": { "optional": true }, "lucide-react": { "optional": true },
+    "radix-ui": { "optional": true }, "sonner": { "optional": true }, "clsx": { "optional": true },
+    "tailwind-merge": { "optional": true }, "class-variance-authority": { "optional": true }
+  }
+}

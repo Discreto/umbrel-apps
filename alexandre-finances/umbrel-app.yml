@@ -1,0 +1,53 @@
+manifestVersion: 1
+id: alexandre-finances
+storage:
+  dataRoot: data
+category: finance
+name: My Finances
+version: "0.7.0"
+tagline: Bank uploads, spending by category and country, your mortgage and your taxes
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-finances/icon.svg
+description: >-
+  On first launch you create the app's own password and get recovery codes. The app
+  stays protected by that password even if you turn off "Require Umbrel login" or open it
+  over Tor or from another device on your network. There is no email reset: keep the
+  recovery codes somewhere safe.
+
+
+  A private personal-finance app that runs on your Umbrel.
+  Upload exports from your bank (CAMT.053 XML or CSV from ING, Rabobank, ABN AMRO, Revolut and others),
+  and your spending is categorized automatically. Teach it with one-click rules.
+  See spending per country and per holiday, with trips suggested from card payments
+  abroad. Track your mortgage: remaining balance, monthly payment, interest, extra
+  repayments and rate changes. Check your Dutch income tax in the Taxes section.
+
+
+  Your data stays on your Umbrel. The only outside connections are merchant websites (for
+  logos) and, only if you add your own key, the Anthropic API to read tax documents.
+releaseNotes: >-
+  Your bank files are now used across the app: name accounts as you upload, see your
+  mortgage payments next to the schedule, and take 1 January balances and mortgage
+  interest into the Taxes section with one click. Also in 0.6.0: the app's own login.
+
+developer: Alexandre
+website: https://github.com/Discreto/umbrel-apps
+dependencies: []
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+
+port: 8742
+gallery:
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-finances/gallery/1.jpg
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-finances/gallery/2.jpg
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-finances/gallery/3.jpg
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+# Merchant logos are downloaded again when missing; everything else in data/ is backed up (U-15)
+backupIgnore:
+  - data/logos/*
+
+submitter: Alexandre
+submission: https://github.com/Discreto/umbrel-apps

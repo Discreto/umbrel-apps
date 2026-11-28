@@ -1,0 +1,89 @@
+import type { Summary, TripTotal } from "@finances/shared";
+import { Luggage, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { BarList, ConfirmButton, Field, Flag, FormGrid, FormPanel, Icon, PageHeader, Section, financeChartPalette } from "@/components/finance";
+import { api } from "@/lib/api";
+import { useData } from "@/lib/data";
+import { dateLabel, money } from "@/lib/format";
+import { useNav } from "@/lib/router";
+import { useToast } from "@/lib/toast";
+
+interface Suggestion { name: string; country: string; startDate: string; endDate: string; count: number; spentCents: number; countries: { code: string; count: number }[] }
+
+export default function Holidays() {
+  const { catByName, countries, settings, reload } = useData();
+  const { go } = useNav();
+  const toast = useToast();
+  const [data, setData] = useState<{ trips: TripTotal[]; sugg: Suggestion[]; all: Summary } | null>(null);
+  const [form, setForm] = useState<Partial<TripTotal> | null>(null);
+  const load = async () => {
+    const [trips, sugg, all] = await Promise.all([api("/trips"), api("/trips/suggestions"), api("/summary?start=1900-01-01&end=2999-12-31")]);
+    setData({ trips, sugg, all });
+  };
+  useEffect(() => { load(); }, []);
+  if (!data) return null;
+  const abroad = data.all.byCountry.filter((c) => c.code !== settings.home_country);
+  const catColor = (n: string) => catByName(n)?.color || "#71717b";
+  const save = async () => {
+    const f = form!;
+    if (!f.name || !f.startDate || !f.endDate) return toast("Name and dates are required", true);
+    try {
+      await api(f.id ? `/trips/${f.id}` : "/trips", { method: f.id ? "PUT" : "POST", json: { name: f.name, country: f.country || "", startDate: f.startDate, endDate: f.endDate } });
+      toast("Holiday saved"); setForm(null); await reload(); load();
+    } catch (e) { toast((e as Error).message, true); }
+  };
+  return (
+    <>
+      <PageHeader title="Holidays & countries" action={<Button onClick={() => setForm({ name: "", country: "", startDate: "", endDate: "" })}><Plus />Add holiday</Button>}
+        description="A holiday is a date range. Spending in those dates counts towards it (fixed costs like your mortgage are left out). Flights or hotels booked earlier can be linked from the transaction." />
+      <div className="flex flex-col gap-4">
+        {form && <FormPanel title={form.id ? "Edit holiday" : "New holiday"} onClose={() => setForm(null)}
+          footer={<><Button variant="ghost" onClick={() => setForm(null)}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+          <FormGrid>
+            <Field label="Name" className="sm:col-span-2"><Input type="text" value={form.name || ""} placeholder="e.g. Lisbon summer" onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <Field label="From"><Input type="date" value={form.startDate || ""} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></Field>
+            <Field label="To"><Input type="date" value={form.endDate || ""} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></Field>
+            <Field label="Country" className="sm:col-span-2"><NativeSelect value={form.country || ""} onChange={(e) => setForm({ ...form, country: e.target.value })}>
+              <NativeSelectOption value="">Several / not set</NativeSelectOption>{countries.map((c) => <NativeSelectOption key={c.code} value={c.code}>{c.name}</NativeSelectOption>)}</NativeSelect></Field>
+          </FormGrid>
+        </FormPanel>}
+        {data.sugg.length > 0 && <Section title="Found in your bank data" description="Card payments abroad close together. Add them as holidays with one tap.">
+          <div className="flex flex-col divide-y">{data.sugg.map((s, i) => <div key={i} className="sugg flex items-center gap-4 py-3 first:pt-0 last:pb-0"><Flag code={s.country} size="big" />
+            <div className="min-w-0 flex-1"><div className="font-medium">{s.name}</div><div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">{dateLabel(s.startDate)} – {dateLabel(s.endDate)} · {s.count} payments · {money(s.spentCents)}
+              {s.countries.length > 1 && <> · {s.countries.map((c) => <Flag key={c.code} code={c.code} size="small" />)}</>}</div></div>
+            <Button size="sm" variant="outline" onClick={async () => { await api("/trips", { method: "POST", json: { name: s.name, country: s.country, startDate: s.startDate, endDate: s.endDate } }); toast("Holiday added"); await reload(); load(); }}><Plus />Add</Button></div>)}</div>
+        </Section>}
+        {data.trips.length ? <div className="grid gap-4 lg:grid-cols-2">{data.trips.map((t) => <Card key={t.id} className="trip gap-4"><CardContent className="flex flex-col gap-4">
+          <div className="flex items-start gap-4">
+            {t.country ? <Flag code={t.country} size="huge" /> : <span className="flex size-10 items-center justify-center rounded-md bg-muted"><Luggage className="size-5 text-muted-foreground" /></span>}
+            <div className="min-w-0 flex-1"><div className="trip-title text-lg leading-tight font-medium">{t.name}</div>
+              <div className="text-sm text-muted-foreground">{dateLabel(t.startDate)} – {dateLabel(t.endDate)} · {t.days} days{t.countryName ? ` · ${t.countryName}` : ""}</div></div>
+            <div className="trip-total privacy-sensitive text-right"><div className="text-lg font-medium tabular-nums">{money(t.totalCents, true)}</div><div className="text-xs text-muted-foreground tabular-nums">{money(t.perDayCents, true)}/day</div></div>
+          </div>
+          {t.totalCents > 0 && <div className="space-y-2">
+            <div className="trip-cats flex h-2 gap-0.5 overflow-hidden rounded-full">{t.byCategory.map((c) => <div key={c.name} title={c.name} className="h-full first:rounded-l-full last:rounded-r-full" style={{ width: `${(c.amountCents / t.totalCents) * 100}%`, background: catColor(c.name) }} />)}</div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">{t.byCategory.slice(0, 5).map((c) => <span key={c.name} className="inline-flex items-center gap-1.5">
+              <span style={{ color: catColor(c.name) }} className="inline-flex"><Icon name={catByName(c.name)?.icon || "circle-help"} size={13} /></span>{c.name} <span className="privacy-sensitive tabular-nums text-foreground">{money(c.amountCents, true)}</span></span>)}</div>
+          </div>}
+          <div className="flex flex-wrap gap-1 border-t pt-3">
+            <Button size="sm" variant="outline" onClick={() => go("transactions", { trip: String(t.id) })}>Transactions</Button>
+            <Button size="sm" variant="ghost" onClick={() => setForm(t)}>Edit</Button>
+            <ConfirmButton confirmText="Sure?" onConfirm={async () => { await api(`/trips/${t.id}`, { method: "DELETE" }); toast("Holiday deleted"); await reload(); load(); }}>Delete</ConfirmButton>
+          </div>
+        </CardContent></Card>)}</div>
+          : <Card><Empty><EmptyHeader><EmptyMedia variant="icon"><Luggage /></EmptyMedia><EmptyTitle>No holidays yet</EmptyTitle>
+            <EmptyDescription>Add one, or upload bank files with card payments abroad and I'll suggest them.</EmptyDescription></EmptyHeader></Empty></Card>}
+        <Section title="All-time spending abroad">
+          {abroad.length ? <BarList totalCents={abroad.reduce((a, c) => a + c.amountCents, 0)} items={abroad.map((c) => ({
+            key: c.code, amountCents: c.amountCents, color: financeChartPalette[0], label: <><Flag code={c.code} /><span>{c.name}</span></>, onClick: () => go("transactions", { country: c.code }),
+          }))} /> : <p className="text-sm text-muted-foreground">Nothing abroad yet.</p>}
+        </Section>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,40 @@
+manifestVersion: 1
+id: alexandre-dutch-tax
+name: Dutch Tax Helper
+tagline: Check your Dutch income tax for 2021–2026 and correct earlier years
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-dutch-tax/icon.svg
+category: finance
+version: "3.0.0"
+port: 8631
+description: >-
+  Estimate your whole Dutch income tax return (box 1, 2 and 3) for 2021–2026 and see
+  whether your assessment was right: paid too much, accurate, or paid too little.
+
+
+  Covers wages and benefits, your own home, self-employed (ZZP) profit, common deductions,
+  box 2 and box 3, including the lower tax on your actual box 3 return. Every rate is taken
+  from belastingdienst.nl and linked. Step-by-step guides explain how to file, how to
+  correct an earlier year within its five-year window, and how to report your actual return.
+
+
+  Store your statements and assessments per year. Optionally, add your own Anthropic API
+  key to have figures read from documents. Without a key, your data never leaves your Umbrel.
+  An estimate, not tax advice.
+developer: Alexandre
+website: https://github.com/Discreto/umbrel-apps
+submitter: Alexandre
+submission: https://github.com/Discreto/umbrel-apps
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+gallery:
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-dutch-tax/gallery/1.jpg
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-dutch-tax/gallery/2.jpg
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-dutch-tax/gallery/3.jpg
+releaseNotes: >-
+  The same look and structure as My Finances: an icon rail, a tax years sidebar with
+  what you paid too much, a privacy button that blurs amounts, a first-launch setup and
+  the Geist font. Now installs from the Alexandre app store. Your figures are kept.
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""

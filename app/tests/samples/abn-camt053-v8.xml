@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>ABN-2025-09</MsgId><CreDtTm>2025-10-01T00:00:00</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>ABN-1</Id>
+      <Acct><Id><IBAN>NL66ABNA0123456789</IBAN></Id><Ccy>EUR</Ccy><Svcr><FinInstnId><BICFI>ABNANL2A</BICFI></FinInstnId></Svcr></Acct>
+      <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">930.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2025-09-30</Dt></Dt></Bal>
+      <Ntry>
+        <Amt Ccy="EUR">50.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><DtTm>2025-09-01T12:34:00</DtTm></BookgDt>
+        <AddtlNtryInf>BEA, Betaalpas   Kruidvat 7781,PAS123   NR:12345, 01.09.25/12:34   AMSTERDAM</AddtlNtryInf>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">20.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>2025-09-02</Dt></BookgDt>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Pty><Nm>Bar Pinotxo</Nm></Pty></Cdtr></RltdPties></TxDtls></NtryDtls>
+        <AddtlNtryInf>BEA, Betaalpas Bar Pinotxo,PAS123 NR:999 BARCELONA, Land: ESP</AddtlNtryInf>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>2025-09-03</Dt></BookgDt>
+        <NtryDtls><TxDtls><RltdPties><Dbtr><Pty><Nm>J Jansen</Nm></Pty></Dbtr><DbtrAcct><Id><IBAN>NL22ABNA0123456789</IBAN></Id></DbtrAcct></RltdPties>
+          <RmtInf><Ustrd>Terugbetaling vakantie</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

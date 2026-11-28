@@ -1,0 +1,13 @@
+node_modules/
+dist/
+data-dev/
+*.db
+*.db-*
+.DS_Store
+
+# local Docker Compose data (app/docker-compose.yml)
+app/data/*
+!app/data/.gitkeep
+.env
+.env.*
+!.env.example

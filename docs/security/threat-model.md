@@ -1,0 +1,68 @@
+# Threat notes: My Finances (CLAUDE.md C-02, A06-1)
+
+One note per feature: entry points, trust boundaries, data touched, abuse cases, mitigations.
+Status of every CLAUDE.md rule is in [compliance.md](compliance.md).
+
+## System overview
+
+- One container (`web`, Node 22, non-root 1000:1000) serving a Hono API under `/api` and the built React app on port 8000.
+- Data: SQLite `finances.db` in `/data` (bind mount `${APP_DATA_DIR}/data`), logo cache in `/data/logos`, encryption key in `/data/secret.key` only when no `SECRET_KEY` env is given.
+- Reached through Umbrel's `app_proxy` (Umbrel login on by default), but the owner can turn "Require Umbrel login" off and the app can be reached over Tor and from the LAN. **Trust boundary: every HTTP request is untrusted until the app's own session check passes.**
+- Single household account (one admin). There are no per-user objects, so IDOR between users doesn't apply; every object is the household's.
+- Outbound network: merchant websites (logos) and, only when the user adds a key, the Anthropic API (tax module).
+
+## STRIDE summary (whole app)
+
+| Threat | Where | Mitigation |
+|---|---|---|
+| Spoofing | Login, sessions | Own login (Argon2id), random 256-bit session tokens stored hashed, HttpOnly + SameSite=Strict cookies, Secure over HTTPS, idle 12 h / absolute 30 days |
+| Tampering | State-changing API calls | Session + Origin/Sec-Fetch-Site check (CSRF), schema validation, integer cents, transactions roll back |
+| Repudiation | Admin actions | Security events log (DB + stdout JSON) with time, IP, request ID; shown under Settings → Security |
+| Information disclosure | Amounts, exports, API key | Auth on every route except a small public allowlist, generic errors, API key encrypted (AES-256-GCM), never sent to the browser, no secrets in logs |
+| Denial of service | Uploads, login, logo fetches, LLM calls | Body limits, rate limits, timeouts, size caps, pagination caps |
+| Elevation of privilege | Container | Non-root, no extra capabilities, read-only root FS, no-new-privileges, no Docker socket or host mounts |
+
+## Feature notes
+
+### 1. First-run setup and login (new in 0.6.0)
+- **Entry points:** `GET /api/auth/status`, `POST /api/auth/setup`, `POST /api/auth/login`, `POST /api/auth/recover`, `POST /api/auth/logout`, `POST /api/auth/password`, `POST /api/auth/recovery-codes`, `POST /api/auth/confirm`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions`.
+- **Trust boundary:** unauthenticated browser → server. Only `status`, `setup` (until an account exists), `login` and `recover` are public.
+- **Data:** password hash (Argon2id, m=19 MiB, t=2, p=1), recovery code hashes (SHA-256 of 128-bit random codes), session token hashes, security events.
+- **Abuse cases:** someone on the LAN creates the account first; password guessing; stolen cookie; CSRF from another site; recovery code reuse; account enumeration.
+- **Mitigations:** setup locks permanently once an account exists (and is protected by Umbrel login by default during first run); progressive lockout per IP and for the account (5 failures → 1 min, doubling to 15 min) with generic errors; common-password list and length 8–128 with any characters; sessions rotate on login, are invalidated on logout, password change and recovery; recovery codes single-use, shown once, regenerable after re-entering the password; SameSite=Strict + Origin check.
+
+### 2. Bank file import
+- **Entry point:** `POST /api/import` (multipart).
+- **Data:** transactions, IBANs, balances.
+- **Abuse cases:** huge or binary files, zip bombs, XML entity expansion, formula injection in exports, crafted CSV causing heavy CPU.
+- **Mitigations:** 10 MB file limit (413), text-only content check (rejects files with NUL bytes and known binary magic bytes such as ZIP/XLSX, PDF, images), fast-xml-parser without entity processing, file contents never stored on disk or executed, rows validated, amounts parsed to integer cents. CSV export prefixes cells starting with `= + - @` to prevent formula injection.
+
+### 3. Merchant logos
+- **Entry points:** `GET /api/logo/:domain`, `PUT /api/merchants` (user-entered website).
+- **Abuse case:** SSRF: making the server fetch internal addresses (Umbrel's Docker network, the router, cloud metadata) or loop on redirects; SVG with script served from our origin.
+- **Mitigations:** domain must be a public hostname (no IPs, no `localhost`, no single labels); DNS is resolved and every address checked against loopback, private, link-local, CGNAT, multicast, reserved, IPv6 ULA/link-local and metadata ranges; the connection is pinned to the checked address (no DNS-rebinding window); redirects followed manually (max 3) and re-checked; https/http only; 6 s timeout; 400 KB cap; only PNG/ICO/JPEG accepted, checked by magic bytes; SVG dropped; served with `Content-Security-Policy: default-src 'none'; sandbox`.
+
+### 4. Dutch Tax Helper module (`/api/tax`)
+- **Entry points:** everything under `/api/tax` (state, settings, files, extract, export).
+- **Data:** tax figures, uploaded tax documents (stored as blobs in SQLite, never on the web root), Anthropic API key.
+- **Abuse cases:** malicious uploads; prompt injection in documents steering the model; leaking the API key; cost abuse.
+- **Mitigations:** behind the same session and CSRF checks; host-side upload limit 15 MB and allowlist by magic bytes (PDF, PNG, JPEG, plain text); API key encrypted at rest with AES-256-GCM by the host storage layer and never returned to the browser or exported; extraction rate-limited (10 per 10 minutes); model output is only shown as figures the user reviews and saves, never executed (module behaviour, L-01/L-02); extraction disabled in the browser preview.
+
+### 5. Example data
+- **Entry points:** `POST /api/example/start`, `DELETE /api/example`.
+- **Abuse case:** wiping real data.
+- **Mitigations:** start only on an empty app; delete only when the example flag is set; delete requires re-entering the password (re-auth within 5 minutes, A06-4) and runs in one transaction; tax data untouched.
+
+### 6. Exports
+- **Entry points:** `GET /api/export/*.csv`, `GET /api/export/all.json`.
+- **Data:** all personal financial data.
+- **Mitigations:** session required, rate-limited, logged as a security event, CSV formula-injection guard. No secrets included.
+
+### 7. Bank files → tax return (new in 0.7.0)
+- **Entry points:** `GET /api/insights/tax?year=`, `POST /api/insights/tax/apply`.
+- **Data:** balances, income per payer, mortgage interest; writes two fields of the tax module's saved state.
+- **Abuse cases:** overwriting tax figures, malformed input corrupting the tax state.
+- **Mitigations:** session + CSRF like every route; year 2021–2026, field allowlist (`box3_bank`, `mortgage_interest`), integer cents within range; only writes when the user presses Use in return; refuses when the module's state format is unknown; logged as a security event. Wages are never written from bank data (net, not gross).
+
+### 8. Health
+- **Entry point:** `GET /api/health` (public): returns `{ "ok": true }` only, no version or counts.
