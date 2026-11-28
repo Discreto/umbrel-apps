@@ -25,7 +25,6 @@ export interface AppOptions {
 export function createApp(opts: AppOptions): Express {
   const app = express();
   const getDb = () => opts.db;
-  app.disable("x-powered-by");
   app.set("trust proxy", opts.trustProxy);
   app.set("etag", false);
 

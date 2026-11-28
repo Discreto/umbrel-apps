@@ -61,6 +61,23 @@ const COMMON = new Set(
 
 export type PasswordProblem = "too_short" | "too_long" | "too_common" | "contains_username";
 
+/** "aaaaaaaaaaaa": one character repeated. A plain loop instead of a backreference regex (no ReDoS). */
+function allSameCharacter(pw: string): boolean {
+  const chars = [...pw];
+  return chars.length > 1 && chars.every((c) => c === chars[0]);
+}
+
+/** "0123456789012…" or "1234567890123…": counting digits, optionally ending in a few more digits. */
+function countingDigits(pw: string): boolean {
+  if (![...pw].every((c) => c >= "0" && c <= "9")) return false;
+  for (const seq of ["0123456789", "1234567890"]) {
+    let i = 0;
+    while (pw.startsWith(seq, i)) i += seq.length;
+    if (i > 0) return true; // at least one full run, then only digits (checked above)
+  }
+  return false;
+}
+
 /** ASVS 5.0 / NIST style: length only, any characters, no composition rules [A07-2]. */
 export function checkPasswordPolicy(password: string, username?: string): PasswordProblem | null {
   const length = [...password.normalize("NFC")].length;
@@ -68,8 +85,8 @@ export function checkPasswordPolicy(password: string, username?: string): Passwo
   if (length > 128) return "too_long";
   const lower = password.toLowerCase();
   if (COMMON.has(lower)) return "too_common";
-  if (/^(.)\1+$/.test(password)) return "too_common";
-  if (/^(0123456789|1234567890)+\d*$/.test(password)) return "too_common";
+  if (allSameCharacter(password)) return "too_common";
+  if (countingDigits(password)) return "too_common";
   if (username && username.length >= 3 && lower.includes(username.toLowerCase()) && length < 20) {
     return "contains_username";
   }

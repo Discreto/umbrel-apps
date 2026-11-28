@@ -35,13 +35,16 @@ server.headersTimeout = 20_000;
 server.keepAliveTimeout = 5_000;
 server.listen(config.PORT, config.HOST, () => logInfo("listening", { port: config.PORT }));
 
+/** HKDF label for the key that encrypts saved settings (the API key); unchanged, so existing data still decrypts. */
+const SETTINGS_ENCRYPTION_LABEL = "settings-encryption";
+
 /** Retries until storage is available; shows a degraded page instead of crash-looping [A10-3]. */
 async function boot(attempt = 1): Promise<void> {
   try {
     fs.mkdirSync(config.DATA_DIR, { recursive: true, mode: 0o700 });
     fs.accessSync(config.DATA_DIR, fs.constants.W_OK);
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
-    const settingsKey = deriveKey(secret, "settings-encryption");
+    const settingsKey = deriveKey(secret, SETTINGS_ENCRYPTION_LABEL);
     db = openDatabase(config.DATA_DIR);
     const app = createApp({
       db,

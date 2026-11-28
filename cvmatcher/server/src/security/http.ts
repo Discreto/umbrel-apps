@@ -37,6 +37,7 @@ const CSP = [
 
 export function securityHeaders(req: Request, res: Response, next: NextFunction): void {
   res.setHeader("Content-Security-Policy", CSP);
+  res.removeHeader("X-Powered-By"); // Express adds it by default; it reveals the framework [A02-1]
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
@@ -83,11 +84,15 @@ export function csrfGuard(db: () => DB | undefined) {
 const jsonParser = express.json({ limit: "1mb", strict: true });
 const uploadParser = express.raw({ type: "application/octet-stream", limit: "16mb" });
 
-export const UPLOAD_PATH = /^\/api\/jobs\/[^/]+\/candidates$/;
+/** POST /api/jobs/<id>/candidates, checked by splitting the path (no regex on request input). */
+export function isUploadPath(p: string): boolean {
+  const parts = p.split("/");
+  return parts.length === 5 && parts[0] === "" && parts[1] === "api" && parts[2] === "jobs" && (parts[3] ?? "").length > 0 && parts[4] === "candidates";
+}
 
 /** 16 MB for CV uploads, 1 MB elsewhere [A06-3]. */
 export function bodyLimit(req: Request, res: Response, next: NextFunction): void {
-  if (req.method === "POST" && UPLOAD_PATH.test(req.path)) return uploadParser(req, res, next);
+  if (req.method === "POST" && isUploadPath(req.path)) return uploadParser(req, res, next);
   return jsonParser(req, res, next);
 }
 
