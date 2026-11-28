@@ -3,9 +3,9 @@
 This repository is two things:
 
 - **The app** (`app/`): TypeScript throughout. A Node server (Hono) with a SQLite database (Drizzle ORM) that also serves the web app (React 19 + Vite, styled with [shadcn/ui](https://ui.shadcn.com) and Tailwind CSS v4, with Lucide icons and Geist), all in one container.
-- **Your own Umbrel Community App Store** (`umbrel-app-store.yml` + `alexandre-finances/`), so the app installs from the Umbrel App Store like any other app.
+- **Your own Umbrel Community App Store** (`umbrel-app-store.yml` + `myfinances-app/`), so the app installs from the Umbrel App Store like any other app.
 
-Your financial data stays on your Umbrel, in `~/umbrel/app-data/alexandre-finances/data/finances.db`. The Docker image published on GitHub contains only code.
+Your financial data stays on your Umbrel, in `~/umbrel/app-data/myfinances-app/data/finances.db`. The Docker image published on GitHub contains only code.
 
 ## Look and feel
 
@@ -44,13 +44,13 @@ Built with shadcn/ui, Tailwind CSS, Radix UI and Lucide icons.
 
 ### 1. Put this repository on GitHub
 Create a **public** repository named `umbrel-apps` and upload all the files from this folder, including the hidden `.github` folder. This copy lives at `Discreto/umbrel-apps`, and the GitHub username is already filled in:
-- `alexandre-finances/docker-compose.yml` (the `image:` line)
-- `alexandre-finances/umbrel-app.yml` (the icon and links)
+- `myfinances-app/docker-compose.yml` (the `image:` line)
+- `myfinances-app/umbrel-app.yml` (the icon and links)
 
 ### 2. Build the multi-arch image
 Umbrel Home and other x86 machines need `linux/amd64`; a Raspberry Pi needs `linux/arm64`. The image has to contain both.
 
-**Option A: GitHub Actions (recommended).** Pushing to `main` runs `.github/workflows/build.yml`. It type-checks, runs the tests, `npm audit`, semgrep and gitleaks; then builds the image, scans it with Trivy, builds both architectures with `docker buildx` and pushes `ghcr.io/<you>/my-finances:<version>` with an SBOM and provenance, and signs it with cosign. Follow it in the repository's **Actions** tab; it takes about 5–10 minutes. The run's summary shows the image as `tag@sha256:…`: put that line in `alexandre-finances/docker-compose.yml` (CLAUDE.md U-03), or run `scripts/pin-images.sh <version>`.
+**Option A: GitHub Actions (recommended).** Pushing to `main` runs `.github/workflows/build.yml`. It type-checks, runs the tests, `npm audit`, semgrep and gitleaks; then builds the image, scans it with Trivy, builds both architectures with `docker buildx` and pushes `ghcr.io/<you>/my-finances:<version>` with an SBOM and provenance, and signs it with cosign. Follow it in the repository's **Actions** tab; it takes about 5–10 minutes. The run's summary shows the image as `tag@sha256:…`: put that line in `myfinances-app/docker-compose.yml` (CLAUDE.md U-03), or run `scripts/pin-images.sh <version>`.
 
 **Option B: on your own computer** (needs Docker Desktop or Docker Engine with buildx):
 ```bash
@@ -77,11 +77,11 @@ The Dockerfile has three stages:
 On GitHub: your profile → **Packages** → `my-finances` → **Package settings** → **Change visibility** → Public. Umbrel can't sign in to GitHub, so it can only download public images. The image contains code only, never your data.
 
 ### 4. Add the store to Umbrel and install
-On your Umbrel: **App Store** → `⋯` (top right) → **Community App Stores** → paste `https://github.com/Discreto/umbrel-apps` → **Add**. Open the **Alexandre** store and install **My Finances**. It opens behind your normal Umbrel login; the first time, you create the app's own password and save your recovery codes.
+On your Umbrel: **App Store** → `⋯` (top right) → **Community App Stores** → paste `https://github.com/Discreto/umbrel-apps` → **Add**. Open the **MyFinances** store and install **My Finances**. It opens behind your normal Umbrel login; the first time, you create the app's own password and save your recovery codes.
 
 How it fits umbrelOS 1.x:
-- The app folder is named after the app ID (`alexandre-finances`).
-- `app_proxy` points `APP_HOST: alexandre-finances_web_1` at `APP_PORT: 8000`. `PROXY_AUTH_ADD` isn't set, so Umbrel's login stays on.
+- The app folder is named after the app ID (`myfinances-app`).
+- `app_proxy` points `APP_HOST: myfinances-app_web_1` at `APP_PORT: 8000`. `PROXY_AUTH_ADD` isn't set, so Umbrel's login stays on.
 - The only persistent data is the `${APP_DATA_DIR}/data:/data` bind mount (database, cached shop logos, and `secret.key` when no `SECRET_KEY` is given). `storage: dataRoot: data` lets umbrelOS 2.0 move it to another drive; the logo cache is left out of backups.
 - `exports.sh` derives a per-install `SECRET_KEY` with `derive_entropy`; it encrypts secrets at rest (the tax module's API key).
 - The container runs as user 1000 with a read-only root filesystem, no capabilities, `no-new-privileges` and memory/CPU limits.
@@ -91,12 +91,12 @@ Open the app on your phone through your Umbrel's address, then use **Add to Home
 
 ### Store assets
 
-- **Icon:** `alexandre-finances/icon.svg`, a full square with no rounded corners (umbrelOS rounds it).
-- **Screenshots:** `alexandre-finances/gallery/1.jpg`, `2.jpg`, `3.jpg`, 1920×1080 (16:9), taken from the preview after pressing Show me an example (made-up data). Retake them whenever the look changes.
+- **Icon:** `myfinances-app/icon.svg`, a full square with no rounded corners (umbrelOS rounds it).
+- **Screenshots:** `myfinances-app/gallery/1.jpg`, `2.jpg`, `3.jpg`, 1920×1080 (16:9), taken from the preview after pressing Show me an example (made-up data). Retake them whenever the look changes.
 - In a community store, `icon` and `gallery` in `umbrel-app.yml` are full URLs to these files on GitHub (raw.githubusercontent.com). Plain file names only work in Umbrel's official store, which hosts images in its separate `umbrel-apps-gallery` repository. If you ever submit there, you'd add the same files to that repository and switch to the file names.
 
 ### Updating
-Bump `version` in `alexandre-finances/umbrel-app.yml` and the image tag in `alexandre-finances/docker-compose.yml` to the same number (e.g. `0.6.1`), and after the build paste the new digest, add a short entry at the top of `app/web/src/lib/changelog.ts` (it feeds the What's new button), then push. GitHub builds the new image and Umbrel offers the update. Database migrations run automatically when the app starts, and your data is kept.
+Bump `version` in `myfinances-app/umbrel-app.yml` and the image tag in `myfinances-app/docker-compose.yml` to the same number (e.g. `0.6.1`), and after the build paste the new digest, add a short entry at the top of `app/web/src/lib/changelog.ts` (it feeds the What's new button), then push. GitHub builds the new image and Umbrel offers the update. Database migrations run automatically when the app starts, and your data is kept.
 
 ## Security
 
@@ -141,7 +141,7 @@ Edit `server/src/db/schema.ts`, then run `npm run db:generate -w server` (drizzl
 `npm run build:preview` builds a single HTML page that runs the same Hono server and Drizzle migrations inside the browser on SQLite compiled to WebAssembly (sql.js). It starts empty; Show me an example loads the made-up example data. It's handy for trying out design changes without an Umbrel.
 
 ### Taxes (Dutch Tax Helper module)
-The Taxes section is the `@alexandre/dutch-tax-module` package, installed from `app/vendor/alexandre-dutch-tax-module-<version>.tgz` (built from `dutch-tax/module`, see its README).
+The Taxes section is the `@myfinances/dutch-tax-module` package, installed from `app/vendor/myfinances-dutch-tax-module-<version>.tgz` (built from `dutch-tax/module`, see its README).
 - **Server:** `server/src/tax.ts` mounts its API at `/api/tax` and keeps its data in this database, in the tables `tax_kv` and `tax_blobs` (migration `0001_dutch_tax_module`).
 - **Web:** `App.tsx` adds the Taxes item, which renders `<TaxModule apiBase="/api/tax" />`. `globals.css` has the `@source` line that lets Tailwind see the module's classes.
 - **Updating the module:** run `cd dutch-tax/module && npm run pack` (after bumping its version), copy the new `.tgz` into `app/vendor/`, update the file name in `server/package.json` and `web/package.json`, then run `npm install`.
@@ -154,15 +154,15 @@ The Taxes section is the `@alexandre/dutch-tax-module` package, installed from `
 
 # Dutch Tax Helper: the second app in this store
 
-`alexandre-dutch-tax/` (store package) and `dutch-tax/` (source) hold a second app with the same look, structure and tooling as My Finances: an icon rail, a tax years sidebar, the privacy button, a first-launch setup, What's new, Geist, the same UI kit, and the same Hono server that also runs inside the browser for the preview.
+`myfinances-dutch-tax/` (store package) and `dutch-tax/` (source) hold a second app with the same look, structure and tooling as My Finances: an icon rail, a tax years sidebar, the privacy button, a first-launch setup, What's new, Geist, the same UI kit, and the same Hono server that also runs inside the browser for the preview.
 
 It estimates the whole Dutch income tax return (box 1, 2 and 3) for 2021–2026 and compares it with your assessment: paid too much, accurate (within €10) or paid too little. Every rate is taken from belastingdienst.nl and linked in the app.
 
 ## Install
 Same steps as My Finances above, with these names:
-- The GitHub username (`Discreto`) is already filled in in `alexandre-dutch-tax/docker-compose.yml` and `alexandre-dutch-tax/umbrel-app.yml`.
+- The GitHub username (`Discreto`) is already filled in in `myfinances-dutch-tax/docker-compose.yml` and `myfinances-dutch-tax/umbrel-app.yml`.
 - Pushing to `main` runs `.github/workflows/build-dutch-tax.yml`, which builds `ghcr.io/<you>/dutch-tax-helper:<version>`. Make that package public as in step 3.
-- In the Alexandre store, install **Dutch Tax Helper**. It uses port 8631 and opens behind your Umbrel login.
+- In the MyFinances store, install **Dutch Tax Helper**. It uses port 8631 and opens behind your Umbrel login.
 
 Option B, on your own computer:
 ```bash
@@ -189,6 +189,6 @@ npm run build:preview   # single-file preview in ../preview/
 Layout: `shared/src` (tax engine: `tax.ts` box 3, `income.ts` box 1 and 2, with sources), `server/src` (`app.ts` the Hono API, `store.ts` the storage interface, `index.ts` the Umbrel entry point), `web/src` (React app; `views/`, `components/`, `lib/`, `preview/main.tsx`), `tests/`.
 
 ## Updating
-Bump `version` in `alexandre-dutch-tax/umbrel-app.yml`, the image tag in `alexandre-dutch-tax/docker-compose.yml` and `dutch-tax/package.json`, add an entry at the top of `dutch-tax/web/src/lib/changelog.ts`, and push. When the Belastingdienst publishes final 2026 box 3 rates, update `RATES[2026]` in `shared/src/tax.ts` and drop `prov`.
+Bump `version` in `myfinances-dutch-tax/umbrel-app.yml`, the image tag in `myfinances-dutch-tax/docker-compose.yml` and `dutch-tax/package.json`, add an entry at the top of `dutch-tax/web/src/lib/changelog.ts`, and push. When the Belastingdienst publishes final 2026 box 3 rates, update `RATES[2026]` in `shared/src/tax.ts` and drop `prov`.
 
-If you used the earlier standalone `nltax` store for this app: remove that store from Umbrel and install from the Alexandre store instead. Export your figures first under Settings → Export, then enter them again (the data folders are separate per app ID).
+If you used the earlier standalone `nltax` store for this app: remove that store from Umbrel and install from the MyFinances store instead. Export your figures first under Settings → Export, then enter them again (the data folders are separate per app ID).

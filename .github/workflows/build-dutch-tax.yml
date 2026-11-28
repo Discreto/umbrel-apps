@@ -1,10 +1,10 @@
 # Tests, then builds the Dutch Tax Helper image for Umbrel (x86 and ARM) and publishes it to
-# GitHub Container Registry. The image tag is the "version" in alexandre-dutch-tax/umbrel-app.yml.
+# GitHub Container Registry. The image tag is the "version" in myfinances-dutch-tax/umbrel-app.yml.
 name: Build Dutch Tax Helper image
 on:
   push:
     branches: [main]
-    paths: ["dutch-tax/**", "alexandre-dutch-tax/umbrel-app.yml", ".github/workflows/build-dutch-tax.yml"]
+    paths: ["dutch-tax/**", "myfinances-dutch-tax/umbrel-app.yml", ".github/workflows/build-dutch-tax.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
       - name: Read version and image name
         id: meta
         run: |
-          echo "version=$(grep -E '^version:' alexandre-dutch-tax/umbrel-app.yml | sed -E 's/version: *"?([^"]+)"?/\1/')" >> "$GITHUB_OUTPUT"
+          echo "version=$(grep -E '^version:' myfinances-dutch-tax/umbrel-app.yml | sed -E 's/version: *"?([^"]+)"?/\1/')" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dutch-tax-helper" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

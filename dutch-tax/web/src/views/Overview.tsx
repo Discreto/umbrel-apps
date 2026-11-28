@@ -58,7 +58,7 @@ function Welcome() {
     <Card className="gap-5 bg-card/80 shadow-lg backdrop-blur-md">
       {step === 0 && <CardContent className="flex flex-col gap-5">
         <div><div className="font-medium">Make it yours</div><p className="text-sm text-muted-foreground">You can change this later in Settings.</p></div>
-        <Field label="Your name"><Input type="text" placeholder="e.g. Alexandre" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Your name"><Input type="text" placeholder="e.g. Sam" value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <div className="flex items-center gap-3"><Switch id="w-partner" checked={partner} onCheckedChange={setPartner} /><Label htmlFor="w-partner"><Users className="size-4" />I have a tax partner (fiscaal partner)</Label></div>
         <div className="flex justify-end"><Button onClick={saveAbout}>Continue<ArrowRight /></Button></div>
       </CardContent>}

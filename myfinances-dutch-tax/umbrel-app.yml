@@ -1,8 +1,8 @@
 manifestVersion: 1
-id: alexandre-dutch-tax
+id: myfinances-dutch-tax
 name: Dutch Tax Helper
 tagline: Check your Dutch income tax for 2021–2026 and correct earlier years
-icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-dutch-tax/icon.svg
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/myfinances-dutch-tax/icon.svg
 category: finance
 version: "3.0.0"
 port: 8631
@@ -20,20 +20,20 @@ description: >-
   Store your statements and assessments per year. Optionally, add your own Anthropic API
   key to have figures read from documents. Without a key, your data never leaves your Umbrel.
   An estimate, not tax advice.
-developer: Alexandre
+developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
-submitter: Alexandre
+submitter: MyFinances
 submission: https://github.com/Discreto/umbrel-apps
 repo: https://github.com/Discreto/umbrel-apps
 support: https://github.com/Discreto/umbrel-apps/issues
 gallery:
-  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-dutch-tax/gallery/1.jpg
-  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-dutch-tax/gallery/2.jpg
-  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/alexandre-dutch-tax/gallery/3.jpg
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/myfinances-dutch-tax/gallery/1.jpg
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/myfinances-dutch-tax/gallery/2.jpg
+  - https://raw.githubusercontent.com/Discreto/umbrel-apps/main/myfinances-dutch-tax/gallery/3.jpg
 releaseNotes: >-
   The same look and structure as My Finances: an icon rail, a tax years sidebar with
   what you paid too much, a privacy button that blurs amounts, a first-launch setup and
-  the Geist font. Now installs from the Alexandre app store. Your figures are kept.
+  the Geist font. Now installs from the MyFinances app store. Your figures are kept.
 dependencies: []
 path: ""
 defaultUsername: ""

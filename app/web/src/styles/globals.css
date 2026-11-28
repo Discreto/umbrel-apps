@@ -6,8 +6,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 /* Dutch Tax Helper module: generate its Tailwind classes, plus its two extra rules */
-@source "../../../node_modules/@alexandre/dutch-tax-module/dist";
-@import "@alexandre/dutch-tax-module/styles.css";
+@source "../../../node_modules/@myfinances/dutch-tax-module/dist";
+@import "@myfinances/dutch-tax-module/styles.css";
 
 @custom-variant dark (&:is(.dark *));
 

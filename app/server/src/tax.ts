@@ -6,7 +6,7 @@
  * - uploads are limited to 15 MB and to PDF, PNG, JPEG or text, checked by content (A05-6)
  * - API-key changes and documents sent to Anthropic are logged as security events (A09-1)
  */
-import { createTaxRouter, type HostStorage } from "@alexandre/dutch-tax-module/server";
+import { createTaxRouter, type HostStorage } from "@myfinances/dutch-tax-module/server";
 import { sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { Hono } from "hono";

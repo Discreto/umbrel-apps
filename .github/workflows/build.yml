@@ -1,13 +1,13 @@
 # My Finances: checks on every push and pull request; on main also builds, scans, signs and
 # publishes the multi-arch image (CLAUDE.md A03). Actions are pinned by commit SHA (A03-6).
-# The image tag is the "version" in alexandre-finances/umbrel-app.yml.
+# The image tag is the "version" in myfinances-app/umbrel-app.yml.
 name: Build image
 on:
   push:
     branches: [main]
-    paths: ["app/**", "alexandre-finances/**", ".github/workflows/build.yml"]
+    paths: ["app/**", "myfinances-app/**", ".github/workflows/build.yml"]
   pull_request:
-    paths: ["app/**", "alexandre-finances/**", ".github/workflows/build.yml"]
+    paths: ["app/**", "myfinances-app/**", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -55,7 +55,7 @@ jobs:
       - name: Read version and image name
         id: meta
         run: |
-          echo "version=$(grep -E '^version:' alexandre-finances/umbrel-app.yml | sed -E 's/version: *"?([^"]+)"?/\1/')" >> "$GITHUB_OUTPUT"
+          echo "version=$(grep -E '^version:' myfinances-app/umbrel-app.yml | sed -E 's/version: *"?([^"]+)"?/\1/')" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/my-finances" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -91,9 +91,9 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign the image (keyless)
         run: cosign sign --yes "${{ steps.meta.outputs.image }}@${{ steps.push.outputs.digest }}"
-      - name: Digest to pin in alexandre-finances/docker-compose.yml
+      - name: Digest to pin in myfinances-app/docker-compose.yml
         run: |
-          echo "### Pin this in alexandre-finances/docker-compose.yml" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Pin this in myfinances-app/docker-compose.yml" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           echo "image: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}@${{ steps.push.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"

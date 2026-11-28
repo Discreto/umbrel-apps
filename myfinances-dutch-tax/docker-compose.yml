@@ -4,7 +4,7 @@ services:
   app_proxy:
     environment:
       # <app-id>_<service-name>_1
-      APP_HOST: alexandre-dutch-tax_web_1
+      APP_HOST: myfinances-dutch-tax_web_1
       APP_PORT: 8000
       # Umbrel's login protects the app (keep it on: this is your tax data)
 

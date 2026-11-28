@@ -4,7 +4,7 @@ services:
   app_proxy:
     environment:
       # <app-id>_<service-name>_1
-      APP_HOST: alexandre-finances_web_1
+      APP_HOST: myfinances-app_web_1
       APP_PORT: 8000
       # Umbrel's login stays on (defence in depth); the app also has its own login (CLAUDE.md U-05, U-06)
 
@@ -18,7 +18,7 @@ services:
     environment:
       DATA_DIR: /data
       # Per-install key for encrypting secrets at rest, from exports.sh (derive_entropy, U-09)
-      SECRET_KEY: ${APP_ALEXANDRE_FINANCES_SECRET_KEY}
+      SECRET_KEY: ${APP_MYFINANCES_APP_SECRET_KEY}
       NETWORK_IP: ${NETWORK_IP}
     volumes:
       - ${APP_DATA_DIR}/data:/data

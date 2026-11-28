@@ -14,7 +14,7 @@ export const RELEASES: Release[] = [
       "The home screen opens with four key figures: paid too much, paid too little, box 3 savings with your actual return, and the next deadline.",
       "On first launch, a three-step setup asks your name and whether you have a tax partner, then your first documents.",
       "Messages after saving, uploading or exporting, and an export of everything you entered as one file.",
-      "Installs from the same Alexandre app store as My Finances, and can be added to your phone's home screen.",
+      "Installs from the same MyFinances app store as My Finances, and can be added to your phone's home screen.",
     ],
   },
   {

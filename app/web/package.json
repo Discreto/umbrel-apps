@@ -10,7 +10,7 @@
     "assets": "node scripts/make-assets.mjs"
   },
   "dependencies": {
-    "@alexandre/dutch-tax-module": "file:../vendor/alexandre-dutch-tax-module-1.0.0.tgz",
+    "@myfinances/dutch-tax-module": "file:../vendor/myfinances-dutch-tax-module-1.0.0.tgz",
     "@finances/shared": "*",
     "chart.js": "^4.4.7",
     "class-variance-authority": "^0.7.1",
