@@ -34,7 +34,7 @@ test("password policy: length, common passwords, no composition rules", () => {
   assert.match(checkPolicy("password12345"), /common/);
   assert.match(checkPolicy("Password12345!!"), /common/i);
   assert.match(checkPolicy("aaaaaaaaaaaaaaaa"), /repeated/);
-  assert.match(checkPolicy("my alex password", "alex"), /username/);
+  assert.match(checkPolicy("my owner password", "owner"), /username/);
   assert.equal(checkPolicy("correct horse battery staple"), null);
   assert.equal(checkPolicy("ünïcödé pässwörd 🎬🎬"), null, "any characters allowed");
   assert.equal(checkPolicy("alllowercasebutlong"), null, "no symbol/upper rules");
@@ -224,7 +224,7 @@ test("data persists across a restart; migrations are idempotent", async () => {
   for (let i = 0; i < 2; i++) {
     env = await startApp({ dataDir: env.dataDir, upstreamPort: up.port });
     c = client(env.base);
-    assert.equal((await c.post("/api/auth/login", { username: "alex", password: PASSWORD })).status, 200);
+    assert.equal((await c.post("/api/auth/login", { username: "owner", password: PASSWORD })).status, 200);
     const s = (await c.get("/api/settings")).json;
     assert.equal(s.homeCountry, "FR");
     assert.equal(s.hasTmdbKey, true, "encrypted key still readable with the same secret");
@@ -239,7 +239,7 @@ test("a different SECRET_KEY can't read stored keys (fails safe to defaults)", a
   await env.app.stop();
   env = await startApp({ dataDir: env.dataDir, upstreamPort: up.port, env: { SECRET_KEY: "ab".repeat(32) } });
   c = client(env.base);
-  await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   assert.equal((await c.get("/api/settings")).json.hasTmdbKey, false);
 });
 

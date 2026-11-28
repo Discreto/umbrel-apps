@@ -61,7 +61,7 @@ test("the public API list is exactly the expected one", () => {
 
 test("state-changing request from another origin, or without Origin/Sec-Fetch-Site, returns 403", async () => {
   const c = client(env.base);
-  await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   const cases = [
     { "sec-fetch-site": "cross-site", origin: "https://evil.example" },
     { "sec-fetch-site": "same-site", origin: "http://127.0.0.1:1" },
@@ -80,7 +80,7 @@ test("state-changing request from another origin, or without Origin/Sec-Fetch-Si
 
 test("an oversized body returns 413", async () => {
   const c = client(env.base);
-  await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   const big = JSON.stringify({ myServices: ["x".repeat(1024 * 1024 + 10)] });
   const r = await c.raw("POST", "/api/settings", big);
   assert.equal(r.status, 413);
@@ -88,14 +88,14 @@ test("an oversized body returns 413", async () => {
 
 test("a wrong content type returns 415", async () => {
   const c = client(env.base);
-  await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   const r = await c.raw("POST", "/api/settings", "homeCountry=FR", { "content-type": "application/x-www-form-urlencoded" });
   assert.equal(r.status, 415);
 });
 
 test("bad input (wrong types, too long, out of range, unknown fields) returns 400", async () => {
   const c = client(env.base);
-  await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   for (const body of [{ homeCountry: 12 }, { homeCountry: "NLD" }, { myServices: "Netflix" }, { customVpnCountries: ["XYZ"] }, { vpnProvider: "x" }, { hideChannels: "yes" },
     { tmdbKey: "short" }, { isAdmin: true }, { __proto__: { x: 1 }, constructor: 1 }, { clear: ["homeCountry"] }]) {
     const r = await c.post("/api/settings", body);
@@ -112,14 +112,14 @@ test("bad input (wrong types, too long, out of range, unknown fields) returns 40
 
 test("an unknown ID returns 404", async () => {
   const c = client(env.base);
-  await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   assert.equal((await c.del("/api/sessions/999999")).status, 404);
   assert.equal((await c.get("/api/title/tv/999")).status, 404);
   assert.equal((await c.get("/api/title/tv/tss1")).status, 400);
 });
 
 test("login errors are generic and do not reveal whether the user exists", async () => {
-  const known = await client(env.base, { ip: "10.1.0.1" }).post("/api/auth/login", { username: "alex", password: "wrong password here" });
+  const known = await client(env.base, { ip: "10.1.0.1" }).post("/api/auth/login", { username: "owner", password: "wrong password here" });
   const unknown = await client(env.base, { ip: "10.1.0.2" }).post("/api/auth/login", { username: "nobody", password: "wrong password here" });
   assert.equal(known.status, 401); assert.equal(unknown.status, 401);
   assert.equal(known.json.error, unknown.json.error);
@@ -130,10 +130,10 @@ test("login errors are generic and do not reveal whether the user exists", async
 test("delays kick in after 5 wrong passwords, the account locks after 10, and a recovery code unlocks it", async () => {
   const db = env.app.services.db;
   for (let i = 0; i < 5; i++) {
-    const r = await client(env.base, { ip: `10.2.0.${i}` }).post("/api/auth/login", { username: "alex", password: "wrong password " + i });
+    const r = await client(env.base, { ip: `10.2.0.${i}` }).post("/api/auth/login", { username: "owner", password: "wrong password " + i });
     assert.equal(r.status, 401);
   }
-  const delayed = await client(env.base, { ip: "10.2.1.1" }).post("/api/auth/login", { username: "alex", password: PASSWORD });
+  const delayed = await client(env.base, { ip: "10.2.1.1" }).post("/api/auth/login", { username: "owner", password: PASSWORD });
   assert.equal(delayed.status, 429, "account delay must apply even with the right password");
   assert.ok(Number(delayed.headers.get("retry-after")) > 0);
   // Unknown usernames get the same treatment after 5 failures (no enumeration through 429s).
@@ -148,9 +148,9 @@ test("delays kick in after 5 wrong passwords, the account locks after 10, and a 
 
   // Lock: simulate 9 failures with the delay elapsed, then one more.
   db.prepare("UPDATE users SET failed_count = 9, delay_until = 0").run();
-  assert.equal((await client(env.base, { ip: "10.5.0.1" }).post("/api/auth/login", { username: "alex", password: "wrong again pw" })).status, 401);
+  assert.equal((await client(env.base, { ip: "10.5.0.1" }).post("/api/auth/login", { username: "owner", password: "wrong again pw" })).status, 401);
   assert.equal(db.prepare("SELECT locked FROM users").get().locked, 1);
-  assert.equal((await client(env.base, { ip: "10.5.0.2" }).post("/api/auth/login", { username: "alex", password: PASSWORD })).status, 429);
+  assert.equal((await client(env.base, { ip: "10.5.0.2" }).post("/api/auth/login", { username: "owner", password: PASSWORD })).status, 429);
   const ev = db.prepare("SELECT COUNT(*) AS n FROM security_events WHERE event = 'lockout'").get().n;
   assert.ok(ev >= 1);
 });
@@ -165,12 +165,12 @@ test("recovery code unlocks, is single-use, and signs out every device", async (
   const { sha256 } = require("../server/security/crypto");
   const code = newRecoveryCode();
   db.prepare("INSERT INTO recovery_codes (user_id, code_hash) VALUES (1, ?)").run(sha256(normalizeCode(code)));
-  const bad = await c.post("/api/auth/recover", { username: "alex", code: "AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-F", newPassword: "brand new long passphrase" });
+  const bad = await c.post("/api/auth/recover", { username: "owner", code: "AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-F", newPassword: "brand new long passphrase" });
   assert.equal(bad.status, 401);
-  const ok = await c.post("/api/auth/recover", { username: "alex", code: code.toLowerCase(), newPassword: PASSWORD + " two" });
+  const ok = await c.post("/api/auth/recover", { username: "owner", code: code.toLowerCase(), newPassword: PASSWORD + " two" });
   assert.equal(ok.status, 200);
   assert.equal(db.prepare("SELECT locked, failed_count FROM users").get().locked, 0);
-  const reuse = await client(env.base, { ip: "10.6.0.2" }).post("/api/auth/recover", { username: "alex", code, newPassword: "yet another long passphrase" });
+  const reuse = await client(env.base, { ip: "10.6.0.2" }).post("/api/auth/recover", { username: "owner", code, newPassword: "yet another long passphrase" });
   assert.equal(reuse.status, 401);
   assert.equal((await c.get("/api/me")).status, 200);
   void signedIn;
@@ -181,7 +181,7 @@ test("recovery code unlocks, is single-use, and signs out every device", async (
 
 test("a critical action without a recent password returns 401 reauth", async () => {
   const c = client(env.base, { ip: "10.7.0.1" });
-  assert.equal((await c.post("/api/auth/login", { username: "alex", password: PASSWORD })).status, 200);
+  assert.equal((await c.post("/api/auth/login", { username: "owner", password: PASSWORD })).status, 200);
   env.app.services.db.prepare("UPDATE sessions SET reauth_at = 0").run();
   for (const [p, b] of [["/api/auth/password", { newPassword: "a different long passphrase" }], ["/api/auth/recovery-codes", {}], ["/api/data/delete-all", {}]]) {
     const r = await c.post(p, b);
@@ -198,15 +198,15 @@ test("a critical action without a recent password returns 401 reauth", async () 
 
 test("logout makes the old cookie useless; password change rotates sessions", async () => {
   const c = client(env.base, { ip: "10.8.0.1" });
-  await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   const old = c.cookie;
   assert.equal((await c.post("/api/auth/logout", {})).status, 200);
   const replay = client(env.base); replay.cookie = old;
   assert.equal((await replay.get("/api/me")).status, 401);
 
   const a = client(env.base, { ip: "10.8.0.2" }), b = client(env.base, { ip: "10.8.0.3" });
-  await a.post("/api/auth/login", { username: "alex", password: PASSWORD });
-  await b.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await a.post("/api/auth/login", { username: "owner", password: PASSWORD });
+  await b.post("/api/auth/login", { username: "owner", password: PASSWORD });
   const before = a.cookie;
   assert.equal((await a.post("/api/auth/password", { newPassword: "a fresh long passphrase" })).status, 200);
   assert.notEqual(a.cookie, before, "session must be rotated on password change");
@@ -219,11 +219,11 @@ test("logout makes the old cookie useless; password change rotates sessions", as
 
 test("session cookie flags; Secure only over https; sign out other devices", async () => {
   const c = client(env.base, { ip: "10.9.0.1" });
-  const r = await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  const r = await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   assert.match(r.setCookie, /HttpOnly/); assert.match(r.setCookie, /SameSite=Strict/); assert.match(r.setCookie, /Path=\//);
   assert.doesNotMatch(r.setCookie, /Secure/);
   const s = client(env.base, { ip: "10.9.0.2" });
-  const rs = await s.raw("POST", "/api/auth/login", { username: "alex", password: PASSWORD }, { "x-forwarded-proto": "https" });
+  const rs = await s.raw("POST", "/api/auth/login", { username: "owner", password: PASSWORD }, { "x-forwarded-proto": "https" });
   assert.match(rs.setCookie, /; Secure/);
   assert.equal(rs.headers.get("strict-transport-security"), "max-age=31536000");
   const out = await c.post("/api/sessions/revoke-others", {});
@@ -234,11 +234,11 @@ test("session cookie flags; Secure only over https; sign out other devices", asy
 
 test("idle and absolute timeouts end sessions", async () => {
   const c = client(env.base, { ip: "10.10.0.1" });
-  await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   const db = env.app.services.db;
   db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = (SELECT MAX(id) FROM sessions)").run(Date.now() - 13 * 3600_000);
   assert.equal((await c.get("/api/me")).status, 401);
-  await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   db.prepare("UPDATE sessions SET created_at = ? WHERE id = (SELECT MAX(id) FROM sessions)").run(Date.now() - 31 * 24 * 3600_000);
   assert.equal((await c.get("/api/me")).status, 401);
 });
@@ -315,7 +315,7 @@ test("SSRF: private, loopback and metadata addresses and redirects to them are r
 
 test("image proxy refuses non-allowlisted, internal and non-image targets", async () => {
   const c = client(env.base, { ip: "10.11.0.1" });
-  await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   for (const u of ["http://169.254.169.254/latest", "https://169.254.169.254/", "https://localhost/x.png", "https://evil.example/x.png", "javascript:alert(1)", "https://image.tmdb.org:8080/x.png"]) {
     const r = await c.get("/api/img?u=" + encodeURIComponent(u));
     assert.equal(r.status, 400, u);
@@ -324,7 +324,7 @@ test("image proxy refuses non-allowlisted, internal and non-image targets", asyn
 
 test("hostile upstream data: no prototype pollution, no javascript: links, HTML stays text", async () => {
   const c = client(env.base, { ip: "10.12.0.1" });
-  await c.post("/api/auth/login", { username: "alex", password: PASSWORD });
+  await c.post("/api/auth/login", { username: "owner", password: PASSWORD });
   const s = await c.get("/api/search?q=matlock");
   assert.equal(s.status, 200);
   assert.ok(s.json.results.every((r) => /^\d+$/.test(r.id)), "bad IDs are dropped");

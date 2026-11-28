@@ -8,16 +8,16 @@ Maps every rule in `CLAUDE.md` and every item in `SECURITY-BASELINE.md` to **don
 
 | # | Item | Rule | Owner | How to close |
 |---|---|---|---|---|
-| O-1 | The base image is pinned (node:24-alpine index digest, amd64 + arm64 verified). The app image is not pinned yet: `../alexandre-streamscout/docker-compose.yml` has the placeholder `REPLACE_WITH_DIGEST_FROM_THE_BUILD_SUMMARY` until the first CI build on `main`. | U-03 | Alexandre | Copy the `tag@digest` from the "Build StreamScout" run summary into the compose file |
-| O-2 | Not yet installed on a real Umbrel: install → setup → restart → update → data persists, on amd64 **and** arm64, with "Require Umbrel login" **off**; writes to `/data` as 1000:1000 after first start and restart. | U-08, DoD | Alex | Follow `.claude/skills/umbrel-test-app/SKILL.md` |
-| O-3 | `npm run lint:apps -- alexandre-streamscout --check-images` not run (needs the umbrel-apps repo and the real digest). | DoD | Alex | Run after O-1 |
+| O-1 | The base image is pinned (node:24-alpine index digest, amd64 + arm64 verified). The app image is not pinned yet: `../alexandre-streamscout/docker-compose.yml` has the placeholder `REPLACE_WITH_DIGEST_FROM_THE_BUILD_SUMMARY` until the first CI build on `main`. | U-03 | Owner | Copy the `tag@digest` from the "Build StreamScout" run summary into the compose file |
+| O-2 | Not yet installed on a real Umbrel: install → setup → restart → update → data persists, on amd64 **and** arm64, with "Require Umbrel login" **off**; writes to `/data` as 1000:1000 after first start and restart. | U-08, DoD | Owner | Follow `.claude/skills/umbrel-test-app/SKILL.md` |
+| O-3 | `npm run lint:apps -- alexandre-streamscout --check-images` not run (needs the umbrel-apps repo and the real digest). | DoD | Owner | Run after O-1 |
 | O-4 | Trivy image scan not run locally (no Docker in the build environment). Configured in CI to fail on High/Critical. | A03-3 | CI | First CI run |
-| O-5 | OWASP ZAP baseline scan against the running app. | DoD | Alex | `docker run -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://<host>:3417` |
-| O-6 | Human review of auth, file handling, compose/manifest and dependency changes. Label the PR `security-review`. | C-07 | Alex | Review before merge |
-| O-7 | Type check: the code is plain JavaScript; no `tsc --checkJs` step yet. Lint (eslint, no suppressions) passes. | DoD | Alex / Claude | Add `typescript` dev dependency + JSDoc types in a follow-up PR |
-| O-8 | `hash-wasm` download count not recorded: the npm stats API was unreachable from the build environment. Name, maintainers (2), licence (MIT), zero dependencies and last publish (2026-11) were verified on the registry. | C-03 | Alex | Check npmjs.com/package/hash-wasm and note the weekly downloads in the PR |
-| O-10 | The standalone test page (`dist/streamscout-test.html`) has not been tried against the real TMDB API from a browser (no network access in the build environment). The TMDB Read Access Token is sent as an `Authorization` header, which needs TMDB to allow it cross-origin; if that fails, the short API key works as a query parameter. | — | Alex | Open the page, paste the key, search |
-| O-9 | `node:sqlite` is marked experimental in Node 24 (no flag needed). Chosen to avoid a native dependency on arm64. | A03-2 | Alex | Re-check on each Node major; migrations are plain SQL, so moving to `better-sqlite3` is mechanical |
+| O-5 | OWASP ZAP baseline scan against the running app. | DoD | Owner | `docker run -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://<host>:3417` |
+| O-6 | Human review of auth, file handling, compose/manifest and dependency changes. Label the PR `security-review`. | C-07 | Owner | Review before merge |
+| O-7 | Type check: the code is plain JavaScript; no `tsc --checkJs` step yet. Lint (eslint, no suppressions) passes. | DoD | Owner / Claude | Add `typescript` dev dependency + JSDoc types in a follow-up PR |
+| O-8 | `hash-wasm` download count not recorded: the npm stats API was unreachable from the build environment. Name, maintainers (2), licence (MIT), zero dependencies and last publish (2026-11) were verified on the registry. | C-03 | Owner | Check npmjs.com/package/hash-wasm and note the weekly downloads in the PR |
+| O-10 | The standalone test page (`dist/streamscout-test.html`) has not been tried against the real TMDB API from a browser (no network access in the build environment). The TMDB Read Access Token is sent as an `Authorization` header, which needs TMDB to allow it cross-origin; if that fails, the short API key works as a query parameter. | — | Owner | Open the page, paste the key, search |
+| O-9 | `node:sqlite` is marked experimental in Node 24 (no flag needed). Chosen to avoid a native dependency on arm64. | A03-2 | Owner | Re-check on each Node major; migrations are plain SQL, so moving to `better-sqlite3` is mechanical |
 
 ## CLAUDE.md
 

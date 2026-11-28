@@ -27,7 +27,7 @@ releaseNotes: >-
   phone, and a What's new button. Also new since 2.0: pick your VPN from 31 providers (or a
   custom country list), and filter results by VPN, country and streaming service.
 
-developer: Alexandre
+developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
 dependencies: []
 repo: https://github.com/Discreto/umbrel-apps
@@ -43,5 +43,5 @@ defaultPassword: ""
 backupIgnore:
   - data/cache/*
 
-submitter: Alexandre
+submitter: StreamScout
 submission: https://github.com/Discreto/umbrel-apps
