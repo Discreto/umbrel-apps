@@ -27,9 +27,12 @@ export function deriveKey(secret: Buffer, purpose: string): Buffer {
   return Buffer.from(crypto.hkdfSync("sha256", secret, Buffer.alloc(0), `cv-matcher:${purpose}`, 32));
 }
 
-/** The key that encrypts saved settings (the AI API key). Same HKDF label as before, so existing data still decrypts. */
-export function settingsEncryption(secret: Buffer): Buffer {
-  return deriveKey(secret, "settings-encryption");
+/** HKDF labels, one per purpose. The values never change: existing encrypted data depends on them. */
+const HKDF_PURPOSES: Readonly<Record<"settings", string>> = Object.freeze({ settings: "settings-encryption" });
+
+/** The key that encrypts saved settings (the AI API key). */
+export function settingsEncryption(master: Buffer): Buffer {
+  return deriveKey(master, HKDF_PURPOSES.settings);
 }
 
 /** AES-256-GCM. Output: base64(iv[12] | tag[16] | ciphertext). */
