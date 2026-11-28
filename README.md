@@ -176,13 +176,13 @@ Bump `version` in `dutch-tax/module/package.json`, add an entry at the top of `d
 If you used the earlier standalone Dutch Tax Helper app: export your figures there under Settings → Export, then in MyFinances open Taxes → Settings → Import figures. Uploaded documents aren't included, so add those again.
 
 
-# StreamScout: the third app in this store
+# StreamScout: the second app in this store
 
 `umbrel-apps-streamscout/` (store package) and `streamscout/` (source) hold StreamScout: search a
 series or movie and see, season by season, whether it streams in your home country, and if not,
 every country that has it, on which service, and whether your VPN (31 providers built in, or your
-own list) has servers there. Data: TMDB's watch-provider API (by JustWatch). Same look as My
-Finances: icon rail, Light/Dark/System, What's new.
+own list) has servers there. Data: TMDB's watch-provider API (by JustWatch). Same look as
+MyFinances: icon rail, Light/Dark/System, What's new.
 
 ## Install
 Same steps as MyFinances above, with these names:
