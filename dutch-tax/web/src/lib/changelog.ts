@@ -40,9 +40,9 @@ export const RELEASES: Release[] = [
   },
   {
     version: "1.3.0", date: "2026-11-27", title: "A calmer look, matching Umbrel's finance apps",
-    summary: "The app now looks like Sure, the personal finance app in the Umbrel App Store, with the selected year always in view.",
+    summary: "The app now has a calmer look that matches My Finances, with the selected year always in view.",
     items: [
-      "Sure's colours, Geist font and soft cards, in light and dark mode. The fonts ship with the app, so nothing loads from the internet.",
+      "Calm colours, the Geist font and soft cards, in light and dark mode. The fonts ship with the app, so nothing loads from the internet.",
       "A narrow icon rail replaces the sidebar, with Home, Year, Documents, Guide and Settings. On a phone they sit in a tab bar at the bottom.",
       "A breadcrumb bar at the top shows where you are, next to the year tabs.",
       "A panel on the right shows the selected tax year at a glance: outcome, amounts and the next step. Hide or show it with the panel button.",

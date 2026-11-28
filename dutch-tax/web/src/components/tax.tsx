@@ -8,7 +8,7 @@ import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader,
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-/** KPI card in the style of Sure's balance cards: small grey label, big medium-weight number. */
+/** KPI card: small grey label, big medium-weight number. */
 export function Stat({ label, value, hint, badge, className, valueClass }: { label: string; value: ReactNode; hint?: ReactNode; badge?: ReactNode; className?: string; valueClass?: string }) {
   return <Card className={cn("@container/card gap-2 py-5", className)}>
     <CardHeader className="gap-1.5">
@@ -59,7 +59,7 @@ export function MoneyField({ id, label, value, onChange, hint, min, className }:
   </Field>;
 }
 
-/** Sure's segmented control, used for years and filters. */
+/** Segmented control, used for years and filters. */
 export function Chips<T extends string | number>({ items, value, onPick, className, label }: { items: [T, ReactNode][]; value: T; onPick: (v: T) => void; className?: string; label?: string }) {
   return <div className={cn("segmented", className)} role="group" aria-label={label}>{items.map(([k, v]) =>
     <button key={String(k)} type="button" aria-pressed={k === value} onClick={() => onPick(k)}>{v}</button>)}</div>;

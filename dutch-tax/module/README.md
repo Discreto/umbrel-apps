@@ -14,7 +14,7 @@ The module doesn't bring its own theme, privacy button, toasts, What's new or UR
 - **Dark mode:** `.dark` on `<html>`
 - **Privacy mode:** `html.privacy-mode` blurs `.privacy-sensitive`
 - **Toasts:** the host's Sonner `<Toaster />`
-- **Design tokens:** My Finances' / Sure's CSS variables, such as `--positive`, `--negative`, `shadow-border-xs` and `.segmented`
+- **Design tokens:** My Finances' CSS variables, such as `--positive`, `--negative`, `shadow-border-xs` and `.segmented`
 
 ## Install
 

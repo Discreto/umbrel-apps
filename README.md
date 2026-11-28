@@ -2,14 +2,14 @@
 
 This repository is two things:
 
-- **The app** (`app/`): TypeScript throughout. A Node server (Hono) with a SQLite database (Drizzle ORM) that also serves the web app (React 19 + Vite, styled with [shadcn/ui](https://ui.shadcn.com) and Tailwind CSS v4 in the look of Sure, with Lucide icons and Geist), all in one container.
+- **The app** (`app/`): TypeScript throughout. A Node server (Hono) with a SQLite database (Drizzle ORM) that also serves the web app (React 19 + Vite, styled with [shadcn/ui](https://ui.shadcn.com) and Tailwind CSS v4, with Lucide icons and Geist), all in one container.
 - **Your own Umbrel Community App Store** (`umbrel-app-store.yml` + `alexandre-finances/`), so the app installs from the Umbrel App Store like any other app.
 
 Your financial data stays on your Umbrel, in `~/umbrel/app-data/alexandre-finances/data/finances.db`. The Docker image published on GitHub contains only code.
 
 ## Look and feel
 
-Modelled on [Sure](https://github.com/we-promise/sure), the open-source personal finance app (community fork of Maybe Finance): its colour tokens, card style and layout, built with shadcn/ui, Tailwind CSS, Radix UI and Lucide icons. The app keeps its own name and icon.
+Built with shadcn/ui, Tailwind CSS, Radix UI and Lucide icons.
 
 - a narrow icon rail on the left, and an accounts sidebar with your net worth, cash, savings, investments, home and mortgage (hide it with the panel button)
 - a top bar with breadcrumbs and an eye button that blurs every amount (privacy mode)
