@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pins container images by their multi-arch index digest (CLAUDE.md U-03, A03-4).
-#   scripts/pin-images.sh            pins the Node base image in app/Dockerfile (and dutch-tax/Dockerfile)
+#   scripts/pin-images.sh            pins the Node base image in app/Dockerfile
 #   scripts/pin-images.sh <version>  also pins ghcr.io/<you>/my-finances:<version> in myfinances-app/docker-compose.yml
 # Needs Docker with buildx, and network access to the registries.
 set -euo pipefail
@@ -15,7 +15,7 @@ check_multiarch() {
 BASE="node:22-bookworm-slim"
 check_multiarch "$BASE"
 D=$(digest "$BASE")
-for f in app/Dockerfile dutch-tax/Dockerfile; do
+for f in app/Dockerfile; do
   [ -f "$f" ] || continue
   sed -i.bak -E "s#^ARG NODE_IMAGE=.*#ARG NODE_IMAGE=${BASE}@${D}#; s#^FROM (--platform=\\\$BUILDPLATFORM )?node:22-bookworm-slim(@sha256:[0-9a-f]+)?#FROM \1${BASE}@${D}#" "$f" && rm -f "$f.bak"
   echo "pinned $BASE@$D in $f"

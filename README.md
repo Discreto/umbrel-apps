@@ -152,29 +152,11 @@ The Taxes section is the `@myfinances/dutch-tax-module` package, installed from 
 - Mortgage payments are gross (before *hypotheekrenteaftrek*); set the tax relief % on the loan part to see net amounts.
 
 
-# Dutch Tax Helper: the second app in this store
+# The Taxes source (`dutch-tax/`)
 
-`myfinances-dutch-tax/` (store package) and `dutch-tax/` (source) hold a second app with the same look, structure and tooling as My Finances: an icon rail, a tax years sidebar, the privacy button, a first-launch setup, What's new, Geist, the same UI kit, and the same Hono server that also runs inside the browser for the preview.
+`dutch-tax/` is the source of the Taxes section in My Finances. It isn't a separate app: it is packed into `@myfinances/dutch-tax-module` and installed into `app/` from `app/vendor/` (see "Taxes (Dutch Tax Helper module)" above).
 
-It estimates the whole Dutch income tax return (box 1, 2 and 3) for 2021–2026 and compares it with your assessment: paid too much, accurate (within €10) or paid too little. Every rate is taken from belastingdienst.nl and linked in the app.
-
-## Install
-Same steps as My Finances above, with these names:
-- The GitHub username (`Discreto`) is already filled in in `myfinances-dutch-tax/docker-compose.yml` and `myfinances-dutch-tax/umbrel-app.yml`.
-- Pushing to `main` runs `.github/workflows/build-dutch-tax.yml`, which builds `ghcr.io/<you>/dutch-tax-helper:<version>`. Make that package public as in step 3.
-- In the MyFinances store, install **Dutch Tax Helper**. It uses port 8631 and opens behind your Umbrel login.
-
-Option B, on your own computer:
-```bash
-cd dutch-tax
-docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/discreto/dutch-tax-helper:3.0.0 --push .
-```
-
-## How it differs from My Finances
-- **Data as JSON files, not SQLite.** `/data/state.json` (figures), `/data/settings.json` (API key and model) and `/data/uploads/` (documents plus `index.json`). Writes are atomic. Older data is upgraded automatically on start (`server/src/store.ts`, `migrateState`).
-- **Whole euros, not cents.** Tax amounts are rounded down to whole euros, as the Belastingdienst does.
-- **No native dependencies.** The image is just `server.mjs` plus the built web app.
-- **Optional outbound call.** Only if you add an Anthropic API key in Settings are uploaded documents sent to the Anthropic API to read the figures. The key never leaves the server and is not in the export.
+It estimates the whole Dutch income tax return (box 1, 2 and 3) for 2021–2026 and compares it with your assessment: paid too much, accurate (within €10) or paid too little. Every rate is taken from belastingdienst.nl and linked in the app. Tax amounts are rounded down to whole euros, as the Belastingdienst does.
 
 ## Develop
 ```bash
@@ -183,12 +165,12 @@ npm install
 npm run dev:server   # API on :8000, data in ./data-dev
 npm run dev:web      # Vite on :5173, proxies /api
 npm run typecheck && npm test
-npm run build:preview   # single-file preview in ../preview/
+cd module && npm run pack   # → dutch-tax/dist-module/myfinances-dutch-tax-module-<version>.tgz
 ```
 
-Layout: `shared/src` (tax engine: `tax.ts` box 3, `income.ts` box 1 and 2, with sources), `server/src` (`app.ts` the Hono API, `store.ts` the storage interface, `index.ts` the Umbrel entry point), `web/src` (React app; `views/`, `components/`, `lib/`, `preview/main.tsx`), `tests/`.
+Layout: `shared/src` (tax engine: `tax.ts` box 3, `income.ts` box 1 and 2, with sources), `server/src` (`app.ts` the Hono API, `module.ts` the router My Finances mounts, `store.ts` the storage interface), `web/src` (React screens; `module/` is what the package exports), `module/` (package build), `tests/`.
 
 ## Updating
-Bump `version` in `myfinances-dutch-tax/umbrel-app.yml`, the image tag in `myfinances-dutch-tax/docker-compose.yml` and `dutch-tax/package.json`, add an entry at the top of `dutch-tax/web/src/lib/changelog.ts`, and push. When the Belastingdienst publishes final 2026 box 3 rates, update `RATES[2026]` in `shared/src/tax.ts` and drop `prov`.
+Bump `version` in `dutch-tax/module/package.json`, add an entry at the top of `dutch-tax/web/src/lib/changelog.ts`, pack the module and install it into `app/` as described above. When the Belastingdienst publishes final 2026 box 3 rates, update `RATES[2026]` in `shared/src/tax.ts` and drop `prov`.
 
-If you used the earlier standalone `nltax` store for this app: remove that store from Umbrel and install from the MyFinances store instead. Export your figures first under Settings → Export, then enter them again (the data folders are separate per app ID).
+If you used the earlier standalone Dutch Tax Helper app: export your figures there under Settings → Export, then in My Finances open Taxes → Settings → Import figures. Uploaded documents aren't included, so add those again.

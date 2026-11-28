@@ -1,13 +1,13 @@
-# My Finances: checks on every push and pull request; on main also builds, scans, signs and
-# publishes the multi-arch image (CLAUDE.md A03). Actions are pinned by commit SHA (A03-6).
+# My Finances: checks on every push and pull request (including the Taxes source in dutch-tax/);
+# on main also builds, scans, signs and publishes the multi-arch image (CLAUDE.md A03). Actions are pinned by commit SHA (A03-6).
 # The image tag is the "version" in myfinances-app/umbrel-app.yml.
 name: Build image
 on:
   push:
     branches: [main]
-    paths: ["app/**", "myfinances-app/**", ".github/workflows/build.yml"]
+    paths: ["app/**", "dutch-tax/**", "myfinances-app/**", ".github/workflows/build.yml"]
   pull_request:
-    paths: ["app/**", "myfinances-app/**", ".github/workflows/build.yml"]
+    paths: ["app/**", "dutch-tax/**", "myfinances-app/**", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -22,9 +22,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+        with: { node-version: 22, cache: npm, cache-dependency-path: "app/package-lock.json\ndutch-tax/package-lock.json" }
       - name: Install (locked), type-check, test
         working-directory: app
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+      - name: Taxes source (dutch-tax/), install (locked), type-check, test
+        working-directory: dutch-tax
         run: |
           npm ci
           npm run typecheck
