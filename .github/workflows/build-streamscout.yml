@@ -1,6 +1,6 @@
 # StreamScout: test, scan, preview, then build the multi-arch image for Umbrel and publish it to
 # GitHub Container Registry as ghcr.io/<owner>/streamscout:<version>, where <version> is the
-# "version" in alexandre-streamscout/umbrel-app.yml.
+# "version" in umbrel-apps-streamscout/umbrel-app.yml.
 # - Every push / PR touching StreamScout: tests, semgrep, gitleaks, Trivy, and the one-file preview
 #   (streamscout-test.html) attached to the run as the artifact "streamscout-preview".
 # - Push to main: also publishes the signed image; the run summary shows the tag@digest to pin.
@@ -12,9 +12,9 @@ on:
   push:
     branches: [main]
     tags: ["streamscout-v*"]
-    paths: ["streamscout/**", "alexandre-streamscout/**", ".github/workflows/build-streamscout.yml"]
+    paths: ["streamscout/**", "umbrel-apps-streamscout/**", ".github/workflows/build-streamscout.yml"]
   pull_request:
-    paths: ["streamscout/**", "alexandre-streamscout/**", ".github/workflows/build-streamscout.yml"]
+    paths: ["streamscout/**", "umbrel-apps-streamscout/**", ".github/workflows/build-streamscout.yml"]
   workflow_dispatch:
 
 permissions: {}
@@ -122,7 +122,7 @@ jobs:
       - name: Read version and image name
         id: meta
         run: |
-          echo "version=$(grep -E '^version:' alexandre-streamscout/umbrel-app.yml | sed -E 's/version: *"?([^"]+)"?/\1/')" >> "$GITHUB_OUTPUT"
+          echo "version=$(grep -E '^version:' umbrel-apps-streamscout/umbrel-app.yml | sed -E 's/version: *"?([^"]+)"?/\1/')" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/streamscout" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -153,7 +153,7 @@ jobs:
         run: |
           {
             echo "### StreamScout image"
-            echo "Put this line in alexandre-streamscout/docker-compose.yml (CLAUDE.md U-03):"
+            echo "Put this line in umbrel-apps-streamscout/docker-compose.yml (CLAUDE.md U-03):"
             echo '```'
             echo "    image: ${IMAGE}:${VERSION}@${DIGEST}"
             echo '```'

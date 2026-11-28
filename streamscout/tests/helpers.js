@@ -104,7 +104,7 @@ function client(base, { ip = "10.0.0.1" } = {}) {
 }
 
 const PASSWORD = "correct horse battery staple";
-async function setupAccount(c, username = "alex", password = PASSWORD) {
+async function setupAccount(c, username = "owner", password = PASSWORD) {
   const r = await c.post("/api/auth/setup", { username, password });
   if (r.status !== 201) throw new Error("setup failed: " + r.text);
   const k = await c.post("/api/settings", { tmdbKey: FAKE_KEY });

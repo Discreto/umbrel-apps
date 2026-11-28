@@ -1,4 +1,4 @@
-# Security baseline for Alexandre's Umbrel apps
+# Security baseline for StreamScout
 
 This is the "same as My Finances" checklist. Put it in each app's repo next to `CLAUDE.md`.
 `CLAUDE.md` sets the rules. This file says how My Finances meets them, with the exact settings, so every app reaches the same level.
