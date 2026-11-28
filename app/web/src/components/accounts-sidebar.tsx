@@ -1,4 +1,4 @@
-/** Sure-style accounts sidebar: net worth on top, then your accounts grouped as assets and debts. */
+/** Accounts sidebar: net worth on top, then your accounts grouped as assets and debts. */
 import type { AccountInfo } from "@finances/shared";
 import { ChevronRight, Plus } from "lucide-react";
 import { useEffect, useState } from "react";

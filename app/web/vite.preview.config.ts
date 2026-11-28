@@ -1,5 +1,5 @@
 import tailwindcss from "@tailwindcss/vite";
-/** Builds the single-file preview page (../../preview/my-finances-preview.html). */
+/** Builds the single-file preview page (../../preview/myfinances-preview.html). */
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";

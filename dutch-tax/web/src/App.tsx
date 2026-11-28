@@ -45,7 +45,7 @@ function PrivacyButton() {
     title={hidden ? "Show amounts" : "Hide amounts"} aria-label={hidden ? "Show amounts" : "Hide amounts"}>{hidden ? <Eye /> : <EyeOff />}</Button>;
 }
 
-/** Sure's nav item: an icon tile with a small label; the active one gets an indicator bar and a raised tile. */
+/** Nav item: an icon tile with a small label; the active one gets an indicator bar and a raised tile. */
 function NavItem({ view, label, Icon, active, onClick }: { view: View; label: string; Icon: LucideIcon; active: boolean; onClick: (e: React.MouseEvent) => void }) {
   return <a href={`#${view}`} onClick={onClick} aria-current={active ? "page" : undefined} className="group relative block space-y-1 rounded-lg pb-1">
     <div className="flex grow flex-col items-center gap-1 lg:flex-row">

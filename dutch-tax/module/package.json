@@ -1,7 +1,7 @@
 {
-  "name": "@alexandre/dutch-tax-module",
+  "name": "@myfinances/dutch-tax-module",
   "version": "1.0.0",
-  "description": "Dutch Tax Helper as a module: React screens plus a Hono API router, with storage supplied by the host app. Built for My Finances.",
+  "description": "Dutch Tax Helper as a module: React screens plus a Hono API router, with storage supplied by the host app. Built for MyFinances.",
   "type": "module",
   "license": "MIT",
   "files": ["dist", "styles.css", "README.md"],

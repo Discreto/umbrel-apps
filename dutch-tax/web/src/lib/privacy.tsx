@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-/** Privacy mode (Sure's eye button): blurs every amount marked .privacy-sensitive. Remembered per browser. */
+/** Privacy mode (the eye button): blurs every amount marked .privacy-sensitive. Remembered per browser. */
 const KEY = "tax-privacy";
 const Ctx = createContext<{ hidden: boolean; toggle: () => void }>({ hidden: false, toggle: () => {} });
 export const usePrivacy = () => useContext(Ctx);

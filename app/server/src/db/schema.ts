@@ -129,7 +129,7 @@ export const subscriptionPayers = sqliteTable("subscription_payers", {
   payer: text("payer").notNull(),
 }, (t) => [primaryKey({ columns: [t.subscriptionId, t.year] })]);
 
-// Dutch Tax Helper module (@alexandre/dutch-tax-module): its figures as JSON per key, and uploaded documents.
+// Dutch Tax Helper module (@myfinances/dutch-tax-module): its figures as JSON per key, and uploaded documents.
 export const taxKv = sqliteTable("tax_kv", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),

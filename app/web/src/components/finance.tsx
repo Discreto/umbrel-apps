@@ -69,7 +69,7 @@ export function Avatar({ name, categoryId, domain }: { name: string; categoryId:
 }
 
 // ---------------------------------------------------------------- charts
-/** Chart colours from Sure's palette (blue, green, yellow, violet, pink, cyan), as hex so Chart.js can derive hover shades. */
+/** Chart colours (blue, green, yellow, violet, pink, cyan), as hex so Chart.js can derive hover shades. */
 export const financeChartPalette = ["#1570ef", "#12b76a", "#f79009", "#875bf7", "#f23e94", "#06aed4"];
 export const POSITIVE = "#12b76a";
 export const BLUE = "#2e90fa";
@@ -157,7 +157,7 @@ export function ConfirmButton({ onConfirm, children, confirmText = "Click again 
     onClick={() => (armed ? onConfirm() : setArmed(true))} onBlur={() => setArmed(false)}>{armed ? confirmText : children}</Button>;
 }
 
-/** KPI card in the style of Sure's balance cards: small grey label, big medium-weight number. */
+/** KPI card: small grey label, big medium-weight number. */
 export function Stat({ label, value, hint, badge, className, valueClass }: { label: string; value: ReactNode; hint?: ReactNode; badge?: ReactNode; className?: string; valueClass?: string }) {
   return <Card className={cn("@container/card gap-2 py-5", className)}>
     <CardHeader className="gap-1.5">

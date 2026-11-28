@@ -1,8 +1,8 @@
-# CLAUDE.md compliance: My Finances 0.6.0
+# CLAUDE.md compliance: MyFinances 0.6.0
 
-Status of every rule in [CLAUDE.md](../../CLAUDE.md) for the My Finances app (`app/`, `alexandre-finances/`).
+Status of every rule in [CLAUDE.md](../../CLAUDE.md) for the MyFinances app (`app/`, `umbrel-apps-myfinances/`).
 **Done** · **Partly** (what's missing is said) · **Open** (needs a step or decision from you) · **N/A** (doesn't apply, with the reason).
-The Dutch Tax Helper standalone app (`dutch-tax/`, `alexandre-dutch-tax/`) hasn't been checked against these rules yet; the tax *module* inside My Finances is covered below.
+The Taxes section is built from `dutch-tax/` as a module inside MyFinances and is covered below; there is no separate tax app.
 
 ## 0. How Claude works here
 | Rule | Status | Notes |

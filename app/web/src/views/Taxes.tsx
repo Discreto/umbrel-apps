@@ -3,7 +3,7 @@
  * 1 January balances for box 3, mortgage interest from the schedule (checked against the bank payments),
  * and the money received per payer (employers, benefits) as a check against the annual statements.
  */
-import { TaxModule } from "@alexandre/dutch-tax-module";
+import { TaxModule } from "@myfinances/dutch-tax-module";
 import { Banknote, ChevronDown, House, PiggyBank, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";

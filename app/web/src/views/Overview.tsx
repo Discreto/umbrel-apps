@@ -93,7 +93,7 @@ function Welcome() {
   return <div className="wizard mx-auto max-w-2xl py-4 md:py-10">
     <div className="mb-8 flex flex-col items-center text-center">
       <img src={iconUrl} alt="" className="mb-4 size-16 rounded-2xl shadow-lg" />
-      <h1 className="text-3xl font-medium tracking-tight">Welcome to My Finances</h1>
+      <h1 className="text-3xl font-medium tracking-tight">Welcome to MyFinances</h1>
       <p className="mt-2 max-w-md text-muted-foreground">Your bank exports, spending, holidays and mortgage in one private place. Everything stays on your Umbrel.</p>
     </div>
     <ol className="mb-6 flex items-center justify-center gap-2 text-sm">{steps.map((label, i) => <li key={label} className="flex items-center gap-2">

@@ -1,4 +1,4 @@
-# Threat notes: My Finances (CLAUDE.md C-02, A06-1)
+# Threat notes: MyFinances (CLAUDE.md C-02, A06-1)
 
 One note per feature: entry points, trust boundaries, data touched, abuse cases, mitigations.
 Status of every CLAUDE.md rule is in [compliance.md](compliance.md).

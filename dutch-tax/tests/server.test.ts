@@ -31,9 +31,9 @@ describe("state", () => {
   });
   it("saves and reads back", async () => {
     const app = createApp({ store: memoryStore() });
-    expect((await req(app, "/state", json({ cur: 2024, onboarded: true, name: "Alexandre", years: {}, income: { 2024: { me: { wage: "50000" } } } }))).status).toBe(200);
+    expect((await req(app, "/state", json({ cur: 2024, onboarded: true, name: "Sam", years: {}, income: { 2024: { me: { wage: "50000" } } } }))).status).toBe(200);
     const d = await (await req(app, "/state")).json();
-    expect(d.state.name).toBe("Alexandre");
+    expect(d.state.name).toBe("Sam");
     expect(d.state.income["2024"].me.wage).toBe("50000");
   });
   it("rejects nonsense", async () => {

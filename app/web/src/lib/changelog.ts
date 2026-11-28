@@ -25,7 +25,7 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: "0.5.0", date: "2026-11-27", title: "Your taxes, inside My Finances",
+    version: "0.5.0", date: "2026-11-27", title: "Your taxes, inside MyFinances",
     summary: "A new Taxes section brings Dutch Tax Helper into the app: check your income tax for 2021–2026 and correct earlier years.",
     items: [
       "Taxes in the rail (and the tab bar on a phone) opens Dutch Tax Helper, with Overview, Return, Documents, Guide and Settings.",
@@ -46,13 +46,13 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: "0.4.0", date: "2026-11-27", title: "The look and feel of Sure",
-    summary: "The app now looks and works like Sure: an icon rail, an accounts sidebar with your net worth, and a privacy button that hides amounts.",
+    version: "0.4.0", date: "2026-11-27", title: "A new look and feel",
+    summary: "A fresh new look: an icon rail, an accounts sidebar with your net worth, and a privacy button that hides amounts.",
     items: [
-      "A narrow icon rail on the left, like Sure's, with Home, Transactions, Upload, Holidays, Subscriptions and Mortgage.",
+      "A narrow icon rail on the left, with Home, Transactions, Upload, Holidays, Subscriptions and Mortgage.",
       "Next to it, your accounts: net worth on top, then cash, savings, investments, your home and your mortgage, filtered by All, Assets or Debts. Hide or show it with the panel button.",
       "The eye button blurs every amount, handy when someone looks over your shoulder.",
-      "Sure's calm greys, white cards with a soft edge, black buttons (white in dark mode) and the Geist font.",
+      "Calm greys, white cards with a soft edge, black buttons (white in dark mode) and the Geist font.",
       "Transactions are grouped per day with the day's total, and categories show as coloured pills.",
       "On a phone: a tab bar at the bottom and your accounts behind the panel button at the top.",
     ],

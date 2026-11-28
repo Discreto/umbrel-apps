@@ -1,4 +1,4 @@
-/** Tax years sidebar, in the place of My Finances' accounts sidebar: what you paid too much in the
+/** Tax years sidebar, in the place of MyFinances' accounts sidebar: what you paid too much in the
  *  years you can still correct on top, then every year with its outcome. Pick a year to open it. */
 import { YEARS, daysLeft, eur, incomeCalc, calc, openYear, thisYear } from "@tax/shared";
 import { ChevronRight } from "lucide-react";

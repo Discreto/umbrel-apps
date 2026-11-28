@@ -1,5 +1,5 @@
-/* Dutch Tax Helper module: the only rules not already in My Finances' globals.css.
-   Also add `@source "../../node_modules/@alexandre/dutch-tax-module/dist";` to the host's
+/* Dutch Tax Helper module: the only rules not already in MyFinances' globals.css.
+   Also add `@source "../../node_modules/@myfinances/dutch-tax-module/dist";` to the host's
    Tailwind entry so the module's classes are generated. */
 html.privacy-mode input.privacy-sensitive:focus { filter: none; }
 .dutch-tax-module .segmented > button { gap: 0.375rem; }

@@ -9,9 +9,9 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
-    "@alexandre/dutch-tax-module": "file:../vendor/alexandre-dutch-tax-module-1.0.0.tgz",
     "@finances/shared": "*",
     "@hono/node-server": "^2.1.11",
+    "@myfinances/dutch-tax-module": "file:../vendor/myfinances-dutch-tax-module-1.0.0.tgz",
     "better-sqlite3": "^11.7.0",
     "drizzle-orm": "^0.45.4",
     "hash-wasm": "^4.13.0",

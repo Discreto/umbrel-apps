@@ -1,4 +1,4 @@
-/** Hash navigation (#overview, #return …), the same way My Finances does it. */
+/** Hash navigation (#overview, #return …), the same way MyFinances does it. */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 export const VIEWS = ["overview", "return", "documents", "guide", "settings", "whatsnew"] as const;

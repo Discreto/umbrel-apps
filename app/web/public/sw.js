@@ -1,6 +1,6 @@
-// My Finances service worker: keeps the app shell (HTML, JS, CSS, icons) for fast and offline
+// MyFinances service worker: keeps the app shell (HTML, JS, CSS, icons) for fast and offline
 // start. API calls always go to the network, so numbers are never stale.
-const CACHE = "my-finances-v1";
+const CACHE = "myfinances-v1";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png"])).then(() => self.skipWaiting()));
 });

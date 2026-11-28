@@ -1,4 +1,4 @@
-/** App building blocks on top of shadcn/ui, in the same style as My Finances' finance.tsx:
+/** App building blocks on top of shadcn/ui, in the same style as MyFinances' finance.tsx:
  *  stat cards, sections, page headers, fields, segmented chips and outcome pills. */
 import { CircleCheck, CircleDashed, TrendingDown, TrendingUp } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -8,7 +8,7 @@ import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader,
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-/** KPI card in the style of Sure's balance cards: small grey label, big medium-weight number. */
+/** KPI card: small grey label, big medium-weight number. */
 export function Stat({ label, value, hint, badge, className, valueClass }: { label: string; value: ReactNode; hint?: ReactNode; badge?: ReactNode; className?: string; valueClass?: string }) {
   return <Card className={cn("@container/card gap-2 py-5", className)}>
     <CardHeader className="gap-1.5">
@@ -59,7 +59,7 @@ export function MoneyField({ id, label, value, onChange, hint, min, className }:
   </Field>;
 }
 
-/** Sure's segmented control, used for years and filters. */
+/** Segmented control, used for years and filters. */
 export function Chips<T extends string | number>({ items, value, onPick, className, label }: { items: [T, ReactNode][]; value: T; onPick: (v: T) => void; className?: string; label?: string }) {
   return <div className={cn("segmented", className)} role="group" aria-label={label}>{items.map(([k, v]) =>
     <button key={String(k)} type="button" aria-pressed={k === value} onClick={() => onPick(k)}>{v}</button>)}</div>;
@@ -72,7 +72,7 @@ export function initials(name: string) {
 
 export type OutcomeLike = { out: string; refund: number; owed: number };
 export const outcomeTone = (out: string) => (out === "over" ? "#12b76a" : out === "under" ? "#f04438" : out === "ok" ? "#1570ef" : "#737373");
-/** Soft pill in the colour of the outcome, like My Finances' category chips. */
+/** Soft pill in the colour of the outcome, like MyFinances' category chips. */
 export function OutcomePill({ c, short = false }: { c: OutcomeLike; short?: boolean }) {
   const base = "inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap";
   if (c.out === "none") return <span className={cn(base, "border-dashed text-muted-foreground")}><CircleDashed className="size-3" />Enter figures</span>;

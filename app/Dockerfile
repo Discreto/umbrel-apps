@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# My Finances: one container (Node + Hono API serving the built React app), data in /data.
+# MyFinances: one container (Node + Hono API serving the built React app), data in /data.
 # Multi-arch: docker buildx build --platform linux/amd64,linux/arm64 …
 # Base image: pin it by digest (CLAUDE.md A03-4) with ../scripts/pin-images.sh, which rewrites this line
 # to node:22-bookworm-slim@sha256:<index digest>; Dependabot then keeps the digest current.
@@ -32,6 +32,9 @@ COPY --from=deps /deps/node_modules ./node_modules
 COPY --from=build /src/server/dist/server.mjs ./server.mjs
 COPY --from=build /src/server/drizzle ./drizzle
 COPY --from=build /src/web/dist ./web
+# Install pending Debian security fixes: the base image can lag behind them, and the image scan
+# (trivy, fixable High/Critical) blocks the release until they are in.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /data && chown 1000:1000 /data && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/lib/node_modules/corepack
 USER 1000:1000
 EXPOSE 8000

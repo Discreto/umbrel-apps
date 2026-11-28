@@ -1,5 +1,5 @@
 /**
- * Dutch Tax Helper as a module for another app (built for My Finances). Renders the tax screens
+ * Dutch Tax Helper as a module for another app (built for MyFinances). Renders the tax screens
  * with their own tab bar; the host keeps its rail, theme, privacy button and toasts.
  *
  *   <TaxModule apiBase="/api/tax" />

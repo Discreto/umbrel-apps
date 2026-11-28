@@ -1,4 +1,4 @@
-/** Small typed fetch wrapper for the /api routes (same shape as My Finances). */
+/** Small typed fetch wrapper for the /api routes (same shape as MyFinances). */
 import type { FileEntry, PublicSettings, SavedState } from "@tax/shared";
 
 export class ApiError extends Error {}

@@ -1,34 +1,34 @@
-# @alexandre/dutch-tax-module
+# @myfinances/dutch-tax-module
 
-Dutch Tax Helper as a module for another app. Built for **My Finances**, and usable in any app with the same stack (React 19, Tailwind 4, shadcn/radix UI, Hono).
+Dutch Tax Helper as a module for another app. Built for **MyFinances**, and usable in any app with the same stack (React 19, Tailwind 4, shadcn/radix UI, Hono).
 
 It estimates the whole Dutch income tax return (box 1, 2 and 3) for 2021–2026 and compares it with your assessment: paid too much, accurate (within €10) or paid too little. It also has step-by-step guides with Belastingdienst links, and stores your documents. Every rate is taken from belastingdienst.nl and linked in the screens. An estimate, not tax advice.
 
 | Part | Import | What it is |
 |---|---|---|
-| Screens | `@alexandre/dutch-tax-module` | `<TaxModule />`: Overview, Return, Documents, Guide and Settings, with their own tab bar |
-| API | `@alexandre/dutch-tax-module/server` | `createTaxRouter({ storage })`: a Hono router you mount, e.g. at `/api/tax` |
-| Styles | `@alexandre/dutch-tax-module/styles.css` | Two extra CSS rules (everything else comes from the host's theme) |
+| Screens | `@myfinances/dutch-tax-module` | `<TaxModule />`: Overview, Return, Documents, Guide and Settings, with their own tab bar |
+| API | `@myfinances/dutch-tax-module/server` | `createTaxRouter({ storage })`: a Hono router you mount, e.g. at `/api/tax` |
+| Styles | `@myfinances/dutch-tax-module/styles.css` | Two extra CSS rules (everything else comes from the host's theme) |
 
 The module doesn't bring its own theme, privacy button, toasts, What's new or URL handling. It uses the host's:
 - **Dark mode:** `.dark` on `<html>`
 - **Privacy mode:** `html.privacy-mode` blurs `.privacy-sensitive`
 - **Toasts:** the host's Sonner `<Toaster />`
-- **Design tokens:** My Finances' / Sure's CSS variables, such as `--positive`, `--negative`, `shadow-border-xs` and `.segmented`
+- **Design tokens:** MyFinances' CSS variables, such as `--positive`, `--negative`, `shadow-border-xs` and `.segmented`
 
 ## Install
 
 ```bash
-npm install ./vendor/alexandre-dutch-tax-module-1.0.0.tgz   # in the host's web and server workspaces
+npm install ./vendor/myfinances-dutch-tax-module-1.0.0.tgz   # in the host's web and server workspaces
 ```
-Peer dependencies (already in My Finances): `react`, `react-dom`, `lucide-react`, `radix-ui`, `sonner`, `clsx`, `tailwind-merge`, `class-variance-authority`, and `hono` on the server.
+Peer dependencies (already in MyFinances): `react`, `react-dom`, `lucide-react`, `radix-ui`, `sonner`, `clsx`, `tailwind-merge`, `class-variance-authority`, and `hono` on the server.
 
 ## 1. Server: mount the API with your storage
 
 You decide where the data lives. Supply five functions:
 
 ```ts
-import { createTaxRouter, type HostStorage } from "@alexandre/dutch-tax-module/server";
+import { createTaxRouter, type HostStorage } from "@myfinances/dutch-tax-module/server";
 
 const storage: HostStorage = {
   get: (key) => …,            // JSON text saved under "state", "settings" or "files", or null
@@ -49,7 +49,7 @@ Options:
 ## 2. Web: show the screens
 
 ```tsx
-import { TaxModule } from "@alexandre/dutch-tax-module";
+import { TaxModule } from "@myfinances/dutch-tax-module";
 
 <TaxModule apiBase="/api/tax" />
 ```
@@ -64,8 +64,8 @@ Props:
 
 In the host's Tailwind entry CSS, after `@import "tailwindcss";`:
 ```css
-@source "../../../node_modules/@alexandre/dutch-tax-module/dist";  /* path from that CSS file to node_modules */
-@import "@alexandre/dutch-tax-module/styles.css";
+@source "../../../node_modules/@myfinances/dutch-tax-module/dist";  /* path from that CSS file to node_modules */
+@import "@myfinances/dutch-tax-module/styles.css";
 ```
 
 ## The API
@@ -86,6 +86,6 @@ All routes are relative to where you mount the router. Errors come back as `{ de
 
 The module is built from the Dutch Tax Helper source in `dutch-tax/` (one source of truth for the standalone app and the module):
 ```bash
-cd dutch-tax/module && npm run pack     # → dutch-tax/dist-module/alexandre-dutch-tax-module-<version>.tgz
+cd dutch-tax/module && npm run pack     # → dutch-tax/dist-module/myfinances-dutch-tax-module-<version>.tgz
 ```
 Bump `version` in `module/package.json` for every release. Then copy the `.tgz` into the host's `vendor/` folder and update the file name in its `package.json`.
