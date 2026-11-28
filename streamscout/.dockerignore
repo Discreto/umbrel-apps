@@ -1,0 +1,12 @@
+node_modules
+.git
+.github
+.claude
+tests
+docs
+scripts
+data
+*.md
+.env
+.env.*
+eslint.config.js

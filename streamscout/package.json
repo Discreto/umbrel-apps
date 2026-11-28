@@ -1,0 +1,23 @@
+{
+  "name": "streamscout",
+  "version": "2.2.0",
+  "private": true,
+  "description": "Per-season streaming availability by country, home country first. Self-hosted, built for Umbrel.",
+  "license": "MIT",
+  "main": "server/index.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "lint": "eslint .",
+    "check": "npm run lint && npm test && npm audit --audit-level=high"
+  },
+  "dependencies": {
+    "hash-wasm": "4.13.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.16.0",
+    "globals": "17.14.0"
+  }
+}

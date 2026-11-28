@@ -1,0 +1,180 @@
+# StreamScout: test, scan, preview, then build the multi-arch image for Umbrel and publish it to
+# GitHub Container Registry as ghcr.io/<owner>/streamscout:<version>, where <version> is the
+# "version" in alexandre-streamscout/umbrel-app.yml.
+# - Every push / PR touching StreamScout: tests, semgrep, gitleaks, Trivy, and the one-file preview
+#   (streamscout-test.html) attached to the run as the artifact "streamscout-preview".
+# - Push to main: also publishes the signed image; the run summary shows the tag@digest to pin.
+# - Tag streamscout-vX.Y.Z: also a GitHub Release with the preview attached.
+# Actions pinned by commit SHA; least-privilege permissions per job (CLAUDE.md A03-6).
+name: Build StreamScout
+
+on:
+  push:
+    branches: [main]
+    tags: ["streamscout-v*"]
+    paths: ["streamscout/**", "alexandre-streamscout/**", ".github/workflows/build-streamscout.yml"]
+  pull_request:
+    paths: ["streamscout/**", "alexandre-streamscout/**", ".github/workflows/build-streamscout.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-preview:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: streamscout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: streamscout/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm audit --audit-level=high
+      - run: node scripts/build-test-page.js
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: streamscout-preview
+          path: streamscout/dist/streamscout-test.html
+          if-no-files-found: error
+
+  sast:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install semgrep==1.187.0
+      - run: semgrep scan --config p/owasp-top-ten --config p/javascript --config p/nodejsscan --error --metrics=off streamscout
+
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  image-scan:
+    needs: [test-and-preview, sast, secrets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Base image must be pinned by digest
+        run: |
+          if grep -q 'REPLACE_WITH' streamscout/Dockerfile; then
+            echo "::error::Dockerfile base image is not pinned. Run streamscout/scripts/pin-images.sh base and commit."; exit 1
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: streamscout
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: streamscout:scan
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: streamscout:scan
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [image-scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless cosign signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read version and image name
+        id: meta
+        run: |
+          echo "version=$(grep -E '^version:' alexandre-streamscout/umbrel-app.yml | sed -E 's/version: *"?([^"]+)"?/\1/')" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/streamscout" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: streamscout
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+          provenance: mode=max
+          sbom: true
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign image (keyless)
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE"
+      - name: Digest for the Umbrel package
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### StreamScout image"
+            echo "Put this line in alexandre-streamscout/docker-compose.yml (CLAUDE.md U-03):"
+            echo '```'
+            echo "    image: ${IMAGE}:${VERSION}@${DIGEST}"
+            echo '```'
+            echo "Then make the GHCR package \`streamscout\` public so Umbrel can download it."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/streamscout-v')
+    needs: [test-and-preview, sast, secrets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: streamscout-preview
+      - name: Publish the preview with the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release create "$TAG" streamscout-test.html --repo "$REPO" --title "StreamScout ${TAG#streamscout-v}" \
+            --notes "Download streamscout-test.html and open it in Chrome, Safari or Firefox. Click \"Try demo data\", or paste a TMDB key for real data."

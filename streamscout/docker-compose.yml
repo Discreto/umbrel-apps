@@ -1,0 +1,23 @@
+# Plain Docker deployment, outside Umbrel [U-01]:  docker compose up -d   →  http://localhost:3000
+services:
+  web:
+    image: ghcr.io/discreto/streamscout:2.2.0
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: "1.0"
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data

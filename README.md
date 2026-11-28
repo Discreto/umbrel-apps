@@ -174,3 +174,37 @@ Layout: `shared/src` (tax engine: `tax.ts` box 3, `income.ts` box 1 and 2, with 
 Bump `version` in `dutch-tax/module/package.json`, add an entry at the top of `dutch-tax/web/src/lib/changelog.ts`, pack the module and install it into `app/` as described above. When the Belastingdienst publishes final 2026 box 3 rates, update `RATES[2026]` in `shared/src/tax.ts` and drop `prov`.
 
 If you used the earlier standalone Dutch Tax Helper app: export your figures there under Settings → Export, then in My Finances open Taxes → Settings → Import figures. Uploaded documents aren't included, so add those again.
+
+
+# StreamScout: the third app in this store
+
+`alexandre-streamscout/` (store package) and `streamscout/` (source) hold StreamScout: search a
+series or movie and see, season by season, whether it streams in your home country, and if not,
+every country that has it, on which service, and whether your VPN (31 providers built in, or your
+own list) has servers there. Data: TMDB's watch-provider API (by JustWatch). Same look as My
+Finances: icon rail, Light/Dark/System, What's new.
+
+## Install
+Same steps as My Finances above, with these names:
+- Pushing to `main` runs `.github/workflows/build-streamscout.yml`, which tests, scans and builds
+  `ghcr.io/discreto/streamscout:<version>` (version from `alexandre-streamscout/umbrel-app.yml`).
+  Copy the `tag@digest` from the run summary into `alexandre-streamscout/docker-compose.yml`,
+  and make the `streamscout` package public as in step 3.
+- In the Alexandre store, install **StreamScout**. It uses port 3417, opens behind your Umbrel
+  login, then asks you to create its own account and paste a free TMDB API key.
+
+## How it differs from My Finances
+- **Plain JavaScript, no build step.** Node 22.13+ with the built-in `node:sqlite`; one runtime
+  dependency (`hash-wasm`, Argon2id). The UI is the design baseline ported to plain CSS/JS.
+- **One outbound host.** It only talks to `api.themoviedb.org` and `image.tmdb.org`, through an
+  SSRF-safe fetch. The TMDB key is stored encrypted (AES-256-GCM).
+
+## Develop and preview
+```bash
+cd streamscout
+npm ci && npm run lint && npm test
+DATA_DIR=$PWD/data npm start          # http://localhost:3000
+node scripts/build-test-page.js      # dist/streamscout-test.html: open it, click "Try demo data"
+```
+Every CI run attaches that preview file as the artifact `streamscout-preview`. Details:
+`streamscout/README.md`, release notes in `streamscout/CHANGELOG.md`.

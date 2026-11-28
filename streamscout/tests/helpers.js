@@ -1,0 +1,115 @@
+"use strict";
+// Test helpers: a fake upstream (JustWatch GraphQL, TMDB, images) and a server started in test mode.
+
+const fs = require("node:fs");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+const start = require("../server/index").start;
+
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5e2b8fa0000000049454e44ae426082", "hex");
+
+const FAKE_KEY = "fake0000000000000000000000000000"; // fictional test key [C-05]
+// Fictional JWT-shaped token (header.payload.signature of made-up values) [C-05].
+const FAKE_JWT = "eyJ" + "hbGciOiJub25lIn0" + ".eyJ" + "zdWIiOiJ0ZXN0In0" + ".fakesignaturefakesignature";
+
+const prov = (id, name) => ({ provider_id: id, provider_name: name, logo_path: `/logo${id}.png`, display_priority: id });
+const TMDB = {
+  "/3/search/multi": { results: [
+    { media_type: "tv", id: 1, name: "Matlock <img src=x onerror=alert(1)>", first_air_date: "2024-09-22", overview: "Legal drama", poster_path: "/poster1.jpg" },
+    { media_type: "movie", id: 2, title: "Sample Movie", release_date: "2020-05-01", overview: "x", poster_path: "../../etc/passwd" },
+    { media_type: "person", id: 3, name: "Someone" },
+    { media_type: "tv", id: "1; DROP TABLE", name: "bad id" },
+  ] },
+  "/3/tv/1": { id: 1, name: "Matlock", first_air_date: "2024-09-22", status: "Returning Series", poster_path: "/p.jpg",
+    seasons: [{ season_number: 0, air_date: "2024-01-01" }, { season_number: 1, air_date: "2024-09-22" }, { season_number: 2, air_date: "2025-10-12" }, { season_number: 3, air_date: "2099-02-01" }] },
+  "/3/tv/1/season/1/watch/providers": { results: { NL: { link: "https://www.themoviedb.org/tv/1/watch?locale=NL", flatrate: [prov(8, "Netflix"), prov(72, "Videoland")], buy: [prov(2, "Apple TV")] }, US: { flatrate: [prov(531, "Paramount Plus")] } } },
+  "/3/tv/1/season/2/watch/providers": { results: JSON.parse(JSON.stringify({
+    FR: { flatrate: [prov(8, "Netflix")] },
+    US: { flatrate: [prov(531, "Paramount Plus"), prov(582, "Paramount+ Amazon Channel")] },
+    SA: { flatrate: [prov(9, "Shahid")] },
+    NL: { buy: [prov(2, "Apple TV")] },
+    BE: { link: "javascript:alert(1)", flatrate: [prov(99, "Evil TV")] },
+    XYZ: { flatrate: [prov(98, "Bad country")] },
+  })) },
+  "/3/tv/1/season/3/watch/providers": { results: {} },
+  "/3/authentication": { success: true, status_code: 1, status_message: "Success." },
+  "/3/watch/providers/tv": { results: [
+    { provider_id: 8, provider_name: "Netflix", logo_path: "/nf.jpg", display_priorities: { NL: 1, FR: 2 } },
+    { provider_id: 337, provider_name: "Disney Plus", logo_path: "/dp.jpg", display_priorities: { NL: 3 } },
+    { provider_id: 1899, provider_name: "HBO Max", logo_path: "/max.jpg", display_priorities: { NL: 4, PT: 2 } },
+    { provider_id: 1773, provider_name: "SkyShowtime", logo_path: "/sst.jpg", display_priorities: { NL: 5, PT: 6 } },
+    { provider_id: 452, provider_name: "RTP Play", logo_path: "/rtp.jpg", display_priorities: { PT: 1 } },
+    { provider_id: 582, provider_name: "Paramount+ Amazon Channel", logo_path: "/pac.jpg", display_priorities: { US: 9 } },
+    { provider_id: 666, provider_name: "<script>x</script>", logo_path: "/x.jpg" },
+  ] },
+  "/3/watch/providers/movie": { results: [
+    { provider_id: 8, provider_name: "Netflix", logo_path: "/nf.jpg", display_priorities: { NL: 1 } },
+    { provider_id: 10, provider_name: "Amazon Video", logo_path: "/av.jpg", display_priorities: { NL: 9 } },
+  ] },
+  "/3/movie/2": { id: 2, title: "Sample Movie", release_date: "2020-05-01" },
+  "/3/movie/2/watch/providers": { results: { GB: { flatrate: [prov(337, "Disney Plus")] }, DE: { flatrate: [prov(337, "Disney Plus")] } } },
+};
+// A hostile response: a "__proto__" country key must not pollute anything.
+TMDB["/3/tv/1/season/2/watch/providers"].results = Object.assign(JSON.parse('{"__proto__": {"flatrate": [{"provider_name": "Polluter"}]}}'), TMDB["/3/tv/1/season/2/watch/providers"].results);
+
+function startUpstream() {
+  const calls = [];
+  const server = http.createServer((req, res) => {
+    calls.push({ method: req.method, url: req.url, headers: req.headers });
+    const u = new URL(req.url, "http://x");
+    const send = (o, status = 200) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
+    if (u.pathname.startsWith("/img/")) { res.writeHead(200, { "content-type": "image/png" }); return res.end(PNG); }
+    if (u.pathname.startsWith("/notimg")) { res.writeHead(200, { "content-type": "image/png" }); return res.end("<svg onload=alert(1)>"); }
+    // Fake TMDB accepts fictional keys only: any v3 key starting with "fake", or the fake JWT below.
+    const authed = String(u.searchParams.get("api_key") || "").startsWith("fake") || req.headers.authorization === `Bearer ${FAKE_JWT}`;
+    if (!authed) return send({ status_message: "Invalid API key" }, 401);
+    const body = TMDB[u.pathname];
+    if (!body) return send({ status_message: "not found" }, 404);
+    send(body);
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, calls, port: server.address().port })));
+}
+
+async function startApp({ dataDir, upstreamPort, env = {} } = {}) {
+  dataDir ||= fs.mkdtempSync(path.join(os.tmpdir(), "streamscout-test-"));
+  const app = await start({
+    NODE_ENV: "test", PORT: "0", HOST: "127.0.0.1", DATA_DIR: dataDir, TRUST_PROXY: "1",
+    STREAMSCOUT_TEST_BASES: JSON.stringify({ bases: { tmdb: `http://localhost:${upstreamPort}/3` }, httpHosts: ["localhost"] }),
+    ...env,
+  }, { silent: true });
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  return { app, base, dataDir };
+}
+
+// Small client that behaves like the browser page (same-origin header, cookie jar).
+function client(base, { ip = "10.0.0.1" } = {}) {
+  let cookie = "";
+  async function call(method, p, body, extraHeaders = {}) {
+    const headers = { "sec-fetch-site": "same-origin", "x-forwarded-for": ip, ...extraHeaders };
+    if (cookie) headers.cookie = cookie;
+    let payload;
+    if (body !== undefined) { headers["content-type"] ??= "application/json"; payload = typeof body === "string" ? body : JSON.stringify(body); }
+    const res = await fetch(base + p, { method, headers, body: payload, redirect: "manual" });
+    const set = res.headers.get("set-cookie");
+    if (set) cookie = set.split(";")[0].endsWith("=") ? "" : set.split(";")[0];
+    const text = await res.text();
+    let json = null; try { json = JSON.parse(text); } catch { /* not json */ }
+    return { status: res.status, json, text, headers: res.headers, setCookie: set };
+  }
+  return {
+    get: (p, h) => call("GET", p, undefined, h), post: (p, b, h) => call("POST", p, b ?? {}, h), del: (p, h) => call("DELETE", p, undefined, h),
+    raw: call, get cookie() { return cookie; }, set cookie(v) { cookie = v; },
+  };
+}
+
+const PASSWORD = "correct horse battery staple";
+async function setupAccount(c, username = "alex", password = PASSWORD) {
+  const r = await c.post("/api/auth/setup", { username, password });
+  if (r.status !== 201) throw new Error("setup failed: " + r.text);
+  const k = await c.post("/api/settings", { tmdbKey: FAKE_KEY });
+  if (k.status !== 200) throw new Error("key failed: " + k.text);
+  return r.json.recoveryCodes;
+}
+
+module.exports = { startUpstream, startApp, client, setupAccount, PASSWORD, PNG, FAKE_KEY, FAKE_JWT };
