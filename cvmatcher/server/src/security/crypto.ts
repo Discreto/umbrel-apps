@@ -27,6 +27,11 @@ export function deriveKey(secret: Buffer, purpose: string): Buffer {
   return Buffer.from(crypto.hkdfSync("sha256", secret, Buffer.alloc(0), `cv-matcher:${purpose}`, 32));
 }
 
+/** The key that encrypts saved settings (the AI API key). Same HKDF label as before, so existing data still decrypts. */
+export function settingsEncryption(secret: Buffer): Buffer {
+  return deriveKey(secret, "settings-encryption");
+}
+
 /** AES-256-GCM. Output: base64(iv[12] | tag[16] | ciphertext). */
 export function encrypt(key: Buffer, plaintext: string, aad: string): string {
   const iv = crypto.randomBytes(12);

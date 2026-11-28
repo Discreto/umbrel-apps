@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
-import { deriveKey, loadSecretKey } from "./security/crypto.js";
+import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
 import { logError, logInfo } from "./security/log.js";
 import { defaultAiFactory } from "./settings.js";
 import { scheduleRetention } from "./retention.js";
@@ -35,22 +35,19 @@ server.headersTimeout = 20_000;
 server.keepAliveTimeout = 5_000;
 server.listen(config.PORT, config.HOST, () => logInfo("listening", { port: config.PORT }));
 
-/** HKDF label for the key that encrypts saved settings (the API key); unchanged, so existing data still decrypts. */
-const SETTINGS_ENCRYPTION_LABEL = "settings-encryption";
-
 /** Retries until storage is available; shows a degraded page instead of crash-looping [A10-3]. */
 async function boot(attempt = 1): Promise<void> {
   try {
     fs.mkdirSync(config.DATA_DIR, { recursive: true, mode: 0o700 });
     fs.accessSync(config.DATA_DIR, fs.constants.W_OK);
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
-    const settingsKey = deriveKey(secret, SETTINGS_ENCRYPTION_LABEL);
+    const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
     const app = createApp({
       db,
       dataDir: config.DATA_DIR,
-      settingsKey,
-      aiFactory: defaultAiFactory(settingsKey, config.AI_API_BASE),
+      settingsKey: encryption,
+      aiFactory: defaultAiFactory(encryption, config.AI_API_BASE),
       aiBaseUrl: config.AI_API_BASE,
       trustProxy: config.TRUST_PROXY,
       webDir,
