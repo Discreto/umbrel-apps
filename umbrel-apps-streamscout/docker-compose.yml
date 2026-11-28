@@ -8,9 +8,8 @@ services:
       # Umbrel login stays on (default). No PROXY_AUTH_WHITELIST: every path needs Umbrel auth too.
 
   web:
-    # Pin as tag@digest (CLAUDE.md U-03). The StreamScout build workflow prints the digest in its
-    # summary; replace the placeholder below with it before installing.
-    image: ghcr.io/discreto/streamscout:2.2.0@sha256:REPLACE_WITH_DIGEST_FROM_THE_BUILD_SUMMARY
+    # Pinned as tag@digest (CLAUDE.md U-03): multi-arch index from the "Build StreamScout" run on main.
+    image: ghcr.io/discreto/streamscout:2.2.0@sha256:ff7e3ba3e04e6622c0153d0821a4c080da193d02bf25d112829fcd967dad9907
     restart: on-failure
     init: true
     user: "1000:1000"

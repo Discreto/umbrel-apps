@@ -12,9 +12,9 @@ on:
   push:
     branches: [main]
     tags: ["streamscout-v*"]
-    paths: ["streamscout/**", "umbrel-apps-streamscout/**", ".github/workflows/build-streamscout.yml"]
+    paths: ["streamscout/**", "umbrel-apps-streamscout/umbrel-app.yml", ".github/workflows/build-streamscout.yml"]
   pull_request:
-    paths: ["streamscout/**", "umbrel-apps-streamscout/**", ".github/workflows/build-streamscout.yml"]
+    paths: ["streamscout/**", "umbrel-apps-streamscout/umbrel-app.yml", ".github/workflows/build-streamscout.yml"]
   workflow_dispatch:
 
 permissions: {}
