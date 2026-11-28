@@ -43,6 +43,9 @@ class FetchError extends Error {
  *   allowAddress?: (ip) => boolean,       // test only: extra allowed addresses
  * }
  */
+// Connection-level failures where no request bytes reached the server.
+const CONNECT_ERRORS = new Set(["ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH", "EADDRNOTAVAIL", "EAFNOSUPPORT"]);
+
 function makeSafeFetch(policy) {
   const resolveAll = policy.lookup || (async (host) => (await dns.promises.lookup(host, { all: true, verbatim: true })).map((a) => a.address));
 
@@ -63,7 +66,10 @@ function makeSafeFetch(policy) {
     try { addrs = await resolveAll(host); } catch { throw new FetchError(`Could not resolve ${host}`, "dns"); }
     const ok = addrs.filter((a) => !isBlockedAddress(a) || (policy.allowAddress && policy.allowAddress(a)));
     if (!ok.length || ok.length !== addrs.length) throw new FetchError(`Address of ${host} is not allowed`, "blocked_address");
-    return { u, address: ok[0] };
+    // IPv4 first: many home networks have no working IPv6 route. Every address was checked above,
+    // so falling back to the next one on a connection error stays inside the policy.
+    const ordered = [...ok.filter((a) => net.isIP(a) === 4), ...ok.filter((a) => net.isIP(a) === 6)];
+    return { u, addresses: ordered };
   }
 
   function once({ u, address }, { method, headers, body, timeoutMs, maxBytes }) {
@@ -73,7 +79,10 @@ function makeSafeFetch(policy) {
         protocol: u.protocol, hostname: u.hostname, port: u.port || (u.protocol === "https:" ? 443 : 80),
         path: u.pathname + u.search, method, headers, servername: u.hostname,
         // Pin the connection to the address we already checked (no second DNS lookup).
-        lookup: (_h, opts, cb) => (opts && opts.all ? cb(null, [{ address, family: net.isIP(address) }]) : cb(null, address, net.isIP(address))),
+        // Answered on the next tick: a synchronous answer lets connect errors (e.g. EAFNOSUPPORT on a
+        // host without IPv6) fire before the request's error handler exists, crashing the process.
+        lookup: (_h, opts, cb) => process.nextTick(() => (opts && opts.all ? cb(null, [{ address, family: net.isIP(address) }]) : cb(null, address, net.isIP(address)))),
+        autoSelectFamily: false, family: net.isIP(address), // we choose the address ourselves
         rejectUnauthorized: true,
         timeout: timeoutMs,
       }, (res) => {
@@ -89,7 +98,13 @@ function makeSafeFetch(policy) {
       });
       const timer = setTimeout(() => req.destroy(new FetchError("Timed out", "timeout")), timeoutMs);
       req.on("timeout", () => req.destroy(new FetchError("Timed out", "timeout")));
-      req.on("error", (e) => { clearTimeout(timer); reject(e instanceof FetchError ? e : new FetchError(e.message, "network")); });
+      req.on("error", (e) => {
+        clearTimeout(timer);
+        if (e instanceof FetchError) return reject(e);
+        const err = new FetchError(e.message, "network");
+        err.connectFailed = CONNECT_ERRORS.has(e.code); // nothing was sent: safe to try the next address
+        reject(err);
+      });
       req.on("close", () => clearTimeout(timer));
       if (body) req.write(body);
       req.end();
@@ -100,7 +115,11 @@ function makeSafeFetch(policy) {
     let current = url;
     for (let hop = 0; hop <= maxRedirects; hop++) {
       const target = await checkUrl(current);
-      const res = await once(target, { method, headers, body, timeoutMs, maxBytes });
+      let res;
+      for (let i = 0; i < target.addresses.length; i++) {
+        try { res = await once({ u: target.u, address: target.addresses[i] }, { method, headers, body, timeoutMs, maxBytes }); break; }
+        catch (e) { if (!e.connectFailed || i === target.addresses.length - 1) throw e; }
+      }
       if (res.status >= 300 && res.status < 400 && res.headers.location) {
         current = new URL(res.headers.location, target.u).toString();
         if (method !== "GET") throw new FetchError("Redirect on non-GET request", "redirect");

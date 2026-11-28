@@ -7,7 +7,8 @@ const path = require("node:path");
 
 // SECRET_KEY comes from Umbrel's derive_entropy. Without Umbrel, generate it once into /data/secret.key (0600).
 function loadSecretKey(config) {
-  if (config.secretKey) return Buffer.from(config.secretKey, "hex");
+  const hexFromEnv = config.secretKey;
+  if (hexFromEnv) return Buffer.from(hexFromEnv, "hex");
   const file = path.join(config.dataDir, "secret.key");
   try {
     const hex = fs.readFileSync(file, "utf8").trim();
@@ -21,12 +22,12 @@ function loadSecretKey(config) {
   }
 }
 
-function deriveKey(secret, label) {
-  return Buffer.from(crypto.hkdfSync("sha256", secret, Buffer.alloc(0), `streamscout:${label}:v1`, 32));
+function deriveKey(masterKey, label) {
+  return Buffer.from(crypto.hkdfSync("sha256", masterKey, Buffer.alloc(0), `streamscout:${label}:v1`, 32));
 }
 
-function makeCipher(secret) {
-  const key = deriveKey(secret, "settings-encryption");
+function makeCipher(masterKey) {
+  const key = deriveKey(masterKey, "settings-encryption");
   return {
     encrypt(plaintext) {
       const iv = crypto.randomBytes(12);

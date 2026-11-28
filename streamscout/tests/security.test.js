@@ -313,6 +313,23 @@ test("SSRF: private, loopback and metadata addresses and redirects to them are r
   srv.close();
 });
 
+test("safe fetch prefers IPv4 and falls back to the next checked address when one refuses", async () => {
+  const srv = http.createServer((req, res) => res.end("ok"));
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const port = srv.address().port;
+  const loop = (ip) => ip === "127.0.0.1" || ip === "127.0.0.2" || ip === "::1";
+  // ::1 and 127.0.0.2 have nothing listening (like a host whose IPv6 route is missing).
+  const f = makeSafeFetch({ allowedHosts: new Set(), httpHosts: new Set(["dual.test", "dead.test"]), allowAddress: loop,
+    lookup: async (h) => (h === "dual.test" ? ["::1", "127.0.0.2", "127.0.0.1"] : ["::1", "127.0.0.2"]) });
+  assert.equal((await f(`http://dual.test:${port}/`)).body.toString(), "ok");
+  await assert.rejects(f(`http://dead.test:${port}/`), { code: "network" });
+  // Fallback never widens the policy: one blocked address still refuses the whole name.
+  const mixed = makeSafeFetch({ allowedHosts: new Set(), httpHosts: new Set(["mixed.test"]), allowAddress: (ip) => ip === "127.0.0.1",
+    lookup: async () => ["127.0.0.1", "10.0.0.5"] });
+  await assert.rejects(mixed(`http://mixed.test:${port}/`), { code: "blocked_address" });
+  srv.close();
+});
+
 test("image proxy refuses non-allowlisted, internal and non-image targets", async () => {
   const c = client(env.base, { ip: "10.11.0.1" });
   await c.post("/api/auth/login", { username: "owner", password: PASSWORD });

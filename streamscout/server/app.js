@@ -192,7 +192,8 @@ function createApp({ config, logger, auth, settings, core, images, state }) {
 
 function intParam(v, def, min, max) {
   if (v === null || v === undefined || v === "") return def;
-  if (!/^\d{1,6}$/.test(v)) throw new HttpError(400, "Invalid number.");
+  // 1–6 ASCII digits (plain character check, no regex on request input)
+  if (v.length > 6 || ![...v].every((c) => c >= "0" && c <= "9")) throw new HttpError(400, "Invalid number.");
   const n = Number(v);
   if (n < min || n > max) throw new HttpError(400, `Number must be between ${min} and ${max}.`);
   return n;

@@ -43,7 +43,8 @@ function checkPolicy(password, username = "") {
   if (COMMON.has(lower)) return "This password is too common. Pick something less predictable.";
   const stripped = lower.replace(/[\d\W_]+$/u, "");
   if (stripped.length >= 4 && COMMON.has(stripped)) return "This password is a common one with numbers or symbols added. Pick something less predictable.";
-  if (/^(.)\1+$/u.test(password)) return "Don't use one character repeated.";
+  const chars = [...password];
+  if (chars.length > 1 && chars.every((c) => c === chars[0])) return "Don't use one character repeated.";
   if (username && lower.includes(String(username).toLowerCase())) return "Don't include your username in the password.";
   if (lower.includes("streamscout")) return "Don't use the app's name in the password.";
   return null;
