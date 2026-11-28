@@ -10,8 +10,8 @@ services:
 
   web:
     # Pin as tag@digest (CLAUDE.md U-03). The build workflow prints the digest in its summary;
-    # replace the placeholder below with it before publishing.
-    image: ghcr.io/discreto/myfinances:0.7.0@sha256:REPLACE_WITH_DIGEST_FROM_THE_BUILD_SUMMARY
+    # paste it here (tag@digest) for every release.
+    image: ghcr.io/discreto/myfinances:0.7.0@sha256:3c90e0488bab4ae61b48c7940186e85168a1038ea06647486f74cf28396eeea9
     user: "1000:1000"
     init: true
     restart: on-failure
