@@ -14,16 +14,21 @@ export interface Extracted {
 
 /** Plain text from a CV. The file is parsed, never executed or rendered. */
 export async function extractCvText(buf: Buffer, type: CvFileType): Promise<Extracted> {
+  return extractText(buf, type, { what: "CV", minChars: MIN_CV_CHARS, maxChars: MAX_CV_CHARS });
+}
+
+/** Plain text from an uploaded document (a CV, or a job description with its requirements). */
+export async function extractText(buf: Buffer, type: CvFileType, o: { what: string; minChars: number; maxChars: number }): Promise<Extracted> {
   const raw = await withTimeout(rawText(buf, type), EXTRACT_TIMEOUT_MS);
   const text = cleanText(raw);
-  if (text.length < MIN_CV_CHARS) {
+  if (text.length < o.minChars) {
     throw new HttpError(
       422,
       "no_text",
-      "Very little text could be read from this CV. If it is a scanned image, please upload a text-based PDF, Word file or .txt.",
+      `Very little text could be read from this ${o.what}. If it is a scanned image, please upload a text-based PDF, Word file or .txt.`,
     );
   }
-  if (text.length > MAX_CV_CHARS) return { text: text.slice(0, MAX_CV_CHARS), truncated: true };
+  if (text.length > o.maxChars) return { text: text.slice(0, o.maxChars), truncated: true };
   return { text, truncated: false };
 }
 

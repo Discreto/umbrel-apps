@@ -157,9 +157,21 @@ export function startOllamaPull(baseUrl: string, model: string): PullState {
  * schema) make the model answer with exactly that JSON. Nothing is executed; the answer is parsed
  * and then validated by the caller like any other model output [L-01].
  */
+/** Ollama's own error message ({"error": "..."}), shortened and without control characters, for the person to see. */
+function ollamaError(text: string): string {
+  try {
+    const e = JSON.parse(text) as { error?: unknown };
+    return typeof e.error === "string" ? e.error.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 200) : "";
+  } catch {
+    return "";
+  }
+}
+
 export class OllamaClient implements AiClient {
   readonly local = true;
-  constructor(private readonly baseUrl: string, public readonly model: string) {}
+  /** useGpu false (the default) asks Ollama to keep the whole model on the CPU (num_gpu 0): many home
+   *  servers have an integrated GPU Ollama detects but can't run models on (e.g. Intel HD 4600). */
+  constructor(private readonly baseUrl: string, public readonly model: string, private readonly useGpu = false) {}
 
   async callTool(call: ToolCall): Promise<unknown> {
     const res = await request(`${this.baseUrl}/api/chat`, {
@@ -169,7 +181,7 @@ export class OllamaClient implements AiClient {
         model: this.model,
         stream: false,
         format: call.tool.input_schema,
-        options: { temperature: 0, num_ctx: 16384, num_predict: call.maxTokens },
+        options: { temperature: 0, num_ctx: 16384, num_predict: call.maxTokens, ...(this.useGpu ? {} : { num_gpu: 0 }) },
         messages: [
           { role: "system", content: `${call.system}\n\nAnswer only with JSON for "${call.tool.name}": ${call.tool.description}` },
           { role: "user", content: call.user },
@@ -178,7 +190,14 @@ export class OllamaClient implements AiClient {
     });
     const text = await readCapped(res);
     if (res.status === 404) throw new HttpError(409, "ai_not_configured", `The model "${this.model}" isn't downloaded in Ollama. Download it in Settings.`);
-    if (res.status >= 400) throw new HttpError(502, "ai_error", "The local model returned an error. Check the Ollama app's logs, or try a smaller model.");
+    if (res.status >= 400) {
+      const why = ollamaError(text);
+      if (/unsupported device|16-bit storage|vulkan|cuda|gpu/i.test(why)) {
+        throw new HttpError(502, "ai_error", `Ollama couldn't load the model on the graphics card (${why}). Turn off "Use the graphics card" in Settings → AI provider.`);
+      }
+      if (/memory|out of memory|oom/i.test(why)) throw new HttpError(502, "ai_error", `Not enough memory for this model (${why}). Try a smaller model.`);
+      throw new HttpError(502, "ai_error", why ? `Ollama: ${why}` : "The local model returned an error. Check the Ollama app's logs, or try a smaller model.");
+    }
     let json: { message?: { content?: unknown }; done_reason?: unknown };
     try {
       json = JSON.parse(text);

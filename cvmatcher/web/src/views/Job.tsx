@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { DECISION_LABELS, ScoreBadge, StatusBadge } from "@/components/cv";
 import { jobsChanged } from "@/components/jobs-sidebar";
-import { api, download, errorText, uploadCv } from "@/lib/api";
+import { api, download, errorText, uploadCv, uploadRequirements } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { dayLabel } from "@/lib/format";
 import { useNav } from "@/lib/router";
@@ -28,6 +28,8 @@ export default function Job({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
   const [suggestions, setSuggestions] = useState<Criterion[] | null>(null);
+  const [suggestedBy, setSuggestedBy] = useState<"ai" | "file">("ai");
+  const reqFile = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState("");
   useEffect(() => { api<JobData>("GET", `/api/jobs/${id}`).then((j) => { setJob(j); setSavedTitle(j.title); }, (e) => setError(errorText(e))); }, [id]);
   useCrumbs([{ label: savedTitle || "Job" }], [savedTitle]);
@@ -53,8 +55,19 @@ export default function Job({ id }: { id: string }) {
   };
   const suggest = async () => {
     setBusy("suggest"); setError("");
-    try { const r = await api<{ suggestions: Criterion[] }>("POST", `/api/jobs/${job.id}/suggest-criteria`, { postingText: job.postingText }); setSuggestions(r.suggestions); }
+    try { const r = await api<{ suggestions: Criterion[] }>("POST", `/api/jobs/${job.id}/suggest-criteria`, { postingText: job.postingText }); setSuggestions(r.suggestions); setSuggestedBy("ai"); }
     catch (err) { setError(errorText(err)); } finally { setBusy(""); }
+  };
+  const fromFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy("requirements"); setError("");
+    try {
+      const r = await uploadRequirements(job.id, file);
+      update({ postingText: r.text });
+      setSuggestions(r.suggestions.length ? r.suggestions : null); setSuggestedBy("file");
+      notify(r.suggestions.length ? `Read ${file.name}: ${r.suggestions.length} requirement${r.suggestions.length === 1 ? "" : "s"} found. Check them below.`
+        : `Read ${file.name} into the posting. No bullet points found: use Suggest criteria, or add them yourself.`);
+    } catch (err) { setError(errorText(err)); } finally { setBusy(""); if (reqFile.current) reqFile.current.value = ""; }
   };
 
   return <>
@@ -67,20 +80,27 @@ export default function Job({ id }: { id: string }) {
       </>} />
     <div className="flex flex-col gap-4">
       <form onSubmit={save} className="flex flex-col gap-4">
-        <Section title="Job" description="Paste the posting; the AI can turn it into criteria.">
+        <Section title="Job" description="Paste the posting or upload it (PDF, Word or .txt). Its bullet points can become criteria, or the AI can suggest them.">
           <div className="flex flex-col gap-4">
             <Field label="Job title"><Input value={job.title} onChange={(e) => update({ title: e.target.value })} required maxLength={200} /></Field>
             <Field label="Job posting" hint={short ? "Paste at least a few sentences of the posting to get suggestions." : undefined}>
               <Textarea rows={7} value={job.postingText} onChange={(e) => update({ postingText: e.target.value })} maxLength={30000} className="max-h-96" /></Field>
-            <div><Button type="button" variant="secondary" onClick={() => void suggest()} disabled={busy !== "" || short}>
+            <div className="flex flex-wrap gap-2">
+              <input ref={reqFile} type="file" className="hidden" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                onChange={(e) => void fromFile(e.target.files?.[0])} aria-label="Requirements file" />
+              <Button type="button" variant="outline" onClick={() => reqFile.current?.click()} disabled={busy !== ""}>
+                {busy === "requirements" ? <Loader2 className="animate-spin" /> : <Upload />}{busy === "requirements" ? "Reading…" : "Upload requirements"}</Button>
+              <Button type="button" variant="secondary" onClick={() => void suggest()} disabled={busy !== "" || short}>
               {busy === "suggest" ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy === "suggest" ? "Asking the AI…" : "Suggest criteria from posting"}</Button></div>
             {suggestions && <div className="rounded-xl border border-primary/30 bg-primary/[0.04] p-4">
-              <div className="mb-3 flex items-center gap-2 text-sm font-medium"><Sparkles className="size-4" />AI suggestions. Check them before you use them.</div>
+              <div className="mb-3 flex items-center gap-2 text-sm font-medium">{suggestedBy === "ai" ? <><Sparkles className="size-4" />AI suggestions. Check them before you use them.</>
+                : <><FileText className="size-4" />Requirements found in your file. Check the wording, weight and must-haves before you use them.</>}</div>
               <ul className="flex flex-col divide-y rounded-lg border bg-card">{suggestions.map((s, i) => <li key={i} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <span className="min-w-0 flex-1">{s.text} <span className="text-muted-foreground">· weight {s.weight}{s.mustHave ? " · must-have" : ""}</span></span>
                 <Button type="button" size="sm" variant="outline" onClick={() => update({ criteria: [...job.criteria, s] })}><Plus />Add</Button></li>)}</ul>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" size="sm" onClick={() => { update({ criteria: suggestions }); setSuggestions(null); }}>Replace my criteria with these</Button>
+                <Button type="button" size="sm" onClick={() => { update({ criteria: suggestions.slice(0, 30) }); setSuggestions(null); }}>Replace my criteria with these</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => { update({ criteria: [...job.criteria, ...suggestions].slice(0, 30) }); setSuggestions(null); }}><Plus />Add all</Button>
                 <Button type="button" size="sm" variant="ghost" onClick={() => setSuggestions(null)}>Close</Button></div>
             </div>}
           </div>

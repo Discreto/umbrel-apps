@@ -89,6 +89,7 @@ describe("local AI with Ollama", () => {
     expect(ollama.chats[0].format).toMatchObject({ type: "object" });
     expect(ollama.chats[0].options.temperature).toBe(0);
     expect(ollama.chats[0].stream).toBe(false);
+    expect(ollama.chats[0].options.num_gpu).toBe(0); // CPU only unless "Use the graphics card" is on
   });
 
   it("refuses addresses that are never an Ollama server (negative)", async () => {
@@ -104,6 +105,15 @@ describe("local AI with Ollama", () => {
     expect((await client.post("/api/settings/ollama/models", { url: ollama.url })).status).toBe(401);
     expect((await client.put("/api/settings/ai/ollama", { url: ollama.url, model: "qwen2.5:3b" })).status).toBe(401);
     expect((await client.get("/api/settings/ollama/pull")).status).toBe(401);
+  });
+
+  it("passes Ollama's own error on, with a hint for a graphics card it can't use", async () => {
+    const gpuFail = http.createServer((req, res) => { res.writeHead(500, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "llama-server process has terminated: exit status 1: error loading model: Unsupported device" })); });
+    await new Promise<void>((r) => gpuFail.listen(0, "127.0.0.1", () => r()));
+    const url = `http://127.0.0.1:${(gpuFail.address() as AddressInfo).port}`;
+    await expect(new OllamaClient(url, "qwen2.5:3b", true).callTool({ system: "s", user: "u", tool: { name: "t", description: "d", input_schema: { type: "object" } }, maxTokens: 10 }))
+      .rejects.toThrow(/graphics card.*Unsupported device/);
+    gpuFail.close();
   });
 
   it("reports a model that isn't downloaded clearly", async () => {

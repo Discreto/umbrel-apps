@@ -94,12 +94,12 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
   // Switches assessments to the local model. The model must already be downloaded.
   r.put("/settings/ai/ollama", requireRecentAuth, async (req, res) => {
     const db = getDb();
-    const body = parseBody(z.object({ url: ollamaUrlField, model: ollamaModelField }).strict(), req.body);
+    const body = parseBody(z.object({ url: ollamaUrlField, model: ollamaModelField, useGpu: z.boolean().optional() }).strict(), req.body);
     const url = await checkOllamaUrl(body.url);
     const models = await listOllamaModels(url);
     if (!models.some((m) => m.name === body.model)) throw new HttpError(400, "bad_request", `"${body.model}" isn't downloaded in Ollama yet. Download it first.`);
-    saveOllama(db, url, body.model);
-    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model"], provider: "ollama", model: body.model });
+    saveOllama(db, url, body.model, body.useGpu ?? false);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model", "ollama_use_gpu"], provider: "ollama", model: body.model, useGpu: body.useGpu ?? false });
     res.json({ ok: true, ...readSettings(db) });
   });
 

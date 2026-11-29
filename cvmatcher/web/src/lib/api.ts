@@ -86,6 +86,12 @@ export async function uploadCv(jobId: string, file: File, label: string): Promis
   return res.json();
 }
 
+/** A job description / requirements file: its text, and its bullet points as suggested criteria. */
+export async function uploadRequirements(jobId: string, file: File): Promise<{ text: string; truncated: boolean; suggestions: { text: string; weight: number; mustHave: boolean }[] }> {
+  const res = await request("POST", `/api/jobs/${jobId}/requirements-file`, undefined, { rawBody: file, headers: { "content-type": "application/octet-stream" } });
+  return res.json();
+}
+
 export function errorText(err: unknown): string {
   if (err instanceof ApiError) return err.requestId ? `${err.message} (ref ${err.requestId})` : err.message;
   return "Something went wrong. Check your connection and try again.";

@@ -11,6 +11,7 @@ export interface AppSettings {
   provider: AiProvider;
   ollamaUrl: string;
   ollamaModel: string | null;
+  ollamaUseGpu: boolean;
   aiKeySet: boolean;
   aiKeyHint: string | null;
   model: string;
@@ -23,6 +24,7 @@ export function readSettings(db: DB): AppSettings {
     provider: getSetting(db, "ai_provider")?.value === "ollama" ? "ollama" : "anthropic",
     ollamaUrl: getSetting(db, "ollama_url")?.value ?? DEFAULT_OLLAMA_URL,
     ollamaModel: getSetting(db, "ollama_model")?.value ?? null,
+    ollamaUseGpu: getSetting(db, "ollama_use_gpu")?.value === "1",
     aiKeySet: !!getSetting(db, "ai_api_key"),
     aiKeyHint: hint,
     model: getSetting(db, "ai_model")?.value ?? DEFAULT_MODEL,
@@ -47,8 +49,9 @@ export function saveModel(db: DB, model: string): void {
 }
 
 /** Local AI with Ollama: the address is checked by the route (checkOllamaUrl) before it gets here. */
-export function saveOllama(db: DB, url: string, model: string): void {
+export function saveOllama(db: DB, url: string, model: string, useGpu = false): void {
   if (!OLLAMA_MODEL_RE.test(model)) throw new HttpError(400, "bad_request", "Unknown model name.");
+  setSetting(db, "ollama_use_gpu", useGpu ? "1" : "0");
   setSetting(db, "ollama_url", url);
   setSetting(db, "ollama_model", model);
   setSetting(db, "ai_provider", "ollama");
@@ -69,7 +72,7 @@ export function defaultAiFactory(settingsKey: Buffer, baseUrl: string): AiFactor
     const s = readSettings(db);
     if (s.provider === "ollama") {
       if (!s.ollamaModel) throw new HttpError(409, "ai_not_configured", "Pick an Ollama model in Settings first.");
-      return new OllamaClient(s.ollamaUrl, s.ollamaModel);
+      return new OllamaClient(s.ollamaUrl, s.ollamaModel, s.ollamaUseGpu);
     }
     const stored = getSetting(db, "ai_api_key");
     if (!stored) throw new HttpError(409, "ai_not_configured", "AI is not set up yet. Add an API key in Settings.");

@@ -3,7 +3,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
 import { runAssessment, suggestCriteria, type AssessmentResult, type Criterion } from "../ai/assess.js";
-import { extractCvText } from "../cv/extract.js";
+import { extractCvText, extractText } from "../cv/extract.js";
+import { requirementLines } from "../cv/requirements.js";
 import { toCsv } from "../csv.js";
 import { newId } from "../security/crypto.js";
 import { HttpError, badRequest, ctx, notFound } from "../security/http.js";
@@ -260,6 +261,25 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
       throw err;
     }
     res.status(201).json({ id, fileType: type, textChars: text.length, truncated });
+  });
+
+  // A job description or requirements list as a file: its text fills the posting, its bullet points
+  // are offered as criteria. The file itself is read in memory and not kept.
+  r.post("/jobs/:jobId/requirements-file", uploadLimit, async (req, res) => {
+    const db = getDb();
+    getJob(db, idParam(req, "jobId"));
+    if (!Buffer.isBuffer(req.body)) throw new HttpError(415, "unsupported_type", "Send the file as application/octet-stream.");
+    const buf = req.body as Buffer;
+    if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) throw new HttpError(413, "too_large", "The upload is empty or too large.");
+    let type;
+    try {
+      type = detectCvType(buf);
+    } catch (err) {
+      logSecurityEvent(db, "upload_rejected", ctx(req, res), { reason: (err as HttpError).code ?? "unknown", size: buf.length, what: "requirements" });
+      throw err;
+    }
+    const { text, truncated } = await extractText(buf, type, { what: "file", minChars: 20, maxChars: 30_000 });
+    res.json({ text, truncated, suggestions: requirementLines(text) });
   });
 
   r.get("/candidates/:candidateId", (req, res) => {

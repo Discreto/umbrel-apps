@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.1", date: "2026-11-29", title: "Upload the requirements, and Ollama on the CPU",
+    summary: "Upload a job description file to fill the posting and turn its bullet points into criteria; local models now run on the CPU by default.",
+    items: [
+      "Job: Upload requirements (PDF, Word or .txt). The text fills the posting and its requirement bullets are offered as criteria (nice-to-haves with a low weight), no AI needed.",
+      "Ollama: models run on the CPU unless you turn on \"Use the graphics card\". Older built-in graphics (like Intel HD 4600) made the model fail to load.",
+      "When Ollama fails, the message now says why (its own error), not just \"returned an error\".",
+    ],
+  },
+  {
     version: "1.2.0", date: "2026-11-29", title: "Use a local AI model with Ollama",
     summary: "Assess CVs with a model running on your own Umbrel (Ollama), so nothing leaves your network.",
     items: [

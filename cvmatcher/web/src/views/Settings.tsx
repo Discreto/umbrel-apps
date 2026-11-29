@@ -16,7 +16,7 @@ import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
 
-interface SettingsData { provider: "anthropic" | "ollama"; ollamaUrl: string; ollamaModel: string | null; aiKeySet: boolean; aiKeyHint: string | null; model: string; retentionDays: number; allowedModels: string[];
+interface SettingsData { provider: "anthropic" | "ollama"; ollamaUrl: string; ollamaModel: string | null; ollamaUseGpu: boolean; aiKeySet: boolean; aiKeyHint: string | null; model: string; retentionDays: number; allowedModels: string[];
   suggestedOllamaModels: { name: string; size: string; note: string }[] }
 interface SessionRow { current: boolean; createdAt: number; lastSeenAt: number; ip: string; userAgent: string }
 interface EventRow { ts: number; event: string; ip: string; requestId: string }
@@ -110,6 +110,7 @@ function OllamaSettings({ s, reload }: { s: SettingsData; reload: () => Promise<
   const [url, setUrl] = useState(s.ollamaUrl);
   const [models, setModels] = useState<OllamaModel[] | null>(null);
   const [model, setModel] = useState(s.ollamaModel ?? "");
+  const [useGpu, setUseGpu] = useState(s.ollamaUseGpu);
   const [download, setDownload] = useState<string>(s.suggestedOllamaModels[0]?.name ?? "");
   const [pull, setPull] = useState<PullState | null>(null);
   const [error, setError] = useState("");
@@ -147,7 +148,7 @@ function OllamaSettings({ s, reload }: { s: SettingsData; reload: () => Promise<
   };
   const use = async () => {
     setError(""); setBusy("save");
-    try { await api("PUT", "/api/settings/ai/ollama", { url, model }); notify(`Ollama · ${model} is in use`); await reload(); } catch (err) { setError(errorText(err)); } finally { setBusy(""); }
+    try { await api("PUT", "/api/settings/ai/ollama", { url, model, useGpu }); notify(`Ollama · ${model} is in use`); await reload(); } catch (err) { setError(errorText(err)); } finally { setBusy(""); }
   };
   const pct = pull && pull.totalBytes ? Math.round((pull.completedBytes / pull.totalBytes) * 100) : 0;
   return <div className="flex flex-col gap-4">
@@ -173,8 +174,10 @@ function OllamaSettings({ s, reload }: { s: SettingsData; reload: () => Promise<
         {running && <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-[width]" style={{ width: `${pct}%` }} /></div>}
       </div>}
     </div>
+    <CheckRow label="Use the graphics card (only for a GPU Ollama supports; leave off on most home servers, where the model runs on the CPU)">
+      <Checkbox checked={useGpu} onCheckedChange={(v) => setUseGpu(v === true)} /></CheckRow>
     <ErrorText msg={error} />
-    <div><Button type="button" disabled={busy !== "" || !model || !models?.some((m) => m.name === model)} onClick={() => void use()}>{busy === "save" ? "Checking…" : s.provider === "ollama" && s.ollamaModel === model ? "Save" : "Use this model"}</Button></div>
+    <div><Button type="button" disabled={busy !== "" || !model || !models?.some((m) => m.name === model)} onClick={() => void use()}>{busy === "save" ? "Checking…" : s.provider === "ollama" && s.ollamaModel === model && s.ollamaUseGpu === useGpu ? "Save" : "Use this model"}</Button></div>
   </div>;
 }
 

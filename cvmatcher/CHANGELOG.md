@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1 (2026-11-29)
+
+- Upload requirements: POST /api/jobs/:id/requirements-file (PDF/DOCX/TXT, same type checks and
+  size limit as CVs, not stored). The text fills the posting; requirement bullets (and lines under
+  "Requirements"-style headings, EN/NL/PT) become suggested criteria; nice-to-haves weight 1.
+- Ollama: options.num_gpu = 0 unless "Use the graphics card" is on (Intel HD 4600 via Vulkan:
+  "does not support 16-bit storage", model failed to load). Ollama's own error text is shown.
+
 ## 1.2.0 (2026-11-29)
 
 - Local AI with Ollama as a second provider (Settings → AI provider): connect to the Ollama address
