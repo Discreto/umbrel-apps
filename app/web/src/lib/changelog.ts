@@ -5,6 +5,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.9.2", date: "2026-11-29", title: "Transfers to your own accounts aren't spending",
+    summary: "Mark a savings or joint account you don't upload as yours, and money to and from it counts as a transfer. Plus a clear Extra repayment button on the Mortgage page.",
+    items: [
+      "Open a transaction to another IBAN and tap \"It's my account\": every payment to and from that account becomes a transfer, so it no longer counts as spending or income.",
+      "Mortgage: an Extra repayment button at the top of the page, with the penalty-free amount left for that year.",
+      "What if…: try a fixed extra repayment every month, too.",
+      "Who pays which year is set inside each shared subscription (from 0.9.1, which didn't reach every install).",
+    ],
+  },
+  {
     version: "0.9.1", date: "2026-11-29", title: "Who pays, inside each subscription",
     summary: "The schedule, reminder and who pays which year now live in each subscription's own screen, opened when you add or edit it.",
     items: [

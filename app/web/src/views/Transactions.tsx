@@ -1,5 +1,5 @@
-import type { TransactionView } from "@finances/shared";
-import { Download, Plane, Search } from "lucide-react";
+import { looksLikeIban, type TransactionView } from "@finances/shared";
+import { ArrowLeftRight, Download, Plane, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -116,6 +116,16 @@ function TxRow({ t, open, onToggle, onChanged }: { t: TransactionView; open: boo
               catch (e) { toast((e as Error).message, true); }
             }} /></Field>
         </FormGrid>
+        {t.counterIban && !t.transferId && t.categoryKind !== "transfer" && looksLikeIban(t.counterIban) && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-background p-3 text-sm">
+          <ArrowLeftRight className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1">Is <b className="privacy-sensitive">{t.counterIban}</b> one of your own accounts (savings, joint account)? Then money to and from it is a transfer, not spending or income.</span>
+          <Button size="sm" variant="outline" onClick={async () => {
+            try {
+              const r = await api<{ changed: number }>("/accounts", { method: "PUT", json: { account: t.counterIban, name: t.counterparty || "", kind: "savings" } });
+              toast(`Marked as your account · ${r.changed} transaction${r.changed === 1 ? "" : "s"} now count${r.changed === 1 ? "s" : ""} as a transfer`);
+              window.dispatchEvent(new Event("accounts-changed")); await reload(); onChanged();
+            } catch (e) { toast((e as Error).message, true); }
+          }}>It's my account</Button></div>}
         {rule && c && <div className="banner flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-background p-3 text-sm">
           <span>Always put</span>
           <Input type="text" className="h-8 w-auto min-w-40 flex-1" value={rule.pattern} onChange={(e) => setRule({ ...rule, pattern: e.target.value })} />

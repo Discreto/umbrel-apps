@@ -164,6 +164,25 @@ describe("holidays, subscriptions, mortgage", () => {
     const countries = Object.fromEntries((await json("/summary")).body.byCountry.map((c: any) => [c.code, c.amountCents]));
     expect(countries).toMatchObject({ PT: 52550, FR: 6400 });
   });
+  it("money to your own account that you don't upload counts as a transfer once you mark it as yours", async () => {
+    const lines = ['"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"',
+      '"20261102";"J Ferreira";"NL11INGB0001234567";"NL22RABO0123456789";"GT";"Af";"500,00";"Online bankieren";"Maandelijks";"";""',
+      '"20261103";"Albert Heijn 1234";"NL11INGB0001234567";"";"BA";"Af";"42,10";"Betaalautomaat";"";"";""'];
+    await upload("own.csv", {}, lines.join("\n"));
+    const before = (await json("/summary?start=2026-11-01&end=2026-11-30")).body;
+    expect(before.spendCents).toBe(54210);
+    const r = await send("PUT", "/accounts", { account: "nl22 rabo 0123 4567 89", name: "Joint account", kind: "savings" });
+    expect(r.status).toBe(200);
+    expect(r.body.changed).toBe(1);
+    const after = (await json("/summary?start=2026-11-01&end=2026-11-30")).body;
+    expect(after.spendCents).toBe(4210);
+    expect(after.transfersCents).toBeGreaterThanOrEqual(0);
+    // removing the account makes it count as spending again
+    expect((await req("/api/accounts/NL22RABO0123456789", { method: "DELETE" })).status).toBe(200);
+    expect((await json("/summary?start=2026-11-01&end=2026-11-30")).body.spendCents).toBe(54210);
+    // negative: overlong account identifiers are refused
+    expect((await send("PUT", "/accounts", { account: "x".repeat(65) })).status).toBe(400);
+  });
   it("subscriptions with price change, yearly ones and shared rotation", async () => {
     const lines = ['"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"'];
     for (let m = 1; m <= 10; m++) lines.push(`"2026${String(m).padStart(2, "0")}06";"Netflix.com";"NL11INGB0001234567";"";"ID";"Af";"${m < 7 ? "13,99" : "15,99"}";"Online bankieren";"";"";""`);

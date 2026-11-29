@@ -24,13 +24,13 @@ const at = (list: Outcome["years"], y: string) => list.find((x) => x.year === y)
 
 interface Form {
   oneOffs: { date: string; amount: string }[];
-  yearlyAmount: string; yearlyMonth: string; yearlyFrom: string; yearlyTo: string;
+  yearlyAmount: string; yearlyMonth: string; yearlyFrom: string; yearlyTo: string; monthlyAmount: string; monthlyFrom: string;
   keepPlanned: boolean; rateDate: string; rate: string; extraMode: "" | "term" | "payment"; target: string; respectLimit: boolean;
 }
 
 export function MortgageSimulator({ m, onSettings }: { m: MortgageOverview; onSettings: () => void }) {
   const nextYear = String(+m.today.slice(0, 4) + 1);
-  const empty: Form = { oneOffs: [{ date: `${nextYear}-01-01`, amount: "" }], yearlyAmount: "", yearlyMonth: "12", yearlyFrom: m.today.slice(0, 4), yearlyTo: "",
+  const empty: Form = { oneOffs: [{ date: `${nextYear}-01-01`, amount: "" }], yearlyAmount: "", yearlyMonth: "12", yearlyFrom: m.today.slice(0, 4), yearlyTo: "", monthlyAmount: "", monthlyFrom: m.today,
     keepPlanned: true, rateDate: "", rate: "", extraMode: "", target: "auto", respectLimit: true };
   const [f, setF] = useState<Form>(empty);
   const t = m.totals as Record<string, any>;
@@ -41,6 +41,7 @@ export function MortgageSimulator({ m, onSettings }: { m: MortgageOverview; onSe
     return {
       oneOffs: f.oneOffs.map((o) => ({ date: o.date, amountCents: euroInput(o.amount) ?? 0 })).filter((o) => /^\d{4}-\d{2}-\d{2}$/.test(o.date) && o.amountCents > 0),
       yearly: yearlyCents > 0 && /^\d{4}$/.test(f.yearlyFrom) ? { amountCents: yearlyCents, month: +f.yearlyMonth, fromYear: +f.yearlyFrom, toYear: /^\d{4}$/.test(f.yearlyTo) ? +f.yearlyTo : null } : null,
+      monthly: (euroInput(f.monthlyAmount) ?? 0) > 0 && /^\d{4}-\d{2}$/.test(f.monthlyFrom) ? { amountCents: euroInput(f.monthlyAmount) ?? 0, from: f.monthlyFrom } : null,
       keepPlanned: f.keepPlanned,
       rate: /^\d{4}-\d{2}-\d{2}$/.test(f.rateDate) && rateBp !== null && rateBp >= 0 && rateBp <= 5000 ? { date: f.rateDate, rateBp } : null,
       extraMode: f.extraMode || null,
@@ -49,7 +50,7 @@ export function MortgageSimulator({ m, onSettings }: { m: MortgageOverview; onSe
     };
   }, [f]);
   const r: SimulationResult = useMemo(() => simulateMortgage(m.parts, m.parts.flatMap((p) => p.events), `${m.today}-01`, scenario, Number(t.extraLimitBp) || 0), [m, scenario, t.extraLimitBp]);
-  const changed = scenario.oneOffs.length > 0 || !!scenario.yearly || !scenario.keepPlanned || !!scenario.rate || !!scenario.extraMode;
+  const changed = scenario.oneOffs.length > 0 || !!scenario.yearly || !!scenario.monthly || !scenario.keepPlanned || !!scenario.rate || !!scenario.extraMode;
   const set = (patch: Partial<Form>) => setF({ ...f, ...patch });
   const setOneOff = (i: number, patch: Partial<Form["oneOffs"][number]>) => set({ oneOffs: f.oneOffs.map((o, k) => (k === i ? { ...o, ...patch } : o)) });
 
@@ -93,6 +94,9 @@ export function MortgageSimulator({ m, onSettings }: { m: MortgageOverview; onSe
       <div><Button size="sm" variant="outline" onClick={() => set({ oneOffs: [...f.oneOffs, { date: f.oneOffs.at(-1)?.date ? `${+f.oneOffs.at(-1)!.date.slice(0, 4) + 1}${f.oneOffs.at(-1)!.date.slice(4)}` : `${nextYear}-01-01`, amount: f.oneOffs.at(-1)?.amount ?? "" }] })}><Plus />One-off</Button></div>
     </div>
     <FormGrid className="lg:grid-cols-4">
+      <Field label="Every month (€)"><Input type="text" inputMode="decimal" value={f.monthlyAmount} placeholder="e.g. 200" onChange={(e) => set({ monthlyAmount: e.target.value })} /></Field>
+      <Field label="Starting"><Input type="month" value={f.monthlyFrom} min={m.today} onChange={(e) => set({ monthlyFrom: e.target.value })} /></Field>
+      <div className="hidden lg:block" /><div className="hidden lg:block" />
       <Field label="Every year (€)"><Input type="text" inputMode="decimal" value={f.yearlyAmount} placeholder="e.g. 5.000" onChange={(e) => set({ yearlyAmount: e.target.value })} /></Field>
       <Field label="In"><NativeSelect value={f.yearlyMonth} onChange={(e) => set({ yearlyMonth: e.target.value })}>{MONTHS.map((n, i) => <NativeSelectOption key={n} value={String(i + 1)}>{n}</NativeSelectOption>)}</NativeSelect></Field>
       <Field label="From year"><Input type="number" value={f.yearlyFrom} onChange={(e) => set({ yearlyFrom: e.target.value })} /></Field>

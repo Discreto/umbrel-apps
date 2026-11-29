@@ -28,7 +28,7 @@ export function compileRules(rules: Rule[]): CompiledRule[] {
     });
 }
 
-const normIban = (v: string | null | undefined) => (v || "").replace(/\s/g, "").toUpperCase();
+export const normIban = (v: string | null | undefined) => (v || "").replace(/\s/g, "").toUpperCase();
 
 /** The category the first matching rule gives this transaction, or null. */
 export function matchCategory(
@@ -83,11 +83,13 @@ export interface CategorizeChange { id: number; categoryId: number | null; trans
 /**
  * Re-run transfer pairing and rules over all transactions. Transactions you categorised by
  * hand keep their category. Returns only the rows that changed.
+ * Your own accounts are the ones in your bank files plus `ownAccounts`: accounts you told the app
+ * are yours (a savings or joint account you don't upload). Money to or from them is a transfer.
  */
-export function categorizeAll(txs: Transaction[], rules: Rule[], categories: Category[]): CategorizeChange[] {
+export function categorizeAll(txs: Transaction[], rules: Rule[], categories: Category[], ownAccounts: string[] = []): CategorizeChange[] {
   const pairs = pairTransfers(txs, categories);
   const compiled = compileRules(rules);
-  const own = new Set(txs.filter((t) => t.account).map((t) => normIban(t.account)));
+  const own = new Set([...txs.filter((t) => t.account).map((t) => normIban(t.account)), ...ownAccounts.map(normIban).filter(Boolean)]);
   const transfer = categories.find((c) => c.kind === "transfer");
   const kind = new Map(categories.map((c) => [c.id, c.kind]));
   const changes: CategorizeChange[] = [];
@@ -136,3 +138,6 @@ export function domainFor(merchant: string, text: string, overrides: Record<stri
 export function cleanDomain(input: string): string {
   return input.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
 }
+
+/** An IBAN as written by a bank or a person ("NL91 ABNA 0417 1643 00"), checked by shape only. */
+export const looksLikeIban = (v: string | null | undefined) => /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(normIban(v));

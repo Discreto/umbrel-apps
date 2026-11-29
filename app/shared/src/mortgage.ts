@@ -206,6 +206,8 @@ export interface MortgageScenario {
   oneOffs: { date: string; amountCents: Cents }[];
   /** the same extra repayment every year, in `month` (1–12), from `fromYear` up to `toYear` (null: until the loan is repaid) */
   yearly: { amountCents: Cents; month: number; fromYear: number; toYear: number | null } | null;
+  /** the same extra repayment every month, from `from` ("YYYY-MM") until the loan is repaid */
+  monthly?: { amountCents: Cents; from: string } | null;
   /** keep the future extra repayments already entered on the loan parts (false: leave them out) */
   keepPlanned: boolean;
   /** what if the rate of every loan part changes on `date` (a renegotiation) */
@@ -289,6 +291,10 @@ export function simulateMortgage(parts: MortgagePart[], events: MortgageEvent[],
       const date = `${y}-${String(sc.yearly.month).padStart(2, "0")}-01`;
       if (date.slice(0, 7) >= now) wanted.push({ date, amountCents: sc.yearly.amountCents });
     }
+  }
+  if (sc.monthly && sc.monthly.amountCents > 0 && /^\d{4}-\d{2}$/.test(sc.monthly.from)) {
+    const endYm = plan.endMonth ?? now;
+    for (let ym = sc.monthly.from < now ? now : sc.monthly.from, n = 0; ym <= endYm && n < 720; ym = addMonths(ym, 1), n++) wanted.push({ date: `${ym}-01`, amountCents: sc.monthly.amountCents });
   }
   wanted.sort((a, b) => (a.date < b.date ? -1 : 1));
 

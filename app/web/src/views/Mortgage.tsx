@@ -31,6 +31,7 @@ export default function Mortgage() {
   const { catByName } = useData();
   const seePayments = () => go("transactions", { category: String(catByName("Mortgage")?.id ?? "") });
   const [form, setForm] = useState<Partial<MortgagePartSummary> | null>(null);
+  const [extra, setExtra] = useState(false);
   const [openYears, setOpenYears] = useState<Set<string>>(new Set([String(new Date().getFullYear())]));
   const load = () => api<Overview>("/mortgage").then(setM);
   useEffect(() => { load(); }, []);
@@ -74,8 +75,10 @@ export default function Mortgage() {
   const diff = (v: number) => <span className={Math.abs(v) < 50 ? "text-muted-foreground" : v > 0 ? "text-negative" : "text-positive"}>{v > 0 ? "+" : ""}{money(v)}</span>;
   return (
     <>
-      <PageHeader title="Mortgage" action={<Button variant="outline" onClick={() => setForm({})}><Plus />Loan part</Button>} />
+      <PageHeader title="Mortgage" action={<div className="flex flex-wrap gap-2"><Button onClick={() => setExtra(true)}><Plus />Extra repayment</Button><Button variant="outline" onClick={() => setForm({})}><Plus />Loan part</Button></div>} />
       <div className="flex flex-col gap-4">
+        {extra && <ExtraForm parts={m.parts} roomCents={(year) => (limitCents ? Math.max(0, limitCents - (m.extraYears.find((y) => y.year === year)?.extraCents ?? 0)) : null)}
+          onClose={() => setExtra(false)} onSaved={() => { setExtra(false); load(); }} />}
         {form && <PartForm dialog part={form.id ? form : undefined} onSaved={() => { setForm(null); load(); }} onCancel={() => setForm(null)} />}
         <div className="stats grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="Borrowed" value={money(t.originalCents, true)} hint={`${m.parts.length} loan part${m.parts.length > 1 ? "s" : ""}`} />
@@ -197,6 +200,31 @@ function FoundInBank({ bank, onSee }: { bank: Bank; onSee: () => void }) {
       <div className="privacy-sensitive text-muted-foreground">About {money(bank.typicalCents)} a month, {dateLabel(bank.first)} – {dateLabel(bank.last)}, {money(bank.totalCents, true)} in total. Add the loan below and each payment is checked against the schedule.</div></div>
     <Button size="sm" variant="outline" onClick={onSee}>See the payments</Button>
   </div>;
+}
+
+/** Add an extra repayment (aflossing) you made or plan to make, from the top of the page. */
+function ExtraForm({ parts, roomCents, onClose, onSaved }: { parts: MortgagePartSummary[]; roomCents: (year: string) => number | null; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const byRate = [...parts].sort((a, b) => b.currentRateBp - a.currentRateBp);
+  const [f, setF] = useState({ partId: String(byRate[0]?.id ?? ""), date: new Date().toISOString().slice(0, 10), amount: "", note: "" });
+  const cents = euroInput(f.amount);
+  const room = f.date ? roomCents(f.date.slice(0, 4)) : null;
+  const save = async () => {
+    if (!f.date || cents === null || cents <= 0) return toast("Fill in a date and an amount", true);
+    try { await api("/mortgage/events", { method: "POST", json: { partId: Number(f.partId), type: "extra", date: f.date, valueCents: cents, note: f.note } }); toast("Extra repayment added"); onSaved(); }
+    catch (e) { toast((e as Error).message, true); }
+  };
+  return <FormPanel dialog title="Add an extra repayment" onClose={onClose} description="Money you repay on top of the monthly payment, now or planned. It lowers the debt from that month on. Try amounts first in What if… below."
+    footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={save}>Add</Button></>}>
+    <FormGrid>
+      {parts.length > 1 && <Field label="Loan part" hint="Usually best on the highest rate (listed first)."><NativeSelect value={f.partId} onChange={(e) => setF({ ...f, partId: e.target.value })}>
+        {byRate.map((p) => <NativeSelectOption key={p.id} value={String(p.id)}>{p.name} · {bpLabel(p.currentRateBp)}</NativeSelectOption>)}</NativeSelect></Field>}
+      <Field label="Date"><Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+      <Field label="Amount (€)" hint={room !== null && cents !== null && cents > room ? <span className="text-negative">{money(cents - room, true)} over the penalty-free limit for {f.date.slice(0, 4)}</span> : room !== null ? `${money(room, true)} penalty-free left in ${f.date.slice(0, 4)}` : undefined}>
+        <Input type="text" inputMode="decimal" autoFocus value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="10.000" /></Field>
+      <Field label="Note"><Input type="text" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Optional, e.g. bonus" /></Field>
+    </FormGrid>
+  </FormPanel>;
 }
 
 function PartForm({ part, onSaved, onCancel, dialog = false, suggestedName }: { part?: Partial<MortgagePartSummary>; onSaved: () => void; onCancel?: () => void; dialog?: boolean; suggestedName?: string }) {

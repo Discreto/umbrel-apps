@@ -204,6 +204,15 @@ describe("mortgage what-if simulations", () => {
     expect(r.scenario.endMonth! < "2030-01").toBe(true);
     expect(r.scenario.years.at(-1)!.balanceCents).toBe(0);
   });
+  it("monthly extra repayments: from a month on, each one counted against the yearly limit", async () => {
+    const { simulateMortgage } = await import("@finances/shared");
+    const r = simulateMortgage([part], [], "2026-11-15", { ...base, monthly: { amountCents: 50000, from: "2027-01" } }, 1000);
+    expect(r.extras[0]).toMatchObject({ date: "2027-01-01", appliedCents: 50000 });
+    expect(r.extras.filter((e) => e.date.startsWith("2027")).length).toBe(12);
+    expect(r.monthsSooner).toBeGreaterThan(0);
+    const capped = simulateMortgage([part], [], "2026-11-15", { ...base, monthly: { amountCents: 200000, from: "2027-01" } }, 1000);
+    expect(capped.scenario.extraYears.find((y) => y.year === "2027")!.extraCents).toBe(1200000); // 10% of € 120.000
+  });
   it("auto: the extra goes to the highest rate first, the rest to the next loan part", async () => {
     const { simulateMortgage } = await import("@finances/shared");
     const r = simulateMortgage([part, second], [], "2026-11-15", { ...base, respectLimit: false, oneOffs: [{ date: "2027-01-01", amountCents: 3000000 }] }, 1000);

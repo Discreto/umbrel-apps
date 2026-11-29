@@ -3,7 +3,7 @@
  * browser for the preview (sql.js). All amounts in requests and responses are integer cents.
  */
 import {
-  ImportError, NeedsMapping, PERIODS, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, centsToDecimal, cleanDomain, countryList,
+  ImportError, NeedsMapping, PERIODS, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, looksLikeIban, normIban, centsToDecimal, cleanDomain, countryList,
   defaultRange, detectCountries, detectSubscriptions, isValidDomain, mergeSubscriptions, mortgageOverview, netWorth, parseBankFile,
   rulePattern, transactionHash, tripSuggestions, tripTotals,
   type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule, type Subscription,
@@ -108,7 +108,8 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     let changed = 0;
     db.transaction((tx) => {
       const txs = tx.select().from(S.transactions).all();
-      for (const ch of categorizeAll(txs, tx.select().from(S.rules).all(), tx.select().from(S.categories).all())) {
+      const own = tx.select({ account: S.accounts.account }).from(S.accounts).all().map((a) => a.account);
+      for (const ch of categorizeAll(txs, tx.select().from(S.rules).all(), tx.select().from(S.categories).all(), own)) {
         const before = txs.find((t) => t.id === ch.id)!;
         if (before.categoryId !== ch.categoryId) changed++;
         tx.update(S.transactions).set({ categoryId: ch.categoryId, transferId: ch.transferId }).where(eq(S.transactions.id, ch.id)).run();
@@ -513,8 +514,10 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
   app.get("/accounts", (c) => c.json(accountsList()));
   app.put("/accounts", async (c) => {
     const b = await body(c);
-    const account = str(b.account).trim();
+    let account = str(b.account).trim();
     if (!account) throw bad("Give the account a name");
+    if (account.length > 64) throw bad("Account: 64 characters at most");
+    if (looksLikeIban(account)) account = normIban(account);
     if (!["bank", "savings", "investment", "other"].includes(b.kind ?? "bank")) throw bad("Unknown account type");
     if ("name" in b && str(b.name).trim().length > 60) throw bad("Account name: 60 characters at most");
     const manual = optCents(b.manualBalanceCents, "manualBalanceCents");
@@ -525,12 +528,16 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     if ("kind" in b) set.kind = vals.kind;
     if ("manualBalanceCents" in b) { set.manualBalanceCents = vals.manualBalanceCents; set.manualDate = vals.manualDate; }
     if ("hidden" in b) set.hidden = vals.hidden;
+    const isNew = !db.select({ a: S.accounts.account }).from(S.accounts).where(eq(S.accounts.account, account)).get();
     db.insert(S.accounts).values({ account, ...vals }).onConflictDoUpdate({ target: S.accounts.account, set: Object.keys(set).length ? set : { name: vals.name } }).run();
-    return c.json({ ok: true });
+    // a new IBAN of yours: payments to and from it become transfers, not spending or income
+    const changed = isNew && looksLikeIban(account) ? recategorize() : 0;
+    if (isNew && looksLikeIban(account)) auth.event(c, "own_account_added", { changed });
+    return c.json({ ok: true, changed });
   });
   app.delete("/accounts/:account", (c) => {
     db.delete(S.accounts).where(eq(S.accounts.account, c.req.param("account"))).run();
-    return c.json({ ok: true });
+    return c.json({ ok: true, changed: looksLikeIban(c.req.param("account")) ? recategorize() : 0 });
   });
   app.get("/networth", (c) => {
     const parts = db.select().from(S.mortgageParts).all();
