@@ -5,6 +5,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.9.0", date: "2026-11-29", title: "Renegotiate your rate, and try what-ifs",
+    summary: "Add a renegotiated mortgage rate from any month, try higher or lower extra repayments to see when you'd be mortgage-free, and set your yearly penalty-free limit.",
+    items: [
+      "Renegotiated rate: add the new rate from any date, with its new fixed period. It counts from that month on; the months before keep the old rate. The loan part shows how much interest it saves.",
+      "What if…: try one-off or yearly extra repayments (more or less than you planned), a new rate, or lowering the payment instead of shortening the term. You see when you'd be mortgage-free, the interest and everything still to pay, next to your plan. Nothing is saved.",
+      "Penalty-free limit: set how much you may repay extra per calendar year (10% of what you borrowed by default) in Settings. The Mortgage page shows what's left this year and warns when you go over it; the what-ifs can stay within it.",
+      "With several loan parts, the what-ifs put extra repayments on the highest rate first, or on the part you choose.",
+    ],
+  },
+  {
     version: "0.8.0", date: "2026-11-29", title: "Never miss a subscription payment",
     summary: "Pick subscriptions from a list of common services, set any billing cycle, and get reminded before each payment.",
     items: [

@@ -88,6 +88,13 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
 
   // ---------------------------------------------------------------- data access helpers
   const getSettings = (): Record<string, string> => Object.fromEntries(db.select().from(S.settings).all().map((r) => [r.key, r.value]));
+  /** Penalty-free extra mortgage repayments per calendar year, in basis points of everything borrowed.
+   *  Not set: 10%, the usual limit in the Netherlands. 0: no limit. */
+  const DEFAULT_EXTRA_LIMIT_BP = 1000;
+  const extraLimitBp = () => {
+    const v = getSettings().mortgage_extra_limit_bp;
+    return v === undefined || v === "" ? DEFAULT_EXTRA_LIMIT_BP : Number(v);
+  };
   const home = () => getSettings().home_country || "NL";
   const allCategories = (): Category[] => db.select().from(S.categories).all();
   const allRules = (): Rule[] => db.select().from(S.rules).all();
@@ -348,7 +355,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     const bankPaid: Record<string, number> = {};
     for (const t of mortgagePayments()) bankPaid[t.date.slice(0, 7)] = (bankPaid[t.date.slice(0, 7)] || 0) - t.amountCents;
     const pv = getSettings().property_value_cents;
-    return mortgageOverview(db.select().from(S.mortgageParts).all(), db.select().from(S.mortgageEvents).all(), today(), pv ? Number(pv) : null, bankPaid);
+    return mortgageOverview(db.select().from(S.mortgageParts).all(), db.select().from(S.mortgageEvents).all(), today(), pv ? Number(pv) : null, bankPaid, extraLimitBp());
   };
   app.get("/mortgage", (c) => {
     const o = mortgageNow();
@@ -430,9 +437,14 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     const b = await body(c);
     if (!["extra", "rate", "note"].includes(b.type)) throw bad("Unknown event type");
     if (!isDate(b.date)) throw bad("Date is required");
-    const ev: Omit<MortgageEvent, "id"> = { partId: Number(b.partId), date: b.date, type: b.type, note: str(b.note),
-      valueCents: b.type === "extra" ? reqCents(b.valueCents, "valueCents") : 0, rateBp: b.type === "rate" ? Number(b.rateBp) : 0 };
-    if (b.type === "rate" && (!Number.isInteger(ev.rateBp) || ev.rateBp < 0)) throw bad("Rate must be whole basis points");
+    const partId = Number(b.partId);
+    if (!Number.isInteger(partId) || !db.select({ id: S.mortgageParts.id }).from(S.mortgageParts).where(eq(S.mortgageParts.id, partId)).get()) throw bad("Unknown loan part");
+    if (b.fixedUntil != null && b.fixedUntil !== "" && !(b.type === "rate" && isDate(b.fixedUntil) && b.fixedUntil > b.date)) throw bad("Fixed until must be a date after the new rate starts");
+    const ev: Omit<MortgageEvent, "id"> = { partId, date: b.date, type: b.type, note: str(b.note),
+      valueCents: b.type === "extra" ? reqCents(b.valueCents, "valueCents") : 0, rateBp: b.type === "rate" ? Number(b.rateBp) : 0,
+      fixedUntil: b.type === "rate" && isDate(b.fixedUntil) ? b.fixedUntil : null };
+    if (b.type === "rate" && (!Number.isInteger(ev.rateBp) || ev.rateBp < 0 || ev.rateBp > 5000)) throw bad("Rate must be whole basis points (1.59% = 159)");
+    if (b.type === "extra" && ev.valueCents <= 0) throw bad("An extra repayment must be more than € 0");
     if (b.type === "note" && !ev.note) throw bad("Write a note");
     return c.json({ id: db.insert(S.mortgageEvents).values(ev).returning({ id: S.mortgageEvents.id }).get().id });
   });
@@ -546,7 +558,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     return c.json({ ok: true });
   });
 
-  app.get("/settings", (c) => c.json({ ...getSettings(), transaction_count: allTx().length }));
+  app.get("/settings", (c) => c.json({ ...getSettings(), mortgage_extra_limit_bp: String(extraLimitBp()), transaction_count: allTx().length }));
   app.put("/settings", async (c) => {
     const b = await body(c);
     if ("home_country" in b && !(typeof b.home_country === "string" && countryList().some((x) => x.code === b.home_country))) throw bad("Unknown country");
@@ -556,8 +568,13 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
       const v = optCents(b.property_value_cents, "property_value_cents");
       db.insert(S.settings).values({ key: "property_value_cents", value: v === null ? "" : String(v) }).onConflictDoUpdate({ target: S.settings.key, set: { value: v === null ? "" : String(v) } }).run();
     }
+    if ("mortgage_extra_limit_bp" in b) {
+      const v = Number(b.mortgage_extra_limit_bp);
+      if (!Number.isInteger(v) || v < 0 || v > 10000) throw bad("Extra repayment limit must be 0–100% (whole basis points, 10% = 1000)");
+      db.insert(S.settings).values({ key: "mortgage_extra_limit_bp", value: String(v) }).onConflictDoUpdate({ target: S.settings.key, set: { value: String(v) } }).run();
+    }
     if ("home_country" in b) redetectCountries();
-    auth.event(c, "settings_changed", { fields: Object.keys(b).filter((k) => ["home_country", "household_name", "property_value_cents"].includes(k)) });
+    auth.event(c, "settings_changed", { fields: Object.keys(b).filter((k) => ["home_country", "household_name", "property_value_cents", "mortgage_extra_limit_bp"].includes(k)) });
     return c.json({ ok: true });
   });
 
@@ -582,7 +599,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     trips: () => toCsv(["id", "name", "country", "start_date", "end_date", "notes"], allTrips().map((t) => [t.id, t.name, t.country ?? "", t.startDate, t.endDate, t.notes])),
     mortgage_parts: () => toCsv(["id", "name", "principal_cents", "rate_bp", "type", "start_date", "term_months", "fixed_until", "extra_mode", "tax_relief_bp", "first_interest_cents"],
       db.select().from(S.mortgageParts).all().map((p) => [p.id, p.name, p.principalCents, p.rateBp, p.type, p.startDate, p.termMonths, p.fixedUntil ?? "", p.extraMode, p.taxReliefBp, p.firstInterestCents ?? ""])),
-    mortgage_events: () => toCsv(["id", "part_id", "date", "type", "value_cents", "rate_bp", "note"], db.select().from(S.mortgageEvents).all().map((e) => [e.id, e.partId, e.date, e.type, e.valueCents, e.rateBp, e.note])),
+    mortgage_events: () => toCsv(["id", "part_id", "date", "type", "value_cents", "rate_bp", "fixed_until", "note"], db.select().from(S.mortgageEvents).all().map((e) => [e.id, e.partId, e.date, e.type, e.valueCents, e.rateBp, e.fixedUntil ?? "", e.note])),
     subscriptions: () => toCsv(["id", "key", "name", "amount_cents", "period", "pay_day", "notes", "shared", "hidden", "ended"],
       db.select().from(S.subscriptions).all().map((s) => [s.id, s.key ?? "", s.name, s.amountCents ?? "", s.period, s.payDay, s.notes, s.shared, s.hidden, s.ended])),
   };

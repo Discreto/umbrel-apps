@@ -108,7 +108,8 @@ export interface MortgageEvent {
   date: string;
   type: "extra" | "rate" | "note";
   valueCents: Cents;          // extra repayment in cents (type extra)
-  rateBp: number;             // new rate (type rate)
+  rateBp: number;             // new rate (type rate), from the month of `date` on
+  fixedUntil: string | null;  // type rate: the new rate is fixed until this date (renegotiation)
   note: string;
 }
 

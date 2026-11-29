@@ -14,6 +14,13 @@ export function divRound(a: number, b: number): number {
   return neg ? -res : res;
 }
 
+/** An amount a person typed, written the Dutch way: "10.000" is ten thousand euros (dots in groups of
+ *  three are thousands separators), "10,50" and "1.234,56" have cents. Anything else as parseCents. */
+export function parseTypedCents(text: string): Cents | null {
+  const t = text.trim();
+  return parseCents(/^[-−]?\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, "") : t);
+}
+
 /**
  * Parse an amount as written in a bank file into cents: "1.234,56", "1,234.56", "-12,50",
  * "+12.50", "€ 12,50", "(12.50)", "12.50-". Returns null when there is no number.

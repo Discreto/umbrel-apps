@@ -107,6 +107,7 @@ export const mortgageEvents = sqliteTable("mortgage_events", {
   type: text("type", { enum: ["extra", "rate", "note"] }).notNull(),
   valueCents: integer("value_cents").notNull().default(0),
   rateBp: integer("rate_bp").notNull().default(0),
+  fixedUntil: text("fixed_until"),
   note: text("note").notNull().default(""),
 });
 

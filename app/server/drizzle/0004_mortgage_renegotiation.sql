@@ -1,0 +1,1 @@
+ALTER TABLE `mortgage_events` ADD `fixed_until` text;

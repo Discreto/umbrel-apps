@@ -51,7 +51,7 @@ const txByName = async () => Object.fromEntries((await json("/transactions?limit
 describe("migrations", () => {
   it("are idempotent and record what ran", () => {
     expect(runMigrations(db, migrations)).toEqual([]);
-    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log", "0003_subscription_cycles_and_reminders"]);
+    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log", "0003_subscription_cycles_and_reminders", "0004_mortgage_renegotiation"]);
   });
   it("store every amount as INTEGER", () => {
     const cols = (t: string) => db.all<{ name: string; type: string }>(sql.raw(`PRAGMA table_info(${t})`));
@@ -211,6 +211,36 @@ describe("holidays, subscriptions, mortgage", () => {
     expect(m.months.find((r: any) => r.month === "2024-01").interestCents).toBe(30000);
     expect(m.totals.endMonth < "2033-12").toBe(true);
     expect((await send("POST", "/mortgage/events", { partId: pid, date: "2026-01-01", type: "extra", valueCents: 99.5 })).status).toBe(400);
+  });
+  it("renegotiated rate: stored with its new fixed period, counted from that month, and validated", async () => {
+    const pid = (await send("POST", "/mortgage/parts", { name: "Linear", principalCents: 12000000, rateBp: 300, type: "linear", startDate: "2024-01-01",
+      termMonths: 120, extraMode: "term", fixedUntil: "2026-01-01" })).body.id;
+    expect((await send("POST", "/mortgage/events", { partId: pid, date: "2026-03-10", type: "rate", rateBp: 200, fixedUntil: "2036-03-01", note: "Renegotiated" })).status).toBe(200);
+    const m = (await json("/mortgage")).body;
+    expect(m.months.find((r: any) => r.month === "2026-02").rateBp).toBe(300);
+    expect(m.months.find((r: any) => r.month === "2026-03").rateBp).toBe(200);
+    expect(m.parts[0].currentFixedUntil).toBe("2036-03-01");
+    expect(m.parts[0].events[0].savedCents).toBeGreaterThan(0);
+    // negative: unknown loan part, fixed period ending before the new rate starts, impossible rate, € 0 extra
+    expect((await send("POST", "/mortgage/events", { partId: 999, date: "2026-03-10", type: "rate", rateBp: 200 })).status).toBe(400);
+    expect((await send("POST", "/mortgage/events", { partId: pid, date: "2026-03-10", type: "rate", rateBp: 200, fixedUntil: "2026-01-01" })).status).toBe(400);
+    expect((await send("POST", "/mortgage/events", { partId: pid, date: "2026-03-10", type: "rate", rateBp: 9000 })).status).toBe(400);
+    expect((await send("POST", "/mortgage/events", { partId: pid, date: "2026-03-10", type: "extra", valueCents: 0 })).status).toBe(400);
+    expect((await send("POST", "/mortgage/events", { partId: pid, date: "2026-03-10", type: "extra", valueCents: 100, fixedUntil: "2030-01-01" })).status).toBe(400);
+  });
+  it("yearly extra repayment limit: 10% by default, settable 0–100%, checked per calendar year", async () => {
+    expect((await json("/settings")).body.mortgage_extra_limit_bp).toBe("1000");
+    const pid = (await send("POST", "/mortgage/parts", { name: "A", principalCents: 10000000, rateBp: 300, type: "annuity", startDate: "2024-01-01", termMonths: 360 })).body.id;
+    await send("POST", "/mortgage/events", { partId: pid, date: "2026-05-01", type: "extra", valueCents: 1500000 });
+    let m = (await json("/mortgage")).body;
+    expect(m.totals.extraLimitCents).toBe(1000000);
+    expect(m.extraYears.find((y: any) => y.year === "2026")).toMatchObject({ extraCents: 1500000, overCents: 500000, leftCents: 0 });
+    expect((await send("PUT", "/settings", { mortgage_extra_limit_bp: 2000 })).status).toBe(200);
+    m = (await json("/mortgage")).body;
+    expect(m.extraYears.find((y: any) => y.year === "2026")).toMatchObject({ overCents: 0, leftCents: 500000 });
+    for (const v of [-1, 10001, 12.5, "x"]) expect((await send("PUT", "/settings", { mortgage_extra_limit_bp: v })).status).toBe(400);
+    expect((await send("PUT", "/settings", { mortgage_extra_limit_bp: 0 })).status).toBe(200);
+    expect((await json("/mortgage")).body.totals.extraLimitCents).toBe(0);
   });
 });
 

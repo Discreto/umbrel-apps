@@ -115,7 +115,7 @@ describe("mortgage, checked against figures worked out by hand", () => {
   // interest = (120 − k) × € 2,50 in month k, so € 18.150 in total and € 7.260 tax relief at 40%.
   const part: MortgagePart = { id: 1, name: "Linear", principalCents: 12000000, rateBp: 300, type: "linear", startDate: "2024-01-01", termMonths: 120,
     fixedUntil: null, extraMode: "term", taxReliefBp: 4000, firstInterestCents: null };
-  const ev = (date: string, type: MortgageEvent["type"], valueCents = 0, rateBp = 0, note = ""): MortgageEvent => ({ id: 0, partId: 1, date, type, valueCents, rateBp, note });
+  const ev = (date: string, type: MortgageEvent["type"], valueCents = 0, rateBp = 0, note = "", fixedUntil: string | null = null): MortgageEvent => ({ id: 0, partId: 1, date, type, valueCents, rateBp, fixedUntil, note });
   it("linear: exact repayments, interest and tax relief to the cent", () => {
     const rows = schedule(part, [ev("2024-06-03", "note", 0, 0, "Checked")]);
     expect(rows).toHaveLength(120);
@@ -141,6 +141,87 @@ describe("mortgage, checked against figures worked out by hand", () => {
   it("annuity: the textbook payment (€ 200.000, 3%, 30 years = € 843,21)", () => {
     expect(annuityPayment(20000000, 300, 360)).toBe(84321);
   });
+  it("a renegotiated rate only counts from its month on; the months before keep the old rate", () => {
+    const before = schedule(part, []), after = schedule(part, [ev("2026-07-15", "rate", 0, 200)]);
+    expect(after.slice(0, 30)).toEqual(before.slice(0, 30)); // Jan 2024 – Jun 2026 unchanged
+    const jul = after.find((r) => r.month === "2026-07")!;
+    expect(jul.rateBp).toBe(200);
+    expect(jul.interestCents).toBe(Math.round(jul.debtStartCents * 200 / 120000));
+    const o = mortgageOverview([part], [ev("2026-07-15", "rate", 0, 200, "", "2036-07-01")], "2026-11-15", null);
+    expect(o.parts[0].currentFixedUntil).toBe("2036-07-01");
+    expect(o.parts[0].events[0].savedCents).toBe(before.reduce((a, r) => a + r.interestCents, 0) - after.reduce((a, r) => a + r.interestCents, 0));
+  });
+  it("annuity renegotiation: the payment is worked out again over the months left, same end date", () => {
+    const ann: MortgagePart = { ...part, type: "annuity", principalCents: 20000000, termMonths: 360 };
+    const rows = schedule(ann, [ev("2026-01-01", "rate", 0, 200)]);
+    expect(rows).toHaveLength(360);
+    expect(rows[24].paymentCents).toBeLessThan(rows[23].paymentCents);
+    expect(rows.at(-1)!.balanceCents).toBe(0);
+  });
+});
+
+describe("mortgage what-if simulations", () => {
+  const part: MortgagePart = { id: 1, name: "Linear", principalCents: 12000000, rateBp: 300, type: "linear", startDate: "2024-01-01", termMonths: 120,
+    fixedUntil: null, extraMode: "term", taxReliefBp: 4000, firstInterestCents: null };
+  const second: MortgagePart = { ...part, id: 2, name: "Higher rate", rateBp: 500, principalCents: 3000000 };
+  const ev = (date: string, valueCents: number, partId = 1): MortgageEvent => ({ id: 0, partId, date, type: "extra", valueCents, rateBp: 0, fixedUntil: null, note: "" });
+  const base = { oneOffs: [], yearly: null, keepPlanned: true, rate: null, extraMode: null, target: "auto" as const, respectLimit: true };
+  it("no changes: the scenario is the plan", async () => {
+    const { simulateMortgage } = await import("@finances/shared");
+    const r = simulateMortgage([part], [ev("2027-03-01", 500000)], "2026-11-15", base, 1000);
+    expect(r.scenario).toEqual(r.plan);
+    expect(r.monthsSooner).toBe(0);
+    expect(r.plan.endMonth).toBe(schedule(part, [ev("2027-03-01", 500000)]).at(-1)!.month);
+  });
+  it("a higher one-off repays sooner and saves interest; leaving the planned one out costs more", async () => {
+    const { simulateMortgage } = await import("@finances/shared");
+    const planned = [ev("2027-03-01", 500000)];
+    const more = simulateMortgage([part], planned, "2026-11-15", { ...base, respectLimit: false, oneOffs: [{ date: "2027-06-01", amountCents: 1000000 }] }, 1000);
+    expect(more.monthsSooner).toBeGreaterThan(0);
+    expect(more.interestSavedCents).toBeGreaterThan(0);
+    expect(more.scenario.extrasCents).toBe(1500000);
+    const less = simulateMortgage([part], planned, "2026-11-15", { ...base, keepPlanned: false }, 1000);
+    expect(less.monthsSooner).toBeLessThan(0);
+    expect(less.interestSavedCents).toBeLessThan(0);
+    expect(less.scenario.endMonth).toBe("2033-12");
+  });
+  it("the yearly limit (10% of everything borrowed) lowers what goes over it, counting what is already planned", async () => {
+    const { simulateMortgage } = await import("@finances/shared");
+    const r = simulateMortgage([part], [ev("2027-03-01", 1000000)], "2026-11-15", { ...base, oneOffs: [{ date: "2027-06-01", amountCents: 500000 }, { date: "2028-06-01", amountCents: 2000000 }] }, 1000);
+    expect(r.extras[0]).toMatchObject({ requestedCents: 500000, appliedCents: 200000, reason: "limit" });
+    expect(r.extras[1]).toMatchObject({ requestedCents: 2000000, appliedCents: 1200000, reason: "limit" });
+    const free = simulateMortgage([part], [], "2026-11-15", { ...base, respectLimit: false, oneOffs: [{ date: "2027-06-01", amountCents: 2000000 }] }, 1000);
+    expect(free.extras[0].appliedCents).toBe(2000000);
+    expect(free.scenario.extraYears.find((y) => y.year === "2027")!.overCents).toBe(800000);
+  });
+  it("yearly extra repayments stop when the loan is repaid; more than is left is not paid", async () => {
+    const { simulateMortgage } = await import("@finances/shared");
+    const r = simulateMortgage([part], [], "2026-11-15", { ...base, respectLimit: false, yearly: { amountCents: 4000000, month: 1, fromYear: 2027, toYear: null } }, 0);
+    const paid = r.extras.reduce((a, e) => a + e.appliedCents, 0);
+    expect(paid).toBeLessThan(r.extras.reduce((a, e) => a + e.requestedCents, 0));
+    expect(r.extras.at(-1)!.reason).toBe("repaid");
+    expect(r.extras.every((e) => e.appliedCents > 0)).toBe(true); // none listed after the loan is repaid
+    expect(r.scenario.endMonth! < "2030-01").toBe(true);
+    expect(r.scenario.years.at(-1)!.balanceCents).toBe(0);
+  });
+  it("auto: the extra goes to the highest rate first, the rest to the next loan part", async () => {
+    const { simulateMortgage } = await import("@finances/shared");
+    const r = simulateMortgage([part, second], [], "2026-11-15", { ...base, respectLimit: false, oneOffs: [{ date: "2027-01-01", amountCents: 3000000 }] }, 1000);
+    expect(r.extras[0].parts[0].partId).toBe(2);
+    expect(r.extras[0].parts[1].partId).toBe(1);
+    expect(r.extras[0].appliedCents).toBe(3000000);
+    const one = simulateMortgage([part, second], [], "2026-11-15", { ...base, target: 1, oneOffs: [{ date: "2027-01-01", amountCents: 100000 }] }, 1000);
+    expect(one.extras[0].parts).toEqual([{ partId: 1, cents: 100000 }]);
+  });
+  it("what-if rate: a lower rate from a date saves interest; lower-the-payment keeps the end date", async () => {
+    const { simulateMortgage } = await import("@finances/shared");
+    const r = simulateMortgage([part], [], "2026-11-15", { ...base, rate: { date: "2027-01-01", rateBp: 200 } }, 1000);
+    expect(r.interestSavedCents).toBeGreaterThan(0);
+    expect(r.monthsSooner).toBe(0);
+    const pay = simulateMortgage([part], [], "2026-11-15", { ...base, extraMode: "payment", oneOffs: [{ date: "2027-01-01", amountCents: 1000000 }] }, 1000);
+    expect(pay.scenario.endMonth).toBe(pay.plan.endMonth);
+    expect(pay.scenario.years.find((y) => y.year === "2028")!.paymentCents).toBeLessThan(pay.plan.years.find((y) => y.year === "2028")!.paymentCents);
+  });
 });
 
 describe("insights from bank files", () => {
@@ -152,6 +233,19 @@ describe("insights from bank files", () => {
     expect(balancesOn("2025-01-01", [tx("2025-03-01", -100, 9400)], [])[0]).toMatchObject({ how: "worked back", check: true });
     expect(balancesOn("2025-01-01", [tx("2024-09-01", -100, 9400), tx("2025-04-01", -100, 9300)], [])[0]).toMatchObject({ cents: 9400, check: true });
     expect(balancesOn("2025-01-01", [tx("2024-12-01", -100, null)], [])[0]).toMatchObject({ cents: null, how: "missing" });
+  });
+});
+
+describe("amounts typed by a person", () => {
+  it("dots in groups of three are thousands, as written in Dutch", async () => {
+    const { parseTypedCents } = await import("@finances/shared");
+    expect(parseTypedCents("10.000")).toBe(1000000);
+    expect(parseTypedCents("300.000")).toBe(30000000);
+    expect(parseTypedCents("1.250.000")).toBe(125000000);
+    expect(parseTypedCents("1.234,56")).toBe(123456);
+    expect(parseTypedCents("10,5")).toBe(1050);
+    expect(parseTypedCents("12.5")).toBe(1250);
+    expect(parseTypedCents("5000")).toBe(500000);
   });
 });
 
