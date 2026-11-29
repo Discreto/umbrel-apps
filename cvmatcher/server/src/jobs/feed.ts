@@ -129,7 +129,7 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
     }
     // Arbeitnow (a German job board) and Remotive (remote jobs) don't search by country: keep only
     // postings whose location fits one of your countries (remote and worldwide ones always fit)
-    const fits = (p: Posting) => /\(remote\)|^remote$/i.test(p.location) || inCountries(p.location, s.countries);
+    const fits = (p: Posting) => { const l = p.location.toLowerCase(); return l.endsWith("(remote)") || l.trim() === "remote" || inCountries(p.location, s.countries); };
     if (s.sources.arbeitnow) await attempt("Arbeitnow", async () => (await fetchArbeitnow(deps.fetcher, { keywords: summary.terms })).filter(fits));
     if (s.sources.remotive) for (const t of summary.terms) await attempt("Remotive", async () => (await fetchRemotive(deps.fetcher, { search: t })).filter(fits));
     summary.fetched = found.length;

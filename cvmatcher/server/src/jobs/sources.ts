@@ -26,18 +26,35 @@ export const COUNTRY_NAMES: Record<(typeof ADZUNA_COUNTRIES)[number], string> = 
   at: "Austria", au: "Australia", be: "Belgium", br: "Brazil", ca: "Canada", ch: "Switzerland", de: "Germany", es: "Spain", fr: "France", gb: "United Kingdom",
   in: "India", it: "Italy", mx: "Mexico", nl: "Netherlands", nz: "New Zealand", pl: "Poland", sg: "Singapore", us: "United States", za: "South Africa",
 };
-const REGION: Record<string, RegExp> = {
-  at: /europe|emea|\beu\b|austria|vienna/i, be: /europe|emea|\beu\b|belgium|brussels|antwerp/i, ch: /europe|emea|switzerland|zurich|geneva/i,
-  de: /europe|emea|\beu\b|germany|deutschland|berlin|munich|hamburg/i, es: /europe|emea|\beu\b|spain|madrid|barcelona/i, fr: /europe|emea|\beu\b|france|paris/i,
-  gb: /europe|emea|\buk\b|united kingdom|britain|england|london/i, it: /europe|emea|\beu\b|italy|milan|rome/i, nl: /europe|emea|\beu\b|netherlands|holland|amsterdam|rotterdam|utrecht/i,
-  pl: /europe|emea|\beu\b|poland|warsaw|krakow/i, us: /\busa?\b|united states|americas|north america/i, ca: /canada|americas|north america/i,
-  br: /brazil|latam|latin america|americas|south america/i, mx: /mexico|latam|latin america|americas/i, in: /india|apac|asia/i, sg: /singapore|apac|asia/i,
-  au: /australia|apac|oceania/i, nz: /new zealand|apac|oceania/i, za: /south africa|emea|africa/i,
+// Words that show a posting's location fits a country: the country, big cities, and regions.
+const EUROPE = ["europe", "emea", "eu"];
+const REGION: Record<string, string[]> = {
+  at: [...EUROPE, "austria", "vienna", "wien"], be: [...EUROPE, "belgium", "brussels", "antwerp", "ghent"], ch: [...EUROPE, "switzerland", "zurich", "geneva", "basel"],
+  de: [...EUROPE, "germany", "deutschland", "berlin", "munich", "hamburg", "frankfurt", "cologne"], es: [...EUROPE, "spain", "madrid", "barcelona", "valencia"],
+  fr: [...EUROPE, "france", "paris", "lyon"], gb: [...EUROPE, "uk", "united kingdom", "britain", "england", "scotland", "london", "manchester"],
+  it: [...EUROPE, "italy", "milan", "rome"], nl: [...EUROPE, "netherlands", "holland", "amsterdam", "rotterdam", "utrecht", "eindhoven", "the hague"],
+  pl: [...EUROPE, "poland", "warsaw", "krakow"], us: ["us", "usa", "united states", "americas", "north america"], ca: ["canada", "toronto", "vancouver", "americas", "north america"],
+  br: ["brazil", "latam", "latin america", "south america", "americas"], mx: ["mexico", "latam", "latin america", "americas"], in: ["india", "apac", "asia", "bangalore"],
+  sg: ["singapore", "apac", "asia"], au: ["australia", "apac", "oceania", "sydney", "melbourne"], nz: ["new zealand", "apac", "oceania", "auckland"], za: ["south africa", "emea", "africa", "cape town"],
 };
+const ANYWHERE = ["worldwide", "anywhere", "global", "any location"];
+
+/** The location as lower-case words joined by single spaces, without regular expressions (untrusted text). */
+function words(text: string): string {
+  let out = "", gap = false;
+  for (const ch of text.slice(0, 300).toLowerCase()) {
+    const letter = (ch >= "a" && ch <= "z") || ch > "\u007f";
+    if (letter) { if (gap && out) out += " "; out += ch; gap = false; } else gap = true;
+  }
+  return ` ${out} `;
+}
+
 /** Does a posting's location fit one of the chosen countries? Worldwide and "anywhere" fit all. */
 export function inCountries(location: string, countries: readonly string[]): boolean {
-  if (/worldwide|anywhere|global|any location/i.test(location)) return true;
-  return countries.some((c) => (REGION[c] ?? new RegExp(COUNTRY_NAMES[c as keyof typeof COUNTRY_NAMES] ?? "^$", "i")).test(location));
+  const w = words(location);
+  const has = (term: string) => w.includes(` ${term} `);
+  if (ANYWHERE.some(has)) return true;
+  return countries.some((c) => (REGION[c] ?? [COUNTRY_NAMES[c as keyof typeof COUNTRY_NAMES]?.toLowerCase() ?? ""]).filter(Boolean).some(has));
 }
 
 const MAX_BYTES = 3 * 1024 * 1024;
