@@ -5,7 +5,7 @@ storage:
 category: ai
 name: CV Matcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
-version: "1.3.0"
+version: "1.3.1"
 tagline: Check how well a CV meets your requirements, with quotes as evidence
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -27,10 +27,9 @@ description: >-
 
   AI scores are suggestions. They can be wrong: check the evidence yourself.
 releaseNotes: >-
-  Local models find more in the CV: with Ollama each requirement is checked on its own, and quotes
-  that are nearly word for word in the CV now count (shown as a close match). More models to
-  download, or type any name. The decision step is gone: the assessment shows how many
-  requirements the CV clearly meets.
+  The Job feed and Jobs pages now describe the AI you chose: with a local Ollama model they name the
+  model and say nothing leaves your network. Also in 1.3: local models check one requirement at a
+  time, near-exact quotes count, more models to download, and no decision step.
 
 developer: CV Matcher
 website: https://github.com/Discreto/umbrel-apps
