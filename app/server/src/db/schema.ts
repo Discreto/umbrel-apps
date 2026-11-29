@@ -121,6 +121,11 @@ export const subscriptions = sqliteTable("subscriptions", {
   shared: integer("shared", { mode: "boolean" }).notNull().default(false),
   hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
   ended: integer("ended", { mode: "boolean" }).notNull().default(false),
+  // 0.8: billing cycle "every N periods", first payment date, reminder and the service from the catalogue
+  intervalCount: integer("interval_count").notNull().default(1),
+  startDate: text("start_date").notNull().default(""),
+  remindDays: integer("remind_days"),
+  catalogId: text("catalog_id").notNull().default(""),
 });
 
 export const subscriptionPayers = sqliteTable("subscription_payers", {

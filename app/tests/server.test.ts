@@ -51,7 +51,7 @@ const txByName = async () => Object.fromEntries((await json("/transactions?limit
 describe("migrations", () => {
   it("are idempotent and record what ran", () => {
     expect(runMigrations(db, migrations)).toEqual([]);
-    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log"]);
+    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log", "0003_subscription_cycles_and_reminders"]);
   });
   it("store every amount as INTEGER", () => {
     const cols = (t: string) => db.all<{ name: string; type: string }>(sql.raw(`PRAGMA table_info(${t})`));
@@ -181,6 +181,25 @@ describe("holidays, subscriptions, mortgage", () => {
     expect(by["Disney+"]).toMatchObject({ shared: true, youPay: false });
     expect(data.totals.sharedByOthers).toContain("Disney+");
     expect(by["Gmail storage"]).toMatchObject({ source: "manual", monthlyCents: 250 });
+  });
+  it("subscriptions from the catalogue, with billing cycles, first payment dates and reminders", async () => {
+    const today = "2026-11-15"; // the test app's fixed date
+    const inDays = (n: number) => new Date(Date.parse(today) + n * 86400e3).toISOString().slice(0, 10);
+    const yearAgoPlus2 = new Date(Date.parse(inDays(2)) - 0).toISOString().slice(0, 10).replace(/^(\d{4})/, (y) => String(+y - 1));
+    expect((await send("PUT", "/subscriptions", { name: "Spotify", catalogId: "spotify", amountCents: 1199, period: "monthly", intervalCount: 1, startDate: inDays(2), remindDays: 3 })).status).toBe(200);
+    expect((await send("PUT", "/subscriptions", { name: "Gym", amountCents: 6000, period: "monthly", intervalCount: 2, startDate: yearAgoPlus2, remindDays: 0 })).status).toBe(200);
+    expect((await send("PUT", "/subscriptions", { name: "Domain", amountCents: 1200, period: "yearly", startDate: inDays(40), remindDays: 7 })).status).toBe(200);
+    const data = (await json("/subscriptions")).body;
+    const by = Object.fromEntries(data.items.map((i: any) => [i.name, i]));
+    expect(by["Spotify"]).toMatchObject({ catalogId: "spotify", logoDomain: "spotify.com", nextDate: inDays(2), daysUntil: 2, remindNow: true, monthlyCents: 1199 });
+    expect(by["Gym"]).toMatchObject({ intervalCount: 2, monthlyCents: 3000, nextDate: inDays(2), remindNow: false });
+    expect(by["Domain"]).toMatchObject({ remindNow: false, daysUntil: 40 });
+    expect(data.totals.reminders.map((r: any) => r.name)).toEqual(["Spotify"]);
+    expect(data.totals.upcoming.map((r: any) => r.name)).toEqual(expect.arrayContaining(["Spotify", "Gym"]));
+    expect(data.totals.upcoming.map((r: any) => r.name)).not.toContain("Domain");
+    expect((await json("/subscriptions/reminders")).body.reminders).toMatchObject([{ name: "Spotify", daysUntil: 2, amountCents: 1199 }]);
+    for (const bad of [{ intervalCount: 0 }, { intervalCount: 37 }, { intervalCount: 1.5 }, { startDate: "tomorrow" }, { startDate: "2026-13-40" }, { remindDays: 31 }, { remindDays: -1 }, { catalogId: "not-a-service" }])
+      expect((await send("PUT", "/subscriptions", { name: "X", amountCents: 100, period: "monthly", ...bad })).status, JSON.stringify(bad)).toBe(400);
   });
   it("mortgage parts, events and validation", async () => {
     const pid = (await send("POST", "/mortgage/parts", { name: "Linear", principalCents: 12000000, rateBp: 300, type: "linear", startDate: "2024-01-01",

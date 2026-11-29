@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "0.7.0"
+version: "0.8.0"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -25,9 +25,9 @@ description: >-
   Your data stays on your Umbrel. The only outside connections are merchant websites (for
   logos) and, only if you add your own key, the Anthropic API to read tax documents.
 releaseNotes: >-
-  Your bank files are now used across the app: name accounts as you upload, see your
-  mortgage payments next to the schedule, and take 1 January balances and mortgage
-  interest into the Taxes section with one click. Also in 0.6.0: the app's own login.
+  Subscriptions: pick from a list of over 100 common services or add your own, set any billing
+  cycle (every 2 months, every 4 weeks…) with the first payment date, and get a reminder on every
+  screen a few days before a payment. A new "Coming up" list shows the payments of the next month.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps

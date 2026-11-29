@@ -1,6 +1,7 @@
 import { ChartPie, CreditCard, Eye, EyeOff, House, Landmark, Plane, Repeat2, Upload as UploadIcon } from "lucide-react";
 import { AccountsSidebar } from "@/components/accounts-sidebar";
 import { ExampleBanner } from "@/components/example";
+import { PaymentReminders } from "@/components/reminders";
 import { Button } from "@/components/ui/button";
 import { AppShell, type NavEntry } from "@/components/kit/app-shell";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -41,7 +42,7 @@ function Shell() {
   const Screen = SCREENS[view];
   return <AppShell nav={NAV} view={view} go={(v) => go(v as View)} titles={TITLES} onSignOut={signOut}
     sidebar={{ label: "Accounts", render: (close) => <AccountsSidebar onNavigate={close} /> }}
-    actions={<PrivacyButton />} banner={<ExampleBanner />}>
+    actions={<PrivacyButton />} banner={<><ExampleBanner /><PaymentReminders /></>}>
     <Screen key={`${view}-${nonce}`} />
   </AppShell>;
 }

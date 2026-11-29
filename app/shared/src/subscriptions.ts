@@ -1,13 +1,14 @@
 /** Find subscriptions and recurring bills in the bank data and merge them with your own entries. Cents throughout. */
 import { daysBetween } from "./analytics";
 import type { Cents } from "./money";
+import { CATALOG_BY_ID } from "./subscription-catalog";
 import type { Period, Subscription, TransactionView } from "./types";
 
 export const PERIODS: Record<Period, [number, number]> = { weekly: [5, 9], monthly: [25, 35], quarterly: [80, 100], yearly: [330, 400] };
 /** Cents per period → cents per month, as an exact fraction: [numerator, denominator]. */
 const PER_MONTH: Record<Period, [number, number]> = { weekly: [52, 12], monthly: [1, 1], quarterly: [1, 3], yearly: [1, 12] };
 const SUBSCRIPTION_CATEGORIES = new Set(["Subscriptions", "Entertainment"]);
-export const monthlyCents = (amount: Cents, period: Period) => Math.round((amount * PER_MONTH[period][0]) / PER_MONTH[period][1]);
+export const monthlyCents = (amount: Cents, period: Period, interval = 1) => Math.round((amount * PER_MONTH[period][0]) / (PER_MONTH[period][1] * Math.max(1, interval)));
 
 const isoAddMonths = (iso: string, k: number) => {
   const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 + k, d = +iso.slice(8, 10);
@@ -15,9 +16,23 @@ const isoAddMonths = (iso: string, k: number) => {
   const last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
   return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
 };
-export function nextDate(last: string, period: Period): string {
-  if (period === "weekly") { const d = new Date(last + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10); }
-  return isoAddMonths(last, period === "quarterly" ? 3 : period === "yearly" ? 12 : 1);
+export function nextDate(last: string, period: Period, interval = 1): string {
+  const n = Math.max(1, interval);
+  if (period === "weekly") { const d = new Date(last + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 7 * n); return d.toISOString().slice(0, 10); }
+  return isoAddMonths(last, (period === "quarterly" ? 3 : period === "yearly" ? 12 : 1) * n);
+}
+/** The first payment on or after today, counting cycles from the first payment date. */
+export function nextFromStart(start: string, period: Period, interval: number, todayIso: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
+  const n = Math.max(1, interval), months = (period === "quarterly" ? 3 : period === "yearly" ? 12 : 1) * n;
+  if (start >= todayIso) return start;
+  for (let k = 1; k <= 5000; k++) {
+    let d: string;
+    if (period === "weekly") { const x = new Date(start + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 7 * n * k); d = x.toISOString().slice(0, 10); }
+    else d = isoAddMonths(start, months * k); // always from the start date, so the 31st stays the 31st where it exists
+    if (d >= todayIso) return d;
+  }
+  return null;
 }
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
@@ -69,20 +84,26 @@ export function detectSubscriptions(views: TransactionView[], todayIso: string):
 
 export interface SubscriptionItem extends Omit<Detected, "firstDate" | "lastDate" | "count" | "paidLast12mCents"> {
   id: number | null; source: "bank" | "manual"; notes: string; payDay: string; shared: boolean; hidden: boolean; ended: boolean;
+  intervalCount: number; startDate: string; remindDays: number | null; catalogId: string; daysUntil: number | null; remindNow: boolean;
   firstDate: string | null; lastDate: string | null; count: number; paidLast12mCents: Cents | null;
   monthlyCents: Cents; yearlyCents: Cents; payers: Record<string, string>; payerThisYear: string; youPay: boolean; counts: boolean;
 }
 
-export function mergeSubscriptions(detected: Detected[], stored: Subscription[], payers: Record<number, Record<string, string>>, household: string, year: number) {
+export function mergeSubscriptions(detected: Detected[], stored: Subscription[], payers: Record<number, Record<string, string>>, household: string, year: number, todayIso = new Date().toISOString().slice(0, 10)) {
   const byKey = new Map(stored.filter((s) => s.key).map((s) => [s.key!, s]));
   const out: SubscriptionItem[] = [];
-  const base = { monthlyCents: 0, yearlyCents: 0, payers: {}, payerThisYear: "", youPay: true, counts: true };
+  const base = { monthlyCents: 0, yearlyCents: 0, payers: {}, payerThisYear: "", youPay: true, counts: true, intervalCount: 1, startDate: "", remindDays: null, catalogId: "", daysUntil: null, remindNow: false };
   for (const d of detected) {
     const s = byKey.get(d.key);
     byKey.delete(d.key);
     const item: SubscriptionItem = { ...d, ...base, id: s?.id ?? null, source: "bank", notes: "", payDay: "", shared: false, hidden: false, ended: false };
     if (s) {
-      Object.assign(item, { notes: s.notes, payDay: s.payDay, shared: s.shared, hidden: s.hidden, ended: s.ended });
+      Object.assign(item, { notes: s.notes, payDay: s.payDay, shared: s.shared, hidden: s.hidden, ended: s.ended,
+        intervalCount: s.intervalCount || 1, startDate: s.startDate || "", remindDays: s.remindDays ?? null, catalogId: s.catalogId || "" });
+      // a first payment date you entered wins over the date guessed from the bank data
+      if (s.startDate && item.active) item.nextDate = nextFromStart(s.startDate, item.period, item.intervalCount, todayIso);
+      const cat = s.catalogId ? CATALOG_BY_ID.get(s.catalogId) : undefined;
+      if (cat && !item.logoDomain) item.logoDomain = cat.domain;
       if (s.name) item.name = s.name;
       if (s.amountCents !== null) item.amountCents = s.amountCents;
       if (s.period) item.period = s.period;
@@ -92,19 +113,24 @@ export function mergeSubscriptions(detected: Detected[], stored: Subscription[],
   }
   for (const s of stored) {
     if (s.key && !byKey.has(s.key)) continue; // merged above
+    const cat = s.catalogId ? CATALOG_BY_ID.get(s.catalogId) : undefined;
     out.push({ ...base, id: s.id, key: s.key || "", name: s.name, period: s.period, amountCents: s.amountCents || 0, previousAmountCents: null, priceChangeCents: 0,
-      lastDate: null, nextDate: null, firstDate: null, count: 0, active: !s.ended, paidLast12mCents: null, categoryId: null, category: null, logoDomain: null,
-      section: "subscriptions", source: "manual", notes: s.notes, payDay: s.payDay, shared: s.shared, hidden: s.hidden, ended: s.ended });
+      lastDate: null, nextDate: s.startDate && !s.ended ? nextFromStart(s.startDate, s.period, s.intervalCount || 1, todayIso) : null,
+      firstDate: s.startDate || null, count: 0, active: !s.ended, paidLast12mCents: null, categoryId: null, category: cat ? cat.category : null, logoDomain: cat ? cat.domain : null,
+      section: "subscriptions", source: "manual", notes: s.notes, payDay: s.payDay, shared: s.shared, hidden: s.hidden, ended: s.ended,
+      intervalCount: s.intervalCount || 1, startDate: s.startDate || "", remindDays: s.remindDays ?? null, catalogId: s.catalogId || "" });
   }
   const me = (household || "Us").trim().toLowerCase();
   for (const i of out) {
-    i.monthlyCents = monthlyCents(i.amountCents || 0, i.period);
+    i.monthlyCents = monthlyCents(i.amountCents || 0, i.period, i.intervalCount);
     i.yearlyCents = i.monthlyCents * 12;
     i.payers = i.id ? payers[i.id] || {} : {};
     i.payerThisYear = i.payers[String(year)] || "";
     i.youPay = !i.shared || !i.payerThisYear || i.payerThisYear.trim().toLowerCase() === me;
     if (!i.youPay) { i.active = true; i.nextDate = null; } // running, someone else pays this year
     i.counts = i.active && !i.ended && !i.hidden;
+    i.daysUntil = i.nextDate ? daysBetween(todayIso, i.nextDate) : null;
+    i.remindNow = i.counts && i.youPay && i.remindDays !== null && i.daysUntil !== null && i.daysUntil >= 0 && i.daysUntil <= i.remindDays;
   }
   out.sort((a, b) => (a.counts === b.counts ? b.monthlyCents - a.monthlyCents : a.counts ? -1 : 1));
   const subs = out.filter((i) => i.counts && i.section === "subscriptions"), bills = out.filter((i) => i.counts && i.section === "bills");
@@ -116,6 +142,10 @@ export function mergeSubscriptions(detected: Detected[], stored: Subscription[],
       subscriptionsCount: subs.length, sharedByOthers: subs.filter((i) => !i.youPay).map((i) => i.name),
       billsMonthlyCents: bills.reduce((a, i) => a + i.monthlyCents, 0), billsCount: bills.length,
       priceIncreases: out.filter((i) => i.counts && i.priceChangeCents > 0).map((i) => i.name),
+      reminders: out.filter((i) => i.remindNow).sort((a, b) => (a.daysUntil ?? 0) - (b.daysUntil ?? 0))
+        .map((i) => ({ id: i.id, name: i.name, nextDate: i.nextDate!, daysUntil: i.daysUntil!, amountCents: i.amountCents })),
+      upcoming: out.filter((i) => i.counts && i.youPay && i.daysUntil !== null && i.daysUntil >= 0 && i.daysUntil <= 31).sort((a, b) => (a.daysUntil ?? 0) - (b.daysUntil ?? 0))
+        .map((i) => ({ id: i.id, key: i.key, name: i.name, nextDate: i.nextDate!, daysUntil: i.daysUntil!, amountCents: i.amountCents, logoDomain: i.logoDomain, categoryId: i.categoryId })),
     },
   };
 }

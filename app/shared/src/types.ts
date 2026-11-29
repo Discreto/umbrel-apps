@@ -123,6 +123,10 @@ export interface Subscription {
   shared: boolean;
   hidden: boolean;
   ended: boolean;
+  intervalCount: number;      // billing cycle: every N periods (e.g. every 2 months)
+  startDate: string;          // first payment (YYYY-MM-DD); "" = unknown
+  remindDays: number | null;  // remind this many days before a payment; null = no reminder
+  catalogId: string;          // entry in SUBSCRIPTION_CATALOG, "" = custom
 }
 
 export interface ImportRecord { id: number; filename: string; bank: string; importedAt: string; added: number; skipped: number }

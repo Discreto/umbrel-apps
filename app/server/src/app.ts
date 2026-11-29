@@ -8,6 +8,7 @@ import {
   rulePattern, transactionHash, tripSuggestions, tripTotals,
   type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule, type Subscription,
   type Transaction, type TransactionView, type Trip,
+  CATALOG_BY_ID,
 } from "@finances/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
@@ -441,12 +442,18 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
   });
 
   // ---------------------------------------------------------------- subscriptions
-  app.get("/subscriptions", (c) => {
+  const subscriptionData = () => {
     const payers: Record<number, Record<string, string>> = {};
     for (const p of db.select().from(S.subscriptionPayers).all()) (payers[p.subscriptionId] ||= {})[String(p.year)] = p.payer;
     const year = +today().slice(0, 4);
-    const data = mergeSubscriptions(detectSubscriptions(views().filter((t) => t.amountCents < 0), today()), db.select().from(S.subscriptions).all() as Subscription[],
-      payers, getSettings().household_name || "Us", year);
+    return mergeSubscriptions(detectSubscriptions(views().filter((t) => t.amountCents < 0), today()), db.select().from(S.subscriptions).all() as Subscription[],
+      payers, getSettings().household_name || "Us", year, today());
+  };
+  /** Payments that are due within their reminder window (shown as a banner on every screen). */
+  app.get("/subscriptions/reminders", (c) => c.json({ reminders: subscriptionData().totals.reminders }));
+  app.get("/subscriptions", (c) => {
+    const year = +today().slice(0, 4);
+    const data = subscriptionData();
     const years = allTx().map((t) => +t.date.slice(0, 4));
     const minY = Math.min(year - 2, ...years);
     return c.json({ ...data, years: Array.from({ length: year + 4 - minY }, (_, k) => minY + k) });
@@ -456,8 +463,16 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     if (!(b.period in PERIODS)) throw bad("Unknown period");
     const name = str(b.name).trim();
     if (!name) throw bad("Give it a name");
+    const intervalCount = b.intervalCount === undefined ? 1 : Number(b.intervalCount);
+    if (!Number.isInteger(intervalCount) || intervalCount < 1 || intervalCount > 36) throw bad("Every: a whole number from 1 to 36");
+    const startDate = str(b.startDate);
+    if (startDate && (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || Number.isNaN(Date.parse(startDate)))) throw bad("First payment: a date (YYYY-MM-DD)");
+    const remindDays = b.remindDays === null || b.remindDays === undefined || b.remindDays === "" ? null : Number(b.remindDays);
+    if (remindDays !== null && (!Number.isInteger(remindDays) || remindDays < 0 || remindDays > 30)) throw bad("Reminder: 0 to 30 days before");
+    const catalogId = str(b.catalogId);
+    if (catalogId && !CATALOG_BY_ID.has(catalogId)) throw bad("Unknown service");
     const vals = { name, amountCents: optCents(b.amountCents, "amountCents"), period: b.period, payDay: str(b.payDay), notes: str(b.notes),
-      shared: !!b.shared, hidden: !!b.hidden, ended: !!b.ended };
+      shared: !!b.shared, hidden: !!b.hidden, ended: !!b.ended, intervalCount, startDate, remindDays, catalogId };
     let row = b.id ? db.select().from(S.subscriptions).where(eq(S.subscriptions.id, Number(b.id))).get()
       : b.key ? db.select().from(S.subscriptions).where(eq(S.subscriptions.key, String(b.key))).get() : undefined;
     if (row) db.update(S.subscriptions).set(vals).where(eq(S.subscriptions.id, row.id)).run();

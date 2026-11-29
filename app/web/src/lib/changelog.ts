@@ -5,6 +5,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.8.0", date: "2026-11-29", title: "Never miss a subscription payment",
+    summary: "Pick subscriptions from a list of common services, set any billing cycle, and get reminded before each payment.",
+    items: [
+      "Add a subscription by picking it from over 100 common services (Netflix, Spotify, iCloud+, Basic-Fit…), with its logo, or type your own.",
+      "Billing cycles like every 2 months or every 4 weeks, counted from the first payment date you enter.",
+      "Reminders: choose on the day, 1, 2, 3, 7 or 14 days before, and a banner shows on every screen when a payment is due.",
+      "A Coming up list with the payments of the next 31 days.",
+    ],
+  },
+  {
     version: "0.7.0", date: "2026-11-28", title: "Your bank files, used everywhere",
     summary: "Name accounts as you upload, see your mortgage payments next to the schedule, and take 1 January balances and mortgage interest straight into your tax return.",
     items: [

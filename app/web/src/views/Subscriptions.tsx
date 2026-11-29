@@ -1,5 +1,5 @@
-import type { SubscriptionItem } from "@finances/shared";
-import { ArrowLeftRight, ChevronDown, Plus, TrendingUp } from "lucide-react";
+import { SUBSCRIPTION_CATALOG, type SubscriptionItem } from "@finances/shared";
+import { ArrowLeftRight, BellRing, CalendarClock, ChevronDown, Plus, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, Field, FormGrid, FormPanel, PageHeader, Section, Stat } from "@/components/finance";
+import { SearchSelect, type Option } from "@/components/kit/multi-select";
 import { api } from "@/lib/api";
 import { useData } from "@/lib/data";
 import { centsToInput, dateLabel, euroInput, money } from "@/lib/format";
@@ -17,6 +18,11 @@ import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const PERIOD_LABEL: Record<string, string> = { weekly: "week", monthly: "month", quarterly: "quarter", yearly: "year" };
+const PERIOD_PLURAL: Record<string, string> = { weekly: "weeks", monthly: "months", quarterly: "quarters", yearly: "years" };
+/** "month", "2 months", "quarter"… */
+export const cycleLabel = (period: string, n = 1) => (n > 1 ? `${n} ${PERIOD_PLURAL[period]}` : PERIOD_LABEL[period]);
+const REMIND: [string, string][] = [["", "No reminder"], ["0", "On the day"], ["1", "1 day before"], ["2", "2 days before"], ["3", "3 days before"], ["7", "A week before"], ["14", "2 weeks before"]];
+export const whenLabel = (days: number) => (days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`);
 interface Data { items: SubscriptionItem[]; household: string; year: number; years: number[]; totals: Record<string, any> }
 
 export default function Subscriptions() {
@@ -38,8 +44,9 @@ export default function Subscriptions() {
     <div className="min-w-0 flex-1"><div className="sub-name flex flex-wrap items-center gap-1.5 text-sm font-medium">{i.name}
       {i.shared && <Badge variant="secondary"><ArrowLeftRight />Shared{i.payerThisYear ? ` · ${i.payerThisYear} pays ${data.year}` : ""}</Badge>}
       {i.priceChangeCents > 0 && <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400"><TrendingUp />{money(i.priceChangeCents)}</Badge>}
-      {!i.active && !i.ended && i.source === "bank" && <Badge variant="outline">stopped?</Badge>}{i.ended && <Badge variant="outline">ended</Badge>}</div>
-      <div className="mt-0.5 truncate text-xs text-muted-foreground">{money(i.amountCents)} / {PERIOD_LABEL[i.period]}{i.nextDate ? ` · next ${dateLabel(i.nextDate)}` : i.payDay ? ` · ${i.payDay}` : ""}
+      {!i.active && !i.ended && i.source === "bank" && <Badge variant="outline">stopped?</Badge>}{i.ended && <Badge variant="outline">ended</Badge>}
+      {i.remindNow && <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400"><BellRing />{whenLabel(i.daysUntil ?? 0)}</Badge>}</div>
+      <div className="mt-0.5 truncate text-xs text-muted-foreground">{money(i.amountCents)} / {cycleLabel(i.period, i.intervalCount)}{i.nextDate ? ` · next ${dateLabel(i.nextDate)}` : i.payDay ? ` · ${i.payDay}` : ""}
         {i.source === "manual" ? " · added by you" : i.lastDate ? ` · last ${dateLabel(i.lastDate)}` : ""}{i.notes ? ` · ${i.notes}` : ""}</div></div>
     <div className="sub-amt privacy-sensitive text-right"><div className="text-sm font-medium tabular-nums">{money(i.monthlyCents)}</div><div className="text-xs text-muted-foreground">/month</div></div>
   </button>;
@@ -55,6 +62,15 @@ export default function Subscriptions() {
           <Stat label="Fixed bills / month" value={money(t.billsMonthlyCents, true)} hint={`${t.billsCount} recurring: mortgage, utilities, insurance…`} />
           <Stat label="Price increases" valueClass={t.priceIncreases.length ? "text-negative" : ""} value={t.priceIncreases.length} hint={t.priceIncreases.length ? t.priceIncreases.slice(0, 3).join(", ") : "None recently"} />
         </div>
+        {t.upcoming.length > 0 && <Section title={<><CalendarClock className="size-4" />Coming up</>} description="Payments in the next 31 days. Set a reminder on a subscription to see it on every screen when it's due.">
+          <div className="-mx-2 flex flex-col">{t.upcoming.map((u: { id: number | null; key: string; name: string; nextDate: string; daysUntil: number; amountCents: number; logoDomain: string | null; categoryId: number | null }) =>
+            <button key={`${u.id}-${u.key}-${u.name}`} onClick={() => setEdit(data.items.find((i) => i.id === u.id && i.key === u.key && i.name === u.name) || null)}
+              className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-accent/50">
+              <Avatar name={u.name} categoryId={u.categoryId ?? subCat?.id ?? null} domain={u.logoDomain} />
+              <div className="min-w-0 flex-1"><div className="text-sm font-medium">{u.name}</div><div className="text-xs text-muted-foreground">{dateLabel(u.nextDate)} · {whenLabel(u.daysUntil)}</div></div>
+              <div className="privacy-sensitive text-sm font-medium tabular-nums">{money(u.amountCents)}</div>
+            </button>)}</div>
+        </Section>}
         <Section title="Subscriptions" description="Tap one to edit, mark it as shared, or hide it if it isn't a subscription.">
           <div className="-mx-2 flex flex-col">{visible.filter((i) => i.section === "subscriptions").map(row)}</div></Section>
         {shared.length > 0 && <Section title="Who pays which year" description={<>For subscriptions you share. Type a name; “{data.household}” (or empty) means you pay. Change your name in Settings.</>}>
@@ -80,10 +96,14 @@ export default function Subscriptions() {
   );
 }
 
+const CATALOG_OPTIONS: Option[] = [{ value: "", label: "Custom (type a name)", hint: "" },
+  ...SUBSCRIPTION_CATALOG.map((e) => ({ value: e.id, label: e.name, hint: e.category }))];
+
 function SubForm({ item, onClose, onSaved }: { item: Partial<SubscriptionItem>; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [f, setF] = useState({ name: item.name || "", amount: centsToInput(item.amountCents), period: item.period || "monthly", payDay: item.payDay || "",
-    notes: item.notes || "", shared: !!item.shared, ended: !!item.ended, hidden: !!item.hidden });
+    notes: item.notes || "", shared: !!item.shared, ended: !!item.ended, hidden: !!item.hidden, catalogId: item.catalogId || "",
+    interval: String(item.intervalCount || 1), startDate: item.startDate || "", remind: item.remindDays === null || item.remindDays === undefined ? "" : String(item.remindDays) });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const check = (k: "shared" | "ended" | "hidden", label: string) => <label className="flex items-center gap-2 text-sm"><Checkbox checked={f[k]} onCheckedChange={(v) => setF({ ...f, [k]: v === true })} />{label}</label>;
   const save = async () => {
@@ -92,7 +112,8 @@ function SubForm({ item, onClose, onSaved }: { item: Partial<SubscriptionItem>; 
     if (item.source === "manual" && amountCents === null) return toast("Fill in the price", true);
     try {
       await api("/subscriptions", { method: "PUT", json: { id: item.id || null, key: item.key || null, name: f.name, amountCents, period: f.period, payDay: f.payDay,
-        notes: f.notes, shared: f.shared, ended: f.ended, hidden: item.source === "bank" ? f.hidden : false } });
+        notes: f.notes, shared: f.shared, ended: f.ended, hidden: item.source === "bank" ? f.hidden : false,
+        catalogId: f.catalogId, intervalCount: Number(f.interval) || 1, startDate: f.startDate, remindDays: f.remind === "" ? null : Number(f.remind) } });
       toast("Saved"); onSaved();
     } catch (e) { toast((e as Error).message, true); }
   };
@@ -101,11 +122,17 @@ function SubForm({ item, onClose, onSaved }: { item: Partial<SubscriptionItem>; 
     footer={<>{item.id && item.source === "manual" && <Button variant="ghost" className="mr-auto text-destructive hover:text-destructive" onClick={async () => { await api(`/subscriptions/${item.id}`, { method: "DELETE" }); toast("Deleted"); onSaved(); }}>Delete</Button>}
       <Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
     <FormGrid>
+      <Field label="Service" className="sm:col-span-2"><SearchSelect options={CATALOG_OPTIONS} value={[f.catalogId]} searchPlaceholder="Find a service…"
+        onChange={([id = ""]) => { const e = SUBSCRIPTION_CATALOG.find((x) => x.id === id); setF({ ...f, catalogId: id, name: e ? e.name : f.name }); }} /></Field>
       <Field label="Name"><Input type="text" value={f.name} onChange={set("name")} placeholder="e.g. Spotify" /></Field>
       <Field label="Price (€)"><Input type="text" inputMode="decimal" value={f.amount} onChange={set("amount")} placeholder="13,99" /></Field>
-      <Field label="Every"><NativeSelect value={f.period} onChange={set("period")}>{Object.entries(PERIOD_LABEL).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}</NativeSelect></Field>
-      <Field label="Payment day"><Input type="text" value={f.payDay} onChange={set("payDay")} placeholder="e.g. 6th of each month" /></Field>
-      <Field label="Notes" className="sm:col-span-2"><Input type="text" value={f.notes} onChange={set("notes")} placeholder="e.g. paid yearly" /></Field>
+      <Field label="Billing cycle"><div className="flex gap-2">
+        <Input type="number" min={1} max={36} value={f.interval} onChange={set("interval")} className="w-20" aria-label="Every how many" />
+        <NativeSelect value={f.period} onChange={set("period")} aria-label="Period">{Object.keys(PERIOD_LABEL).map((k) => <NativeSelectOption key={k} value={k}>{Number(f.interval) > 1 ? PERIOD_PLURAL[k] : PERIOD_LABEL[k]}</NativeSelectOption>)}</NativeSelect>
+      </div></Field>
+      <Field label="First payment" hint="The next payments are counted from this date."><Input type="date" value={f.startDate} onChange={set("startDate")} /></Field>
+      <Field label="Remind me"><NativeSelect value={f.remind} onChange={set("remind")}>{REMIND.map(([v, l]) => <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>)}</NativeSelect></Field>
+      <Field label="Notes"><Input type="text" value={f.notes} onChange={set("notes")} placeholder="e.g. family plan" /></Field>
     </FormGrid>
     <div className="flex flex-wrap gap-x-6 gap-y-3">
       {check("shared", "Shared, we take turns paying")}{check("ended", "Cancelled")}{item.source === "bank" && check("hidden", "Not a subscription (hide)")}

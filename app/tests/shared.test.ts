@@ -154,3 +154,19 @@ describe("insights from bank files", () => {
     expect(balancesOn("2025-01-01", [tx("2024-12-01", -100, null)], [])[0]).toMatchObject({ cents: null, how: "missing" });
   });
 });
+
+describe("billing cycles", () => {
+  it("counts the next payment from the first payment date, every N periods", async () => {
+    const { nextFromStart, monthlyCents, nextDate } = await import("@finances/shared");
+    expect(nextFromStart("2026-01-31", "monthly", 1, "2026-03-01")).toBe("2026-03-31");
+    expect(nextFromStart("2026-01-31", "monthly", 1, "2026-02-15")).toBe("2026-02-28");
+    expect(nextFromStart("2025-11-10", "monthly", 2, "2026-02-01")).toBe("2026-03-10");
+    expect(nextFromStart("2026-01-05", "weekly", 2, "2026-01-20")).toBe("2026-02-02");
+    expect(nextFromStart("2024-06-01", "yearly", 1, "2026-06-02")).toBe("2027-06-01");
+    expect(nextFromStart("2026-12-24", "monthly", 1, "2026-11-29")).toBe("2026-12-24");
+    expect(nextFromStart("", "monthly", 1, "2026-11-29")).toBe(null);
+    expect(monthlyCents(6000, "monthly", 2)).toBe(3000);
+    expect(monthlyCents(1200, "quarterly", 2)).toBe(200);
+    expect(nextDate("2026-01-15", "monthly", 3)).toBe("2026-04-15");
+  });
+});
