@@ -21,7 +21,10 @@ function fakeOllama() {
         chats.push(b);
         if (!models.includes(b.model)) return send({ error: `model "${b.model}" not found` }, 404);
         const user = b.messages.find((m: any) => m.role === "user").content;
-        const answer = honestAnswer({ system: "", user, tool: { name: "x", description: "", input_schema: {} }, maxTokens: 1 });
+        // one requirement per question (format asks for "rating" at the top): a slightly reworded quote
+        const answer = b.format?.properties?.rating
+          ? { evidence: ["7 years experience building APIs in TypeScript and Node.js"], rating: 3, confidence: 0.9, rationale: "Shown directly.", injection_suspected: false }
+          : honestAnswer({ system: "", user, tool: { name: "x", description: "", input_schema: {} }, maxTokens: 1 });
         if (!b.stream) return send({ model: b.model, message: { role: "assistant", content: JSON.stringify(answer) }, done: true, done_reason: "stop" });
         // like Ollama: one JSON object per line, a few characters each, then a final "done"
         const text = JSON.stringify(answer);
@@ -99,6 +102,14 @@ describe("local AI with Ollama", () => {
     const a = await client.get(`/api/assessments/${st.id}`);
     expect(a.status).toBe(200);
     expect(a.data.model).toBe("qwen2.5:3b");
+    // asked about the one requirement, CV first (so Ollama can reuse its reading of the CV)
+    const user = ollama.chats.at(-1).messages.find((m: any) => m.role === "user").content;
+    expect(user.indexOf("<cv_document>")).toBe(0);
+    expect(user).toContain('Requirement: "TypeScript and Node.js"');
+    // the model's quote missed a word ("7 years experience"): the real CV passage is used, marked as a close match
+    const c = a.data.result.criteria[0];
+    expect(c.rating).toBe(3);
+    expect(c.evidence[0]).toMatchObject({ verified: true, approximate: true, quote: "7 years of experience building APIs in TypeScript and Node.js" });
     // structured output: the tool's JSON schema is sent as Ollama's "format", temperature 0
     expect(ollama.chats[0].format).toMatchObject({ type: "object" });
     expect(ollama.chats[0].options.temperature).toBe(0);

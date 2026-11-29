@@ -50,6 +50,31 @@ export function findQuote(cv: NormalizedText, source: string, quote: string): Qu
 }
 
 /**
+ * A quote that is almost word for word in the CV: at least 85% of its words (4 or more words)
+ * appear, in a passage of about the same length. Returns that passage of the CV, so what is shown
+ * as evidence is always real CV text, never the model's wording.
+ */
+export function findNearQuote(source: string, quote: string): QuoteMatch | null {
+  const fold = (w: string) => w.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  const q = [...quote.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => fold(m[0]));
+  if (q.length < 4) return null;
+  const words = [...source.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({ w: fold(m[0]), start: m.index!, end: m.index! + m[0].length }));
+  const need = Math.ceil(q.length * 0.85);
+  let best: { hits: number; i: number; len: number } | null = null;
+  for (const len of [q.length - 1, q.length, q.length + 1, q.length + 2]) {
+    if (len < 3) continue;
+    for (let i = 0; i + len <= words.length; i++) {
+      const bag = new Map<string, number>();
+      for (let k = i; k < i + len; k++) bag.set(words[k]!.w, (bag.get(words[k]!.w) ?? 0) + 1);
+      let hits = 0;
+      for (const w of q) { const n = bag.get(w) ?? 0; if (n > 0) { hits++; bag.set(w, n - 1); } }
+      if (hits >= need && (!best || hits > best.hits || (hits === best.hits && len < best.len))) best = { hits, i, len };
+    }
+  }
+  return best ? { start: words[best.i]!.start, end: words[best.i + best.len - 1]!.end } : null;
+}
+
+/**
  * Masks e-mail addresses and phone numbers before the CV goes to the AI. The
  * masking keeps every character position, so quote positions found in the
  * masked text are valid in the original too.

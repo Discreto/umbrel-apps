@@ -7,9 +7,12 @@ import type { AiClient, ToolCall } from "./client.js";
 export const DEFAULT_OLLAMA_URL = "http://ollama_ollama_1:11434";
 /** Models that fit a home server's memory, smallest first. Names as in the Ollama library. */
 export const SUGGESTED_OLLAMA_MODELS = [
-  { name: "qwen2.5:3b", size: "about 2 GB", note: "Fast on a CPU, good at structured answers. Start here." },
-  { name: "llama3.2:3b", size: "about 2 GB", note: "Fast on a CPU." },
-  { name: "qwen2.5:7b", size: "about 4.7 GB", note: "Better judgement, but slow without a GPU (several minutes per CV)." },
+  { name: "qwen3:8b", size: "about 5.2 GB", note: "Most accurate that fits 12 GB of memory. Slow on a CPU." },
+  { name: "qwen2.5:7b", size: "about 4.7 GB", note: "Very close to qwen3:8b, dependable structured answers. Slow on a CPU." },
+  { name: "qwen3:4b", size: "about 2.6 GB", note: "Good middle ground: clearly better than the 3B models, still fairly quick." },
+  { name: "gemma3:4b", size: "about 3.3 GB", note: "Similar to qwen3:4b." },
+  { name: "qwen2.5:3b", size: "about 2 GB", note: "Fastest, but misses more." },
+  { name: "llama3.2:3b", size: "about 2 GB", note: "Fast, but misses more." },
 ] as const;
 export const OLLAMA_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._\-/]{0,80}(:[A-Za-z0-9._-]{1,40})?$/;
 
@@ -226,6 +229,8 @@ export class OllamaClient implements AiClient {
       body: {
         model: this.model,
         stream: true,
+        // thinking models (qwen3, deepseek-r1) would first write long reasoning: answer directly
+        ...(/^(qwen3|deepseek-r1|magistral)/i.test(this.model) ? { think: false } : {}),
         format: call.tool.input_schema,
         options: { temperature: 0, num_ctx: 16384, num_predict: call.maxTokens, ...(this.useGpu ? {} : { num_gpu: 0 }) },
         messages: [

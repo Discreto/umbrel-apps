@@ -18,9 +18,8 @@ export function ScoreBadge({ score, className }: { score: number; className?: st
 }
 
 export function StatusBadge({ status }: { status: "ai_draft" | "signed_off" }) {
-  return status === "signed_off"
-    ? <Badge className="bg-positive/10 text-positive">Signed off</Badge>
-    : <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400">Awaiting review</Badge>;
+  // assessments are a check for yourself; only older ones that were signed off show a badge
+  return status === "signed_off" ? <Badge className="bg-positive/10 text-positive">Signed off</Badge> : null;
 }
 
 export function ConfidenceBadge({ label }: { label: string }) {
@@ -34,7 +33,7 @@ export function Rating({ value }: { value: number }) {
   </span>;
 }
 
-export interface Evidence { quote: string; verified: boolean; start?: number; end?: number }
+export interface Evidence { quote: string; verified: boolean; start?: number; end?: number; approximate?: boolean }
 
 /** The CV as plain text with <mark> spans; no HTML from the CV is ever interpreted (A05-3). */
 export function CvText({ text, criteria }: { text: string; criteria: { evidence: Evidence[] }[] }) {

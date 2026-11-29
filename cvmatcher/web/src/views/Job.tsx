@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { DECISION_LABELS, ScoreBadge, StatusBadge } from "@/components/cv";
+import { ScoreBadge } from "@/components/cv";
 import { jobsChanged } from "@/components/jobs-sidebar";
 import { api, download, errorText, uploadCv, uploadRequirements } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
@@ -204,15 +204,13 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
       {list === null ? <Loading />
         : !list.length ? <EmptyState icon={FileText} title="No CVs yet">Upload a CV above; it's read on your Umbrel and only sent to the AI when you press Assess.</EmptyState>
         : <div className={tableBox}><Table>
-          <TableHeader className={tableHead}><TableRow><TableHead>Candidate</TableHead><TableHead>AI draft</TableHead><TableHead>Your decision</TableHead><TableHead>Uploaded</TableHead><TableHead /></TableRow></TableHeader>
+          <TableHeader className={tableHead}><TableRow><TableHead>CV</TableHead><TableHead>Match</TableHead><TableHead>Uploaded</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{list.map((c) => <TableRow key={c.id}>
             <TableCell><div className="font-medium">{c.label}</div><div className="text-xs text-muted-foreground">{c.fileName}</div></TableCell>
             <TableCell>{c.latest
               ? <a href={`#assessment/${c.latest.id}`} onClick={(e) => { e.preventDefault(); go(`assessment/${c.latest!.id}`); }} className="flex items-center gap-2 hover:underline">
                 <ScoreBadge score={c.latest.aiScore} /><span className="text-xs text-muted-foreground">confidence {c.latest.aiConfidence}% ({c.latest.confidenceLabel}){c.latest.flagCount ? ` · ${c.latest.flagCount} flag${c.latest.flagCount === 1 ? "" : "s"}` : ""}</span></a>
               : <span className="text-muted-foreground">Not assessed</span>}</TableCell>
-            <TableCell>{c.latest && <StatusBadge status={c.latest.status} />}
-              {c.latest?.decision && <div className="mt-1 text-xs text-muted-foreground">{DECISION_LABELS[c.latest.decision] ?? c.latest.decision} · {c.latest.finalScore}</div>}</TableCell>
             <TableCell className="text-muted-foreground">{dayLabel(c.createdAt)}</TableCell>
             <TableCell><div className="flex items-center justify-end gap-1">
               <Button size="sm" variant="outline" disabled={busy !== "" || !!elsewhere || !hasCriteria || unsaved} onClick={() => void assess(c)}>

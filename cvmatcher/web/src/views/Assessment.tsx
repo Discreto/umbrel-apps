@@ -1,21 +1,15 @@
 /** One AI draft: score, confidence, flags, each criterion with its quotes next to the highlighted CV,
- *  and the human sign-off (or the signed-off decision). */
-import { Download, FileCheck2, Loader2, TriangleAlert } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
-import { CheckRow, ErrorText, Field, Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
+ *  and, for older assessments, the decision that was signed off. */
+import { Download, FileCheck2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Textarea } from "@/components/ui/textarea";
 import { ConfidenceBadge, CvText, DECISION_LABELS, Rating, ScoreBadge, showQuote, StatusBadge, type Evidence } from "@/components/cv";
 import { api, errorText } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { fmtDate } from "@/lib/format";
 import { useNav } from "@/lib/router";
-import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 interface CriterionResult {
@@ -49,19 +43,20 @@ export default function Assessment({ id }: { id: string }) {
 
   return <>
     <PageHeader title={<span className="flex flex-wrap items-center gap-3">{a.candidate.label}<StatusBadge status={a.status} /></span>}
-      description={<>AI draft made {fmtDate(a.createdAt)} with {a.model}, for {a.job.title}.</>}
+      description={<>How this CV meets the requirements of {a.job.title}. Checked {fmtDate(a.createdAt)} with {a.model}.</>}
       action={<Button variant="outline" asChild><a href={`/api/candidates/${a.candidate.id}/file`}><Download />Original CV</a></Button>} />
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 md:grid-cols-3">
-        <Stat label="AI draft score" value={<span className="flex items-baseline gap-2"><ScoreBadge score={a.aiScore} className="text-xl" /><span className="text-base text-muted-foreground">/ 100</span></span>}
+        <Stat label="Match score" value={<span className="flex items-baseline gap-2"><ScoreBadge score={a.aiScore} className="text-xl" /><span className="text-base text-muted-foreground">/ 100</span></span>}
           hint="Weighted average of the ratings below. Ratings without evidence found in the CV count as 0." />
         <Stat label="AI confidence" value={<span className="flex items-center gap-2">{a.aiConfidence}%<ConfidenceBadge label={a.confidenceLabel} /></span>}
           hint={<>How sure the draft is, not how good the candidate is: {pct(b.aiSelfReported)} own certainty × {pct(b.evidenceVerified)} quotes found ({r.quotesVerified}/{r.quotesClaimed}) × {pct(b.textQuality)} text readable{b.injectionCap ? ", capped at 30% because of a possible manipulation attempt" : ""}.</>} />
-        <Stat label="Your decision" value={a.status === "signed_off" ? (DECISION_LABELS[a.decision ?? ""] ?? a.decision) : "Not yet"} valueClass="text-xl @[250px]/card:text-xl"
-          hint={a.status === "signed_off" ? <>Final score {a.finalScore}, by {a.reviewedBy}</> : "Read the CV and the evidence, then sign off below."} />
+        <Stat label="Requirements met" value={<span className="flex items-baseline gap-2">{r.criteria.filter((c) => c.rating >= 3).length}<span className="text-base text-muted-foreground">of {r.criteria.length}</span></span>}
+          hint={(() => { const must = r.criteria.filter((c) => c.mustHave); const ok = must.filter((c) => c.rating >= 3).length;
+            return must.length ? `Must-haves: ${ok} of ${must.length} clearly shown. Partly met: ${r.criteria.filter((c) => c.rating === 2).length}.` : `Partly met: ${r.criteria.filter((c) => c.rating === 2).length}. Rating 3 or 4 counts as met.`; })()} />
       </div>
 
-      {r.flags.length > 0 && <Notice tone="warn" title="Check these before deciding"><ul className="ml-4 list-disc">{r.flags.map((f, i) => <li key={i}>{f.message}</li>)}</ul></Notice>}
+      {r.flags.length > 0 && <Notice tone="warn" title="Worth checking"><ul className="ml-4 list-disc">{r.flags.map((f, i) => <li key={i}>{f.message}</li>)}</ul></Notice>}
 
       <Section title="AI summary" description="A draft; it may be wrong.">
         <p className="text-sm leading-relaxed whitespace-pre-wrap">{r.summary || "–"}</p>
@@ -84,7 +79,7 @@ export default function Assessment({ id }: { id: string }) {
               {e.verified
                 ? <button type="button" className="text-left hover:underline" onClick={() => showQuote(`q-${ci}-${qi}`)}>“{e.quote}”</button>
                 : <span className="text-muted-foreground line-through">“{e.quote}”</span>}
-              <span className={cn("ml-1 text-xs", e.verified ? "text-positive" : "text-negative")}>{e.verified ? "found in CV" : "not in CV, ignored"}</span>
+              <span className={cn("ml-1 text-xs", e.verified ? "text-positive" : "text-negative")}>{!e.verified ? "not in CV, ignored" : e.approximate ? "close match in CV" : "found in CV"}</span>
             </li>)}</ul>}
             {c.rationale && <p className="mt-2 text-xs text-muted-foreground whitespace-pre-wrap">{c.rationale}</p>}
           </div>)}
@@ -94,52 +89,9 @@ export default function Assessment({ id }: { id: string }) {
         </Section>
       </div>
 
-      {a.status === "ai_draft" ? <SignOff a={a} onDone={load} /> : <Decision a={a} />}
+      {a.status === "signed_off" && <Decision a={a} />}
     </div>
   </>;
-}
-
-function SignOff({ a, onDone }: { a: Detail; onDone: () => Promise<void> }) {
-  const [decision, setDecision] = useState("");
-  const [finalScore, setFinalScore] = useState(a.aiScore);
-  const [overrideReason, setOverrideReason] = useState("");
-  const [notes, setNotes] = useState("");
-  const [reviewed, setReviewed] = useState(false);
-  const [injectionChecked, setInjectionChecked] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const injection = a.result.confidenceBreakdown.injectionCap;
-  const changed = finalScore !== a.aiScore;
-  const submit = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true); setError("");
-    try {
-      await api("POST", `/api/assessments/${a.id}/sign-off`, { decision, finalScore, overrideReason, notes, confirmReviewed: reviewed, confirmInjectionChecked: injectionChecked });
-      notify("Decision signed off"); await onDone();
-    } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
-  };
-  return <Section title={<><FileCheck2 className="size-4" />Your decision</>} description="The AI draft is a starting point. You decide, and your name is recorded with the decision.">
-    <form className="signoff flex flex-col gap-5" onSubmit={submit}>
-      <div className="grid gap-2"><div className="text-sm font-medium">Decision</div>
-        <RadioGroup value={decision} onValueChange={setDecision} className="grid gap-2 sm:grid-cols-2" required>
-          {Object.entries(DECISION_LABELS).map(([k, v]) => <Label key={k} htmlFor={`d-${k}`}
-            className={cn("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 font-normal hover:bg-accent/50", decision === k && "border-primary bg-primary/[0.04]")}>
-            <RadioGroupItem id={`d-${k}`} value={k} />{v}</Label>)}
-        </RadioGroup>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Final score (0–100)" hint={`AI draft: ${a.aiScore}`}>
-          <Input type="number" min={0} max={100} value={finalScore} onChange={(e) => setFinalScore(Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className="w-32" /></Field>
-        {changed && <Field label="Why do you change the score?" hint="Required, kept with the record.">
-          <Textarea rows={2} value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} minLength={10} maxLength={1000} required /></Field>}
-      </div>
-      <Field label="Notes (optional)"><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={4000} /></Field>
-      {injection && <CheckRow className="rounded-lg border border-amber-500/30 bg-amber-500/[0.06] p-3" label={<span className="flex gap-2"><TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />This CV may contain text aimed at the AI. I have read the CV myself and my decision does not rely on the AI draft.</span>}>
-        <Checkbox checked={injectionChecked} onCheckedChange={(v) => setInjectionChecked(v === true)} /></CheckRow>}
-      <CheckRow label="I have read the CV and checked the evidence. I take responsibility for this decision."><Checkbox checked={reviewed} onCheckedChange={(v) => setReviewed(v === true)} /></CheckRow>
-      <ErrorText msg={error} />
-      <div className="flex justify-end"><Button type="submit" disabled={busy || !reviewed || !decision || (injection && !injectionChecked)}>{busy ? <Loader2 className="animate-spin" /> : <FileCheck2 />}Sign off decision</Button></div>
-    </form>
-  </Section>;
 }
 
 function Decision({ a }: { a: Detail }) {

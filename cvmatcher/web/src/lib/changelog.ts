@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.3.0", date: "2026-11-29", title: "Local models find more in the CV",
+    summary: "Local models check one requirement at a time and near-exact quotes count; a check of how a CV meets your requirements, without hiring decisions.",
+    items: [
+      "With Ollama, each requirement is checked on its own question, which small models handle much better. The CV comes first, so the model reuses its reading of it.",
+      "A quote that's nearly word for word in the CV now counts: the real CV passage is shown, marked \"close match\". Before, the rating was set to 0.",
+      "More models to download (qwen3:8b, qwen2.5:7b, qwen3:4b, gemma3:4b), or type any name from ollama.com/library.",
+      "No more decision step: the assessment shows the match score and how many requirements (and must-haves) the CV clearly meets.",
+    ],
+  },
+  {
     version: "1.2.3", date: "2026-11-29", title: "Local assessments you can walk away from",
     summary: "Leave the page while the local model works: when you come back the CV shows it's still being assessed, and the result opens when it's done.",
     items: [

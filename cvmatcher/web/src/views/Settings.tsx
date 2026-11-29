@@ -165,9 +165,11 @@ function OllamaSettings({ s, reload }: { s: SettingsData; reload: () => Promise<
     <div className="flex flex-col gap-2 rounded-lg border p-3">
       <div className="text-sm font-medium">Download a model into Ollama</div>
       <div className="flex flex-wrap items-end gap-2">
-        <Field label="Model" className="min-w-64 flex-1"><NativeSelect value={download} onChange={(e) => setDownload(e.target.value)}>
-          {s.suggestedOllamaModels.map((m) => <NativeSelectOption key={m.name} value={m.name}>{m.name} · {m.size} · {m.note}</NativeSelectOption>)}</NativeSelect></Field>
-        <Button type="button" variant="outline" disabled={busy !== "" || running || !models} onClick={() => void startDownload()}><Download />Download</Button>
+        <Field label="Model" className="min-w-64 flex-1"><NativeSelect value={s.suggestedOllamaModels.some((m) => m.name === download) ? download : "other"} onChange={(e) => setDownload(e.target.value === "other" ? "" : e.target.value)}>
+          {s.suggestedOllamaModels.map((m) => <NativeSelectOption key={m.name} value={m.name}>{m.name} · {m.size} · {m.note}</NativeSelectOption>)}
+          <NativeSelectOption value="other">Another model from ollama.com/library…</NativeSelectOption></NativeSelect></Field>
+        {!s.suggestedOllamaModels.some((m) => m.name === download) && <Field label="Model name" className="w-56"><Input value={download} onChange={(e) => setDownload(e.target.value.trim())} placeholder="e.g. mistral:7b" maxLength={120} spellCheck={false} /></Field>}
+        <Button type="button" variant="outline" disabled={busy !== "" || running || !models || !download} onClick={() => void startDownload()}><Download />Download</Button>
       </div>
       {pull && pull.status !== "failed" && <div className="text-sm text-muted-foreground">
         {pull.status === "done" ? `${pull.model} is downloaded.` : <>Downloading {pull.model}: {pull.message}{pull.totalBytes ? ` · ${pct}% of ${gb(pull.totalBytes)}` : ""}</>}

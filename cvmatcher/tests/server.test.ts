@@ -268,3 +268,14 @@ describe("without an AI key", () => {
     }
   });
 });
+
+describe("near-exact quotes", () => {
+  it("finds the CV passage when the model drops or changes a word, and nothing for unrelated text", async () => {
+    const { findNearQuote } = await import("../server/src/ai/evidence.js");
+    const cv = "Experience\nSenior developer at Acme. Led a team of 4 engineers building payment APIs in Go.\nSkills: Kubernetes, PostgreSQL.";
+    const hit = findNearQuote(cv, "Led a team of four engineers building payment APIs in Go")!;
+    expect(cv.slice(hit.start, hit.end)).toBe("Led a team of 4 engineers building payment APIs in Go");
+    expect(findNearQuote(cv, "Managed a large department of accountants in a bank")).toBeNull();
+    expect(findNearQuote(cv, "Go")).toBeNull(); // too short to judge
+  });
+});

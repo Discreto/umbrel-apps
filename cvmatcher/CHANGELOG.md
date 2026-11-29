@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 (2026-11-29)
+
+- Local (Ollama) assessments ask one requirement per call (CV first for prompt-cache reuse,
+  ~700 output tokens each) and the summary is built from the ratings.
+- findNearQuote: a quote with at least 85% of its words (4+) in a CV passage of about the same
+  length is verified as that real passage (approximate: true), instead of zeroing the rating.
+- Suggested Ollama models: qwen3:8b, qwen2.5:7b, qwen3:4b, gemma3:4b, plus any library name;
+  think: false for qwen3/deepseek-r1/magistral.
+- The sign-off/decision step is gone from the UI (older signed-off records still show); the
+  assessment shows "Requirements met" (and must-haves) next to the match score.
+
 ## 1.2.3 (2026-11-29)
 
 - The CV list returns the running local assessment (localBusy); the Job page picks it up again
