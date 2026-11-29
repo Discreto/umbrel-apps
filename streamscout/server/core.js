@@ -150,6 +150,31 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
     return null;
   }
 
+  /**
+   * Movies that came out in cinemas in the home country in the last 6 weeks, most popular first
+   * (TMDB discover with the country's own theatrical release dates), each with its local date.
+   */
+  async function cinemaReleases(now = Date.now()) {
+    const home = getSettings().homeCountry;
+    const iso = (t) => new Date(t).toISOString().slice(0, 10);
+    const r = await tmdb("/discover/movie", {
+      region: home, with_release_type: "2|3", "release_date.gte": iso(now - 42 * 864e5), "release_date.lte": iso(now),
+      sort_by: "popularity.desc", include_adult: "false", language: "en-US", page: "1",
+    });
+    const top = arr(r && r.results).filter((m) => m && Number.isInteger(m.id) && m.id > 0).slice(0, 12);
+    const movies = await Promise.all(top.map(async (m) => {
+      const local = await cinema(m.id, home, now).catch(() => null);
+      return {
+        id: String(m.id), name: str(m.title, 200), year: str(m.release_date, 4), poster: tmdbImage("w185", m.poster_path),
+        rating: Number.isFinite(m.vote_average) && m.vote_count > 0 ? Math.round(m.vote_average * 10) / 10 : null,
+        since: local && local.status === "now" ? local.date : null, overview: str(m.overview, 300),
+      };
+    }));
+    // newest local release first; ones without a confirmed local date at the end
+    movies.sort((a, b) => (b.since || "").localeCompare(a.since || ""));
+    return { country: home, movies };
+  }
+
   async function report(type, id) {
     const s = getSettings();
     const home = s.homeCountry;
@@ -399,7 +424,7 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
     return { day, homeCountry: home, services };
   }
 
-  return { search, report, cinema, providers, checkKey, checkOmdbKey, checkSaKey, checkMdblistKey, ratings, english, recommendations };
+  return { search, report, cinema, cinemaReleases, providers, checkKey, checkOmdbKey, checkSaKey, checkMdblistKey, ratings, english, recommendations };
 }
 
 // Picks the TMDB key out of pasted text: a Read Access Token (JWT) or a 32-character API key.

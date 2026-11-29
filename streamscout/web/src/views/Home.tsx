@@ -52,6 +52,7 @@ function Picks() {
       action={<Button variant="outline" onClick={() => go("settings")}><Sparkles />Your tastes</Button>} />
     <div className="flex flex-col gap-4">
       {TEST_PAGE && <Notice>Recommendations need a real TMDB key; demo data has none.</Notice>}
+      <NewInCinemas />
       {error && <Notice tone="error" action={<Button size="sm" variant="outline" onClick={() => void load()}><RefreshCw />Try again</Button>}>{error}</Notice>}
       {!data && !error && <Section title="Finding something for you…"><Loading text="Looking through your subscriptions." /></Section>}
       {data && !services.length && <Section title="No subscriptions yet"><EmptyState icon={Clapperboard} title="Pick your streaming services" action={<Button onClick={() => go("settings")}>Open Settings</Button>}>Add the services you pay for in Settings, and StreamScout picks from them every day.</EmptyState></Section>}
@@ -104,4 +105,31 @@ function PickCard({ kind, rec, onChanged }: { kind: "Movie" | "Series"; rec: Rec
       </div>
     </div>
   </div>;
+}
+
+interface CinemaMovie { id: string; name: string; year: string; poster: string | null; rating: number | null; since: string | null; overview: string }
+
+/** Movies that came out in cinemas in your home country in the last six weeks. Tap one to see where it streams. */
+function NewInCinemas() {
+  const { settings } = useData();
+  const { go } = useNav();
+  const [data, setData] = useState<{ country: string; movies: CinemaMovie[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { api<{ country: string; movies: CinemaMovie[] }>("api/cinema").then(setData, () => setFailed(true)); }, [settings.homeCountry]);
+  if (failed || (data && !data.movies.length)) return null;
+  const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return <Section title={<span className="flex items-center gap-2"><Clapperboard className="size-4" />New in cinemas in {flag(settings.homeCountry)} {countryName(settings.homeCountry)}</span>}
+    description="Released in cinemas in the last six weeks, newest first (release dates from TMDB; check your local cinema for showtimes).">
+    {!data ? <Loading text="Looking up cinema releases…" />
+      : <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">{data.movies.map((m) => {
+        const src = safeSrc(m.poster);
+        return <button key={m.id} type="button" title={m.overview} onClick={() => { openInSearch("movie", m.id, m.name); go("search"); }}
+          className="group flex w-32 shrink-0 snap-start flex-col gap-1.5 text-left">
+          {src ? <img src={src} alt="" loading="lazy" className="aspect-[2/3] w-32 rounded-lg object-cover shadow-border-xs transition-transform group-hover:scale-[1.02]" />
+            : <div className="flex aspect-[2/3] w-32 items-center justify-center rounded-lg bg-muted"><Film className="size-6 text-muted-foreground" /></div>}
+          <span className="line-clamp-2 text-sm font-medium leading-tight">{m.name}</span>
+          <span className="text-xs text-muted-foreground">{m.since ? `since ${day(m.since)}` : m.year}{m.rating !== null ? ` · ★ ${m.rating.toFixed(1)}` : ""}</span>
+        </button>;
+      })}</div>}
+  </Section>;
 }

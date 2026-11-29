@@ -152,6 +152,10 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
       recs.markShown(day, r.services.flatMap((x) => [x.movie, x.tv]).filter(Boolean));
       json(res, 200, r);
     }],
+    ["GET", "/api/cinema", async (req, res) => {
+      limit("title", req.session.id, req);
+      json(res, 200, await core.cinemaReleases());
+    }],
     ["GET", "/api/feedback", (req, res) => json(res, 200, { feedback: recs.feedback() })],
     ["POST", "/api/feedback", (req, res) => { recs.setFeedback(req.body); json(res, 200, { ok: true }); }],
     ["DELETE", /^\/api\/feedback\/(tv|movie)\/(\d{1,10})$/, (req, res, m) => { recs.clearFeedback(m[1], Number(m[2])); json(res, 200, { ok: true }); }],

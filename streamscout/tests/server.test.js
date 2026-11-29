@@ -172,6 +172,19 @@ test("the UI's static files are served with the right types, the font included",
   assert.equal((await fetch(env.base + "/assets/../../package.json")).status, 404, "no path traversal through the static map");
 });
 
+test("new in cinemas: recent theatrical releases in the home country, asked with that country's dates", async () => {
+  const r = await c.get("/api/cinema");
+  assert.equal(r.status, 200);
+  assert.equal(r.json.country, "NL");
+  assert.deepEqual(r.json.movies.map((m) => m.name).sort(), ["Movie A", "Movie B <b>", "Movie C"], "names are data; React escapes them");
+  const call = up.calls.filter((x) => x.url.startsWith("/3/discover/movie")).pop();
+  const q = new URL(call.url, "http://x").searchParams;
+  assert.equal(q.get("region"), "NL");
+  assert.equal(q.get("with_release_type"), "2|3");
+  assert.match(q.get("release_date.gte"), /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(r.json.movies.every((m) => m.poster === null || m.poster.startsWith("/api/img?u=")));
+});
+
 test("movies get a single row", async () => {
   const r = await c.get("/api/title/movie/2");
   assert.equal(r.status, 200);

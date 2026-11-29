@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.0 — 2026-11-29
+
+- Home: "New in cinemas" strip. GET /api/cinema: TMDB /discover/movie with region = home country,
+  with_release_type 2|3 and release dates in the last 42 days (regional dates), popularity order,
+  top 12, each with its local theatrical date from /movie/{id}/release_dates.
+
 ## 2.6.0 — 2026-11-29
 
 - Movies: cinema status in the home country from TMDB /movie/{id}/release_dates (theatrical types

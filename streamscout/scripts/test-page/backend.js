@@ -104,6 +104,7 @@
       }
       const t = route.match(/^GET api\/title\/(tv|movie)\/(\d{1,10})$/);
       if (t) return json(await core.report(t[1], t[2]));
+      if (route === "GET api/cinema") return json(await core.cinemaReleases());
       if (route === "GET api/home") return json(await core.recommendations({ day: new Date().toISOString().slice(0, 10), feedback, recent: new Set() }));
       if (route === "GET api/feedback") return json({ feedback });
       if (route === "POST api/feedback") {
