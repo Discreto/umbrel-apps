@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 (2026-11-29)
+
+- Local AI with Ollama as a second provider (Settings → AI provider): connect to the Ollama address
+  (default http://ollama_ollama_1:11434 on Umbrel), list and download models (background pull with
+  progress), and switch assessments, criteria suggestions and the job feed to the local model.
+  Structured output through Ollama's JSON-schema "format"; answers are validated like Claude's.
+- Assessments with a local model run in the background (one at a time) and the page polls
+  /api/candidates/:id/assess-status, so slow CPU runs aren't cut off by proxies.
+
 ## 1.1.1 (2026-11-29)
 
 - Job feed: an All postings view with every posting from the last 14 days and each CV's score and confidence.

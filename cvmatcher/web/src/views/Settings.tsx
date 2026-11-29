@@ -16,7 +16,8 @@ import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
 
-interface SettingsData { aiKeySet: boolean; aiKeyHint: string | null; model: string; retentionDays: number; allowedModels: string[] }
+interface SettingsData { provider: "anthropic" | "ollama"; ollamaUrl: string; ollamaModel: string | null; aiKeySet: boolean; aiKeyHint: string | null; model: string; retentionDays: number; allowedModels: string[];
+  suggestedOllamaModels: { name: string; size: string; note: string }[] }
 interface SessionRow { current: boolean; createdAt: number; lastSeenAt: number; ip: string; userAgent: string }
 interface EventRow { ts: number; event: string; ip: string; requestId: string }
 
@@ -47,7 +48,33 @@ export default function Settings() {
   </>;
 }
 
+type Provider = "anthropic" | "ollama";
+interface OllamaModel { name: string; sizeBytes: number; parameters: string }
+interface PullState { model: string; status: "running" | "done" | "failed"; completedBytes: number; totalBytes: number; message: string }
+const gb = (b: number) => `${(b / 1e9).toFixed(1)} GB`;
+
 function AiSettings({ s, reload }: { s: SettingsData; reload: () => Promise<void> }) {
+  const [provider, setProvider] = useState<Provider>(s.provider);
+  const active = s.provider === "ollama" ? `Ollama · ${s.ollamaModel ?? "no model"}` : s.aiKeySet ? `Claude · key ${s.aiKeyHint}` : null;
+  return <Section title={<><Sparkles className="size-4" />AI provider</>}
+    description="Who reads the CVs: Anthropic's Claude in the cloud, or a model running on your own Umbrel with Ollama (nothing leaves your network, but it is slower and less precise)."
+    action={active ? <Badge variant="secondary">In use: {active}</Badge> : <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">Not set up</Badge>}>
+    <div className="flex flex-col gap-4">
+      <div role="radiogroup" aria-label="AI provider" className="grid gap-2 sm:grid-cols-2">
+        {([["anthropic", "Claude (Anthropic, cloud)", "Best results. Each CV and the criteria are sent to Anthropic. Needs an API key."],
+          ["ollama", "Ollama (on your Umbrel)", "Private: everything stays on your Umbrel. Slower on a CPU, and small models judge less well."]] as const).map(([v, title, text]) =>
+          <button key={v} type="button" role="radio" aria-checked={provider === v} onClick={() => setProvider(v)}
+            className={`rounded-lg border p-3 text-left text-sm transition-colors ${provider === v ? "border-primary ring-2 ring-primary/20" : "hover:bg-accent/50"}`}>
+            <div className="font-medium">{title}{s.provider === v && <span className="ml-2 text-xs font-normal text-positive">in use</span>}</div>
+            <div className="mt-0.5 text-muted-foreground">{text}</div>
+          </button>)}
+      </div>
+      {provider === "anthropic" ? <AnthropicSettings s={s} reload={reload} /> : <OllamaSettings s={s} reload={reload} />}
+    </div>
+  </Section>;
+}
+
+function AnthropicSettings({ s, reload }: { s: SettingsData; reload: () => Promise<void> }) {
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState(s.model);
   const [error, setError] = useState("");
@@ -57,28 +84,98 @@ function AiSettings({ s, reload }: { s: SettingsData; reload: () => Promise<void
     try {
       if (apiKey) await api("POST", "/api/settings/ai/test", { apiKey, model });
       await api("PUT", "/api/settings/ai", apiKey ? { apiKey, model } : { model });
-      setApiKey(""); notify(apiKey ? "Key checked and saved" : "Saved"); await reload();
+      setApiKey(""); notify(apiKey ? "Key checked and saved; Claude is in use" : "Saved; Claude is in use"); await reload();
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   };
-  return <Section title={<><Sparkles className="size-4" />AI provider</>}
-    description="Assessments use Anthropic's Claude API. For each assessment the CV text and the job criteria are sent to Anthropic; nothing else is. The key is stored encrypted on your Umbrel."
-    action={s.aiKeySet ? <Badge variant="secondary">Key saved · {s.aiKeyHint}</Badge> : <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">No key</Badge>}>
-    <form className="flex flex-col gap-4" onSubmit={save}>
-      <FormGrid>
-        <Field label={s.aiKeySet ? "Replace API key (empty keeps the current one)" : "API key"}>
-          <Input type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} maxLength={300} placeholder="sk-ant-…" /></Field>
-        <Field label="Model"><NativeSelect value={model} onChange={(e) => setModel(e.target.value)}>
-          {s.allowedModels.map((m) => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}</NativeSelect></Field>
-      </FormGrid>
-      <ErrorText msg={error} />
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || (!apiKey && !s.aiKeySet)}>{busy ? "Checking…" : "Save"}</Button>
-        {s.aiKeySet && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={async () => {
-          try { await api("DELETE", "/api/settings/ai-key"); notify("Key removed"); await reload(); } catch (err) { setError(errorText(err)); }
-        }}>Remove key</Button>}
+  return <form className="flex flex-col gap-4" onSubmit={save}>
+    <FormGrid>
+      <Field label={s.aiKeySet ? "Replace API key (empty keeps the current one)" : "API key"}>
+        <Input type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} maxLength={300} placeholder="sk-ant-…" /></Field>
+      <Field label="Model"><NativeSelect value={model} onChange={(e) => setModel(e.target.value)}>
+        {s.allowedModels.map((m) => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}</NativeSelect></Field>
+    </FormGrid>
+    <ErrorText msg={error} />
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" disabled={busy || (!apiKey && !s.aiKeySet)}>{busy ? "Checking…" : s.provider === "anthropic" ? "Save" : "Use Claude"}</Button>
+      {s.aiKeySet && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={async () => {
+        try { await api("DELETE", "/api/settings/ai-key"); notify("Key removed"); await reload(); } catch (err) { setError(errorText(err)); }
+      }}>Remove key</Button>}
+    </div>
+  </form>;
+}
+
+async function fetchModels(url: string) { return api<{ url: string; models: OllamaModel[] }>("POST", "/api/settings/ollama/models", { url }); }
+
+function OllamaSettings({ s, reload }: { s: SettingsData; reload: () => Promise<void> }) {
+  const [url, setUrl] = useState(s.ollamaUrl);
+  const [models, setModels] = useState<OllamaModel[] | null>(null);
+  const [model, setModel] = useState(s.ollamaModel ?? "");
+  const [download, setDownload] = useState<string>(s.suggestedOllamaModels[0]?.name ?? "");
+  const [pull, setPull] = useState<PullState | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const show = (r: { url: string; models: OllamaModel[] }, keep: string) => {
+    setUrl(r.url); setModels(r.models);
+    setModel(r.models.some((m) => m.name === keep) ? keep : (r.models[0]?.name ?? ""));
+  };
+  const connect = async () => {
+    setBusy("connect"); setError("");
+    try { show(await fetchModels(url), model); } catch (err) { setModels(null); setError(errorText(err)); } finally { setBusy(""); }
+  };
+  // On open: try the saved address quietly, and pick up a download still running.
+  useEffect(() => {
+    fetchModels(s.ollamaUrl).then((r) => show(r, s.ollamaModel ?? ""), () => setModels(null));
+    api<{ pull: PullState | null }>("GET", "/api/settings/ollama/pull").then((r) => setPull(r.pull), () => {});
+  }, [s.ollamaUrl, s.ollamaModel]);
+  // While a download runs: show its progress; when done, list the models again and select it.
+  const running = pull?.status === "running";
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(async () => {
+      try {
+        const r = await api<{ pull: PullState | null }>("GET", "/api/settings/ollama/pull");
+        setPull(r.pull);
+        if (r.pull?.status === "done") { notify(`${r.pull.model} downloaded`); show(await fetchModels(url), r.pull.model); }
+        if (r.pull?.status === "failed") setError(r.pull.message);
+      } catch { /* try again on the next tick */ }
+    }, 2000);
+    return () => clearInterval(t);
+  }, [running, url]);
+  const startDownload = async () => {
+    setError(""); setBusy("pull");
+    try { setPull(await api<PullState>("POST", "/api/settings/ollama/pull", { url, model: download })); } catch (err) { setError(errorText(err)); } finally { setBusy(""); }
+  };
+  const use = async () => {
+    setError(""); setBusy("save");
+    try { await api("PUT", "/api/settings/ai/ollama", { url, model }); notify(`Ollama · ${model} is in use`); await reload(); } catch (err) { setError(errorText(err)); } finally { setBusy(""); }
+  };
+  const pct = pull && pull.totalBytes ? Math.round((pull.completedBytes / pull.totalBytes) * 100) : 0;
+  return <div className="flex flex-col gap-4">
+    <FormGrid>
+      <Field label="Ollama address" hint="On Umbrel, with Ollama from the App Store: http://ollama_ollama_1:11434">
+        <div className="flex gap-2"><Input value={url} onChange={(e) => setUrl(e.target.value)} maxLength={300} spellCheck={false} />
+          <Button type="button" variant="outline" disabled={busy !== ""} onClick={() => void connect()}>{busy === "connect" ? "Connecting…" : "Connect"}</Button></div></Field>
+      <Field label="Model to use" hint={models && !models.length ? "Nothing downloaded yet: download a model below." : undefined}>
+        <NativeSelect value={model} onChange={(e) => setModel(e.target.value)} disabled={!models?.length}>
+          {!models?.length && <NativeSelectOption value="">{models ? "No models yet" : "Connect first"}</NativeSelectOption>}
+          {models?.map((m) => <NativeSelectOption key={m.name} value={m.name}>{m.name}{m.parameters ? ` · ${m.parameters}` : ""}{m.sizeBytes ? ` · ${gb(m.sizeBytes)}` : ""}</NativeSelectOption>)}
+        </NativeSelect></Field>
+    </FormGrid>
+    <div className="flex flex-col gap-2 rounded-lg border p-3">
+      <div className="text-sm font-medium">Download a model into Ollama</div>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Model" className="min-w-64 flex-1"><NativeSelect value={download} onChange={(e) => setDownload(e.target.value)}>
+          {s.suggestedOllamaModels.map((m) => <NativeSelectOption key={m.name} value={m.name}>{m.name} · {m.size} · {m.note}</NativeSelectOption>)}</NativeSelect></Field>
+        <Button type="button" variant="outline" disabled={busy !== "" || running || !models} onClick={() => void startDownload()}><Download />Download</Button>
       </div>
-    </form>
-  </Section>;
+      {pull && pull.status !== "failed" && <div className="text-sm text-muted-foreground">
+        {pull.status === "done" ? `${pull.model} is downloaded.` : <>Downloading {pull.model}: {pull.message}{pull.totalBytes ? ` · ${pct}% of ${gb(pull.totalBytes)}` : ""}</>}
+        {running && <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-[width]" style={{ width: `${pct}%` }} /></div>}
+      </div>}
+    </div>
+    <ErrorText msg={error} />
+    <div><Button type="button" disabled={busy !== "" || !model || !models?.some((m) => m.name === model)} onClick={() => void use()}>{busy === "save" ? "Checking…" : s.provider === "ollama" && s.ollamaModel === model ? "Save" : "Use this model"}</Button></div>
+  </div>;
 }
 
 function Retention({ days: initial }: { days: number }) {

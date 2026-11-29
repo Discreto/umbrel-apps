@@ -4,11 +4,12 @@ import { Router } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
 import { ALLOWED_MODELS, AnthropicClient } from "../ai/client.js";
-import { ctx } from "../security/http.js";
+import { ctx, HttpError } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { requireRecentAuth } from "../security/auth.js";
-import { readSettings, removeApiKey, saveApiKey, saveModel, saveRetention } from "../settings.js";
+import { readSettings, removeApiKey, saveApiKey, saveModel, saveOllama, saveRetention, useAnthropic } from "../settings.js";
+import { checkOllamaUrl, listOllamaModels, OLLAMA_MODEL_RE, pullState, startOllamaPull, SUGGESTED_OLLAMA_MODELS } from "../ai/ollama.js";
 import { pagination, parseBody } from "../validation.js";
 import { safePath } from "../security/uploads.js";
 
@@ -17,7 +18,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
   const testLimit = rateLimit("ai-test", 10, 60 * 60_000);
 
   r.get("/settings", (req, res) => {
-    res.json({ ...readSettings(getDb()), allowedModels: ALLOWED_MODELS });
+    res.json({ ...readSettings(getDb()), allowedModels: ALLOWED_MODELS, suggestedOllamaModels: SUGGESTED_OLLAMA_MODELS });
   });
 
   r.put("/settings/ai", requireRecentAuth, (req, res) => {
@@ -39,7 +40,8 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     );
     if (body.apiKey) saveApiKey(db, settingsKey, body.apiKey);
     saveModel(db, body.model);
-    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [body.apiKey ? "ai_api_key" : null, "ai_model"].filter(Boolean) });
+    useAnthropic(db);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [body.apiKey ? "ai_api_key" : null, "ai_model", "ai_provider"].filter(Boolean), provider: "anthropic" });
     res.json({ ok: true, ...readSettings(db) });
   });
 
@@ -64,6 +66,41 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
       maxTokens: 50,
     });
     res.json({ ok: true });
+  });
+
+  // ---- Local AI (Ollama). The address is the owner's own local server [A01-4: see checkOllamaUrl].
+  const ollamaUrlField = z.string().trim().min(8).max(300);
+  const ollamaModelField = z.string().trim().regex(OLLAMA_MODEL_RE, "Unknown model name.");
+
+  // Connects to Ollama and lists the models already downloaded there.
+  r.post("/settings/ollama/models", testLimit, async (req, res) => {
+    const body = parseBody(z.object({ url: ollamaUrlField }).strict(), req.body);
+    const url = await checkOllamaUrl(body.url);
+    res.json({ url, models: await listOllamaModels(url) });
+  });
+
+  // Downloads a model into Ollama in the background; GET shows the progress.
+  r.post("/settings/ollama/pull", requireRecentAuth, rateLimit("ollama-pull", 10, 60 * 60_000), async (req, res) => {
+    const body = parseBody(z.object({ url: ollamaUrlField, model: ollamaModelField }).strict(), req.body);
+    const url = await checkOllamaUrl(body.url);
+    const state = startOllamaPull(url, body.model);
+    logSecurityEvent(getDb(), "settings_change", ctx(req, res), { settingKeys: ["ollama_model_download"], model: body.model });
+    res.status(202).json(state);
+  });
+  r.get("/settings/ollama/pull", (req, res) => {
+    res.json({ pull: pullState() });
+  });
+
+  // Switches assessments to the local model. The model must already be downloaded.
+  r.put("/settings/ai/ollama", requireRecentAuth, async (req, res) => {
+    const db = getDb();
+    const body = parseBody(z.object({ url: ollamaUrlField, model: ollamaModelField }).strict(), req.body);
+    const url = await checkOllamaUrl(body.url);
+    const models = await listOllamaModels(url);
+    if (!models.some((m) => m.name === body.model)) throw new HttpError(400, "bad_request", `"${body.model}" isn't downloaded in Ollama yet. Download it first.`);
+    saveOllama(db, url, body.model);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model"], provider: "ollama", model: body.model });
+    res.json({ ok: true, ...readSettings(db) });
   });
 
   r.put("/settings/retention", requireRecentAuth, (req, res) => {

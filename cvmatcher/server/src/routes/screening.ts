@@ -307,20 +307,43 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   // ---- Assessments
 
-  r.post("/candidates/:candidateId/assess", aiLimit, async (req, res) => {
-    const db = getDb();
-    const c = getCandidate(db, idParam(req, "candidateId"));
+  // A local model (Ollama on the server's CPU) can need minutes: longer than browsers and proxies wait
+  // for one request. Those assessments run in the background, one at a time, and the page asks
+  // GET /candidates/:id/assess-status until it's done.
+  const localRuns = new Map<string, { status: "running" | "done" | "failed"; id?: string; error?: string; startedAt: number }>();
+  const assess = async (db: DB, ai: ReturnType<AiFactory>, c: ReturnType<typeof getCandidate>, log: ReturnType<typeof ctx>) => {
     const criteria = getCriteria(db, c.job_id);
-    const ai = aiFactory(db);
     const result = await runAssessment(ai, criteria, c.cv_text, c.text_truncated === 1);
     const id = newId();
     db.prepare(
       `INSERT INTO assessments (id, candidate_id, job_id, created_at, model, criteria_snapshot, result_json, ai_score, ai_confidence, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ai_draft')`,
     ).run(id, c.id, c.job_id, Date.now(), ai.model, JSON.stringify(criteria), JSON.stringify(result), result.score, result.confidence);
-    logSecurityEvent(db, "ai_assessment", ctx(req, res), { assessmentId: id, candidateId: c.id, model: ai.model });
-    if (result.confidenceBreakdown.injectionCap) logSecurityEvent(db, "ai_injection_suspected", ctx(req, res), { assessmentId: id, candidateId: c.id });
-    res.status(201).json({ id });
+    logSecurityEvent(db, "ai_assessment", log, { assessmentId: id, candidateId: c.id, model: ai.model });
+    if (result.confidenceBreakdown.injectionCap) logSecurityEvent(db, "ai_injection_suspected", log, { assessmentId: id, candidateId: c.id });
+    return id;
+  };
+
+  r.post("/candidates/:candidateId/assess", aiLimit, async (req, res) => {
+    const db = getDb();
+    const c = getCandidate(db, idParam(req, "candidateId"));
+    const ai = aiFactory(db);
+    if (!ai.local) return res.status(201).json({ id: await assess(db, ai, c, ctx(req, res)) });
+    if ([...localRuns.values()].some((x) => x.status === "running")) throw new HttpError(409, "conflict", "The local model is still busy with another CV. Try again when it's done.");
+    const run: { status: "running" | "done" | "failed"; id?: string; error?: string; startedAt: number } = { status: "running", startedAt: Date.now() };
+    localRuns.set(c.id, run);
+    const log = ctx(req, res);
+    assess(db, ai, c, log).then(
+      (id) => { run.status = "done"; run.id = id; },
+      (e) => { run.status = "failed"; run.error = e instanceof HttpError ? e.message : "The assessment failed."; },
+    );
+    res.status(202).json({ pending: true });
+  });
+
+  r.get("/candidates/:candidateId/assess-status", (req, res) => {
+    const c = getCandidate(getDb(), idParam(req, "candidateId"));
+    const run = localRuns.get(c.id);
+    res.json(run ? { status: run.status, id: run.id ?? null, error: run.error ?? null, seconds: Math.round((Date.now() - run.startedAt) / 1000) } : { status: "none" });
   });
 
   r.get("/assessments/:assessmentId", (req, res) => {

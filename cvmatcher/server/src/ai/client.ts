@@ -14,6 +14,8 @@ export interface ToolCall {
 /** Anything that can run a forced tool call and return the tool input (unvalidated). */
 export interface AiClient {
   model: string;
+  /** true for a model on this server (Ollama): slow, so interactive calls run in the background */
+  local?: boolean;
   callTool(call: ToolCall): Promise<unknown>;
 }
 

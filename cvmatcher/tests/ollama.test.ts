@@ -1,0 +1,113 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { checkOllamaUrl, OllamaClient } from "../server/src/ai/ollama.js";
+import { fixture, honestAnswer, setUp, startApp, type Client, type TestApp } from "./helpers.js";
+
+/** A fake Ollama: /api/tags, /api/chat (answers with the tool's JSON) and /api/pull (streamed progress). */
+function fakeOllama() {
+  const models = ["qwen2.5:3b"];
+  const chats: any[] = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      const send = (o: unknown, status = 200) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
+      if (req.method === "GET" && req.url === "/api/tags") return send({ models: models.map((name) => ({ name, size: 1_900_000_000, details: { parameter_size: "3.1B" } })) });
+      if (req.method === "POST" && req.url === "/api/chat") {
+        const b = JSON.parse(body);
+        chats.push(b);
+        if (!models.includes(b.model)) return send({ error: `model "${b.model}" not found` }, 404);
+        const user = b.messages.find((m: any) => m.role === "user").content;
+        const answer = honestAnswer({ system: "", user, tool: { name: "x", description: "", input_schema: {} }, maxTokens: 1 });
+        return send({ model: b.model, message: { role: "assistant", content: JSON.stringify(answer) }, done: true, done_reason: "stop" });
+      }
+      if (req.method === "POST" && req.url === "/api/pull") {
+        const b = JSON.parse(body);
+        res.writeHead(200, { "content-type": "application/x-ndjson" });
+        res.write(JSON.stringify({ status: "pulling manifest" }) + "\n");
+        res.write(JSON.stringify({ status: "downloading", total: 100, completed: 50 }) + "\n");
+        models.push(b.model);
+        res.end(JSON.stringify({ status: "success" }) + "\n");
+        return;
+      }
+      send({ error: "not found" }, 404);
+    });
+  });
+  return new Promise<{ url: string; chats: any[]; close: () => void }>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, chats, close: () => server.close() })),
+  );
+}
+
+let app: TestApp;
+let client: Client;
+let ollama: Awaited<ReturnType<typeof fakeOllama>>;
+beforeEach(async () => {
+  ollama = await fakeOllama();
+  app = await startApp({ realAiFactory: true });
+  ({ client } = await setUp(app));
+});
+afterEach(async () => { await app.close(); ollama.close(); });
+
+describe("local AI with Ollama", () => {
+  it("lists the downloaded models, refuses one that isn't downloaded, then uses the local model", async () => {
+    const m = await client.post("/api/settings/ollama/models", { url: ollama.url });
+    expect(m.status).toBe(200);
+    expect(m.data.models.map((x: any) => x.name)).toEqual(["qwen2.5:3b"]);
+    expect((await client.put("/api/settings/ai/ollama", { url: ollama.url, model: "llama3.2:3b" })).status).toBe(400);
+    const ok = await client.put("/api/settings/ai/ollama", { url: ollama.url, model: "qwen2.5:3b" });
+    expect(ok.status).toBe(200);
+    expect(ok.data).toMatchObject({ provider: "ollama", ollamaModel: "qwen2.5:3b", ollamaUrl: ollama.url });
+    const events = app.db.prepare("SELECT detail FROM security_events WHERE event = 'settings_change'").all() as { detail: string }[];
+    expect(events.some((e) => JSON.parse(e.detail).provider === "ollama")).toBe(true);
+  });
+
+  it("downloads a model in the background and shows its progress", async () => {
+    const start = await client.post("/api/settings/ollama/pull", { url: ollama.url, model: "llama3.2:3b" });
+    expect(start.status).toBe(202);
+    let pull: any = null;
+    for (let i = 0; i < 100 && pull?.status !== "done"; i++) { await new Promise((r) => setTimeout(r, 20)); pull = (await client.get("/api/settings/ollama/pull")).data.pull; }
+    expect(pull).toMatchObject({ model: "llama3.2:3b", status: "done", totalBytes: 100 });
+    expect((await client.post("/api/settings/ollama/models", { url: ollama.url })).data.models.map((x: any) => x.name)).toContain("llama3.2:3b");
+  });
+
+  it("runs an assessment with the local model in the background; the page asks until it's done", async () => {
+    await client.put("/api/settings/ai/ollama", { url: ollama.url, model: "qwen2.5:3b" });
+    const job = await client.post("/api/jobs", { title: "Backend developer" });
+    await client.put(`/api/jobs/${job.data.id}`, { title: "Backend developer", postingText: "", criteria: [{ text: "TypeScript and Node.js", weight: 3, mustHave: false }] });
+    const cand = await client.upload(job.data.id, fixture("cv-example.txt"), "cv.txt");
+    const r = await client.post(`/api/candidates/${cand.data.id}/assess`);
+    expect(r.status).toBe(202);
+    expect(r.data).toEqual({ pending: true });
+    let st: any = null;
+    for (let i = 0; i < 100 && st?.status !== "done"; i++) { await new Promise((ok) => setTimeout(ok, 20)); st = (await client.get(`/api/candidates/${cand.data.id}/assess-status`)).data; }
+    expect(st.status).toBe("done");
+    const a = await client.get(`/api/assessments/${st.id}`);
+    expect(a.status).toBe(200);
+    expect(a.data.model).toBe("qwen2.5:3b");
+    // structured output: the tool's JSON schema is sent as Ollama's "format", temperature 0
+    expect(ollama.chats[0].format).toMatchObject({ type: "object" });
+    expect(ollama.chats[0].options.temperature).toBe(0);
+    expect(ollama.chats[0].stream).toBe(false);
+  });
+
+  it("refuses addresses that are never an Ollama server (negative)", async () => {
+    for (const url of ["file:///etc/passwd", "http://169.254.169.254", "http://user:pw@127.0.0.1:11434", `${ollama.url}/api/tags`, `${ollama.url}?x=1`, "http://0.0.0.0:11434", "not a url"]) {
+      expect((await client.post("/api/settings/ollama/models", { url })).status, url).toBe(400);
+    }
+    expect((await client.post("/api/settings/ollama/pull", { url: ollama.url, model: "bad model name!" })).status).toBe(400);
+    await expect(checkOllamaUrl("http://[fe80::1]:11434")).rejects.toThrow();
+  });
+
+  it("needs a signed-in session (negative)", async () => {
+    client.cookie = "";
+    expect((await client.post("/api/settings/ollama/models", { url: ollama.url })).status).toBe(401);
+    expect((await client.put("/api/settings/ai/ollama", { url: ollama.url, model: "qwen2.5:3b" })).status).toBe(401);
+    expect((await client.get("/api/settings/ollama/pull")).status).toBe(401);
+  });
+
+  it("reports a model that isn't downloaded clearly", async () => {
+    await expect(new OllamaClient(ollama.url, "missing:1b").callTool({ system: "s", user: "u", tool: { name: "t", description: "d", input_schema: { type: "object" } }, maxTokens: 10 }))
+      .rejects.toThrow(/isn't downloaded/);
+  });
+});

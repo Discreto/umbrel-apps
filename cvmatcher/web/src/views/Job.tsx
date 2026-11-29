@@ -134,10 +134,21 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
       await load(); jobsChanged(); notify("CV uploaded");
     } catch (err) { setError(errorText(err)); } finally { setBusy(""); }
   };
+  const [waited, setWaited] = useState(0);
   const assess = async (c: Candidate) => {
-    setBusy(c.id); setError("");
-    try { const r = await api<{ id: string }>("POST", `/api/candidates/${c.id}/assess`); go(`assessment/${r.id}`); }
-    catch (err) { setError(errorText(err)); setBusy(""); }
+    setBusy(c.id); setError(""); setWaited(0);
+    try {
+      const r = await api<{ id?: string; pending?: boolean }>("POST", `/api/candidates/${c.id}/assess`);
+      if (r.id) return go(`assessment/${r.id}`);
+      // A local model (Ollama) works in the background: ask every few seconds until it's done.
+      for (;;) {
+        await new Promise((ok) => setTimeout(ok, 4000));
+        const st = await api<{ status: string; id: string | null; error: string | null; seconds?: number }>("GET", `/api/candidates/${c.id}/assess-status`);
+        setWaited(st.seconds ?? 0);
+        if (st.status === "done" && st.id) return go(`assessment/${st.id}`);
+        if (st.status !== "running") { setError(st.error || "The assessment stopped. Try again."); setBusy(""); return; }
+      }
+    } catch (err) { setError(errorText(err)); setBusy(""); }
   };
 
   return <Section title="CVs" description="PDF (with selectable text), Word .docx or .txt, up to 16 MB. Scanned images can't be read.">
@@ -165,7 +176,7 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
             <TableCell className="text-muted-foreground">{dayLabel(c.createdAt)}</TableCell>
             <TableCell><div className="flex items-center justify-end gap-1">
               <Button size="sm" variant="outline" disabled={busy !== "" || !hasCriteria || unsaved} onClick={() => void assess(c)}>
-                {busy === c.id ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy === c.id ? "Assessing…" : c.latest ? "Re-assess" : "Assess"}</Button>
+                {busy === c.id ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy === c.id ? (waited > 0 ? `Assessing… ${Math.floor(waited / 60)}:${String(waited % 60).padStart(2, "0")}` : "Assessing…") : c.latest ? "Re-assess" : "Assess"}</Button>
               <ConfirmButton confirmText="Delete?" onConfirm={async () => {
                 try { await api("DELETE", `/api/candidates/${c.id}`); await load(); jobsChanged(); notify("CV deleted"); } catch (err) { notify(errorText(err), true); }
               }}>Delete</ConfirmButton>

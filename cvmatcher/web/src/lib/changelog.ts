@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.0", date: "2026-11-29", title: "Use a local AI model with Ollama",
+    summary: "Assess CVs with a model running on your own Umbrel (Ollama), so nothing leaves your network.",
+    items: [
+      "Settings → AI provider: choose Claude (cloud) or Ollama (on your Umbrel). Connect to Ollama, download a suggested model and pick it.",
+      "With a local model, assessments run in the background and the page waits for them: on a home server's CPU one CV can take a few minutes.",
+      "The job feed uses the same provider, so it can also run fully local.",
+    ],
+  },
+  {
     version: "1.1.1", date: "2026-11-29", title: "See every job posting",
     summary: "The Job feed has an All postings view with each CV's score.",
     items: [

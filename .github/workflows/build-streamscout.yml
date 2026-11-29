@@ -1,6 +1,6 @@
 # StreamScout: test, scan, preview, then build the multi-arch image for Umbrel and publish it to
 # GitHub Container Registry as ghcr.io/<owner>/streamscout:<version>, where <version> is the
-# "version" in umbrel-apps-streamscout/umbrel-app.yml.
+# "version" in streamscout/package.json; umbrel-apps-streamscout/umbrel-app.yml is bumped only with the digest pin.
 # - Every push / PR touching StreamScout: tests, semgrep, gitleaks, Trivy, and the one-file preview
 #   (streamscout-test.html) attached to the run as the artifact "streamscout-preview".
 # - Push to main: also publishes the signed image; the run summary shows the tag@digest to pin.
@@ -126,7 +126,7 @@ jobs:
       - name: Read version and image name
         id: meta
         run: |
-          echo "version=$(grep -E '^version:' umbrel-apps-streamscout/umbrel-app.yml | sed -E 's/version: *"?([^"]+)"?/\1/')" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p 'require("./streamscout/package.json").version')" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/streamscout" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
