@@ -20,7 +20,13 @@ function fakeOllama() {
         if (!models.includes(b.model)) return send({ error: `model "${b.model}" not found` }, 404);
         const user = b.messages.find((m: any) => m.role === "user").content;
         const answer = honestAnswer({ system: "", user, tool: { name: "x", description: "", input_schema: {} }, maxTokens: 1 });
-        return send({ model: b.model, message: { role: "assistant", content: JSON.stringify(answer) }, done: true, done_reason: "stop" });
+        if (!b.stream) return send({ model: b.model, message: { role: "assistant", content: JSON.stringify(answer) }, done: true, done_reason: "stop" });
+        // like Ollama: one JSON object per line, a few characters each, then a final "done"
+        const text = JSON.stringify(answer);
+        res.writeHead(200, { "content-type": "application/x-ndjson" });
+        for (let i = 0; i < text.length; i += 7) res.write(JSON.stringify({ message: { role: "assistant", content: text.slice(i, i + 7) }, done: false }) + "\n");
+        res.end(JSON.stringify({ message: { role: "assistant", content: "" }, done: true, done_reason: "stop" }) + "\n");
+        return;
       }
       if (req.method === "POST" && req.url === "/api/pull") {
         const b = JSON.parse(body);
@@ -88,7 +94,7 @@ describe("local AI with Ollama", () => {
     // structured output: the tool's JSON schema is sent as Ollama's "format", temperature 0
     expect(ollama.chats[0].format).toMatchObject({ type: "object" });
     expect(ollama.chats[0].options.temperature).toBe(0);
-    expect(ollama.chats[0].stream).toBe(false);
+    expect(ollama.chats[0].stream).toBe(true); // streamed, so a slow CPU answer isn't cut off after 5 minutes
     expect(ollama.chats[0].options.num_gpu).toBe(0); // CPU only unless "Use the graphics card" is on
   });
 

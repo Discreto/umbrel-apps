@@ -157,6 +157,50 @@ export function startOllamaPull(baseUrl: string, model: string): PullState {
  * schema) make the model answer with exactly that JSON. Nothing is executed; the answer is parsed
  * and then validated by the caller like any other model output [L-01].
  */
+function failure(why: string): HttpError {
+  if (/unsupported device|16-bit storage|vulkan|cuda|gpu/i.test(why)) {
+    return new HttpError(502, "ai_error", `Ollama couldn't load the model on the graphics card (${why}). Turn off "Use the graphics card" in Settings → AI provider.`);
+  }
+  if (/memory|out of memory|oom/i.test(why)) return new HttpError(502, "ai_error", `Not enough memory for this model (${why}). Try a smaller model.`);
+  return new HttpError(502, "ai_error", why ? `Ollama: ${why}` : "The local model returned an error. Check the Ollama app's logs, or try a smaller model.");
+}
+
+/** Joins Ollama's streamed chat answer (one JSON object per line), capped at MAX_RESPONSE_BYTES. */
+async function readStream(res: Response): Promise<{ content: string; doneReason: string }> {
+  if (!res.body) return { content: "", doneReason: "" };
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "", content = "", doneReason = "", total = 0;
+  const line = (raw: string) => {
+    const t = raw.trim();
+    if (!t) return;
+    let ev: { message?: { content?: unknown }; done?: unknown; done_reason?: unknown; error?: unknown };
+    try { ev = JSON.parse(t); } catch { throw new HttpError(502, "ai_error", "Ollama sent an unreadable answer."); }
+    if (typeof ev.error === "string") throw failure(ollamaError(JSON.stringify({ error: ev.error })));
+    if (typeof ev.message?.content === "string") content += ev.message.content;
+    if (ev.done === true && typeof ev.done_reason === "string") doneReason = ev.done_reason;
+  };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_RESPONSE_BYTES * 4) throw new HttpError(502, "ai_error", "The local model's answer was too large.");
+      buf += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf("\n")) >= 0) { line(buf.slice(0, nl)); buf = buf.slice(nl + 1); }
+      if (content.length > MAX_RESPONSE_BYTES) throw new HttpError(502, "ai_error", "The local model's answer was too large.");
+    }
+    line(buf);
+  } catch (e) {
+    await reader.cancel().catch(() => {});
+    if (e instanceof HttpError) throw e;
+    if ((e as Error).name === "TimeoutError") throw new HttpError(504, "ai_timeout", "The local model took too long to answer. Try a smaller model or fewer criteria.");
+    throw new HttpError(503, "ai_unreachable", "The connection to Ollama broke off while the model was answering.");
+  }
+  return { content, doneReason };
+}
+
 /** Ollama's own error message ({"error": "..."}), shortened and without control characters, for the person to see. */
 function ollamaError(text: string): string {
   try {
@@ -174,12 +218,14 @@ export class OllamaClient implements AiClient {
   constructor(private readonly baseUrl: string, public readonly model: string, private readonly useGpu = false) {}
 
   async callTool(call: ToolCall): Promise<unknown> {
+    // Streamed: on a CPU the full answer can take longer than 5 minutes, and Node's fetch gives up
+    // when no response has started after 5 minutes. With streaming, tokens arrive every second.
     const res = await request(`${this.baseUrl}/api/chat`, {
       method: "POST",
       timeoutMs: CHAT_TIMEOUT_MS,
       body: {
         model: this.model,
-        stream: false,
+        stream: true,
         format: call.tool.input_schema,
         options: { temperature: 0, num_ctx: 16384, num_predict: call.maxTokens, ...(this.useGpu ? {} : { num_gpu: 0 }) },
         messages: [
@@ -188,26 +234,16 @@ export class OllamaClient implements AiClient {
         ],
       },
     });
-    const text = await readCapped(res);
-    if (res.status === 404) throw new HttpError(409, "ai_not_configured", `The model "${this.model}" isn't downloaded in Ollama. Download it in Settings.`);
     if (res.status >= 400) {
-      const why = ollamaError(text);
-      if (/unsupported device|16-bit storage|vulkan|cuda|gpu/i.test(why)) {
-        throw new HttpError(502, "ai_error", `Ollama couldn't load the model on the graphics card (${why}). Turn off "Use the graphics card" in Settings → AI provider.`);
-      }
-      if (/memory|out of memory|oom/i.test(why)) throw new HttpError(502, "ai_error", `Not enough memory for this model (${why}). Try a smaller model.`);
-      throw new HttpError(502, "ai_error", why ? `Ollama: ${why}` : "The local model returned an error. Check the Ollama app's logs, or try a smaller model.");
+      const text = await readCapped(res);
+      if (res.status === 404) throw new HttpError(409, "ai_not_configured", `The model "${this.model}" isn't downloaded in Ollama. Download it in Settings.`);
+      throw failure(ollamaError(text));
     }
-    let json: { message?: { content?: unknown }; done_reason?: unknown };
+    const { content, doneReason } = await readStream(res);
+    if (doneReason === "length") throw new HttpError(502, "ai_error", "The local model's answer was cut off. Try fewer criteria.");
+    if (!content.trim()) throw new HttpError(502, "ai_error", "The local model did not return an answer.");
     try {
-      json = JSON.parse(text);
-    } catch {
-      throw new HttpError(502, "ai_error", "Ollama sent an unreadable answer.");
-    }
-    if (json.done_reason === "length") throw new HttpError(502, "ai_error", "The local model's answer was cut off. Try fewer criteria.");
-    if (typeof json.message?.content !== "string") throw new HttpError(502, "ai_error", "The local model did not return an answer.");
-    try {
-      return JSON.parse(json.message.content);
+      return JSON.parse(content);
     } catch {
       throw new HttpError(502, "ai_error", "The local model did not return a structured answer. Try another model.");
     }

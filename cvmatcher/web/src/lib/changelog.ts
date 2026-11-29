@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.2", date: "2026-11-29", title: "Long local assessments finish",
+    summary: "Assessments with Ollama that take more than 5 minutes no longer fail with \"could not be reached\".",
+    items: [
+      "The local model's answer is now streamed as it's written. Before, the connection gave up when no answer had started after 5 minutes, which a CPU easily needs for one CV.",
+    ],
+  },
+  {
     version: "1.2.1", date: "2026-11-29", title: "Upload the requirements, and Ollama on the CPU",
     summary: "Upload a job description file to fill the posting and turn its bullet points into criteria; local models now run on the CPU by default.",
     items: [

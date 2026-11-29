@@ -1,6 +1,6 @@
 {
   "name": "cv-matcher",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "description": "Self-hosted CV screening: AI-suggested, evidence-backed scores that a human reviews and signs off.",
   "type": "module",

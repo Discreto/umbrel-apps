@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2 (2026-11-29)
+
+- Ollama chat is streamed (stream: true, NDJSON joined in memory, 2 MB cap). Non-streamed calls hit
+  Node fetch's 5-minute headers timeout on a CPU (Ollama log: 500 after exactly 5m0s, ~5.6 tokens/s,
+  3,383 prompt tokens, 1,100+ generated), reported as "Ollama could not be reached".
+
 ## 1.2.1 (2026-11-29)
 
 - Upload requirements: POST /api/jobs/:id/requirements-file (PDF/DOCX/TXT, same type checks and
