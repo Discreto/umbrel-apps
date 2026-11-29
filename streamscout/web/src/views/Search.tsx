@@ -23,6 +23,7 @@ interface Season { season: number | null; airDate?: string; status: "home" | "el
 interface Report {
   name: string; year?: string; type: "tv" | "movie"; poster?: string | null; status?: string | null; nextEpisode?: { season: number; date: string } | null; homeCountry: string;
   warning?: string; seasons: Season[]; ratings?: Ratings | null; englishChecked?: boolean; extraWarnings?: string[]; homeAny?: boolean;
+  cinema?: { status: "now" | "soon"; date: string; country: string } | null;
 }
 
 /** Kept while you move between screens (in memory only). */
@@ -135,6 +136,10 @@ function ReportView({ report: r }: { report: Report }) {
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2 text-base font-medium">{r.name}{r.year && <span className="font-normal text-muted-foreground">{r.year}</span>}</div>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><Badge variant="secondary">{r.type === "movie" ? "Movie" : "Series"}</Badge>{r.status}{r.nextEpisode && <> · Next: season {r.nextEpisode.season}, {dateLabel(r.nextEpisode.date)}</>}</div>
+        {r.cinema && <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Badge className={r.cinema.status === "now" ? "bg-positive/10 text-positive" : "bg-primary/10 text-primary"}><Clapperboard />{r.cinema.status === "now" ? "In cinemas" : "Coming to cinemas"}</Badge>
+          <span className="text-muted-foreground">{flag(r.cinema.country)} {countryName(r.cinema.country)}, {r.cinema.status === "now" ? "since" : "from"} {dateLabel(r.cinema.date)} (release date from TMDB; check your local cinema for showtimes)</span>
+        </div>}
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <RatingBadges ratings={r.ratings} />
           {scoreHint && <span className="text-xs">{scoreHint}</span>}

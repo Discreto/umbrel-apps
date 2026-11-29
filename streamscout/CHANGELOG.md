@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.0 — 2026-11-29
+
+- Movies: cinema status in the home country from TMDB /movie/{id}/release_dates (theatrical types
+  2/3): "In cinemas" for a release in the last 90 days, "Coming to cinemas" within 180 days.
+
 ## 2.5.1 — 2026-11-29
 
 - Re-release of 2.5.0. The store offered 2.5.0 while the compose file still pinned the 2.4.1 image,

@@ -128,6 +128,28 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
     };
   }
 
+  /**
+   * Is this movie in cinemas in the home country? From TMDB's release dates per country (type 2
+   * limited and 3 theatrical; 4 digital, 5 physical, 6 TV). In cinemas: a theatrical release in the
+   * last 90 days. Coming: a theatrical release in the next 180 days. TMDB doesn't know the actual
+   * cinema schedule, so this is "probably in cinemas", not a listing.
+   */
+  async function cinema(id, home, now = Date.now()) {
+    const r = await tmdb(`/movie/${id}/release_dates`);
+    const entry = arr(r && r.results).find((x) => x && str(x.iso_3166_1, 4).toUpperCase() === home);
+    if (!entry) return null;
+    const day = 24 * 3600e3;
+    const dates = (types) => arr(entry.release_dates)
+      .filter((d) => d && types.includes(d.type)).map((d) => Date.parse(str(d.release_date, 30))).filter((t) => Number.isFinite(t)).sort((a, b) => a - b);
+    const theatrical = dates([2, 3]);
+    const past = theatrical.filter((t) => t <= now).pop();
+    const next = theatrical.find((t) => t > now);
+    const iso = (t) => new Date(t).toISOString().slice(0, 10);
+    if (past !== undefined && now - past <= 90 * day) return { status: "now", date: iso(past), country: home };
+    if (next !== undefined && next - now <= 180 * day) return { status: "soon", date: iso(next), country: home };
+    return null;
+  }
+
   async function report(type, id) {
     const s = getSettings();
     const home = s.homeCountry;
@@ -148,9 +170,10 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
     const now = Date.now();
     let failed = 0;
     const extraWarnings = [];
-    const [rt, en] = await Promise.all([
+    const [rt, en, cine] = await Promise.all([
       ratings(type, id, title).catch((e) => { if (e.code === "no_key") throw e; extraWarnings.push(e.message); return null; }),
       english(type, id).catch((e) => { if (e.code === "no_key") throw e; extraWarnings.push(e.message); return null; }),
+      type === "movie" ? cinema(id, home).catch(() => null) : null,
     ]);
     const rows = await Promise.all(units.map(async (u) => {
       const path = type === "tv" ? `/tv/${id}/season/${u.season}/watch/providers` : `/movie/${id}/watch/providers`;
@@ -173,7 +196,7 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
       status: str(show.status, 40) || null, nextEpisode, homeCountry: home,
       vpn: vpn ? { id: vpn.id, name: vpn.name } : null,
       warning: failed ? `TMDB didn't answer for ${failed} of ${units.length} ${type === "tv" ? "seasons" : "lookups"}. Try again later.` : null,
-      ratings: rt, englishChecked: Boolean(en), extraWarnings,
+      ratings: rt, englishChecked: Boolean(en), extraWarnings, cinema: cine,
       homeAny: rows.some((r) => r.status === "home"),
       seasons: rows,
     };
@@ -376,7 +399,7 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
     return { day, homeCountry: home, services };
   }
 
-  return { search, report, providers, checkKey, checkOmdbKey, checkSaKey, checkMdblistKey, ratings, english, recommendations };
+  return { search, report, cinema, providers, checkKey, checkOmdbKey, checkSaKey, checkMdblistKey, ratings, english, recommendations };
 }
 
 // Picks the TMDB key out of pasted text: a Read Access Token (JWT) or a 32-character API key.

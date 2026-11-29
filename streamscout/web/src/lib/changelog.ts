@@ -4,6 +4,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.6.0", date: "2026-11-29", title: "In cinemas near you?",
+    summary: "Movies show whether they're in cinemas in your home country, or when they're coming.",
+    items: [
+      "A movie released in cinemas in your home country in the last 90 days shows \"In cinemas\" with the release date; one coming in the next 6 months shows \"Coming to cinemas\".",
+      "Based on TMDB's release dates per country. It's not a showtimes list, so check your local cinema.",
+    ],
+  },
+  {
     version: "2.5.1", date: "2026-11-29", title: "2.5 for everyone",
     summary: "Re-release of 2.5.0: installs that updated early got the previous version's code.",
     items: [

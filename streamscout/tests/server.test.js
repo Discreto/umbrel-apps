@@ -178,6 +178,10 @@ test("movies get a single row", async () => {
   assert.equal(r.json.seasons.length, 1);
   assert.equal(r.json.seasons[0].season, null);
   assert.deepEqual(r.json.seasons[0].elsewhere.map((e) => e.country).sort(), ["DE", "GB"]);
+  // in cinemas in the home country (NL) according to TMDB's release dates
+  assert.equal(r.json.cinema.status, "now");
+  assert.equal(r.json.cinema.country, "NL");
+  assert.match(r.json.cinema.date, /^\d{4}-\d{2}-\d{2}$/);
 });
 
 test("the TMDB key is encrypted at rest and never returned", async () => {
@@ -186,6 +190,10 @@ test("the TMDB key is encrypted at rest and never returned", async () => {
   assert.equal(r.status, 200);
   assert.equal(r.json.hasTmdbKey, true);
   assert.equal(r.json.homeCountry, "BE");
+  const soon = await c.get("/api/title/movie/2");
+  assert.equal(soon.json.cinema.status, "soon", "coming to cinemas in Belgium");
+  const series = await c.get("/api/title/tv/1");
+  assert.equal(series.json.cinema, null, "only movies");
   assert.ok(!JSON.stringify(r.json).includes(key));
   assert.ok(!JSON.stringify((await c.get("/api/settings")).json).includes(key));
   const row = env.app.services.db.prepare("SELECT value, encrypted FROM settings WHERE key = 'tmdbKey'").get();

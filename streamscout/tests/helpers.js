@@ -48,6 +48,12 @@ const TMDB = {
     { provider_id: 10, provider_name: "Amazon Video", logo_path: "/av.jpg", display_priorities: { NL: 9 } },
   ] },
   "/3/movie/2": { id: 2, title: "Sample Movie", release_date: "2020-05-01" },
+  // in cinemas in NL since 10 days ago, coming to BE in 20 days, long ago in GB
+  "/3/movie/2/release_dates": { id: 2, results: [
+    { iso_3166_1: "NL", release_dates: [{ type: 3, release_date: new Date(Date.now() - 10 * 864e5).toISOString() }, { type: 1, release_date: "2020-01-01T00:00:00.000Z" }] },
+    { iso_3166_1: "BE", release_dates: [{ type: 3, release_date: new Date(Date.now() + 20 * 864e5).toISOString() }] },
+    { iso_3166_1: "GB", release_dates: [{ type: 3, release_date: "2020-05-01T00:00:00.000Z" }, { type: 4, release_date: "2020-08-01T00:00:00.000Z" }] },
+  ] },
   "/3/movie/2/watch/providers": { results: { GB: { flatrate: [prov(337, "Disney Plus")] }, DE: { flatrate: [prov(337, "Disney Plus")] } } },
   "/3/tv/1/external_ids": { imdb_id: "tt1234567" },
   "/3/movie/2/external_ids": { imdb_id: "javascript:alert(1)" },
