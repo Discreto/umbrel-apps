@@ -5,7 +5,7 @@ storage:
 category: ai
 name: CV Matcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
-version: "1.5.0"
+version: "1.6.0"
 tagline: Check how well a CV meets your requirements, with quotes as evidence
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -27,9 +27,9 @@ description: >-
 
   AI scores are suggestions. They can be wrong: check the evidence yourself.
 releaseNotes: >-
-  Pick the countries you want jobs in: the job feed settings have a dropdown where you tick up to 6
-  countries. Adzuna and Jooble search each of them; postings from elsewhere are left out (remote and
-  worldwide jobs always fit).
+  The job feed now uses fantastic.jobs (jobs from 200,000+ company career pages, optionally LinkedIn
+  and other job boards) next to Arbeitnow and Remotive. Add your fantastic.jobs API key in Settings →
+  Job feed. Adzuna and Jooble are removed. More countries to pick, including Portugal.
 
 developer: CV Matcher
 website: https://github.com/Discreto/umbrel-apps
