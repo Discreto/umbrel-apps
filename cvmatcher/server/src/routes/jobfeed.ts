@@ -6,7 +6,7 @@ import { requireRecentAuth } from "../security/auth.js";
 import { ctx } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
-import type { AiFactory } from "../settings.js";
+import { readSettings, type AiFactory } from "../settings.js";
 import { parseBody } from "../validation.js";
 import { aiUsedToday, feedGroups, recentPostings, isRunning, lastRun, MIN_CONFIDENCE, MIN_SCORE, readJobSettings, runFeed, saveJobSettings, saveSourceKey, SOURCES } from "../jobs/feed.js";
 import { ADZUNA_COUNTRIES, type JobFetch } from "../jobs/sources.js";
@@ -20,7 +20,9 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
 
   r.get("/jobfeed", (_req, res) => {
     const db = getDb();
-    res.json({ settings: readJobSettings(db), lastRun: lastRun(db), running: isRunning(), aiUsedToday: aiUsedToday(db), minScore: MIN_SCORE, minConfidence: MIN_CONFIDENCE, groups: feedGroups(db), postings: recentPostings(db) });
+    const ai = readSettings(db);
+    const provider = ai.provider === "ollama" ? (ai.ollamaModel ? { provider: "ollama", model: ai.ollamaModel } : null) : ai.aiKeySet ? { provider: "anthropic", model: ai.model } : null;
+    res.json({ ai: provider, settings: readJobSettings(db), lastRun: lastRun(db), running: isRunning(), aiUsedToday: aiUsedToday(db), minScore: MIN_SCORE, minConfidence: MIN_CONFIDENCE, groups: feedGroups(db), postings: recentPostings(db) });
   });
 
   r.put("/jobfeed/settings", (req, res) => {

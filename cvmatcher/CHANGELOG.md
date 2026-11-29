@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1 (2026-11-29)
+
+- GET /api/jobfeed returns ai {provider, model}; Job feed and Jobs texts follow the chosen provider.
+
 ## 1.3.0 (2026-11-29)
 
 - Local (Ollama) assessments ask one requirement per call (CV first for prompt-cache reuse,

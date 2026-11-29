@@ -15,6 +15,7 @@ import { notify } from "@/lib/toast";
 export interface JobSettings { sources: Record<"adzuna" | "jooble" | "arbeitnow" | "remotive", boolean>; keywords: string; location: string; country: string; dailyBudget: number; perCv: number; auto: boolean; adzunaAppId: string; adzunaKeySet: boolean; joobleKeySet: boolean }
 interface Match { postingId: string; source: string; title: string; company: string; location: string; url: string; postedAt: number | null; score: number; confidence: number; summary: string; concerns: string[]; requirements: { text: string; rating: number; ratingLabel: string; mustHave: boolean; quotes: string[] }[] }
 interface FeedData {
+  ai: { provider: "anthropic" | "ollama"; model: string } | null;
   settings: JobSettings; running: boolean; aiUsedToday: number; minScore: number; minConfidence: number;
   lastRun: { at: number; finishedAt: number | null; terms: string[]; fetched: number; newPostings: number; scored: number; shown: number; budgetLeft: number; errors: string[] } | null;
   groups: { candidate: { id: string; label: string; fileName: string; jobTitle: string }; matches: Match[] }[];
@@ -49,7 +50,11 @@ export default function Feed() {
         <Button onClick={() => void run()} disabled={data.running}>{data.running ? <Loader2 className="animate-spin" /> : <RefreshCw />}{data.running ? "Looking…" : "Look for new jobs"}</Button>
       </>} />
     <div className="flex flex-col gap-4">
-      <Notice>Each likely fit is scored by the AI against the CV, using your Anthropic key: the CV text (contact details masked) and the posting are sent to Anthropic. At most {data.settings.dailyBudget} AI calls a day ({data.aiUsedToday} used today).</Notice>
+      <Notice tone={data.ai ? undefined : "warn"}>{data.ai?.provider === "ollama"
+        ? <>Each likely fit is scored against the CV by {data.ai.model}, running on your Umbrel with Ollama: nothing is sent outside your network. On a CPU each posting takes several minutes.</>
+        : data.ai ? <>Each likely fit is scored against the CV by Claude ({data.ai.model}) with your Anthropic key: the CV text (contact details masked) and the posting are sent to Anthropic.</>
+        : <>No AI is set up yet: choose Claude or a local model with Ollama in Settings → AI provider to score postings.</>}{" "}
+        At most {data.settings.dailyBudget} AI check{data.settings.dailyBudget === 1 ? "" : "s"} a day ({data.aiUsedToday} used today).</Notice>
       {l && l.errors.length > 0 && <Notice tone="warn" title="Last run">{l.errors.join(" ")}</Notice>}
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Matches" value={total} hint={`across ${data.groups.length} CV${data.groups.length === 1 ? "" : "s"}`} />

@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.3.1", date: "2026-11-29", title: "Says which model it uses",
+    summary: "The Job feed and Jobs pages describe the AI you chose: a local Ollama model or Claude.",
+    items: [
+      "Job feed: names the model that scores postings, and says nothing leaves your network when it's a local Ollama model.",
+      "Jobs: the \"AI isn't set up\" note no longer asks for an Anthropic key when Ollama is set up.",
+    ],
+  },
+  {
     version: "1.3.0", date: "2026-11-29", title: "Local models find more in the CV",
     summary: "Local models check one requirement at a time and near-exact quotes count; a check of how a CV meets your requirements, without hiring decisions.",
     items: [

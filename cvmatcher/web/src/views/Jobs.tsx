@@ -21,7 +21,7 @@ export default function Jobs() {
   const [error, setError] = useState("");
   const [aiReady, setAiReady] = useState(true);
   useEffect(() => { api<{ jobs: JobItem[]; total: number }>("GET", `/api/jobs?limit=${PAGE}&offset=${offset}`).then((r) => { setJobs(r.jobs); setTotal(r.total); }, (e) => setError(errorText(e))); }, [offset]);
-  useEffect(() => { api<{ aiKeySet: boolean }>("GET", "/api/settings").then((s) => setAiReady(s.aiKeySet), () => {}); }, []);
+  useEffect(() => { api<{ aiKeySet: boolean; provider: string; ollamaModel: string | null }>("GET", "/api/settings").then((s) => setAiReady(s.provider === "ollama" ? !!s.ollamaModel : s.aiKeySet), () => {}); }, []);
 
   const create = async (e: FormEvent) => {
     e.preventDefault(); setError("");
@@ -31,12 +31,12 @@ export default function Jobs() {
   const cvs = jobs?.reduce((a, j) => a + j.candidateCount, 0) ?? 0;
 
   return <>
-    <PageHeader title="Jobs" description="Paste a job posting, set the criteria, upload CVs and review the AI's draft for each one." />
+    <PageHeader title="Jobs" description="Paste a job posting or upload its requirements, upload CVs and see how each CV meets them, with quotes from the CV." />
     <div className="flex flex-col gap-4">
-      {!aiReady && <Notice tone="warn" title="AI isn't set up yet" action={<Button size="sm" variant="outline" onClick={() => go("settings")}><KeyRound />Add API key</Button>}>
-        Add an Anthropic API key in Settings to run assessments. You can create jobs and upload CVs already.</Notice>}
+      {!aiReady && <Notice tone="warn" title="AI isn't set up yet" action={<Button size="sm" variant="outline" onClick={() => go("settings")}><KeyRound />Set up AI</Button>}>
+        Choose an AI provider in Settings to run assessments: an Anthropic API key, or a local model with Ollama. You can create jobs and upload CVs already.</Notice>}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Jobs" value={total} hint="open hiring rounds" />
+        <Stat label="Jobs" value={total} hint="each with its own requirements" />
         <Stat label="CVs uploaded" value={cvs} hint="across all jobs" />
         <Stat label="Criteria" value={jobs?.reduce((a, j) => a + j.criteriaCount, 0) ?? 0} hint="that CVs are checked against" />
       </div>

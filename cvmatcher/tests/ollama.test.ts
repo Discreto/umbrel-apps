@@ -73,6 +73,8 @@ describe("local AI with Ollama", () => {
     const ok = await client.put("/api/settings/ai/ollama", { url: ollama.url, model: "qwen2.5:3b" });
     expect(ok.status).toBe(200);
     expect(ok.data).toMatchObject({ provider: "ollama", ollamaModel: "qwen2.5:3b", ollamaUrl: ollama.url });
+    // the job feed says which model scores postings (and that nothing leaves the network)
+    expect((await client.get("/api/jobfeed")).data.ai).toEqual({ provider: "ollama", model: "qwen2.5:3b" });
     const events = app.db.prepare("SELECT detail FROM security_events WHERE event = 'settings_change'").all() as { detail: string }[];
     expect(events.some((e) => JSON.parse(e.detail).provider === "ollama")).toBe(true);
   });
