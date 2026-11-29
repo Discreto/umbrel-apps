@@ -5,7 +5,7 @@ storage:
 category: ai
 name: CV Matcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
-version: "1.2.0"
+version: "1.2.1"
 tagline: Score CVs against job criteria, with evidence and a human sign-off
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -29,9 +29,9 @@ description: >-
 
   AI scores are suggestions. They can be wrong and must not be the only basis for a hiring decision.
 releaseNotes: >-
-  Use a local AI model: in Settings → AI provider, choose Ollama (install the Ollama app from the
-  Umbrel App Store first), download a suggested model and use it. CVs then never leave your Umbrel.
-  With a local model, assessments run in the background and the page waits for them.
+  Upload the requirements: a job description file (PDF, Word or .txt) fills the posting and its bullet
+  points become suggested criteria. Ollama now runs models on the CPU by default (older built-in
+  graphics made them fail to load), and its own error message is shown when something goes wrong.
 
 developer: CV Matcher
 website: https://github.com/Discreto/umbrel-apps
