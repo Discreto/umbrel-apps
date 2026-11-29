@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.2 (2026-11-29)
+
+- PUT /api/assessments/:id/ratings: your own 0-4 rating per requirement; score recomputed with the
+  same formula, criteria marked setByYou, must-have flags refreshed; event assessment_adjusted.
+- Local model answers normalised before validation (confidence 0-100 -> 0-1, rating rounded and
+  clamped, evidence as array, missing fields defaulted) instead of being dropped as skipped.
+- findSentenceFor (local models only): a paraphrase is matched to the CV sentence holding at least
+  70% of its meaningful word stems (3+), shown as a close match.
+- ai_assessment log events include counts: met, zeroedNoEvidence, skipped, approximateQuotes,
+  unreadable (no CV text).
+
 ## 1.3.1 (2026-11-29)
 
 - GET /api/jobfeed returns ai {provider, model}; Job feed and Jobs texts follow the chosen provider.

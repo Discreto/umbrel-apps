@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.3.2", date: "2026-11-29", title: "Set the rating yourself",
+    summary: "Fix the AI's rating for any requirement with one tap, and local models' answers are no longer thrown away over small format slips.",
+    items: [
+      "Each requirement has \"Your rating\" (0–4): when the AI missed something that's in the CV, set it yourself and the score is worked out again. It's marked \"set by you\".",
+      "Local models' answers that bend the format (confidence as 85 instead of 0.85, a rating as text) are now used instead of being dropped as \"skipped\".",
+      "When a local model paraphrases instead of quoting, the CV sentence it refers to is used as evidence (marked as a close match), instead of setting the rating to 0.",
+    ],
+  },
+  {
     version: "1.3.1", date: "2026-11-29", title: "Says which model it uses",
     summary: "The Job feed and Jobs pages describe the AI you chose: a local Ollama model or Claude.",
     items: [

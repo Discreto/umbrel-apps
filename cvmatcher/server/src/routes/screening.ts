@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { Router } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
-import { runAssessment, suggestCriteria, type AssessmentResult, type Criterion } from "../ai/assess.js";
+import { adjustRatings, runAssessment, suggestCriteria, type AssessmentResult, type Criterion } from "../ai/assess.js";
 import { extractCvText, extractText } from "../cv/extract.js";
 import { requirementLines } from "../cv/requirements.js";
 import { toCsv } from "../csv.js";
@@ -347,7 +347,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
       `INSERT INTO assessments (id, candidate_id, job_id, created_at, model, criteria_snapshot, result_json, ai_score, ai_confidence, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ai_draft')`,
     ).run(id, c.id, c.job_id, Date.now(), ai.model, JSON.stringify(criteria), JSON.stringify(result), result.score, result.confidence);
-    logSecurityEvent(db, "ai_assessment", log, { assessmentId: id, candidateId: c.id, model: ai.model });
+    logSecurityEvent(db, "ai_assessment", log, { assessmentId: id, candidateId: c.id, model: ai.model, criteria: criteria.length, score: result.score, ...result.diagnostics });
     if (result.confidenceBreakdown.injectionCap) logSecurityEvent(db, "ai_injection_suspected", log, { assessmentId: id, candidateId: c.id });
     return id;
   };
@@ -404,6 +404,22 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     .strict();
 
   // The human decision. Required for every assessment; locks it afterwards.
+  // Your own rating per requirement, when the AI got it wrong. The score is worked out again.
+  r.put("/assessments/:assessmentId/ratings", (req, res) => {
+    const db = getDb();
+    const a = db.prepare("SELECT * FROM assessments WHERE id = ?").get(idParam(req, "assessmentId")) as AssessmentRow | undefined;
+    if (!a) throw notFound();
+    if (a.status !== "ai_draft") throw new HttpError(409, "already_signed", "This assessment was signed off and can't be changed.");
+    const { ratings } = parseBody(z.object({ ratings: z.record(z.string().max(64), z.number().int().min(0).max(4)) }).strict(), req.body);
+    const result = JSON.parse(a.result_json) as AssessmentResult;
+    const ids = new Set(result.criteria.map((c) => c.id));
+    if (!Object.keys(ratings).length || Object.keys(ratings).length > 40 || Object.keys(ratings).some((k) => !ids.has(k))) throw badRequest("Unknown requirement.");
+    const next = adjustRatings(result, ratings);
+    db.prepare("UPDATE assessments SET result_json = ?, ai_score = ? WHERE id = ? AND status = 'ai_draft'").run(JSON.stringify(next), next.score, a.id);
+    logSecurityEvent(db, "assessment_adjusted", ctx(req, res), { assessmentId: a.id, changed: Object.keys(ratings).length, score: next.score });
+    res.json({ ok: true, score: next.score });
+  });
+
   r.post("/assessments/:assessmentId/sign-off", (req, res) => {
     const db = getDb();
     const a = db.prepare("SELECT * FROM assessments WHERE id = ?").get(idParam(req, "assessmentId")) as AssessmentRow | undefined;

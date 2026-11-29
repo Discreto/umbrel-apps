@@ -74,6 +74,38 @@ export function findNearQuote(source: string, quote: string): QuoteMatch | null 
   return best ? { start: words[best.i]!.start, end: words[best.i + best.len - 1]!.end } : null;
 }
 
+// words that say nothing about a requirement on their own ("has strong experience using …")
+const STOPWORDS = new Set(("a an and are as at be by for from has have had in is it of on or the to with was were will i my me our we you your this that " +
+  "using use used experience experienced years year worked working work strong good solid proven knowledge skills skill ability able including " +
+  "de het een en van op voor met ervaring jaar o os da do das dos e em um uma com para experiência anos").split(" "));
+
+/**
+ * For small local models that paraphrase instead of quoting: the CV sentence (or line) that holds
+ * at least 70% of the quote's meaningful words (3 or more of them). The evidence shown is that real
+ * CV sentence, marked as a close match for the person to check.
+ */
+export function findSentenceFor(source: string, quote: string): QuoteMatch | null {
+  const fold = (w: string) => w.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  // compare stems (first 4 letters), so "building" finds "built" and "managed" finds "management"
+  const stem = (w: string) => (w.length > 4 ? w.slice(0, 4) : w);
+  const key = [...new Set([...quote.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => fold(m[0])).filter((w) => w.length > 1 && !STOPWORDS.has(w)).map(stem))];
+  if (key.length < 3) return null;
+  let best: { hits: number; start: number; end: number } | null = null;
+  // sentences end at . ! ? ; followed by a space, at a line break or a bullet ("Node.js" stays whole)
+  for (const m of source.matchAll(/[^\n•]+?(?=[.!?;](?:\s|$)|\n|•|$)/g)) {
+    const text = m[0];
+    if (!text) continue;
+    if (text.trim().length < 8 || text.length > 600) continue;
+    const words = new Set([...text.matchAll(/[\p{L}\p{N}]+/gu)].map((w) => stem(fold(w[0]))));
+    const hits = key.filter((w) => words.has(w)).length;
+    if (hits >= Math.max(3, Math.ceil(key.length * 0.7)) && (!best || hits > best.hits)) {
+      const lead = text.length - text.replace(/^[\s.!?;]+/, "").length;
+      best = { hits, start: m.index! + lead, end: m.index! + text.trimEnd().length };
+    }
+  }
+  return best ? { start: best.start, end: best.end } : null;
+}
+
 /**
  * Masks e-mail addresses and phone numbers before the CV goes to the AI. The
  * masking keeps every character position, so quote positions found in the

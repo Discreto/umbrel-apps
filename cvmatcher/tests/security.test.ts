@@ -35,6 +35,7 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["POST", `/api/candidates/${ID}/assess`],
   ["GET", `/api/assessments/${ID}`],
   ["POST", `/api/assessments/${ID}/sign-off`],
+  ["PUT", `/api/assessments/${ID}/ratings`],
   ["GET", "/api/settings"],
   ["PUT", "/api/settings/ai"],
   ["DELETE", "/api/settings/ai-key"],

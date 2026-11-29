@@ -13,6 +13,7 @@ export type SecurityEventName =
   | "recovery_failed"
   | "recovery_codes_regenerated"
   | "reauth_ok"
+  | "assessment_adjusted"
   | "reauth_failed"
   | "settings_change"
   | "delete"

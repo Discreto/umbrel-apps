@@ -26,7 +26,7 @@ const EVENT_TEXT: Record<string, string> = {
   logout: "Signed out", logout_others: "Other devices signed out", password_change: "Password changed", recovery_used: "Password reset with a recovery code",
   recovery_failed: "Invalid recovery code", recovery_codes_regenerated: "New recovery codes made", reauth_ok: "Password confirmed", reauth_failed: "Password confirmation failed",
   settings_change: "Settings changed", export: "Data exported", delete: "Something deleted", delete_all: "All data deleted", retention_purge: "Old CVs removed automatically",
-  ai_assessment: "AI assessment run", ai_injection_suspected: "CV may contain instructions aimed at the AI", review_signed_off: "Decision signed off",
+  ai_assessment: "AI assessment run", ai_injection_suspected: "CV may contain instructions aimed at the AI", review_signed_off: "Decision signed off", assessment_adjusted: "Ratings set by you",
   csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused",
 };
 const device = (ua: string) => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Browser";

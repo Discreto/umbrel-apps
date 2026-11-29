@@ -279,3 +279,13 @@ describe("near-exact quotes", () => {
     expect(findNearQuote(cv, "Go")).toBeNull(); // too short to judge
   });
 });
+
+describe("paraphrased quotes from small models", () => {
+  it("finds the CV sentence that holds most of the meaningful words, and nothing for unrelated text", async () => {
+    const { findSentenceFor } = await import("../server/src/ai/evidence.js");
+    const cv = "Profile\nSenior developer. Built and ran REST APIs in Node.js and TypeScript for a payments company.\nHobbies: cycling.";
+    const hit = findSentenceFor(cv, "Has experience building REST APIs using TypeScript")!;
+    expect(cv.slice(hit.start, hit.end)).toBe("Built and ran REST APIs in Node.js and TypeScript for a payments company");
+    expect(findSentenceFor(cv, "Fluent in Mandarin and Japanese with legal background")).toBeNull();
+  });
+});

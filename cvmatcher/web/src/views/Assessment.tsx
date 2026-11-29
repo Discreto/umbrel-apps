@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfidenceBadge, CvText, DECISION_LABELS, Rating, ScoreBadge, showQuote, StatusBadge, type Evidence } from "@/components/cv";
 import { api, errorText } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import { useCrumbs } from "@/lib/crumbs";
 import { fmtDate } from "@/lib/format";
 import { useNav } from "@/lib/router";
@@ -14,7 +15,23 @@ import { cn } from "@/lib/utils";
 
 interface CriterionResult {
   id: string; text: string; weight: number; mustHave: boolean; rating: number; ratingLabel: string; aiRating: number; confidence: number;
-  evidence: Evidence[]; rationale: string; unsupportedClaimRemoved: boolean; missingFromAi: boolean;
+  evidence: Evidence[]; rationale: string; unsupportedClaimRemoved: boolean; missingFromAi: boolean; setByYou?: boolean;
+}
+const RATING_NAMES = ["Not shown", "Weak", "Partly", "Meets", "Exceeds"];
+
+/** Your own rating for one requirement, when the AI missed or misjudged it. */
+function YourRating({ assessmentId, c, onSaved }: { assessmentId: string; c: CriterionResult; onSaved: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const set = async (rating: number) => {
+    if (rating === c.rating) return;
+    setBusy(true);
+    try { await api("PUT", `/api/assessments/${assessmentId}/ratings`, { ratings: { [c.id]: rating } }); await onSaved(); } catch (e) { notify(errorText(e), true); } finally { setBusy(false); }
+  };
+  return <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+    <span className="mr-1 text-muted-foreground">Your rating:</span>
+    {RATING_NAMES.map((n, v) => <button key={v} type="button" disabled={busy} onClick={() => void set(v)} aria-pressed={c.rating === v}
+      className={cn("rounded-md border px-2 py-1 transition-colors disabled:opacity-50", c.rating === v ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent")}>{v} {n}</button>)}
+  </div>;
 }
 interface Detail {
   id: string; createdAt: number; aiScore: number; aiConfidence: number; confidenceLabel: string; status: "ai_draft" | "signed_off";
@@ -65,14 +82,15 @@ export default function Assessment({ id }: { id: string }) {
       </Section>
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <Section title="Criteria and evidence" description="Tap a quote to find it in the CV." contentClassName="flex flex-col gap-3">
+        <Section title="Requirements and evidence" description="Tap a quote to find it in the CV. If the AI missed something, set your own rating: the score is worked out again." contentClassName="flex flex-col gap-3">
           {r.criteria.map((c, ci) => <div key={c.id} className="rounded-lg border p-3">
             <div className="flex flex-wrap items-start gap-2">
               <span className="min-w-0 flex-1 text-sm font-medium">{c.text}</span>
               {c.mustHave && <Badge variant="secondary">Must-have</Badge>}
               <span className="text-xs text-muted-foreground">weight {c.weight}</span>
             </div>
-            <div className="mt-2 flex items-center gap-2 text-sm"><Rating value={c.rating} /><span>{c.ratingLabel}</span><span className="text-xs text-muted-foreground">· confidence {pct(c.confidence)}</span></div>
+            <div className="mt-2 flex items-center gap-2 text-sm"><Rating value={c.rating} /><span>{c.ratingLabel}</span>
+              {c.setByYou ? <Badge variant="secondary">set by you · AI said {c.aiRating}/4</Badge> : <span className="text-xs text-muted-foreground">· confidence {pct(c.confidence)}</span>}</div>
             {c.unsupportedClaimRemoved && <Notice tone="warn" className="mt-2">The AI rated this {c.aiRating}/4 but none of its quotes are in the CV, so the rating was set to 0.</Notice>}
             {c.missingFromAi && <Notice tone="warn" className="mt-2">The AI skipped this criterion. Assess it yourself.</Notice>}
             {c.evidence.length > 0 && <ul className="mt-2 flex flex-col gap-1.5">{c.evidence.map((e, qi) => <li key={qi} className="text-sm">
@@ -82,6 +100,7 @@ export default function Assessment({ id }: { id: string }) {
               <span className={cn("ml-1 text-xs", e.verified ? "text-positive" : "text-negative")}>{!e.verified ? "not in CV, ignored" : e.approximate ? "close match in CV" : "found in CV"}</span>
             </li>)}</ul>}
             {c.rationale && <p className="mt-2 text-xs text-muted-foreground whitespace-pre-wrap">{c.rationale}</p>}
+            {a.status === "ai_draft" && <YourRating assessmentId={a.id} c={c} onSaved={load} />}
           </div>)}
         </Section>
         <Section title="CV text" description={<>Quotes the AI relied on are highlighted. Read from {a.candidate.fileName}.</>} className="xl:sticky xl:top-20">

@@ -23,7 +23,7 @@ function fakeOllama() {
         const user = b.messages.find((m: any) => m.role === "user").content;
         // one requirement per question (format asks for "rating" at the top): a slightly reworded quote
         const answer = b.format?.properties?.rating
-          ? { evidence: ["7 years experience building APIs in TypeScript and Node.js"], rating: 3, confidence: 0.9, rationale: "Shown directly.", injection_suspected: false }
+          ? { evidence: ["7 years experience building APIs in TypeScript and Node.js"], rating: "3", confidence: 85, rationale: "Shown directly.", injection_suspected: false } // the format a small model bends
           : honestAnswer({ system: "", user, tool: { name: "x", description: "", input_schema: {} }, maxTokens: 1 });
         if (!b.stream) return send({ model: b.model, message: { role: "assistant", content: JSON.stringify(answer) }, done: true, done_reason: "stop" });
         // like Ollama: one JSON object per line, a few characters each, then a final "done"
@@ -112,6 +112,18 @@ describe("local AI with Ollama", () => {
     const c = a.data.result.criteria[0];
     expect(c.rating).toBe(3);
     expect(c.evidence[0]).toMatchObject({ verified: true, approximate: true, quote: "7 years of experience building APIs in TypeScript and Node.js" });
+    expect(c.confidence).toBeGreaterThan(0.5); // 85 read as 85%
+    // your own rating: the score is worked out again; unknown requirements and ratings outside 0-4 are refused
+    const before = a.data.aiScore;
+    const set = await client.put(`/api/assessments/${st.id}/ratings`, { ratings: { [c.id]: 4 } });
+    expect(set.status).toBe(200);
+    expect(set.data.score).toBe(100);
+    expect(set.data.score).not.toBe(before);
+    const after = await client.get(`/api/assessments/${st.id}`);
+    expect(after.data.aiScore).toBe(100);
+    expect(after.data.result.criteria[0]).toMatchObject({ rating: 4, setByYou: true, aiRating: 3 });
+    expect((await client.put(`/api/assessments/${st.id}/ratings`, { ratings: { nope: 2 } })).status).toBe(400);
+    expect((await client.put(`/api/assessments/${st.id}/ratings`, { ratings: { [c.id]: 5 } })).status).toBe(400);
     // structured output: the tool's JSON schema is sent as Ollama's "format", temperature 0
     expect(ollama.chats[0].format).toMatchObject({ type: "object" });
     expect(ollama.chats[0].options.temperature).toBe(0);
