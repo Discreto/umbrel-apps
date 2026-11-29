@@ -10,7 +10,6 @@ import { scheduleJobFeed } from "./jobs/feed.js";
 import { defaultJobFetch } from "./jobs/sources.js";
 import { logError, logInfo } from "./security/log.js";
 import { defaultAiFactory } from "./settings.js";
-import { scheduleRetention } from "./retention.js";
 
 // New files readable by the app user only.
 process.umask(0o077);
@@ -55,7 +54,6 @@ async function boot(attempt = 1): Promise<void> {
       webDir,
     });
     handler = app;
-    scheduleRetention(() => db, config.DATA_DIR);
     scheduleJobFeed(() => db, { settingsKey: encryption, aiFactory: defaultAiFactory(encryption, config.AI_API_BASE), fetcher: defaultJobFetch });
     logInfo("ready");
   } catch (err) {

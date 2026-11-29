@@ -15,6 +15,7 @@ export type SecurityEventName =
   | "reauth_ok"
   | "assessment_adjusted"
   | "cv_copied"
+  | "cv_help"
   | "reauth_failed"
   | "settings_change"
   | "delete"

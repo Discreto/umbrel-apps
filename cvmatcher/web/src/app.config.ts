@@ -10,5 +10,5 @@ export const APP = {
   name: "CV Matcher",
   icon: iconUrl,
   /** Shown under the sign-in card. */
-  footnote: "CVs stay on your Umbrel. Only assessments are sent to Anthropic.",
+  footnote: "CVs stay on your Umbrel. With a local Ollama model, nothing leaves it.",
 };

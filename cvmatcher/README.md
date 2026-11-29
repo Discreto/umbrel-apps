@@ -1,30 +1,34 @@
 # CV Matcher
 
-Self-hosted CV screening for Umbrel (or any Docker host). Upload CVs to a job, and get an **AI draft score from 0 to 100** and an **AI confidence level**. **Every rating is backed by quotes that the app checks against the CV.** A person reviews each CV and signs off the decision.
+Self-hosted help for **your own CV**, on Umbrel (or any Docker host). Add the jobs you're interested in, upload your CV, and see how well it meets each job's requirements: an **AI score from 0 to 100** and a **confidence level**, where **every rating is backed by quotes that the app checks against your CV**. Then improve the CV for that job and prepare for the interview.
 
 ## How it works
 
-1. **Create a job.** Paste the posting and set the criteria: one checkable requirement each, with a weight from 1 to 5 and an optional *must-have* flag. "Suggest criteria" drafts them from the posting. You edit them before saving.
-2. **Upload CVs.** PDF with selectable text, Word .docx, or .txt, up to 16 MB each. Scanned image-only PDFs give no text (there's no OCR), and they're flagged.
-3. **Run the assessment.** The AI rates each criterion from 0 to 4 and must quote the CV word for word. The app then:
-   - checks every quote against the CV text (case, spacing and punctuation are ignored; every letter and digit must match in order);
-   - **sets any rating with no quote found in the CV to 0**, and shows the discarded quotes struck through;
+1. **Add a job.** Paste the posting and set the requirements: one checkable requirement each, with a weight from 1 to 5 and an optional *must-have* flag. "Suggest criteria" drafts them from the posting, or upload a requirements file. You edit them before saving.
+2. **Upload your CV.** PDF with selectable text, Word .docx, or .txt, up to 16 MB. Scanned image-only PDFs give no text (there's no OCR), and they're flagged. A CV uploaded once can be added to other jobs.
+3. **Assess.** The AI rates each requirement from 0 to 4 and must quote the CV. The app then:
+   - checks every quote against the CV text (exact, near-exact or a matching sentence for local models; anything else is discarded and shown struck through);
+   - **sets any rating with no quote found in the CV to 0**;
    - **calculates the score itself**: `100 × Σ(weight × rating/4) / Σ weight`. The AI's own opinion of the total is never used;
-   - **calculates confidence** from the AI's per-criterion confidence × the share of its quotes found in the CV × how much text the CV had. It is capped at 30 when the CV seems to contain instructions aimed at the AI. High ≥ 75, Medium ≥ 50, otherwise Low;
-   - flags missing must-haves, skipped criteria, short or truncated CVs and suspected prompt injection.
-4. **A human signs off.** The reviewer sees each quote highlighted in the CV text, then chooses a decision (advance, hold, needs info, do not advance) and a final score. They must confirm they read the CV. If they change the score, they must give a reason. Their name and the time are recorded, and the record locks. Until then, every assessment shows "Awaiting human review".
+   - **calculates confidence** from the AI's own certainty × the share of its quotes found × how much text the CV had, capped at 30 when the CV seems to contain instructions aimed at the AI;
+   - flags missing must-haves, skipped requirements and short or truncated CVs.
+   If the AI missed or misjudged something, set **your own rating** per requirement and the score is worked out again.
+4. **Improve** (per CV and job):
+   - **Keyword check**, instant and without AI: the job's most important terms and whether your CV uses them, plus basic checks (length, sections, contact details, results in numbers).
+   - **CV tips** (AI): concrete rewording in the job's terms, based only on what your CV already says. A "Now:" passage is only shown when it is really in your CV. Things the job asks that your CV doesn't show are marked "Add, only if true".
+   - **Interview preparation** (AI): likely questions, why they'd ask them, talking points from your CV and questions you can ask them.
 
-E-mail addresses and phone numbers are masked before the CV is sent to the AI. The prompt tells the model to ignore name, age, gender, nationality, religion, health, family status and other protected characteristics.
+E-mail addresses and phone numbers are masked before the CV is sent to the AI.
 
 ## Job feed
 
-CV Matcher can also look for jobs for the CVs you uploaded. It searches fantastic.jobs (API key; jobs from 200,000+ company career pages, optionally LinkedIn and other job boards), Arbeitnow and Remotive with the titles of your jobs plus your own search words, in the countries you pick, scores the most promising postings against each CV with the AI, and shows only matches with a score of 75 or more and 75% confidence or more. Set the job sites, location, a daily limit on AI calls and an optional daily run in Settings → Job feed.
+CV Matcher can also look for jobs for your CVs. It searches fantastic.jobs (API key; jobs from 200,000+ company career pages, optionally LinkedIn and other job boards), Arbeitnow and Remotive with the titles of your jobs plus your own search words, in the countries you pick, scores the most promising postings against each CV with the AI, and shows only matches with a score of 75 or more and 75% confidence or more. Set it up in Settings → Job feed.
 
-## Privacy: read this before using it on real candidates
+## AI and privacy
 
-- Each assessment sends the CV text (with contact details masked) and the criteria to **Anthropic's API**. You add your own key in Settings, where it is stored encrypted.
-- CVs are personal data. Tell candidates you use this tool, have a lawful basis, and have a data processing agreement with Anthropic. Set a retention period in Settings (default: 180 days).
-- Under the **EU AI Act**, AI used to screen job applications is a high-risk use. The human sign-off is built in, but meaningful oversight is up to the people using it.
+- **Ollama (local, free):** install Ollama from the Umbrel App Store and pick it in Settings → AI. Your CV never leaves your Umbrel. On a CPU it takes several minutes per run; runs happen in the background, one at a time.
+- **Anthropic (cloud):** faster and more accurate. Each run sends the CV text (contact details masked) and the job to Anthropic's API. Your key is stored encrypted.
+- Settings → Your data lets you export everything or delete it all.
 
 ## Install
 
@@ -49,9 +53,9 @@ git config core.hooksPath .githooks   # gitleaks + type check before each commit
 
 ## Release
 
-1. Bump `version` in `umbrel-apps-cvmatcher/umbrel-app.yml` (and `package.json`), add the release to `web/src/lib/changelog.ts` and `CHANGELOG.md`.
+1. Bump `version` in `package.json` (the image tag comes from it), add the release to `web/src/lib/changelog.ts` and `CHANGELOG.md`.
 2. Push to `main`. `.github/workflows/build-cvmatcher.yml` at the repository root tests, scans, builds amd64 and arm64, pushes `ghcr.io/discreto/cvmatcher:<version>`, signs it and prints the `tag@digest` in the run summary.
-3. Pin it: `scripts/pin-images.sh ghcr.io/discreto/cvmatcher <version> <digest>` writes it into both compose files. Commit that.
+3. Pin it: `scripts/pin-images.sh ghcr.io/discreto/cvmatcher <version> <digest>` writes it into both compose files. Bump `version` and `releaseNotes` in `umbrel-apps-cvmatcher/umbrel-app.yml` in the same commit.
 
 ## Look and feel
 

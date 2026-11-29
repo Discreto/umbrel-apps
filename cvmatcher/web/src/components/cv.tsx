@@ -4,22 +4,10 @@ import { useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-export const DECISION_LABELS: Record<string, string> = {
-  advance: "Advance to next round",
-  hold: "On hold",
-  needs_info: "Needs more information",
-  reject: "Do not advance",
-};
-
 /** 0–100 score as a coloured pill: green from 70, amber from 45, red below. */
 export function ScoreBadge({ score, className }: { score: number; className?: string }) {
   const tone = score >= 70 ? "bg-positive/10 text-positive" : score >= 45 ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-negative/10 text-negative";
   return <span className={cn("inline-flex min-w-9 items-center justify-center rounded-full px-2 py-0.5 text-sm font-medium tabular-nums", tone, className)}>{score}</span>;
-}
-
-export function StatusBadge({ status }: { status: "ai_draft" | "signed_off" }) {
-  // assessments are a check for yourself; only older ones that were signed off show a badge
-  return status === "signed_off" ? <Badge className="bg-positive/10 text-positive">Signed off</Badge> : null;
 }
 
 export function ConfidenceBadge({ label }: { label: string }) {

@@ -3,6 +3,17 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.7.0", date: "2026-11-29", title: "Improve your CV for a job",
+    summary: "A new Improve page per CV and job: a keyword check, CV tips and interview preparation. And things meant for screening other people are gone.",
+    items: [
+      "Improve (on a job's CV list): see which of the job's key terms your CV uses, plus basic checks like length, sections and results in numbers. Instant, no AI.",
+      "CV tips: concrete rewording in the job's own terms, only from what your CV already says. Things the job asks that your CV doesn't show are marked \"Add, only if true\".",
+      "Interview preparation: likely questions, why they'd ask them, what from your CV to bring up, and questions you can ask them.",
+      "With a local model these run in the background, like assessments; you can leave the page.",
+      "Removed, because this is for your own CV: automatic deletion of old CVs, the decision/sign-off leftovers and the CSV export per job. Export everything and delete all stay in Settings.",
+    ],
+  },
+  {
     version: "1.6.0", date: "2026-11-29", title: "Jobs from fantastic.jobs",
     summary: "The job feed now uses fantastic.jobs (jobs from 200,000+ company career pages) next to Arbeitnow and Remotive; Adzuna and Jooble are gone.",
     items: [

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.0 (2026-11-29)
+
+- Improve page per CV + job: keyword check (no AI, no regex on untrusted text), CV tips and interview
+  preparation (AI, zod-validated; tip passages only kept when found in the CV). Stored in cv_insights
+  (migration 3), deleted with the CV and by delete-all, in the full export. Local runs in the background,
+  one at a time together with assessments.
+- Removed: retention job and setting, sign-off route and decision UI, CSV export per job. Own-CV wording.
+
 ## 1.6.0 (2026-11-29)
 
 - Job source fantastic.jobs (GET https://data.fantastic.jobs/v1/active-ats, optionally active-jb;

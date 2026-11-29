@@ -10,24 +10,25 @@ import { Router, useNav, type View } from "./lib/router";
 import { ThemeProvider } from "./lib/theme";
 import { ToastProvider } from "./lib/toast";
 import Assessment from "./views/Assessment";
+import Improve from "./views/Improve";
 import Feed from "./views/Feed";
 import Job from "./views/Job";
 import Jobs from "./views/Jobs";
 import Settings from "./views/Settings";
 
 const NAV: NavEntry[] = [{ id: "jobs", label: "Jobs", icon: BriefcaseBusiness }, { id: "feed", label: "Job feed", icon: Radar }];
-const TITLES: Record<string, string> = { jobs: "Jobs", job: "Job", assessment: "Assessment", feed: "Job feed", settings: "Settings", whatsnew: "What's new" };
-const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { jobs: Jobs, job: Job, assessment: Assessment, feed: Feed, settings: Settings, whatsnew: WhatsNewPage };
+const TITLES: Record<string, string> = { jobs: "Jobs", job: "Job", assessment: "Assessment", improve: "Improve", feed: "Job feed", settings: "Settings", whatsnew: "What's new" };
+const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { jobs: Jobs, job: Job, assessment: Assessment, improve: Improve, feed: Feed, settings: Settings, whatsnew: WhatsNewPage };
 
 function Shell() {
   const { view, id, go, nonce } = useNav();
   const { signOut } = useAuth();
   const { crumbs } = useCrumbState();
   const Screen = SCREENS[view];
-  return <AppShell nav={NAV} view={view} go={go} titles={TITLES} crumbs={view === "job" || view === "assessment" ? crumbs ?? [] : undefined}
-    activeNav={view === "job" || view === "assessment" ? "jobs" : undefined} onSignOut={() => void signOut()}
+  return <AppShell nav={NAV} view={view} go={go} titles={TITLES} crumbs={view === "job" || view === "assessment" || view === "improve" ? crumbs ?? [] : undefined}
+    activeNav={view === "job" || view === "assessment" || view === "improve" ? "jobs" : undefined} onSignOut={() => void signOut()}
     sidebar={{ label: "Jobs", render: (close) => <JobsSidebar onNavigate={close} /> }}
-    banner={view === "settings" || view === "whatsnew" || view === "feed" ? undefined : <Notice className="mb-6">AI scores are drafts based only on quotes from the CV. A person reviews every CV and signs off every decision.</Notice>}>
+    banner={view === "settings" || view === "whatsnew" || view === "feed" ? undefined : <Notice className="mb-6">AI scores and tips are suggestions based only on what your CV says. Check them before you use them.</Notice>}>
     <Screen key={`${view}-${id}-${nonce}`} id={id} />
   </AppShell>;
 }

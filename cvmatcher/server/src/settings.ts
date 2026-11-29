@@ -4,7 +4,6 @@ import { DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, OllamaClient } from "./ai/ollama.j
 import { decrypt, encrypt } from "./security/crypto.js";
 import { HttpError } from "./security/http.js";
 
-export const DEFAULT_RETENTION_DAYS = 180;
 
 export type AiProvider = "anthropic" | "ollama";
 export interface AppSettings {
@@ -15,7 +14,6 @@ export interface AppSettings {
   aiKeySet: boolean;
   aiKeyHint: string | null;
   model: string;
-  retentionDays: number;
 }
 
 export function readSettings(db: DB): AppSettings {
@@ -28,7 +26,6 @@ export function readSettings(db: DB): AppSettings {
     aiKeySet: !!getSetting(db, "ai_api_key"),
     aiKeyHint: hint,
     model: getSetting(db, "ai_model")?.value ?? DEFAULT_MODEL,
-    retentionDays: Number(getSetting(db, "retention_days")?.value ?? DEFAULT_RETENTION_DAYS),
   };
 }
 
@@ -59,10 +56,6 @@ export function saveOllama(db: DB, url: string, model: string, useGpu = false): 
 
 export function useAnthropic(db: DB): void {
   setSetting(db, "ai_provider", "anthropic");
-}
-
-export function saveRetention(db: DB, days: number): void {
-  setSetting(db, "retention_days", String(days));
 }
 
 export type AiFactory = (db: DB) => AiClient;

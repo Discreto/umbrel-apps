@@ -5,7 +5,6 @@ import { PUBLIC_API_ROUTES } from "../server/src/security/auth.js";
 import { checkPasswordPolicy } from "../server/src/security/passwords.js";
 import { safePath } from "../server/src/security/uploads.js";
 import { redact } from "../server/src/security/log.js";
-import { csvCell } from "../server/src/csv.js";
 import { Client, fixture, PASSWORD, setUp, startApp, type TestApp } from "./helpers.js";
 
 const ID = "00000000-0000-4000-8000-000000000000";
@@ -30,24 +29,23 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["POST", `/api/jobs/${ID}/requirements-file`],
   ["GET", `/api/jobs/${ID}/other-cvs`],
   ["POST", `/api/jobs/${ID}/candidates/from`],
-  ["GET", `/api/jobs/${ID}/export.csv`],
   ["GET", `/api/candidates/${ID}`],
   ["GET", `/api/candidates/${ID}/file`],
   ["DELETE", `/api/candidates/${ID}`],
   ["POST", `/api/candidates/${ID}/assess`],
   ["GET", `/api/assessments/${ID}`],
-  ["POST", `/api/assessments/${ID}/sign-off`],
   ["PUT", `/api/assessments/${ID}/ratings`],
   ["GET", "/api/settings"],
   ["PUT", "/api/settings/ai"],
   ["DELETE", "/api/settings/ai-key"],
   ["POST", "/api/settings/ai/test"],
-  ["PUT", "/api/settings/retention"],
   ["POST", "/api/settings/ollama/models"],
   ["POST", "/api/settings/ollama/pull"],
   ["GET", "/api/settings/ollama/pull"],
   ["PUT", "/api/settings/ai/ollama"],
   ["GET", `/api/candidates/${ID}/assess-status`],
+  ["GET", `/api/candidates/${ID}/improve`],
+  ["POST", `/api/candidates/${ID}/improve/tips`],
   ["GET", "/api/security/events"],
   ["GET", "/api/export/all"],
   ["POST", "/api/data/delete-all"],
@@ -333,20 +331,6 @@ describe("headers", () => {
 });
 
 describe("exports and logging", () => {
-  it("a CSV export cell starting with = comes out escaped", async () => {
-    expect(csvCell("=HYPERLINK(\"http://x\")")).toBe("\"'=HYPERLINK(\"\"http://x\"\")\"");
-    expect(csvCell("+1")).toBe("'+1");
-    expect(csvCell("@SUM(A1)")).toBe("'@SUM(A1)");
-    expect(csvCell("\tx")).toBe("'\tx");
-    const { client } = await setUp(app);
-    const job = await client.post("/api/jobs", { title: "Dev" });
-    await client.upload(job.data.id, fixture("cv-example.txt"), "cv.txt", "=cmd|' /C calc'!A0");
-    const csv = await client.get(`/api/jobs/${job.data.id}/export.csv`);
-    expect(csv.status).toBe(200);
-    expect(csv.text).toContain("\n'=cmd|' /C calc'!A0,");
-    expect(csv.text).not.toMatch(/(^|,)=cmd/m);
-  });
-
   it("redacts secrets and personal data from logs and escapes CR/LF", () => {
     const out = redact({ password: "hunter2", apiKey: "sk-x", label: "Jane", cvText: "...", note: "a\nb", candidateId: "id-1" }) as Record<string, unknown>;
     expect(out.password).toBe("[redacted]");

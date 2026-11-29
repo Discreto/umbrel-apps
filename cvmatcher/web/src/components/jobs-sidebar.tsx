@@ -23,7 +23,7 @@ export function JobsSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const open = (path: string) => () => { go(path); onNavigate?.(); };
   return <div className="jobs-sidebar flex flex-col gap-4">
     <div className="px-1">
-      <div className="text-sm text-muted-foreground">CVs to screen</div>
+      <div className="text-sm text-muted-foreground">CVs</div>
       <div className="text-2xl font-medium tabular-nums">{cvs}</div>
     </div>
     <button onClick={open("jobs")} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground"><Plus className="size-4" />New job</button>

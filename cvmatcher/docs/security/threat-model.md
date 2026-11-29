@@ -6,7 +6,7 @@ These three facts drive most of the design.
 
 **Assets:** candidate CVs and derived text; assessments and human decisions; the account password and sessions; the Anthropic API key; the app secret key.
 
-**Actors:** the owner/reviewer (trusted, signed in); other devices on the LAN or Tor (untrusted); other containers on Umbrel's Docker network (untrusted, U-10); candidates (untrusted: they write the CV); the AI model (untrusted output, L-01); Anthropic (data processor).
+**Actors:** the owner/reviewer (trusted, signed in); other devices on the LAN or Tor (untrusted); other containers on Umbrel's Docker network (untrusted, U-10); CV and posting text (untrusted: it may contain instructions aimed at the AI); the AI model (untrusted output, L-01); Anthropic (data processor).
 
 **Trust boundaries:** browser ↔ app (app auth + CSRF + headers) · Umbrel app proxy ↔ app (Umbrel login is a second layer only, U-06) · uploaded file ↔ parser · CV text ↔ AI prompt · AI output ↔ database and UI · app ↔ api.anthropic.com · container ↔ host.
 
@@ -56,22 +56,28 @@ These three facts drive most of the design.
   - The fixed API host is not user-configurable, so there's no SSRF surface. TLS verification is on, with a timeout and a response size cap.
   - Rate limit of 60 AI calls per hour.
 
-## 5. Human review and sign-off
+## 5. Your own ratings and Improve (CV tips, interview preparation, keyword check)
 
-- **Entry points:** `POST /api/assessments/:id/sign-off`.
-- **Abuse cases:** a decision made by the AI alone; an untraceable score change; later tampering with a decision.
+The app is for checking and improving your own CV. Old assessments may still carry a sign-off from earlier versions; they stay readable but can't be changed.
+
+- **Entry points:** `PUT /api/assessments/:id/ratings`, `GET /api/candidates/:id/improve`, `POST /api/candidates/:id/improve/:kind` (`tips` or `interview`).
+- **Trust boundaries:** browser → app (session + CSRF); app → AI (CV text, job posting); AI output → database → browser.
+- **Data touched:** CV text, job posting and requirements; results stored in `cv_insights` (one row per CV and kind, replaced on each run, deleted with the CV and by delete-all, included in the full export).
+- **Abuse cases:** the AI invents experience or quotes; instructions hidden in a posting or CV steer the AI; output with HTML/script; unknown kinds or IDs; a flood of AI runs; a local model run pile-up.
 - **Mitigations:**
-  - Every assessment starts as `ai_draft` and is shown as "Awaiting human review".
-  - Signing off requires the reviewer to tick that they read the CV and checked the evidence. For flagged CVs they must also confirm they checked for injection.
-  - Changing the score requires a written reason of at least 10 characters.
-  - The reviewer's name and the time are recorded, and the record locks (`WHERE status='ai_draft'`).
-  - Exports show the AI draft and the human decision side by side.
+  - The prompts forbid inventing experience; things the CV doesn't show are labelled "Add, only if true". A "current" passage is only kept when it is found in the CV (exact or near-exact) and is then shown as the CV's own text.
+  - CV and posting are passed as delimited untrusted data; contact details are masked; no tools the model can call.
+  - Output is zod-validated and length-capped; rendered as text only (React escaping).
+  - `kind` is an allowlist (anything else → 404); IDs go through `idParam`; the AI rate limit applies.
+  - The keyword check runs without AI, without regex on untrusted text, and on capped input lengths.
+  - Local (Ollama) runs happen in the background, one at a time across assessments and Improve (409 while busy).
+  - Each run is logged as `cv_help` (CV id, kind, model; no content).
 
-## 6. Export, delete and retention
+## 6. Export and delete
 
-- **Entry points:** `/api/jobs/:id/export.csv`, `/api/export/all`, `/api/data/delete-all`, `DELETE /api/candidates/:id`, the daily retention job.
-- **Abuse cases:** a stolen session bulk-exports all CVs; spreadsheet formula injection from CV-derived text; data kept forever.
-- **Mitigations:** re-authentication and rate limits on exports. CSV cells starting with `= + - @`, tab or CR are prefixed with `'`. Exports and deletions are logged as security events. Retention defaults to 180 days and deletes candidates, files and assessments. Delete-all needs re-authentication plus typing "DELETE".
+- **Entry points:** `/api/export/all`, `/api/data/delete-all`, `DELETE /api/candidates/:id`.
+- **Abuse cases:** a stolen session bulk-exports all CVs.
+- **Mitigations:** re-authentication and rate limits on exports. Exports and deletions are logged as security events. Delete-all needs re-authentication plus typing "DELETE". There is no automatic deletion: it is your own CV, kept until you delete it.
 
 ## 7. Settings and the API key
 
@@ -90,7 +96,7 @@ These three facts drive most of the design.
 
 ## Residual risks (accepted, for a human to judge)
 
-- **Anthropic sees CV text.** This is disclosed in Settings and the app description. For EU candidates, the owner needs a lawful basis, a privacy notice to candidates, and a data processing agreement with Anthropic. Under the EU AI Act, AI for screening job applicants is a **high-risk** use (Annex III). That brings obligations for the deployer, including human oversight, which the sign-off flow supports but cannot guarantee.
+- **Anthropic sees CV text.** This is disclosed in Settings and the app description. For EU candidates, the owner needs a lawful basis, a privacy notice to candidates, and a data processing agreement with Anthropic. Under the EU AI Act, AI for screening job applicants is a **high-risk** use (Annex III). CV Matcher is now meant for checking your own CV, not for screening other people.
 - **Quote verification proves a quote *exists* in the CV, not that it *supports* the rating.** The reviewer must judge relevance. The UI highlights every quote in the CV for that reason.
 - **Injection detection is heuristic.** A subtle injection can still bias ratings. The evidence rule limits the damage, because invented evidence can't raise the score.
 - **Scanned (image-only) PDFs give no text**, and are flagged "short CV". There is no OCR.

@@ -1,11 +1,10 @@
-/** One AI draft: score, confidence, flags, each criterion with its quotes next to the highlighted CV,
- *  and, for older assessments, the decision that was signed off. */
-import { Download, FileCheck2 } from "lucide-react";
+/** One AI draft: score, confidence, flags, and each requirement with its quotes next to the highlighted CV. */
+import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ConfidenceBadge, CvText, DECISION_LABELS, Rating, ScoreBadge, showQuote, StatusBadge, type Evidence } from "@/components/cv";
+import { ConfidenceBadge, CvText, Rating, ScoreBadge, showQuote, type Evidence } from "@/components/cv";
 import { api, errorText } from "@/lib/api";
 import { notify } from "@/lib/toast";
 import { useCrumbs } from "@/lib/crumbs";
@@ -59,7 +58,7 @@ export default function Assessment({ id }: { id: string }) {
   const r = a.result, b = r.confidenceBreakdown;
 
   return <>
-    <PageHeader title={<span className="flex flex-wrap items-center gap-3">{a.candidate.label}<StatusBadge status={a.status} /></span>}
+    <PageHeader title={a.candidate.label}
       description={<>How this CV meets the requirements of {a.job.title}. Checked {fmtDate(a.createdAt)} with {a.model}.</>}
       action={<Button variant="outline" asChild><a href={`/api/candidates/${a.candidate.id}/file`}><Download />Original CV</a></Button>} />
     <div className="flex flex-col gap-4">
@@ -67,7 +66,7 @@ export default function Assessment({ id }: { id: string }) {
         <Stat label="Match score" value={<span className="flex items-baseline gap-2"><ScoreBadge score={a.aiScore} className="text-xl" /><span className="text-base text-muted-foreground">/ 100</span></span>}
           hint="Weighted average of the ratings below. Ratings without evidence found in the CV count as 0." />
         <Stat label="AI confidence" value={<span className="flex items-center gap-2">{a.aiConfidence}%<ConfidenceBadge label={a.confidenceLabel} /></span>}
-          hint={<>How sure the draft is, not how good the candidate is: {pct(b.aiSelfReported)} own certainty × {pct(b.evidenceVerified)} quotes found ({r.quotesVerified}/{r.quotesClaimed}) × {pct(b.textQuality)} text readable{b.injectionCap ? ", capped at 30% because of a possible manipulation attempt" : ""}.</>} />
+          hint={<>How sure the draft is, not how good the CV is: {pct(b.aiSelfReported)} own certainty × {pct(b.evidenceVerified)} quotes found ({r.quotesVerified}/{r.quotesClaimed}) × {pct(b.textQuality)} text readable{b.injectionCap ? ", capped at 30% because of a possible manipulation attempt" : ""}.</>} />
         <Stat label="Requirements met" value={<span className="flex items-baseline gap-2">{r.criteria.filter((c) => c.rating >= 3).length}<span className="text-base text-muted-foreground">of {r.criteria.length}</span></span>}
           hint={(() => { const must = r.criteria.filter((c) => c.mustHave); const ok = must.filter((c) => c.rating >= 3).length;
             return must.length ? `Must-haves: ${ok} of ${must.length} clearly shown. Partly met: ${r.criteria.filter((c) => c.rating === 2).length}.` : `Partly met: ${r.criteria.filter((c) => c.rating === 2).length}. Rating 3 or 4 counts as met.`; })()} />
@@ -100,7 +99,7 @@ export default function Assessment({ id }: { id: string }) {
               <span className={cn("ml-1 text-xs", e.verified ? "text-positive" : "text-negative")}>{!e.verified ? "not in CV, ignored" : e.approximate ? "close match in CV" : "found in CV"}</span>
             </li>)}</ul>}
             {c.rationale && <p className="mt-2 text-xs text-muted-foreground whitespace-pre-wrap">{c.rationale}</p>}
-            {a.status === "ai_draft" && <YourRating assessmentId={a.id} c={c} onSaved={load} />}
+            {<YourRating assessmentId={a.id} c={c} onSaved={load} />}
           </div>)}
         </Section>
         <Section title="CV text" description={<>Quotes the AI relied on are highlighted. Read from {a.candidate.fileName}.</>} className="xl:sticky xl:top-20">
@@ -108,18 +107,7 @@ export default function Assessment({ id }: { id: string }) {
         </Section>
       </div>
 
-      {a.status === "signed_off" && <Decision a={a} />}
     </div>
   </>;
 }
 
-function Decision({ a }: { a: Detail }) {
-  return <Section title={<><FileCheck2 className="size-4" />Your decision</>} description={`Signed off by ${a.reviewedBy} on ${fmtDate(a.reviewedAt)}. This record can't be changed; run a new assessment if needed.`}>
-    <div className="flex flex-col gap-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{DECISION_LABELS[a.decision ?? ""] ?? a.decision}</span><span className="text-muted-foreground">· final score</span><ScoreBadge score={a.finalScore ?? 0} />
-        {a.finalScore !== a.aiScore && <span className="text-muted-foreground">(AI draft was {a.aiScore})</span>}</div>
-      {a.overrideReason && <div><div className="text-xs font-medium text-muted-foreground">Reason for changing the score</div><p className="whitespace-pre-wrap">{a.overrideReason}</p></div>}
-      {a.reviewNotes && <div><div className="text-xs font-medium text-muted-foreground">Notes</div><p className="whitespace-pre-wrap">{a.reviewNotes}</p></div>}
-    </div>
-  </Section>;
-}

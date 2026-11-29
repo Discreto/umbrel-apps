@@ -6,26 +6,26 @@ category: ai
 name: CV Matcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
 version: "1.6.0"
-tagline: Check how well a CV meets your requirements, with quotes as evidence
+tagline: Check how well your CV meets a job's requirements, and improve it
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
-  To run assessments, pick an AI provider in Settings: an Anthropic API key (each assessment sends the CV text and the job criteria to Anthropic), or a local model with the Ollama app from the Umbrel App Store, so nothing leaves your Umbrel (slower on a CPU).
+  To use the AI, pick a provider in Settings: a local model with the Ollama app from the Umbrel App Store, so nothing leaves your Umbrel (slower on a CPU), or an Anthropic API key (each run sends the CV text and the job to Anthropic).
 
 
-  CV Matcher helps you screen applications against the criteria from a job posting. Upload CVs (PDF, Word or plain text) to a job, and the AI rates each criterion from 0 to 4 with quotes copied from the CV.
-  The app checks every quote against the CV text. A rating whose quotes aren't in the CV counts as 0, so every score is backed by something the candidate actually wrote.
+  CV Matcher helps you check your own CV against the jobs you're interested in. Add a job, upload your CV (PDF, Word or plain text), and the AI rates each requirement from 0 to 4 with quotes copied from the CV.
+  The app checks every quote against the CV text. A rating whose quotes aren't in the CV counts as 0, so every score is backed by something your CV actually says.
 
 
-  - A score from 0 to 100, calculated by the app from the criterion ratings and your weights
+  - A score from 0 to 100, calculated by the app from the requirement ratings and your weights, and your own rating where the AI got it wrong
 
-  - A confidence level that combines the AI's own confidence, how many of its quotes were found, and how readable the CV was
+  - Improve: a keyword check, CV tips based only on what your CV says, and interview preparation
 
-  - Warnings when a CV seems to contain instructions aimed at the AI
+  - A job feed that finds postings matching your CV (fantastic.jobs, Arbeitnow, Remotive)
 
-  - Automatic deletion of old CVs after a period you choose, plus export and delete-all for data requests
+  - Export and delete-all for your data
 
 
-  AI scores are suggestions. They can be wrong: check the evidence yourself.
+  AI scores and tips are suggestions. They can be wrong: check them yourself.
 releaseNotes: >-
   The job feed now uses fantastic.jobs (jobs from 200,000+ company career pages, optionally LinkedIn
   and other job boards) next to Arbeitnow and Remotive. Add your fantastic.jobs API key in Settings →

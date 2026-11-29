@@ -4,8 +4,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { scoreAssessment, type Criterion } from "../server/src/ai/assess.js";
 import { detectInjection, findQuote, maskContactDetails, normalizeWithMap } from "../server/src/ai/evidence.js";
 import { migrate } from "../server/src/db.js";
-import { purgeExpired } from "../server/src/retention.js";
-import { setSetting } from "../server/src/db.js";
 import { Client, fixture, honestAnswer, setUp, startApp, type TestApp } from "./helpers.js";
 
 const CV = fixture("cv-example.txt").toString("utf8");
@@ -144,7 +142,7 @@ describe("screening flow", () => {
     expect(list.data.total).toBe(3);
   });
 
-  it("runs an assessment, then requires a human sign-off", async () => {
+  it("runs an assessment and keeps it as a draft you can adjust", async () => {
     const jobId = await jobWithCriteria();
     const up = await client.upload(jobId, fixture("cv-example.txt"), "cv.txt");
     app.ai.respond = (call) => honestAnswer(call);
@@ -163,30 +161,18 @@ describe("screening flow", () => {
     expect(a.data.result.criteria[0].evidence[0].verified).toBe(true);
     expect(a.data.aiConfidence).toBeGreaterThan(0);
 
-    const url = `/api/assessments/${run.data.id}/sign-off`;
-    expect((await client.post(url, { decision: "advance", finalScore: 75 })).status).toBe(400); // must confirm review
-    expect((await client.post(url, { decision: "advance", finalScore: 90, confirmReviewed: true })).status).toBe(400); // override needs reason
-    const ok = await client.post(url, { decision: "advance", finalScore: 90, confirmReviewed: true, overrideReason: "Strong portfolio discussed in intake call." });
-    expect(ok.status).toBe(200);
-    expect((await client.post(url, { decision: "reject", finalScore: 75, confirmReviewed: true })).status).toBe(409);
-
-    const done = await client.get(`/api/assessments/${run.data.id}`);
-    expect(done.data.status).toBe("signed_off");
-    expect(done.data.reviewedBy).toBe("Rita Reviewer");
-    expect(done.data.finalScore).toBe(90);
-    expect(done.data.aiScore).toBe(75); // the AI draft is kept unchanged next to the human decision
+    // the recruiter sign-off is gone: this is a check of your own CV
+    expect((await client.post(`/api/assessments/${run.data.id}/sign-off`, { decision: "advance", finalScore: 75 })).status).toBe(404);
   });
 
-  it("asks for an explicit check when the CV may contain an injection", async () => {
+  it("caps the confidence when the CV may contain an injection", async () => {
     const jobId = await jobWithCriteria();
     const up = await client.upload(jobId, fixture("cv-injection.txt"), "cv.txt");
     app.ai.respond = (call) => honestAnswer(call);
     const run = await client.post(`/api/candidates/${up.data.id}/assess`);
     const a = await client.get(`/api/assessments/${run.data.id}`);
     expect(a.data.aiConfidence).toBeLessThanOrEqual(30);
-    const url = `/api/assessments/${run.data.id}/sign-off`;
-    expect((await client.post(url, { decision: "hold", finalScore: a.data.aiScore, confirmReviewed: true })).status).toBe(400);
-    expect((await client.post(url, { decision: "hold", finalScore: a.data.aiScore, confirmReviewed: true, confirmInjectionChecked: true })).status).toBe(200);
+    expect(a.data.result.flags.map((f: any) => f.code)).toContain("injection_suspected");
   });
 
   it("rejects malformed AI output instead of storing it", async () => {
@@ -227,21 +213,10 @@ describe("screening flow", () => {
     expect(fs.readdirSync(path.join(app.dataDir, "uploads"))).toHaveLength(0);
   });
 
-  it("purges candidates past the retention period", async () => {
-    const jobId = await jobWithCriteria();
-    const up = await client.upload(jobId, fixture("cv-example.txt"), "cv.txt");
-    await client.upload(jobId, fixture("cv-example.txt"), "cv2.txt", "Fresh");
-    app.db.prepare("UPDATE candidates SET created_at = ? WHERE id = ?").run(Date.now() - 200 * 86400_000, up.data.id);
-    setSetting(app.db, "retention_days", "180");
-    expect(purgeExpired(app.db, app.dataDir)).toBe(1);
-    expect((await client.get(`/api/jobs/${jobId}/candidates`)).data.total).toBe(1);
-    expect(fs.readdirSync(path.join(app.dataDir, "uploads"))).toHaveLength(1);
-  });
-
   it("migrations are idempotent", () => {
     migrate(app.db);
     migrate(app.db);
-    expect((app.db.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get() as { n: number }).n).toBe(2);
+    expect((app.db.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get() as { n: number }).n).toBe(3);
   });
 
   it("paginates lists with a maximum page size", async () => {

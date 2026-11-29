@@ -19,7 +19,7 @@ function Setup({ onDone }: { onDone: (codes: string[]) => void }) {
   const [username, setUsername] = useState(""), [displayName, setDisplayName] = useState("");
   const [pw, setPw] = useState(""), [pw2, setPw2] = useState("");
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
-  return <AuthShell title="Create your account" subtitle="This account protects the CVs stored here, even when someone reaches the app without your Umbrel login. Your name is recorded on every decision you sign off.">
+  return <AuthShell title="Create your account" subtitle="This account protects the CVs stored here, even when someone reaches the app without your Umbrel login.">
     <form className="setup flex flex-col gap-4" onSubmit={async (e: FormEvent) => {
       e.preventDefault(); setErr("");
       if (pw !== pw2) return setErr("The two passwords don't match.");
@@ -28,7 +28,7 @@ function Setup({ onDone }: { onDone: (codes: string[]) => void }) {
       catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
     }}>
       <TextField label="Username" name="username" value={username} onChange={setUsername} autoComplete="username" autoFocus minLength={3} maxLength={64} />
-      <TextField label="Your name (shown as reviewer)" name="name" value={displayName} onChange={setDisplayName} autoComplete="name" maxLength={100} />
+      <TextField label="Your name" name="name" value={displayName} onChange={setDisplayName} autoComplete="name" maxLength={100} />
       <PasswordField label="Password" name="new-password" value={pw} onChange={setPw} autoComplete="new-password" minLength={12} />
       <PasswordField label="Password again" name="confirm-password" value={pw2} onChange={setPw2} autoComplete="new-password" />
       <p className="text-xs text-muted-foreground">At least 12 characters; a few words strung together is easy to remember and hard to guess. Any characters are fine.</p>

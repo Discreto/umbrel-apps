@@ -17,7 +17,7 @@ import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
 
-interface SettingsData { provider: "anthropic" | "ollama"; ollamaUrl: string; ollamaModel: string | null; ollamaUseGpu: boolean; aiKeySet: boolean; aiKeyHint: string | null; model: string; retentionDays: number; allowedModels: string[];
+interface SettingsData { provider: "anthropic" | "ollama"; ollamaUrl: string; ollamaModel: string | null; ollamaUseGpu: boolean; aiKeySet: boolean; aiKeyHint: string | null; model: string; allowedModels: string[];
   suggestedOllamaModels: { name: string; size: string; note: string }[] }
 interface SessionRow { current: boolean; createdAt: number; lastSeenAt: number; ip: string; userAgent: string }
 interface EventRow { ts: number; event: string; ip: string; requestId: string }
@@ -27,7 +27,7 @@ const EVENT_TEXT: Record<string, string> = {
   logout: "Signed out", logout_others: "Other devices signed out", password_change: "Password changed", recovery_used: "Password reset with a recovery code",
   recovery_failed: "Invalid recovery code", recovery_codes_regenerated: "New recovery codes made", reauth_ok: "Password confirmed", reauth_failed: "Password confirmation failed",
   settings_change: "Settings changed", export: "Data exported", delete: "Something deleted", delete_all: "All data deleted", retention_purge: "Old CVs removed automatically",
-  ai_assessment: "AI assessment run", ai_injection_suspected: "CV may contain instructions aimed at the AI", review_signed_off: "Decision signed off", assessment_adjusted: "Ratings set by you", cv_copied: "CV added from another job",
+  ai_assessment: "AI assessment run", ai_injection_suspected: "CV may contain instructions aimed at the AI", review_signed_off: "Decision signed off", assessment_adjusted: "Ratings set by you", cv_copied: "CV added from another job", cv_help: "CV tips or interview preparation made",
   csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused",
 };
 const device = (ua: string) => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Browser";
@@ -41,7 +41,6 @@ export default function Settings() {
     <PageHeader title="Settings" />
     <div className="flex flex-col gap-4">
       {s && <AiSettings s={s} reload={load} />}
-      {s && <Retention days={s.retentionDays} />}
       <JobFeedSettings />
       <SecuritySettings />
       <YourData />
@@ -184,19 +183,6 @@ function OllamaSettings({ s, reload }: { s: SettingsData; reload: () => Promise<
   </div>;
 }
 
-function Retention({ days: initial }: { days: number }) {
-  const [days, setDays] = useState(initial);
-  return <Section title="Keeping CVs" description="CVs are personal data: keep them only as long as the hiring round needs them. Candidates, their CVs and assessments older than this are deleted automatically every day. 0 keeps them until you delete them.">
-    <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => {
-      e.preventDefault();
-      try { await api("PUT", "/api/settings/retention", { days }); notify("Saved"); } catch (err) { notify(errorText(err), true); }
-    }}>
-      <Field label="Delete after (days)" className="w-48"><Input type="number" min={0} max={3650} value={days} onChange={(e) => setDays(Number(e.target.value))} required /></Field>
-      <Button type="submit">Save</Button>
-    </form>
-  </Section>;
-}
-
 const COUNTRIES: [string, string][] = ([["nl", "Netherlands"], ["pt", "Portugal"], ["be", "Belgium"], ["de", "Germany"], ["fr", "France"], ["es", "Spain"], ["it", "Italy"], ["at", "Austria"],
   ["ch", "Switzerland"], ["lu", "Luxembourg"], ["ie", "Ireland"], ["gb", "United Kingdom"], ["dk", "Denmark"], ["se", "Sweden"], ["no", "Norway"], ["fi", "Finland"], ["pl", "Poland"],
   ["cz", "Czech Republic"], ["hu", "Hungary"], ["ro", "Romania"], ["gr", "Greece"], ["us", "United States"], ["ca", "Canada"], ["mx", "Mexico"], ["br", "Brazil"], ["ar", "Argentina"],
@@ -334,7 +320,7 @@ function SecuritySettings() {
 function YourData() {
   const [confirm, setConfirm] = useState("");
   return <Section title="Your data" contentClassName="flex flex-col gap-4"
-    description="Export gives you everything stored about candidates as one JSON file, for example to answer a candidate's request for their data. Everything is stored in a SQLite database on your Umbrel, included in Umbrel backups.">
+    description="Export gives you everything CV Matcher holds (jobs, your CVs, assessments, job feed matches) as one JSON file. Everything is stored in a SQLite database on your Umbrel, included in Umbrel backups.">
     <div><Button onClick={() => void download("/api/export/all", "cv-matcher-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {
       e.preventDefault();

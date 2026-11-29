@@ -1,5 +1,5 @@
 /** One job: title, posting and weighted criteria (with AI suggestions), then its CVs and their drafts. */
-import { ArrowDown, ArrowUp, Download, FileText, Loader2, Plus, Save, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, FileText, Lightbulb, Loader2, Plus, Save, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckRow, ConfirmButton, EmptyState, ErrorText, Field, Loading, Notice, PageHeader, Section, tableBox, tableHead } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScoreBadge } from "@/components/cv";
 import { SearchSelect } from "@/components/kit/multi-select";
 import { jobsChanged } from "@/components/jobs-sidebar";
-import { api, download, errorText, uploadCv, uploadRequirements } from "@/lib/api";
+import { api, errorText, uploadCv, uploadRequirements } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { dayLabel } from "@/lib/format";
 import { useNav } from "@/lib/router";
@@ -76,7 +76,6 @@ export default function Job({ id }: { id: string }) {
   return <>
     <PageHeader title={savedTitle} description="The criteria every CV for this job is checked against, and the CVs themselves."
       action={<>
-        <Button variant="outline" onClick={() => void download(`/api/jobs/${job.id}/export.csv`, "candidates.csv").catch((e) => notify(errorText(e), true))}><Download />Export CSV</Button>
         <ConfirmButton size="default" confirmText="Delete job and its CVs?" onConfirm={async () => {
           try { await api("DELETE", `/api/jobs/${job.id}`); jobsChanged(); notify("Job deleted"); go("jobs"); } catch (err) { notify(errorText(err), true); }
         }}><Trash2 />Delete job</ConfirmButton>
@@ -204,7 +203,7 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
   return <Section title="CVs" description="PDF (with selectable text), Word .docx or .txt, up to 16 MB. Scanned images can't be read.">
     <form className="flex flex-col gap-2 lg:flex-row" onSubmit={upload}>
       <Input ref={fileInput} type="file" className="lg:w-80" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" onChange={(e) => setFile(e.target.files?.[0] ?? null)} aria-label="CV file" />
-      <Input placeholder="Name or reference (defaults to the file name)" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} aria-label="Candidate label" />
+      <Input placeholder="Name for this CV, e.g. My CV 2026 (defaults to the file name)" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} aria-label="CV name" />
       <Button type="submit" className="shrink-0" disabled={!file || busy !== ""}>{busy === "upload" ? <Loader2 className="animate-spin" /> : <Upload />}{busy === "upload" ? "Reading CV…" : "Upload CV"}</Button>
     </form>
     {others.length > 0 && <div className="mt-2 flex flex-col gap-2 lg:flex-row lg:items-center">
@@ -234,6 +233,7 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
             <TableCell><div className="flex items-center justify-end gap-1">
               <Button size="sm" variant="outline" disabled={busy !== "" || !!elsewhere || !hasCriteria || unsaved} onClick={() => void assess(c)}>
                 {busy === c.id ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy === c.id ? (waited > 0 ? `Assessing… ${Math.floor(waited / 60)}:${String(waited % 60).padStart(2, "0")}` : "Assessing…") : c.latest ? "Re-assess" : "Assess"}</Button>
+              <Button size="sm" variant="outline" onClick={() => go(`improve/${c.id}`)} title="Keyword check, CV tips and interview preparation"><Lightbulb />Improve</Button>
               <ConfirmButton confirmText="Delete?" onConfirm={async () => {
                 try { await api("DELETE", `/api/candidates/${c.id}`); await load(); jobsChanged(); notify("CV deleted"); } catch (err) { notify(errorText(err), true); }
               }}>Delete</ConfirmButton>

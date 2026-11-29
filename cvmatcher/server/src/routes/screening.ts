@@ -5,7 +5,7 @@ import { tx, type DB } from "../db.js";
 import { adjustRatings, runAssessment, suggestCriteria, type AssessmentResult, type Criterion } from "../ai/assess.js";
 import { extractCvText, extractText } from "../cv/extract.js";
 import { requirementLines } from "../cv/requirements.js";
-import { toCsv } from "../csv.js";
+import { cvTips, interviewPrep, keywordCheck } from "../ai/improve.js";
 import { newId } from "../security/crypto.js";
 import { HttpError, badRequest, ctx, notFound } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
@@ -15,7 +15,6 @@ import { cleanFileName, detectCvType, removeUpload, storeUpload, uploadPath, MAX
 import type { AiFactory } from "../settings.js";
 import { idParam, pagination, parseBody } from "../validation.js";
 
-export const DECISIONS = ["advance", "hold", "needs_info", "reject"] as const;
 
 const criterionInput = z.object({
   text: z.string().trim().min(3).max(300),
@@ -136,7 +135,6 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   const r = Router();
   const uploadLimit = rateLimit("upload", 60, 10 * 60_000);
   const aiLimit = rateLimit("ai", 60, 60 * 60_000);
-  const exportLimit = rateLimit("export", 20, 10 * 60_000);
 
   // ---- Jobs
 
@@ -215,8 +213,11 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   // Background assessments with a local model (Ollama), by candidate id. Kept in memory: the page
   // asks for their state, also after you leave and come back.
   const localRuns = new Map<string, { status: "running" | "done" | "failed"; id?: string; error?: string; startedAt: number; label: string; jobId: string }>();
+  // CV tips and interview preparation with a local model, by `${candidateId}:${kind}`.
+  const helpRuns = new Map<string, { status: "running" | "done" | "failed"; error?: string; startedAt: number; label: string; jobId: string }>();
   const runningLocal = () => {
     for (const [candidateId, run] of localRuns) if (run.status === "running") return { candidateId, jobId: run.jobId, label: run.label, seconds: Math.round((Date.now() - run.startedAt) / 1000) };
+    for (const [key, run] of helpRuns) if (run.status === "running") return { candidateId: key.split(":")[0]!, jobId: run.jobId, label: run.label, seconds: Math.round((Date.now() - run.startedAt) / 1000) };
     return null;
   };
 
@@ -429,18 +430,6 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     });
   });
 
-  const signOff = z
-    .object({
-      decision: z.enum(DECISIONS),
-      finalScore: z.number().int().min(0).max(100),
-      overrideReason: z.string().trim().max(1000).default(""),
-      notes: z.string().trim().max(4000).default(""),
-      confirmReviewed: z.literal(true),
-      confirmInjectionChecked: z.boolean().default(false),
-    })
-    .strict();
-
-  // The human decision. Required for every assessment; locks it afterwards.
   // Your own rating per requirement, when the AI got it wrong. The score is worked out again.
   r.put("/assessments/:assessmentId/ratings", (req, res) => {
     const db = getDb();
@@ -457,65 +446,80 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     res.json({ ok: true, score: next.score });
   });
 
-  r.post("/assessments/:assessmentId/sign-off", (req, res) => {
-    const db = getDb();
-    const a = db.prepare("SELECT * FROM assessments WHERE id = ?").get(idParam(req, "assessmentId")) as AssessmentRow | undefined;
-    if (!a) throw notFound();
-    const body = parseBody(signOff, req.body);
-    if (a.status !== "ai_draft") throw new HttpError(409, "already_signed", "This assessment was already signed off.");
+  // ---- Improve: keyword check (no AI), CV tips and interview preparation (AI), for your own CV
+
+  const KINDS = ["tips", "interview"] as const;
+  type Kind = (typeof KINDS)[number];
+  const kindParam = (v: unknown): Kind => {
+    if (typeof v !== "string" || !(KINDS as readonly string[]).includes(v)) throw notFound();
+    return v as Kind;
+  };
+  /** Requirements the latest assessment didn't find clearly in the CV (rating below 3). */
+  const weakIds = (db: DB, candidateId: string): string[] => {
+    const a = latestAssessment(db, candidateId);
+    if (!a) return [];
     const result = JSON.parse(a.result_json) as AssessmentResult;
-    if (result.confidenceBreakdown.injectionCap && !body.confirmInjectionChecked) {
-      throw badRequest("This CV may contain text aimed at the AI. Confirm that you read the CV yourself.");
+    return result.criteria.filter((c) => c.rating < 3).map((c) => c.id);
+  };
+  const insights = (db: DB, candidateId: string) => {
+    const rows = db.prepare("SELECT kind, created_at, model, result_json FROM cv_insights WHERE candidate_id = ?").all(candidateId) as { kind: Kind; created_at: number; model: string; result_json: string }[];
+    const out: Record<string, unknown> = { tips: null, interview: null };
+    for (const row of rows) out[row.kind] = { createdAt: row.created_at, model: row.model, result: JSON.parse(row.result_json) };
+    return out;
+  };
+  const makeHelp = async (db: DB, ai: ReturnType<AiFactory>, c: CandidateRow, kind: Kind, log: ReturnType<typeof ctx>) => {
+    const job = getJob(db, c.job_id);
+    const criteria = getCriteria(db, job.id);
+    const weak = weakIds(db, c.id);
+    const result = kind === "tips" ? await cvTips(ai, criteria, job.posting_text, c.cv_text, weak) : await interviewPrep(ai, criteria, job.posting_text, c.cv_text, weak);
+    db.prepare(
+      `INSERT INTO cv_insights (candidate_id, kind, created_at, model, result_json) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (candidate_id, kind) DO UPDATE SET created_at = excluded.created_at, model = excluded.model, result_json = excluded.result_json`,
+    ).run(c.id, kind, Date.now(), ai.model, JSON.stringify(result));
+    logSecurityEvent(db, "cv_help", log, { candidateId: c.id, kind, model: ai.model });
+  };
+
+  r.get("/candidates/:candidateId/improve", (req, res) => {
+    const db = getDb();
+    const c = getCandidate(db, idParam(req, "candidateId"));
+    const job = getJob(db, c.job_id);
+    const criteria = getCriteria(db, job.id);
+    const latest = latestAssessment(db, c.id);
+    const status: Record<string, unknown> = {};
+    for (const k of KINDS) {
+      const run = helpRuns.get(`${c.id}:${k}`);
+      status[k] = run ? { status: run.status, error: run.error ?? null, seconds: Math.round((Date.now() - run.startedAt) / 1000) } : { status: "none" };
     }
-    if (body.finalScore !== a.ai_score && body.overrideReason.length < 10) {
-      throw badRequest("You changed the score. Please explain why (at least 10 characters).");
-    }
-    const reviewer = db.prepare("SELECT display_name FROM users WHERE id = ?").get(res.locals.userId) as { display_name: string };
-    const changed = db
-      .prepare(
-        `UPDATE assessments SET status = 'signed_off', final_score = ?, decision = ?, review_notes = ?, override_reason = ?, reviewed_by = ?, reviewed_at = ?
-         WHERE id = ? AND status = 'ai_draft'`,
-      )
-      .run(body.finalScore, body.decision, body.notes, body.overrideReason || null, reviewer.display_name, Date.now(), a.id);
-    if (Number(changed.changes) !== 1) throw new HttpError(409, "already_signed", "This assessment was already signed off.");
-    logSecurityEvent(db, "review_signed_off", ctx(req, res), { assessmentId: a.id, decision: body.decision, overridden: body.finalScore !== a.ai_score });
-    res.json({ ok: true });
+    res.json({
+      candidate: { id: c.id, label: c.label, fileName: c.original_name },
+      job: { id: job.id, title: job.title },
+      keywords: keywordCheck(job.posting_text, criteria, c.cv_text),
+      latest: assessmentSummary(latest),
+      insights: insights(db, c.id),
+      status,
+      localBusy: runningLocal(),
+    });
   });
 
-  // ---- Export (personal data, so the password is asked again)
-
-  r.get("/jobs/:jobId/export.csv", exportLimit, requireRecentAuth, (req, res) => {
+  r.post("/candidates/:candidateId/improve/:kind", aiLimit, async (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
-    const cands = db.prepare("SELECT id, label, original_name, created_at FROM candidates WHERE job_id = ? ORDER BY created_at").all(job.id) as {
-      id: string;
-      label: string;
-      original_name: string;
-      created_at: number;
-    }[];
-    const rows: unknown[][] = [
-      ["Candidate", "File", "Uploaded", "AI score (draft)", "AI confidence", "Status", "Final score", "Decision", "Reviewed by", "Reviewed at", "Override reason"],
-    ];
-    for (const c of cands) {
-      const a = latestAssessment(db, c.id);
-      rows.push([
-        c.label,
-        c.original_name,
-        new Date(c.created_at).toISOString(),
-        a?.ai_score ?? "",
-        a?.ai_confidence ?? "",
-        a ? (a.status === "signed_off" ? "Signed off by human" : "Awaiting human review") : "Not assessed",
-        a?.final_score ?? "",
-        a?.decision ?? "",
-        a?.reviewed_by ?? "",
-        a?.reviewed_at ? new Date(a.reviewed_at).toISOString() : "",
-        a?.override_reason ?? "",
-      ]);
+    const c = getCandidate(db, idParam(req, "candidateId"));
+    const kind = kindParam(req.params.kind);
+    const ai = aiFactory(db);
+    const log = ctx(req, res);
+    if (!ai.local) {
+      await makeHelp(db, ai, c, kind, log);
+      return res.status(201).json({ ok: true });
     }
-    logSecurityEvent(db, "export", ctx(req, res), { what: "job_csv", jobId: job.id, rows: cands.length });
-    res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", 'attachment; filename="candidates.csv"');
-    res.send("\ufeff" + toCsv(rows));
+    const busy = runningLocal();
+    if (busy) throw new HttpError(409, "conflict", `The local model is still busy with "${busy.label}". Try again when it's done.`);
+    const run: { status: "running" | "done" | "failed"; error?: string; startedAt: number; label: string; jobId: string } = { status: "running", startedAt: Date.now(), label: c.label, jobId: c.job_id };
+    helpRuns.set(`${c.id}:${kind}`, run);
+    makeHelp(db, ai, c, kind, log).then(
+      () => { run.status = "done"; },
+      (e) => { run.status = "failed"; run.error = e instanceof HttpError ? e.message : "The AI could not finish. Please try again."; },
+    );
+    res.status(202).json({ pending: true });
   });
 
   return r;

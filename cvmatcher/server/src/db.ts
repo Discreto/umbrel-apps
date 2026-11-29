@@ -136,6 +136,20 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       CREATE INDEX posting_matches_score ON posting_matches(candidate_id, score, confidence);
     `,
   },
+  {
+    // 1.7: saved AI help per CV and job (CV tips, interview preparation), latest one per kind
+    version: 3,
+    sql: `
+      CREATE TABLE cv_insights (
+        candidate_id TEXT NOT NULL REFERENCES candidates(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('tips', 'interview')),
+        created_at INTEGER NOT NULL,
+        model TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        PRIMARY KEY (candidate_id, kind)
+      );
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

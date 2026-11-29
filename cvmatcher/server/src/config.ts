@@ -2,7 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 
 // All deployment-time configuration. Product settings (API key, model,
-// retention) live in the database and are changed from the UI.
+// provider) live in the database and are changed from the UI.
 const schema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   HOST: z.string().min(1).max(255).default("0.0.0.0"),

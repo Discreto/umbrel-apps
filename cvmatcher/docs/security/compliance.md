@@ -9,7 +9,7 @@ Status as of 2026-11-28, version 1.0.0. Done = implemented and tested (test file
 | O-1 | Pin the Node base image digest: run `scripts/pin-base-image.sh` | A03-4 | Alexandre | The build machine could not reach Docker Hub. The Dockerfile has an all-zero placeholder, and CI (`scripts/check-pins.sh base`) refuses to build until it is replaced. |
 | O-2 | Replace `OWNER` with your GitHub user (manifest, both compose files), tag `v1.0.0`, and commit the digest CI prints (`scripts/pin-images.sh`) | U-03 | Alexandre | The image has not been built or published yet. The compose files carry placeholder digests on purpose, so nothing installs by accident. |
 | O-3 | Run `npm run lint:apps -- cv-matcher --check-images` in umbrel-apps | §12 | Alexandre | Running the downloaded linter was blocked in the build environment. The package was checked by hand against the umbrel-package-app skill instead. |
-| O-4 | Umbrel test on amd64 **and** arm64: install → first-run → upload → assess → sign off → restart → update → data persists. Also test with "Require Umbrel login" **off** | §12, U-06, baseline §10 | Alexandre | Needs real devices. The same flow (setup → upload → restart → data persists → setup locked, plus SIGTERM, degraded mode and file modes) was run against the production build with Node, without Docker. |
+| O-4 | Umbrel test on amd64 **and** arm64: install → first-run → upload → assess → improve → restart → update → data persists. Also test with "Require Umbrel login" **off** | §12, U-06, baseline §10 | Alexandre | Needs real devices. The same flow (setup → upload → restart → data persists → setup locked, plus SIGTERM, degraded mode and file modes) was run against the production build with Node, without Docker. |
 | O-5 | trivy image scan, `docker compose up` with `app/docker-compose.yml`, `curl -I` against the container | A03-3, U-01 | CI / Alexandre | No image could be built in the build environment (registry blocked). CI runs trivy on every PR and release. Headers were checked with `curl -I` against the Node build. |
 | O-6 | OWASP ZAP baseline scan against the running app, no High findings | §12, baseline §10 | Alexandre | Needs the running container. |
 | O-7 | Human review of auth, file handling, crypto, compose and manifest. Label the PR `security-review` | C-07 | A reviewer (not the author) | Required by policy. Can't be done by Claude. |
@@ -97,9 +97,9 @@ SQLite is Node's built-in `node:sqlite`, so there's no native dependency and the
 | A05-5 No unsafe deserialisation | Done | `JSON.parse` only. No `eval` or `new Function`. AI output validated with zod. |
 | A05-6 Uploads | Done | Tests: oversized → 413, wrong type → 415, zip bomb refused, "serves stored CVs only as downloads" |
 | A06-1 Threat note | Done | `threat-model.md` |
-| A06-2 Rate limits | Done | login 20/min, recover 5/15 min, setup 10/min, upload 60/10 min, AI 60/h, AI-key test 10/h, CSV export 20/10 min, full export 5/10 min |
+| A06-2 Rate limits | Done | login 20/min, recover 5/15 min, setup 10/min, upload 60/10 min, AI 60/h, AI-key test 10/h, full export 5/10 min |
 | A06-3 Resource limits | Done | Body 1 MB (JSON) / 16 MB (upload), pages max 100, AI timeout 120 s with a 2 MB response cap, PDF ≤ 40 pages, ≤ 60,000 characters. Test: "paginates lists with a maximum page size" |
-| A06-4 Re-auth for critical actions | Done | Password change (needs the current password), delete all, export all, CSV export, new recovery codes, AI key change. Test: "a critical action without a recent password returns 401 reauth" |
+| A06-4 Re-auth for critical actions | Done | Password change (needs the current password), delete all, export all, new recovery codes, AI key change. Test: "a critical action without a recent password returns 401 reauth" |
 | A07-1 First-run setup locks | Done | Test: "setup a second time returns 409" |
 | A07-2 Password policy | Done | 12–128 characters, common-password list, no composition rules. Test: "enforces the password policy" |
 | A07-3 Cookies and sessions | Done | Tests: cookie attributes, rotation at login, logout, idle expiry, password change rotation, "signs out other devices" |
@@ -123,7 +123,7 @@ SQLite is Node's built-in `node:sqlite`, so there's no native dependency and the
 | Rule | Status | Where |
 |---|---|---|
 | L-01 Output untrusted | Done | zod-validated. **Every quote is checked against the CV.** The score is recomputed by the app. Output is rendered as text. Tests: "sets a rating to 0 when the AI's evidence is not in the CV", "does not trust the AI for the score…", "rejects malformed AI output…" |
-| L-02 Prompt injection; least-privilege tools | Done | Delimited, neutralised CV. No callable tools. Pattern detection plus the model's own flag cap confidence at 30, and sign-off requires an extra confirmation. Tests: "detects text aimed at the AI…", "asks for an explicit check when the CV may contain an injection" |
+| L-02 Prompt injection; least-privilege tools | Done | Delimited, neutralised CV. No callable tools. Pattern detection plus the model's own flag cap confidence at 30. CV tips only show passages found in the CV. Tests: "detects text aimed at the AI…", "stores tips, shows a 'current' passage only when it's really in the CV…" |
 | L-03 No secrets in prompts; key from the UI, encrypted | Done | The key goes only in the `x-api-key` header. E-mail and phone numbers are masked before sending. |
 | L-04 Cost and rate limits; local models | Partly | Rate limits and a `max_tokens` cap are in place. Local models are not supported: Anthropic's API was chosen for quote accuracy. This is a deliberate trade-off, disclosed in Settings. |
 
@@ -133,7 +133,7 @@ SQLite is Node's built-in `node:sqlite`, so there's no native dependency and the
 |---|---|
 | `umask 077` | Done (`server/src/index.ts`). Files checked: 0600, directories 0700 |
 | Middleware order `requestId → securityHeaders → csrfGuard → requireSession → bodyLimit → routes → errorHandler` | Done (`server/src/app.ts`; `loadSession` only reads the cookie, before `requireSession`) |
-| CSV formula escaping | Done. Test: "a CSV export cell starting with = comes out escaped" |
+| CSV formula escaping | N/A: the CSV export was removed in 1.7.0 |
 | ReDoS: user patterns escaped | N/A: users can't enter regexes. The app's own patterns are bounded (`{0,40}`-style). |
 | `Object.hasOwn` for user keys | N/A: user-supplied keys are never used for lookups (zod strict objects, `Map` for AI ids) |
 | No inline `<script>` | Done (`web/index.html` loads one module file) |
