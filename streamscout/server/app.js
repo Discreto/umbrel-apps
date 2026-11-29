@@ -110,6 +110,11 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
         await core.checkOmdbKey(key);
         req.body = { ...req.body, omdbKey: key };
       }
+      if (typeof req.body.mdblistKey === "string" && req.body.mdblistKey.trim()) {
+        const key = SCHEMA.mdblistKey(req.body.mdblistKey);
+        await core.checkMdblistKey(key);
+        req.body = { ...req.body, mdblistKey: key };
+      }
       if (typeof req.body.saKey === "string" && req.body.saKey.trim()) {
         const key = SCHEMA.saKey(req.body.saKey);
         await core.checkSaKey(key);

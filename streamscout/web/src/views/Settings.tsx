@@ -44,6 +44,7 @@ function Preferences() {
   const [clearTmdb, setClearTmdb] = useState(false);
   const [omdb, setOmdb] = useState(""), [clearOmdb, setClearOmdb] = useState(false);
   const [saKey, setSaKey] = useState(""), [clearSa, setClearSa] = useState(false);
+  const [mdb, setMdb] = useState(""), [clearMdb, setClearMdb] = useState(false);
   const [all, setAll] = useState<ProviderInfo[] | null>(null);
   const [showChannels, setShowChannels] = useState(false);
   const [note, setNote] = useState("Loading the service list…");
@@ -72,9 +73,10 @@ function Preferences() {
     if (tmdb.trim()) payload.tmdbKey = tmdb.trim();
     if (omdb.trim()) payload.omdbKey = omdb.trim();
     if (saKey.trim()) payload.saKey = saKey.trim();
-    const clear = [clearTmdb && "tmdbKey", clearOmdb && "omdbKey", clearSa && "saKey"].filter(Boolean);
+    if (mdb.trim()) payload.mdblistKey = mdb.trim();
+    const clear = [clearTmdb && "tmdbKey", clearOmdb && "omdbKey", clearSa && "saKey", clearMdb && "mdblistKey"].filter(Boolean);
     if (clear.length) payload.clear = clear;
-    try { await save(payload); setTmdb(""); setOmdb(""); setSaKey(""); setClearTmdb(false); setClearOmdb(false); setClearSa(false); notify("Settings saved"); }
+    try { await save(payload); setTmdb(""); setOmdb(""); setSaKey(""); setMdb(""); setClearTmdb(false); setClearOmdb(false); setClearSa(false); setClearMdb(false); notify("Settings saved"); }
     catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
 
@@ -111,14 +113,17 @@ function Preferences() {
       {s.hasTmdbKey && <CheckRow label="Remove the saved TMDB key"><Checkbox checked={clearTmdb} onCheckedChange={(c) => setClearTmdb(c === true)} /></CheckRow>}
     </Section>
 
-    <Section title="Scores and languages" description="Optional. Both keys are free, stored encrypted and never shown again." contentClassName="flex flex-col gap-4">
+    <Section title="Scores and languages" description="Optional. All keys are free, stored encrypted and never shown again. For Rotten Tomatoes scores, MDBList finds far more titles (series too) than OMDb; with both, MDBList comes first." contentClassName="flex flex-col gap-4">
       <FormGrid className="lg:grid-cols-2">
-        <Field label={`OMDb key ${s.hasOmdbKey ? "(saved)" : ""}`} hint="For Rotten Tomatoes and IMDb scores. Get one at omdbapi.com (free: 1,000 lookups a day).">
+        <Field label={`MDBList key ${s.hasMdblistKey ? "(saved)" : ""}`} hint="Best for Rotten Tomatoes: critics and audience scores, plus IMDb. Sign in at mdblist.com, then Preferences → API key (free: 1,000 lookups a day).">
+          <Input type="password" autoComplete="off" spellCheck={false} value={mdb} onChange={(e) => setMdb(e.target.value)} placeholder={s.hasMdblistKey ? "Saved. Leave empty to keep it." : "Not set"} /></Field>
+        <Field label={`OMDb key ${s.hasOmdbKey ? "(saved)" : ""}`} hint="Rotten Tomatoes (mostly movies) and IMDb scores. Get one at omdbapi.com (free: 1,000 lookups a day).">
           <Input type="password" autoComplete="off" spellCheck={false} value={omdb} onChange={(e) => setOmdb(e.target.value)} placeholder={s.hasOmdbKey ? "Saved. Leave empty to keep it." : "Not set"} /></Field>
         <Field label={`Streaming Availability key ${s.hasSaKey ? "(saved)" : ""}`} hint="For English audio and subtitles per service. A RapidAPI key for the Streaming Availability API (free plan, limited calls a day).">
           <Input type="password" autoComplete="off" spellCheck={false} value={saKey} onChange={(e) => setSaKey(e.target.value)} placeholder={s.hasSaKey ? "Saved. Leave empty to keep it." : "Not set"} /></Field>
       </FormGrid>
-      {(s.hasOmdbKey || s.hasSaKey) && <div className="flex flex-wrap gap-4">
+      {(s.hasOmdbKey || s.hasSaKey || s.hasMdblistKey) && <div className="flex flex-wrap gap-4">
+        {s.hasMdblistKey && <CheckRow label="Remove the MDBList key"><Checkbox checked={clearMdb} onCheckedChange={(c) => setClearMdb(c === true)} /></CheckRow>}
         {s.hasOmdbKey && <CheckRow label="Remove the OMDb key"><Checkbox checked={clearOmdb} onCheckedChange={(c) => setClearOmdb(c === true)} /></CheckRow>}
         {s.hasSaKey && <CheckRow label="Remove the Streaming Availability key"><Checkbox checked={clearSa} onCheckedChange={(c) => setClearSa(c === true)} /></CheckRow>}
       </div>}

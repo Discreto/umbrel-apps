@@ -63,6 +63,13 @@ const TMDB = {
   "/3/movie/101/recommendations": { results: [{ id: 103 }] },
 };
 const OMDB = { Response: "True", Title: "Matlock", imdbRating: "7.4", Ratings: [{ Source: "Internet Movie Database", Value: "7.4/10" }, { Source: "Rotten Tomatoes", Value: "93%" }], tomatoURL: "https://www.rottentomatoes.com/tv/matlock_2024" };
+// MDBList's shape: a "ratings" list with one entry per source. Series 1 has a critics and audience score OMDb lacks.
+const MDBLIST = { title: "Matlock", ratings: [
+  { source: "imdb", value: 7.5, score: 75, votes: 1000 },
+  { source: "tomatoes", value: 95, score: 95, url: "https://www.rottentomatoes.com/tv/matlock_2024" },
+  { source: "tomatoesaudience", value: 81, score: 81 },
+  { source: "tomatoes", value: "<script>", url: "javascript:alert(1)" },
+] };
 const SA = { streamingOptions: {
   nl: [{ service: { name: "Netflix" }, type: "subscription", audios: [{ language: "eng" }, { language: "nld" }], subtitles: [{ closedCaptions: false, locale: { language: "eng" } }] }],
   fr: [{ service: { name: "Netflix" }, type: "subscription", audios: [{ language: "fra" }], subtitles: [{ locale: { language: "fra" } }] }],
@@ -80,6 +87,10 @@ function startUpstream() {
     if (u.pathname.startsWith("/img/")) { res.writeHead(200, { "content-type": "image/png" }); return res.end(PNG); }
     if (u.pathname.startsWith("/notimg")) { res.writeHead(200, { "content-type": "image/png" }); return res.end("<svg onload=alert(1)>"); }
     if (u.pathname === "/omdb/") return String(u.searchParams.get("apikey") || "").startsWith("fake") ? send(OMDB) : send({ Response: "False", Error: "Invalid API key!" }, 401);
+    if (u.pathname.startsWith("/mdb/imdb/")) {
+      if (!String(u.searchParams.get("apikey") || "").startsWith("fake")) return send({ error: "Invalid API key!" }, 403);
+      return /^\/mdb\/imdb\/(movie|show)\/tt\d+$/.test(u.pathname) ? send(MDBLIST) : send({ error: "bad path" }, 404);
+    }
     if (u.pathname.startsWith("/sa/shows/")) return String(req.headers["x-rapidapi-key"] || "").startsWith("fake") ? send(SA) : send({ message: "You are not subscribed to this API." }, 403);
     // Fake TMDB accepts fictional keys only: any v3 key starting with "fake", or the fake JWT below.
     const authed = String(u.searchParams.get("api_key") || "").startsWith("fake") || req.headers.authorization === `Bearer ${FAKE_JWT}`;
@@ -95,7 +106,7 @@ async function startApp({ dataDir, upstreamPort, env = {} } = {}) {
   dataDir ||= fs.mkdtempSync(path.join(os.tmpdir(), "streamscout-test-"));
   const app = await start({
     NODE_ENV: "test", PORT: "0", HOST: "127.0.0.1", DATA_DIR: dataDir, TRUST_PROXY: "1",
-    STREAMSCOUT_TEST_BASES: JSON.stringify({ bases: { tmdb: `http://localhost:${upstreamPort}/3`, omdb: `http://localhost:${upstreamPort}/omdb`, sa: `http://localhost:${upstreamPort}/sa` }, httpHosts: ["localhost"] }),
+    STREAMSCOUT_TEST_BASES: JSON.stringify({ bases: { tmdb: `http://localhost:${upstreamPort}/3`, omdb: `http://localhost:${upstreamPort}/omdb`, sa: `http://localhost:${upstreamPort}/sa`, mdblist: `http://localhost:${upstreamPort}/mdb` }, httpHosts: ["localhost"] }),
     ...env,
   }, { silent: true });
   const base = `http://127.0.0.1:${app.server.address().port}`;

@@ -6,7 +6,7 @@ import { api } from "./api";
 export interface Settings {
   homeCountry: string; myServices: string[]; vpnProvider: string; customVpnCountries: string[];
   hideChannels: boolean; includeSpecials: boolean; hasTmdbKey: boolean; demo?: boolean;
-  hasOmdbKey: boolean; hasSaKey: boolean;
+  hasOmdbKey: boolean; hasSaKey: boolean; hasMdblistKey: boolean;
   recGenres: string[]; recAvoid: string[]; recMinRating: number; recSince: number; recOnboarded: boolean;
 }
 export interface VpnCatalog { vpns: { id: string; name: string; all?: boolean; countries: string[] }[]; special: { id: string; name: string }[]; updated: string }

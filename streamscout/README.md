@@ -13,7 +13,7 @@ Security rules: `CLAUDE.md` and `SECURITY-BASELINE.md`. Status: `docs/security/c
 2. Paste your TMDB API Read Access Token (or API key) from themoviedb.org → Settings → API.
    It's stored encrypted (AES-256-GCM) and never shown again.
 3. Pick the genres you like: Home then suggests a movie and a series on each of your subscriptions, every day.
-4. Optional, in Settings: a free OMDb key (Rotten Tomatoes and IMDb scores) and a free Streaming Availability key from RapidAPI (English audio and subtitles per service).
+4. Optional, in Settings: a free MDBList key (Rotten Tomatoes critics and audience scores and IMDb, series too), a free OMDb key (Rotten Tomatoes, mostly movies, and IMDb) and a free Streaming Availability key from RapidAPI (English audio and subtitles per service).
 
 ## Preview (no install)
 

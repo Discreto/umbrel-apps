@@ -10,6 +10,7 @@ const _helpers = require("./helpers");
 
 const FAKE_OMDB = "fakeomdb1";                       // fictional keys [C-05]
 const FAKE_SA = "fakesa0000000000000000000000";
+const FAKE_MDB = "fakemdblist0000000000";
 
 let up, env, c;
 before(async () => {
@@ -54,6 +55,29 @@ test("the report shows the Rotten Tomatoes score and English audio and subtitles
   assert.deepEqual(fr.english, { audio: false, subs: false });
   const sa = up.calls.find((x) => x.url.startsWith("/sa/shows/tt1234567"));
   assert.equal(sa.headers["x-rapidapi-host"], "streaming-availability.p.rapidapi.com");
+});
+
+test("MDBList: wrong key refused before saving; its Rotten Tomatoes critics and audience scores win over OMDb", async () => {
+  assert.equal((await c.post("/api/settings", { mdblistKey: "wrongmdblist00" })).status, 502);
+  assert.equal((await c.post("/api/settings", { mdblistKey: "bad key!" })).status, 400);
+  const ok = await c.post("/api/settings", { mdblistKey: FAKE_MDB });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.hasMdblistKey, true);
+  assert.ok(!JSON.stringify(ok.json).includes(FAKE_MDB), "key is write-only");
+  const r = await c.get("/api/title/tv/1");
+  assert.equal(r.status, 200);
+  assert.equal(r.json.ratings.rottenTomatoes, 95, "MDBList first");
+  assert.equal(r.json.ratings.rtAudience, 81);
+  assert.equal(r.json.ratings.imdb, 7.5);
+  assert.equal(r.json.ratings.rtUrl, "https://www.rottentomatoes.com/tv/matlock_2024");
+  assert.deepEqual(r.json.ratings.sources, ["OMDb", "MDBList"]);
+  assert.ok(up.calls.some((x) => x.url.startsWith("/mdb/imdb/show/tt1234567")), "series are looked up as shows");
+  // with only MDBList, scores still come
+  assert.equal((await c.post("/api/settings", { clear: ["omdbKey"] })).status, 200);
+  const only = await c.get("/api/title/tv/1");
+  assert.equal(only.json.ratings.rottenTomatoes, 95);
+  assert.deepEqual(only.json.ratings.sources, ["MDBList"]);
+  assert.equal((await c.post("/api/settings", { omdbKey: FAKE_OMDB })).status, 200);
 });
 
 test("a bad IMDb id from upstream is ignored (no lookup with it)", async () => {
@@ -116,6 +140,6 @@ test("'more like this' asks TMDB for similar titles; recommendation routes need 
 test("extras give a card's Rotten Tomatoes score", async () => {
   const r = await c.get("/api/extras/tv/1?name=Matlock");
   assert.equal(r.status, 200);
-  assert.equal(r.json.ratings.rottenTomatoes, 93);
+  assert.equal(r.json.ratings.rottenTomatoes, 95, "MDBList (saved above) comes before OMDb");
   assert.equal((await c.get("/api/extras/game/1")).status, 400);
 });

@@ -4,6 +4,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.5.0", date: "2026-11-29", title: "Rotten Tomatoes scores for far more titles",
+    summary: "Add a free MDBList key to see Rotten Tomatoes critics and audience scores, also for series; seasons your home country lacks list the countries your VPN reaches.",
+    items: [
+      "MDBList (free key in Settings) gives the Rotten Tomatoes Tomatometer and audience score for many more titles than OMDb, series too. With both keys, MDBList comes first.",
+      "Scores now carry the IMDb logo, a tomato (or green splat when rotten) and popcorn for the audience score.",
+      "Seasons your home country doesn't stream list the countries your VPN can take you to again, even when other seasons stream at home.",
+      "Pick your VPN in a dropdown above the results; the table shows the countries it reaches. Choose All countries to see the rest, marked \"not on\" your VPN. No more VPN column.",
+    ],
+  },
+  {
     version: "2.4.1", date: "2026-11-29", title: "Rotten Tomatoes on every title",
     summary: "Every title has a Rotten Tomatoes button, and the poster is back on the left.",
     items: [

@@ -73,9 +73,9 @@ function PickCard({ kind, rec, onChanged }: { kind: "Movie" | "Series"; rec: Rec
   const [ratings, setRatings] = useState<Ratings | null>(null);
   const [busy, setBusy] = useState("");
   useEffect(() => {
-    if (!rec || !settings.hasOmdbKey) return;
+    if (!rec || !(settings.hasOmdbKey || settings.hasMdblistKey)) return;
     api<{ ratings: Ratings | null }>(`api/extras/${rec.type}/${rec.id}?name=${encodeURIComponent(rec.name)}`).then((r) => setRatings(r.ratings), () => {});
-  }, [rec?.type, rec?.id, settings.hasOmdbKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rec?.type, rec?.id, settings.hasOmdbKey, settings.hasMdblistKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const Icon = kind === "Movie" ? Film : Tv;
   if (!rec) return <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
     <Icon className="size-5" />No {kind.toLowerCase()} matches your tastes on this service right now.</div>;

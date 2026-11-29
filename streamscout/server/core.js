@@ -6,8 +6,8 @@
 const HttpError = require("./security/http").HttpError;
 const vpnFor = require("./vpns").vpnFor;
 
-const BASES = Object.freeze({ tmdb: "https://api.themoviedb.org/3", omdb: "https://www.omdbapi.com", sa: "https://streaming-availability.p.rapidapi.com" });
-const API_HOSTS = ["api.themoviedb.org", "www.omdbapi.com", "streaming-availability.p.rapidapi.com"];
+const BASES = Object.freeze({ tmdb: "https://api.themoviedb.org/3", omdb: "https://www.omdbapi.com", sa: "https://streaming-availability.p.rapidapi.com", mdblist: "https://api.mdblist.com" });
+const API_HOSTS = ["api.themoviedb.org", "www.omdbapi.com", "streaming-availability.p.rapidapi.com", "api.mdblist.com"];
 const SA_HOST = "streaming-availability.p.rapidapi.com";
 
 // Genres people pick for recommendations, mapped to TMDB's genre ids (movies and series use different ids).
@@ -199,26 +199,55 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
     if (!r || r.Response !== "True") throw new HttpError(400, "OMDb didn't accept this key. Copy it again from the e-mail OMDb sent you.", "bad_key");
     return true;
   }
-  /** Rotten Tomatoes (and IMDb) scores, or null when there is no OMDb key or no match. */
-  async function ratings(type, id, title) {
-    if (!getSettings().omdbKey) return null;
-    const imdb = await imdbId(type, id);
-    if (!imdb) return null;
-    // tomatoes=true asks OMDb for its extra Rotten Tomatoes fields (tomatoMeter, tomatoURL) where it has them.
-    const r = await omdb({ i: imdb, tomatoes: "true" });
+  /** MDBList: one lookup gives the Rotten Tomatoes critics and audience scores and IMDb, also for many series OMDb has no score for. */
+  function mdblist(type, imdb, keyOverride = null) {
+    const key = keyOverride || getSettings().mdblistKey;
+    if (!key) throw new HttpError(400, "Add your MDBList key in Settings first.", "no_key");
+    const url = new URL(`${B.mdblist}/imdb/${type === "tv" ? "show" : "movie"}/${imdb}`);
+    url.searchParams.set("apikey", key);
+    return fetchJson(url.toString(), { headers: { accept: "application/json" } }, "MDBList", WEEK);
+  }
+  async function checkMdblistKey(candidate) {
+    const r = await mdblist("movie", "tt0111161", candidate); // throws on a rejected key
+    if (!r || typeof r !== "object" || r.error || !Array.isArray(r.ratings)) throw new HttpError(400, "MDBList didn't accept this key. Copy it again from mdblist.com → Preferences → API key.", "bad_key");
+    return true;
+  }
+  const pct = (v) => { const n = typeof v === "number" ? v : Number.parseFloat(str(v, 8)); return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n) : null; };
+  const tenth = (v) => { const n = typeof v === "number" ? v : Number.parseFloat(str(v, 8)); return Number.isFinite(n) && n > 0 && n <= 10 ? Math.round(n * 10) / 10 : null; };
+  const rtPage = (v) => { const u = httpsUrl(v); return u && /^https:\/\/(www\.)?rottentomatoes\.com\//.test(u) ? u : null; };
+  /** {rottenTomatoes, rtAudience, imdb, rtUrl}, from MDBList's "ratings" list: [{source: "tomatoes" | "tomatoesaudience" | "popcorn" | "imdb", value, url}]. */
+  function fromMdblist(r) {
+    const find = (...names) => arr(r && r.ratings).find((x) => x && names.includes(str(x.source, 30).toLowerCase()));
+    const rt = find("tomatoes"), aud = find("tomatoesaudience", "popcorn"), im = find("imdb");
+    return { rottenTomatoes: rt ? pct(rt.value) : null, rtAudience: aud ? pct(aud.value) : null, imdb: im ? tenth(im.value) : null, rtUrl: rt ? rtPage(rt.url) : null };
+  }
+  /** {rottenTomatoes, imdb, rtUrl} from OMDb (tomatoes=true asks for its extra tomatoMeter / tomatoURL fields). */
+  function fromOmdb(r) {
     if (!r || r.Response !== "True") return null;
     const rt = arr(r.Ratings).find((x) => x && x.Source === "Rotten Tomatoes");
-    let score = rt ? Number.parseInt(str(rt.Value, 8), 10) : NaN;
-    if (!Number.isInteger(score)) score = Number.parseInt(str(r.tomatoMeter, 8), 10);
-    const imdbScore = Number.parseFloat(str(r.imdbRating, 6));
-    const q = encodeURIComponent(str(title || r.Title, 200));
-    const tomatoUrl = httpsUrl(r.tomatoURL);
-    const rtPage = tomatoUrl && /^https:\/\/(www\.)?rottentomatoes\.com\//.test(tomatoUrl) ? tomatoUrl : null;
+    const score = pct(rt ? Number.parseInt(str(rt.Value, 8), 10) : NaN) ?? pct(Number.parseInt(str(r.tomatoMeter, 8), 10));
+    return { rottenTomatoes: score, imdb: tenth(r.imdbRating), rtUrl: rtPage(r.tomatoURL) };
+  }
+  /** Rotten Tomatoes (critics, audience) and IMDb scores from OMDb and/or MDBList, whichever keys are set; null without either. */
+  async function ratings(type, id, title) {
+    const s = getSettings();
+    if (!s.omdbKey && !s.mdblistKey) return null;
+    const imdb = await imdbId(type, id);
+    if (!imdb) return null;
+    const errors = [];
+    const soft = (e) => { if (e.code === "no_key") throw e; errors.push(e); return null; };
+    const [o, m] = await Promise.all([
+      s.omdbKey ? omdb({ i: imdb, tomatoes: "true" }).then(fromOmdb).catch(soft) : null,
+      s.mdblistKey ? mdblist(type, imdb).then((r) => (r ? fromMdblist(r) : null)).catch(soft) : null,
+    ]);
+    if (!o && !m && errors.length) throw errors[0];
+    const q = encodeURIComponent(str(title, 200));
+    const pick = (k) => (m && m[k] != null ? m[k] : o && o[k] != null ? o[k] : null);
     return {
-      rottenTomatoes: Number.isInteger(score) && score >= 0 && score <= 100 ? score : null,
-      rtUrl: rtPage || `https://www.rottentomatoes.com/search?search=${q}`,
-      imdb: Number.isFinite(imdbScore) && imdbScore >= 0 && imdbScore <= 10 ? imdbScore : null,
-      imdbUrl: `https://www.imdb.com/title/${imdb}/`,
+      rottenTomatoes: pick("rottenTomatoes"), rtAudience: m ? m.rtAudience : null,
+      rtUrl: pick("rtUrl") || `https://www.rottentomatoes.com/search?search=${q}`,
+      imdb: pick("imdb"), imdbUrl: `https://www.imdb.com/title/${imdb}/`,
+      sources: [o && "OMDb", m && "MDBList"].filter(Boolean),
     };
   }
 
@@ -347,7 +376,7 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
     return { day, homeCountry: home, services };
   }
 
-  return { search, report, providers, checkKey, checkOmdbKey, checkSaKey, ratings, english, recommendations };
+  return { search, report, providers, checkKey, checkOmdbKey, checkSaKey, checkMdblistKey, ratings, english, recommendations };
 }
 
 // Picks the TMDB key out of pasted text: a Read Access Token (JWT) or a 32-character API key.

@@ -9,7 +9,7 @@
   delete window.__streamscoutLoadCore;
 
   const DEFAULTS = JSON.parse(document.getElementById("ss-defaults").textContent);
-  const state = { tmdbKey: "", omdbKey: "", saKey: "", demo: false, recGenres: [], recAvoid: [], recMinRating: 0, recSince: 0, recOnboarded: false, ...DEFAULTS };
+  const state = { tmdbKey: "", omdbKey: "", saKey: "", mdblistKey: "", demo: false, recGenres: [], recAvoid: [], recMinRating: 0, recSince: 0, recOnboarded: false, ...DEFAULTS };
   const feedback = [];   // recommendation marks, in memory only   // in memory only: gone when you close or reload the page
   const VPN = window.__streamscoutVpns;
   const getSettings = () => state;
@@ -45,7 +45,7 @@
     if (v && typeof v === "object") { const o = {}; for (const [k, x] of Object.entries(v)) o[k] = unproxy(x); return o; }
     return v;
   };
-  const view = () => { const { tmdbKey, omdbKey, saKey, ...rest } = state; return { ...rest, hasTmdbKey: Boolean(tmdbKey) || state.demo, hasOmdbKey: Boolean(omdbKey), hasSaKey: Boolean(saKey) }; };
+  const view = () => { const { tmdbKey, omdbKey, saKey, mdblistKey, ...rest } = state; return { ...rest, hasTmdbKey: Boolean(tmdbKey) || state.demo, hasOmdbKey: Boolean(omdbKey), hasSaKey: Boolean(saKey), hasMdblistKey: Boolean(mdblistKey) }; };
   const json = (body, status = 200) => new Response(JSON.stringify(unproxy(body)), { status, headers: { "content-type": "application/json" } });
   const fail = (e) => json({ error: e.message, code: e.code }, e.status || 500);
   const CC = /^[A-Z]{2}$/;
@@ -88,7 +88,8 @@
         if (typeof b.includeSpecials === "boolean") state.includeSpecials = b.includeSpecials;
         if (typeof b.omdbKey === "string" && /^[A-Za-z0-9]{6,40}$/.test(b.omdbKey.trim())) { await core.checkOmdbKey(b.omdbKey.trim()); state.omdbKey = b.omdbKey.trim(); }
         if (typeof b.saKey === "string" && /^[A-Za-z0-9_-]{20,100}$/.test(b.saKey.trim())) { await core.checkSaKey(b.saKey.trim()); state.saKey = b.saKey.trim(); }
-        if (Array.isArray(b.clear)) { if (b.clear.includes("omdbKey")) state.omdbKey = ""; if (b.clear.includes("saKey")) state.saKey = ""; }
+        if (typeof b.mdblistKey === "string" && /^[A-Za-z0-9_-]{10,100}$/.test(b.mdblistKey.trim())) { await core.checkMdblistKey(b.mdblistKey.trim()); state.mdblistKey = b.mdblistKey.trim(); }
+        if (Array.isArray(b.clear)) { for (const k of ["omdbKey", "saKey", "mdblistKey"]) if (b.clear.includes(k)) state[k] = ""; }
         for (const k of ["recGenres", "recAvoid"]) if (Array.isArray(b[k])) state[k] = b[k].filter((g) => typeof g === "string").slice(0, 20);
         if (typeof b.recMinRating === "number") state.recMinRating = b.recMinRating;
         if (typeof b.recSince === "number") state.recSince = b.recSince;

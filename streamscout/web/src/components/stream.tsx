@@ -32,20 +32,32 @@ export const TmdbCredit = () => <p className="mt-8 text-center text-xs text-mute
   Streaming data by <a className="underline-offset-4 hover:underline" href="https://www.justwatch.com" target="_blank" rel="noopener noreferrer">JustWatch</a>.
 </p>;
 
-export interface Ratings { rottenTomatoes: number | null; rtUrl: string; imdb: number | null; imdbUrl: string }
+export interface Ratings { rottenTomatoes: number | null; rtAudience?: number | null; rtUrl: string; imdb: number | null; imdbUrl: string; sources?: string[] }
 
-/** Rotten Tomatoes score (opens Rotten Tomatoes; shown as a link even when OMDb has no score) and IMDb rating, as small pills. */
+/** IMDb's mark: black "IMDb" on its yellow, so the score is recognisable at a glance. */
+export const ImdbLogo = ({ className }: { className?: string }) => <svg viewBox="0 0 64 32" role="img" aria-label="IMDb" className={cn("h-4 w-8 shrink-0", className)}>
+  <rect width="64" height="32" rx="4" fill="#F5C518" />
+  <text x="32" y="22.5" textAnchor="middle" fontFamily="Arial, Helvetica, sans-serif" fontWeight="900" fontSize="17" letterSpacing="-0.5" fill="#000">IMDb</text>
+</svg>;
+/** Tomato (fresh, 60% or more) or green splat (rotten), as Rotten Tomatoes shows its critics score. */
+const Tomato = ({ rotten }: { rotten: boolean }) => rotten
+  ? <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0"><path fill="#0AC855" d="M12 3c1.2 2.3 2.6 2.8 4.6 1.6-.4 2.2.4 3.4 2.9 3.6-1.6 1.6-1.7 3 0 4.6-2.4.4-3.1 1.7-2.3 3.9-2.1-1-3.5-.4-4.2 1.9-.9-2.1-2.3-2.7-4.4-1.6.6-2.3-.2-3.6-2.6-3.9 1.7-1.6 1.6-3 0-4.6 2.4-.2 3.2-1.5 2.6-3.6 2 1.1 3.4.5 3.4-1.9Z" /></svg>
+  : <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0"><circle cx="12" cy="14" r="8" fill="#FA320A" /><path fill="#00912D" d="M12 6.5c-1.6-2.3-4-2.7-5.5-1.8 1.7.2 3 1 3.6 2.2-1.8-.4-3.4.3-4.1 1.5 2-.5 3.9-.2 6 .9 2.1-1.1 4-1.4 6-.9-.7-1.2-2.3-1.9-4.1-1.5.6-1.2 1.9-2 3.6-2.2C15.9 3.8 13.6 4.2 12 6.5Z" /></svg>;
+const pill = "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums hover:underline";
+
+/** Rotten Tomatoes critics (and audience) score, opening Rotten Tomatoes, and the IMDb rating, opening IMDb. */
 export function RatingBadges({ ratings, className }: { ratings: Ratings | null | undefined; className?: string }) {
   if (!ratings) return null;
-  const rt = ratings.rottenTomatoes;
-  const fresh = (rt ?? 0) >= 60;
+  const rt = ratings.rottenTomatoes, aud = ratings.rtAudience ?? null;
+  const rtHref = safeHref(ratings.rtUrl);
   return <span className={cn("inline-flex flex-wrap items-center gap-1.5", className)}>
-    <a href={safeHref(ratings.rtUrl)} target="_blank" rel="noopener noreferrer" title={rt === null ? "No Rotten Tomatoes score in OMDb: open Rotten Tomatoes" : "Open on Rotten Tomatoes"}
-      className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums hover:underline",
-        rt === null ? "bg-muted text-muted-foreground" : fresh ? "bg-negative/10 text-negative" : "bg-positive/10 text-positive")}>
-      <span aria-hidden>{rt === null || fresh ? "🍅" : "🟢"}</span>{rt === null ? "Rotten Tomatoes" : `${rt}%`}<span className="sr-only"> on Rotten Tomatoes</span></a>
-    {ratings.imdb !== null && <a href={safeHref(ratings.imdbUrl)} target="_blank" rel="noopener noreferrer" title="Open on IMDb"
-      className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 tabular-nums hover:underline dark:text-amber-400">IMDb {ratings.imdb.toFixed(1)}</a>}
+    <a href={rtHref} target="_blank" rel="noopener noreferrer" title={rt === null ? "No Rotten Tomatoes score found: open Rotten Tomatoes" : "Tomatometer (critics) on Rotten Tomatoes"}
+      className={cn(pill, "bg-muted text-foreground", rt === null && "text-muted-foreground")}>
+      <Tomato rotten={rt !== null && rt < 60} />{rt === null ? "Rotten Tomatoes" : `${rt}%`}<span className="sr-only"> Tomatometer on Rotten Tomatoes</span></a>
+    {aud !== null && <a href={rtHref} target="_blank" rel="noopener noreferrer" title="Popcornmeter (audience) on Rotten Tomatoes" className={cn(pill, "bg-muted text-foreground")}>
+      <span aria-hidden>🍿</span>{aud}%<span className="sr-only"> audience score on Rotten Tomatoes</span></a>}
+    {ratings.imdb !== null && <a href={safeHref(ratings.imdbUrl)} target="_blank" rel="noopener noreferrer" title="Open on IMDb" className={cn(pill, "bg-muted text-foreground")}>
+      <ImdbLogo />{ratings.imdb.toFixed(1)}<span className="text-muted-foreground">/10</span></a>}
   </span>;
 }
 

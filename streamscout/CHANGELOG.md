@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.5.0 — 2026-11-29
+
+- **MDBList** as a second, optional score source (free key, write-only and encrypted like the
+  others; checked against MDBList before saving): Rotten Tomatoes Tomatometer and audience score
+  and IMDb, also for series OMDb has no score for. MDBList comes before OMDb when both are set.
+  New allowed upstream host: api.mdblist.com.
+- Score pills with the IMDb logo, a tomato / splat for the Tomatometer and popcorn for the audience.
+- Fix: seasons the home country doesn't stream list the VPN-reachable countries again (2.4 hid
+  every other country as soon as one season streamed at home).
+- The VPN column is gone: pick the VPN in the dropdown above the table and it shows the countries
+  that VPN reaches; "All countries" adds the rest, marked "not on <VPN>".
+
 ## 2.4.1 — 2026-11-29
 
 - Rotten Tomatoes button on every title (score when OMDb has it, else a search link); OMDb queried with tomatoes=true for tomatoMeter and the exact page URL.

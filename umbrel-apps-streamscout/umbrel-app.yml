@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.4.1"
+version: "2.5.0"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,8 +23,10 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  The title's poster is back on the left. Every title now has a Rotten Tomatoes button: with the score
-  when OMDb has it, otherwise it opens the search on Rotten Tomatoes (OMDb often lacks scores for series).
+  Rotten Tomatoes scores for far more titles, series too: add a free MDBList key in Settings for the
+  Tomatometer and the audience score. Scores now show the IMDb logo. Seasons your home country doesn't
+  stream list the countries your VPN reaches again, and the VPN column is replaced by a VPN dropdown
+  above the results.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
