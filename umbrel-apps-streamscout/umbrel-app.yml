@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.6.0"
+version: "2.7.0"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,8 +23,8 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  Movies show whether they're in cinemas in your home country (released there in the last 90 days)
-  or when they're coming, based on TMDB's release dates.
+  New in cinemas: the top of Home shows the movies released in cinemas in your home country in the
+  last six weeks, with their local release date. Tap one to see where it will stream.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
