@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.4.0", date: "2026-11-29", title: "Use a CV in more than one job",
+    summary: "Add a CV you already uploaded to another job from a dropdown, without uploading it again.",
+    items: [
+      "On a job's CV list: \"Or add a CV from another job\". Search by name or job, pick it and add it.",
+      "Each job gets its own copy, so deleting it from one job keeps it in the other. The original upload date is kept, so automatic deletion still counts from the first upload.",
+    ],
+  },
+  {
     version: "1.3.2", date: "2026-11-29", title: "Set the rating yourself",
     summary: "Fix the AI's rating for any requirement with one tap, and local models' answers are no longer thrown away over small format slips.",
     items: [

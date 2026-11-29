@@ -9,6 +9,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { ScoreBadge } from "@/components/cv";
+import { SearchSelect } from "@/components/kit/multi-select";
 import { jobsChanged } from "@/components/jobs-sidebar";
 import { api, download, errorText, uploadCv, uploadRequirements } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
@@ -20,6 +21,7 @@ interface Criterion { id?: string; text: string; weight: number; mustHave: boole
 interface JobData { id: string; title: string; postingText: string; criteria: Criterion[] }
 interface Latest { id: string; aiScore: number; aiConfidence: number; confidenceLabel: string; flagCount: number; status: "ai_draft" | "signed_off"; finalScore: number | null; decision: string | null }
 interface Candidate { id: string; label: string; fileName: string; createdAt: number; latest: Latest | null }
+interface OtherCv { id: string; label: string; fileName: string; jobTitle: string; createdAt: number }
 interface LocalBusy { candidateId: string; jobId: string; label: string; seconds: number }
 
 export default function Job({ id }: { id: string }) {
@@ -144,6 +146,16 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
   const [busy, setBusy] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const [localBusy, setLocalBusy] = useState<LocalBusy | null>(null);
+  const [others, setOthers] = useState<OtherCv[]>([]);
+  const [pick, setPick] = useState<string[]>([]);
+  const loadOthers = () => api<{ cvs: OtherCv[] }>("GET", `/api/jobs/${jobId}/other-cvs`).then((r) => setOthers(r.cvs), () => {});
+  useEffect(() => { void loadOthers(); }, [jobId]);
+  const addOther = async () => {
+    const id = pick[0]; if (!id) return;
+    setBusy("copy"); setError("");
+    try { await api("POST", `/api/jobs/${jobId}/candidates/from`, { candidateId: id }); setPick([]); await Promise.all([load(), loadOthers()]); jobsChanged(); notify("CV added to this job"); }
+    catch (err) { setError(errorText(err)); } finally { setBusy(""); }
+  };
   const load = () => api<{ candidates: Candidate[]; localBusy: LocalBusy | null }>("GET", `/api/jobs/${jobId}/candidates?limit=100`).then((r) => {
     setList(r.candidates); setLocalBusy(r.localBusy);
     // back on the page while a local assessment of one of these CVs runs: show it and wait for it again
@@ -195,6 +207,13 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
       <Input placeholder="Name or reference (defaults to the file name)" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} aria-label="Candidate label" />
       <Button type="submit" className="shrink-0" disabled={!file || busy !== ""}>{busy === "upload" ? <Loader2 className="animate-spin" /> : <Upload />}{busy === "upload" ? "Reading CV…" : "Upload CV"}</Button>
     </form>
+    {others.length > 0 && <div className="mt-2 flex flex-col gap-2 lg:flex-row lg:items-center">
+      <span className="shrink-0 text-sm text-muted-foreground lg:w-80">Or add a CV from another job:</span>
+      <SearchSelect className="flex-1" options={others.map((o) => ({ value: o.id, label: `${o.label} · ${o.jobTitle}`, hint: o.fileName }))} value={pick} onChange={setPick}
+        placeholder="Choose a CV…" searchPlaceholder="Find a CV by name or job…" />
+      <Button type="button" variant="outline" className="shrink-0" disabled={!pick[0] || busy !== ""} onClick={() => void addOther()}>
+        {busy === "copy" ? <Loader2 className="animate-spin" /> : <Plus />}Add to this job</Button>
+    </div>}
     <div className="mt-3 flex flex-col gap-3">
       {elsewhere && <Notice>The local model is assessing “{elsewhere.label}” for another job (running {Math.floor(elsewhere.seconds / 60)} min). New assessments can start when it's done.</Notice>}
       {busy && busy !== "upload" && list?.some((c) => c.id === busy) && <Notice>Assessing with the local model. This takes several minutes on a CPU; you can leave this page, and the result opens here when you come back after it's done.</Notice>}

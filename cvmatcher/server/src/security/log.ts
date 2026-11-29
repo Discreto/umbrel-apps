@@ -14,6 +14,7 @@ export type SecurityEventName =
   | "recovery_codes_regenerated"
   | "reauth_ok"
   | "assessment_adjusted"
+  | "cv_copied"
   | "reauth_failed"
   | "settings_change"
   | "delete"

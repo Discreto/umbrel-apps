@@ -272,6 +272,43 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     res.status(201).json({ id, fileType: type, textChars: text.length, truncated });
   });
 
+  // CVs already uploaded to other jobs, to add them to this one without uploading again.
+  r.get("/jobs/:jobId/other-cvs", (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    const here = new Set((db.prepare("SELECT cv_text FROM candidates WHERE job_id = ?").all(job.id) as { cv_text: string }[]).map((c) => c.cv_text));
+    const rows = db.prepare(`SELECT c.id, c.label, c.original_name, c.created_at, c.cv_text, j.title AS job_title FROM candidates c JOIN jobs j ON j.id = c.job_id
+      WHERE c.job_id <> ? ORDER BY c.created_at DESC LIMIT 500`).all(job.id) as { id: string; label: string; original_name: string; created_at: number; cv_text: string; job_title: string }[];
+    const seen = new Set<string>();
+    const cvs = rows.filter((r) => !here.has(r.cv_text) && !seen.has(r.cv_text) && seen.add(r.cv_text))
+      .map((r) => ({ id: r.id, label: r.label, fileName: r.original_name, jobTitle: r.job_title, createdAt: r.created_at }));
+    res.json({ cvs });
+  });
+
+  // Adds a CV from another job: its own copy of the file, so deleting one never affects the other.
+  // The original upload date is kept, so automatic deletion of old CVs still counts from the upload.
+  r.post("/jobs/:jobId/candidates/from", uploadLimit, (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    const { candidateId } = parseBody(z.object({ candidateId: z.string().regex(/^[0-9a-f-]{8,64}$/) }).strict(), req.body);
+    const src = getCandidate(db, candidateId);
+    if (src.job_id === job.id) throw badRequest("This CV is already in this job.");
+    const exists = db.prepare("SELECT 1 FROM candidates WHERE job_id = ? AND cv_text = ?").get(job.id, src.cv_text);
+    if (exists) throw new HttpError(409, "conflict", "This CV is already in this job.");
+    const stored = storeUpload(dataDir, fs.readFileSync(uploadPath(dataDir, src.stored_name)));
+    const id = newId();
+    try {
+      db.prepare(
+        "INSERT INTO candidates (id, job_id, label, original_name, stored_name, file_type, file_size, cv_text, text_truncated, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).run(id, job.id, src.label, src.original_name, stored, src.file_type, src.file_size, src.cv_text, src.text_truncated, src.created_at);
+    } catch (err) {
+      removeUpload(dataDir, stored);
+      throw err;
+    }
+    logSecurityEvent(db, "cv_copied", ctx(req, res), { candidateId: id, fromCandidateId: src.id, jobId: job.id });
+    res.status(201).json({ id });
+  });
+
   // A job description or requirements list as a file: its text fills the posting, its bullet points
   // are offered as criteria. The file itself is read in memory and not kept.
   r.post("/jobs/:jobId/requirements-file", uploadLimit, async (req, res) => {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0 (2026-11-29)
+
+- GET /api/jobs/:id/other-cvs and POST /api/jobs/:id/candidates/from {candidateId}: add a CV from
+  another job (own copy of the file, original created_at kept for retention; duplicates refused).
+
 ## 1.3.2 (2026-11-29)
 
 - PUT /api/assessments/:id/ratings: your own 0-4 rating per requirement; score recomputed with the
