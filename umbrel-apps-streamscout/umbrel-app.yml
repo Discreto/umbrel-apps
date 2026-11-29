@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.5.1"
+version: "2.6.0"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,9 +23,8 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  Everything from 2.5.0, now for every install: Rotten Tomatoes critics and audience scores with a
-  free MDBList key (Settings), the IMDb logo on scores, the countries your VPN reaches for seasons
-  your home country doesn't stream, and a VPN dropdown above the results instead of a VPN column.
+  Movies show whether they're in cinemas in your home country (released there in the last 90 days)
+  or when they're coming, based on TMDB's release dates.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
