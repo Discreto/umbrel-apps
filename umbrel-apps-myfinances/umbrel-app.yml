@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "0.9.2"
+version: "0.10.0"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -25,10 +25,9 @@ description: >-
   Your data stays on your Umbrel. The only outside connections are merchant websites (for
   logos) and, only if you add your own key, the Anthropic API to read tax documents.
 releaseNotes: >-
-  Transfers to your own savings or joint account (that you don't upload) no longer count as spending:
-  open such a transaction and tap "It's my account". Mortgage: an Extra repayment button at the top of
-  the page, and a monthly option in "What if…". Who pays which year is set inside each shared
-  subscription.
+  Add a subscription yourself and link it to its bank payments later: when repeating payments look
+  like it, you're asked whether they're the same, or you link and unlink them by hand in the
+  subscription's screen. Linked subscriptions keep your name, sharing, who pays and reminder.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
