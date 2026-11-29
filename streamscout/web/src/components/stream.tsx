@@ -34,14 +34,16 @@ export const TmdbCredit = () => <p className="mt-8 text-center text-xs text-mute
 
 export interface Ratings { rottenTomatoes: number | null; rtUrl: string; imdb: number | null; imdbUrl: string }
 
-/** Rotten Tomatoes score (opens Rotten Tomatoes) and IMDb rating, as small pills. */
+/** Rotten Tomatoes score (opens Rotten Tomatoes; shown as a link even when OMDb has no score) and IMDb rating, as small pills. */
 export function RatingBadges({ ratings, className }: { ratings: Ratings | null | undefined; className?: string }) {
-  if (!ratings || (ratings.rottenTomatoes === null && ratings.imdb === null)) return null;
-  const fresh = (ratings.rottenTomatoes ?? 0) >= 60;
+  if (!ratings) return null;
+  const rt = ratings.rottenTomatoes;
+  const fresh = (rt ?? 0) >= 60;
   return <span className={cn("inline-flex flex-wrap items-center gap-1.5", className)}>
-    {ratings.rottenTomatoes !== null && <a href={safeHref(ratings.rtUrl)} target="_blank" rel="noopener noreferrer" title="Open on Rotten Tomatoes"
-      className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums hover:underline", fresh ? "bg-negative/10 text-negative" : "bg-positive/10 text-positive")}>
-      <span aria-hidden>{fresh ? "🍅" : "🟢"}</span>{ratings.rottenTomatoes}%<span className="sr-only"> on Rotten Tomatoes</span></a>}
+    <a href={safeHref(ratings.rtUrl)} target="_blank" rel="noopener noreferrer" title={rt === null ? "No Rotten Tomatoes score in OMDb: open Rotten Tomatoes" : "Open on Rotten Tomatoes"}
+      className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums hover:underline",
+        rt === null ? "bg-muted text-muted-foreground" : fresh ? "bg-negative/10 text-negative" : "bg-positive/10 text-positive")}>
+      <span aria-hidden>{rt === null || fresh ? "🍅" : "🟢"}</span>{rt === null ? "Rotten Tomatoes" : `${rt}%`}<span className="sr-only"> on Rotten Tomatoes</span></a>
     {ratings.imdb !== null && <a href={safeHref(ratings.imdbUrl)} target="_blank" rel="noopener noreferrer" title="Open on IMDb"
       className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 tabular-nums hover:underline dark:text-amber-400">IMDb {ratings.imdb.toFixed(1)}</a>}
   </span>;

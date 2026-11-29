@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.1.1", date: "2026-11-29", title: "See every job posting",
+    summary: "The Job feed has an All postings view with each CV's score.",
+    items: [
+      "All postings: every posting fetched in the last 14 days, with each CV's score and confidence, or why it wasn't scored.",
+      "Matches still only shows postings with a score and a confidence of 75 or more.",
+    ],
+  },
+  {
     version: "1.1.0", date: "2026-11-29", title: "A job feed for your CVs",
     summary: "CV Matcher looks for new jobs on job sites and shows the ones that fit each CV with a score and a confidence of 75 or more.",
     items: [

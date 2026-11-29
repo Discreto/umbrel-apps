@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.1 — 2026-11-29
+
+- Rotten Tomatoes button on every title (score when OMDb has it, else a search link); OMDb queried with tomatoes=true for tomatoMeter and the exact page URL.
+- The poster is on the left of the title card again.
+
 ## 2.4.0 — 2026-11-29
 
 - **Home with daily recommendations**: one movie and one series per subscription, available in your

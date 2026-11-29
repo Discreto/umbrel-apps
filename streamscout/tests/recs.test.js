@@ -45,7 +45,8 @@ test("the report shows the Rotten Tomatoes score and English audio and subtitles
   assert.equal(r.status, 200);
   assert.equal(r.json.ratings.rottenTomatoes, 93);
   assert.equal(r.json.ratings.imdb, 7.4);
-  assert.match(r.json.ratings.rtUrl, /^https:\/\/www\.rottentomatoes\.com\/search\?search=Matlock$/);
+  assert.equal(r.json.ratings.rtUrl, "https://www.rottentomatoes.com/tv/matlock_2024", "the exact Rotten Tomatoes page when OMDb has it");
+  assert.ok(up.calls.some((x) => x.url.includes("tomatoes=true")));
   assert.equal(r.json.englishChecked, true);
   const nl = r.json.seasons.find((s) => s.season === 1).home.providers.find((p) => p.name === "Netflix");
   assert.deepEqual(nl.english, { audio: true, subs: true });

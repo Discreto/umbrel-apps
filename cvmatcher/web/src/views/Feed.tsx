@@ -18,6 +18,8 @@ interface FeedData {
   settings: JobSettings; running: boolean; aiUsedToday: number; minScore: number; minConfidence: number;
   lastRun: { at: number; finishedAt: number | null; terms: string[]; fetched: number; newPostings: number; scored: number; shown: number; budgetLeft: number; errors: string[] } | null;
   groups: { candidate: { id: string; label: string; fileName: string; jobTitle: string }; matches: Match[] }[];
+  postings: { postingId: string; source: string; title: string; company: string; location: string; url: string; postedAt: number | null; fetchedAt: number;
+    scores: { candidateId: string; label: string; score: number; confidence: number; shown: boolean }[] }[];
 }
 export const SOURCE_NAMES: Record<string, string> = { adzuna: "Adzuna", jooble: "Jooble", arbeitnow: "Arbeitnow", remotive: "Remotive" };
 const safeUrl = (u: string) => { try { return new URL(u).protocol === "https:" ? u : undefined; } catch { return undefined; } };
@@ -26,6 +28,7 @@ export default function Feed() {
   const { go } = useNav();
   const [data, setData] = useState<FeedData | null>(null);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<"matches" | "all">("matches");
   const load = useCallback(async () => { try { setData(await api<FeedData>("GET", "/api/jobfeed")); setError(""); } catch (e) { setError(errorText(e)); } }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (!data?.running) return; const t = setInterval(() => void load(), 3000); return () => clearInterval(t); }, [data?.running, load]);
@@ -54,10 +57,15 @@ export default function Feed() {
           hint={l ? `${l.newPostings} new postings, ${l.scored} scored` : "Press Look for new jobs"} />
         <Stat label="Sources" value={sources} valueClass="text-base leading-snug @[250px]/card:text-base" hint={l?.terms.length ? `Searching: ${l.terms.join(", ")}` : data.settings.auto ? "Checked every day" : "Checked when you ask"} />
       </div>
-      {!data.groups.length && <Section title="No matches yet"><EmptyState icon={Radar} title={l ? "Nothing scored 75 or more yet" : "Look for jobs that fit your CVs"}
+      <div className="segmented self-start" role="tablist">
+        <button type="button" aria-pressed={tab === "matches"} onClick={() => setTab("matches")}>Matches ({total})</button>
+        <button type="button" aria-pressed={tab === "all"} onClick={() => setTab("all")}>All postings ({data.postings.length})</button>
+      </div>
+      {tab === "all" && <AllPostings data={data} />}
+      {tab === "matches" && !data.groups.length && <Section title="No matches yet"><EmptyState icon={Radar} title={l ? "Nothing scored 75 or more yet" : "Look for jobs that fit your CVs"}
         action={<Button onClick={() => void run()} disabled={data.running}><RefreshCw />Look for new jobs</Button>}>
-        Searches use your jobs' titles and the search words in the feed settings. Only strong fits with clear evidence in the CV show up here.</EmptyState></Section>}
-      {data.groups.map((g) => <Section key={g.candidate.id} title={g.candidate.label} description={`CV for ${g.candidate.jobTitle}${g.candidate.fileName ? ` · ${g.candidate.fileName}` : ""} · ${g.matches.length} match${g.matches.length === 1 ? "" : "es"}`}>
+        Searches use your jobs' titles and the search words in the feed settings. Only strong fits with clear evidence in the CV show up here; see every posting under All postings.</EmptyState></Section>}
+      {tab === "matches" && data.groups.map((g) => <Section key={g.candidate.id} title={g.candidate.label} description={`CV for ${g.candidate.jobTitle}${g.candidate.fileName ? ` · ${g.candidate.fileName}` : ""} · ${g.matches.length} match${g.matches.length === 1 ? "" : "es"}`}>
         <div className="flex flex-col gap-3">{g.matches.map((m) => <MatchRow key={m.postingId} m={m} />)}</div>
       </Section>)}
     </div>
@@ -91,4 +99,22 @@ function MatchRow({ m }: { m: Match }) {
       <p className="mt-3 text-xs text-muted-foreground">AI draft, with every quote checked against the CV. Check the posting yourself before applying.</p>
     </CollapsibleContent>
   </Collapsible>;
+}
+
+/** Every posting from the last 14 days, with each CV's score, or why it wasn't scored. */
+function AllPostings({ data }: { data: FeedData }) {
+  if (!data.postings.length) return <Section title="All postings"><EmptyState icon={Radar} title="No postings fetched yet">Press Look for new jobs. If nothing comes in, check the job sites and keys in the feed settings.</EmptyState></Section>;
+  return <Section title="All postings" description={`Everything fetched in the last 14 days. Only the most promising postings per CV are scored by the AI (up to ${data.settings.perCv} per CV per run, ${data.settings.dailyBudget} a day); a match needs ${data.minScore}+ and ${data.minConfidence}%+ confidence.`}>
+    <div className="flex flex-col divide-y rounded-lg border">{data.postings.map((p) => { const url = safeUrl(p.url); return <div key={p.postingId} className="flex flex-wrap items-start gap-3 px-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="font-medium">{url ? <a href={url} target="_blank" rel="noopener noreferrer" className="hover:underline">{p.title}</a> : p.title}</div>
+        <div className="text-sm text-muted-foreground">{[p.company, p.location].filter(Boolean).join(" · ")}</div>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><Badge variant="secondary">{SOURCE_NAMES[p.source] ?? p.source}</Badge>{p.postedAt ? <span>posted {dayLabel(p.postedAt)}</span> : <span>found {dayLabel(p.fetchedAt)}</span>}</div>
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs">{p.scores.length
+        ? p.scores.map((sc) => <span key={sc.candidateId} className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5" title={`${sc.label}: score ${sc.score}, confidence ${sc.confidence}%`}>
+          <span className="max-w-32 truncate">{sc.label}</span><ScoreBadge score={sc.score} className="min-w-0 px-1.5 text-xs" /><span className="text-muted-foreground">{sc.confidence}%</span>{sc.shown && <Badge className="bg-positive/10 text-positive">match</Badge>}</span>)
+        : <span className="text-muted-foreground">Not scored (not among the best fits for a CV)</span>}</div>
+    </div>; })}</div>
+  </Section>;
 }

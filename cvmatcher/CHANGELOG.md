@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 (2026-11-29)
+
+- Job feed: an All postings view with every posting from the last 14 days and each CV's score and confidence.
+
 ## 1.1.0 (2026-11-29)
 
 - Job feed: fetches postings from Adzuna and Jooble (free keys) and Arbeitnow and Remotive (no key), searching with the titles of jobs that have CVs plus your own words.

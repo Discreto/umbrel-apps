@@ -204,15 +204,19 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
     if (!getSettings().omdbKey) return null;
     const imdb = await imdbId(type, id);
     if (!imdb) return null;
-    const r = await omdb({ i: imdb });
+    // tomatoes=true asks OMDb for its extra Rotten Tomatoes fields (tomatoMeter, tomatoURL) where it has them.
+    const r = await omdb({ i: imdb, tomatoes: "true" });
     if (!r || r.Response !== "True") return null;
     const rt = arr(r.Ratings).find((x) => x && x.Source === "Rotten Tomatoes");
-    const score = rt ? Number.parseInt(str(rt.Value, 8), 10) : NaN;
+    let score = rt ? Number.parseInt(str(rt.Value, 8), 10) : NaN;
+    if (!Number.isInteger(score)) score = Number.parseInt(str(r.tomatoMeter, 8), 10);
     const imdbScore = Number.parseFloat(str(r.imdbRating, 6));
     const q = encodeURIComponent(str(title || r.Title, 200));
+    const tomatoUrl = httpsUrl(r.tomatoURL);
+    const rtPage = tomatoUrl && /^https:\/\/(www\.)?rottentomatoes\.com\//.test(tomatoUrl) ? tomatoUrl : null;
     return {
       rottenTomatoes: Number.isInteger(score) && score >= 0 && score <= 100 ? score : null,
-      rtUrl: `https://www.rottentomatoes.com/search?search=${q}`,
+      rtUrl: rtPage || `https://www.rottentomatoes.com/search?search=${q}`,
       imdb: Number.isFinite(imdbScore) && imdbScore >= 0 && imdbScore <= 10 ? imdbScore : null,
       imdbUrl: `https://www.imdb.com/title/${imdb}/`,
     };

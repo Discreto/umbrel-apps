@@ -4,6 +4,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.4.1", date: "2026-11-29", title: "Rotten Tomatoes on every title",
+    summary: "Every title has a Rotten Tomatoes button, and the poster is back on the left.",
+    items: [
+      "A Rotten Tomatoes button on every title: with the score when OMDb has it, otherwise it opens the search on Rotten Tomatoes.",
+      "OMDb is asked for its extra Rotten Tomatoes fields, so more titles get a score and the exact page.",
+      "The poster sits on the left of the title again.",
+    ],
+  },
+  {
     version: "2.4.0", date: "2026-11-29", title: "Something to watch, every day",
     summary: "A new Home page suggests a movie and a series on each of your subscriptions, and results show scores and English audio and subtitles.",
     items: [

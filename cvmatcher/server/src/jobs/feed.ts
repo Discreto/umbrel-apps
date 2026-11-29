@@ -207,6 +207,24 @@ export function feedGroups(db: DB) {
   return [...groups.values()];
 }
 
+/** Every posting fetched in the last 14 days (newest first), with how each CV scored on it. */
+export function recentPostings(db: DB, now = Date.now()) {
+  const posts = db.prepare(`SELECT id, source, title, company, location, url, posted_at, fetched_at FROM job_postings
+    WHERE suspicious = 0 AND fetched_at >= ? ORDER BY COALESCE(posted_at, fetched_at) DESC LIMIT 200`).all(now - 14 * 86400e3) as Record<string, unknown>[];
+  const scores = db.prepare(`SELECT m.posting_id, m.score, m.confidence, c.id AS candidate_id, c.label FROM posting_matches m JOIN candidates c ON c.id = m.candidate_id`).all() as Record<string, unknown>[];
+  const byPosting = new Map<string, { candidateId: string; label: string; score: number; confidence: number; shown: boolean }[]>();
+  for (const r of scores) {
+    const list = byPosting.get(String(r.posting_id)) ?? [];
+    const score = Number(r.score), confidence = Number(r.confidence);
+    list.push({ candidateId: String(r.candidate_id), label: String(r.label), score, confidence, shown: score >= MIN_SCORE && confidence >= MIN_CONFIDENCE });
+    byPosting.set(String(r.posting_id), list);
+  }
+  return posts.map((p) => ({
+    postingId: p.id, source: p.source, title: p.title, company: p.company, location: p.location, url: p.url, postedAt: p.posted_at, fetchedAt: p.fetched_at,
+    scores: (byPosting.get(String(p.id)) ?? []).sort((a, b) => b.score - a.score),
+  }));
+}
+
 /** Daily run when "check every day" is on. Checks hourly; runs when the last run is over 23 hours old. */
 export function scheduleJobFeed(getDb: () => DB | undefined, deps: FeedDeps): NodeJS.Timeout {
   const tick = () => {

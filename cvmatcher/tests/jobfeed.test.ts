@@ -98,6 +98,13 @@ describe("job feed", () => {
     expect(strong.url).toBe("https://remotive.com/job/1");
     expect(strong.requirements[0].quotes[0]).toContain("TypeScript and Node.js");
     for (const u of calls) expect(["remotive.com", "www.arbeitnow.com"]).toContain(new URL(u).hostname);
+    // All postings: every fetched posting, with each CV's score; weak fits are listed but not as matches
+    const weak = feed.postings.find((p: any) => p.title === "Backend developer, weak fit");
+    expect(weak.scores.length).toBeGreaterThan(0);
+    expect(weak.scores.every((s: any) => !s.shown)).toBe(true);
+    expect(feed.postings.find((p: any) => p.title === "Senior Backend Engineer").scores.some((s: any) => s.shown)).toBe(true);
+    expect(feed.postings.some((p: any) => p.title === "Head Chef" && p.scores.length === 0)).toBe(true);
+    expect(feed.postings.some((p: any) => p.title === "Backend Developer TypeScript")).toBe(false); // suspicious: hidden
     expect(calls.every((u) => u.startsWith("https://"))).toBe(true);
   });
 

@@ -8,7 +8,7 @@ import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import type { AiFactory } from "../settings.js";
 import { parseBody } from "../validation.js";
-import { aiUsedToday, feedGroups, isRunning, lastRun, MIN_CONFIDENCE, MIN_SCORE, readJobSettings, runFeed, saveJobSettings, saveSourceKey, SOURCES } from "../jobs/feed.js";
+import { aiUsedToday, feedGroups, recentPostings, isRunning, lastRun, MIN_CONFIDENCE, MIN_SCORE, readJobSettings, runFeed, saveJobSettings, saveSourceKey, SOURCES } from "../jobs/feed.js";
 import { ADZUNA_COUNTRIES, type JobFetch } from "../jobs/sources.js";
 import { logError } from "../security/log.js";
 
@@ -20,7 +20,7 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
 
   r.get("/jobfeed", (_req, res) => {
     const db = getDb();
-    res.json({ settings: readJobSettings(db), lastRun: lastRun(db), running: isRunning(), aiUsedToday: aiUsedToday(db), minScore: MIN_SCORE, minConfidence: MIN_CONFIDENCE, groups: feedGroups(db) });
+    res.json({ settings: readJobSettings(db), lastRun: lastRun(db), running: isRunning(), aiUsedToday: aiUsedToday(db), minScore: MIN_SCORE, minConfidence: MIN_CONFIDENCE, groups: feedGroups(db), postings: recentPostings(db) });
   });
 
   r.put("/jobfeed/settings", (req, res) => {

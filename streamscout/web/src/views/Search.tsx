@@ -6,6 +6,7 @@ import { CheckRow, EmptyState, ErrorText, Field, Loading, Notice, PageHeader, Se
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -123,14 +124,18 @@ function ReportView({ report: r }: { report: Report }) {
   const poster = safeSrc(r.poster);
 
   return <>
-    <Section title={<span className="flex flex-wrap items-center gap-2">{r.name}{r.year && <span className="font-normal text-muted-foreground">{r.year}</span>}</span>}
-      description={<span className="flex flex-wrap items-center gap-2"><Badge variant="secondary">{r.type === "movie" ? "Movie" : "Series"}</Badge>{r.status}{r.nextEpisode && <> · Next: season {r.nextEpisode.season}, {dateLabel(r.nextEpisode.date)}</>}</span>}
-      action={poster ? <img src={poster} alt="" className="h-20 w-14 rounded-md object-cover shadow-border-xs" /> : undefined}>
-      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        {r.ratings ? <RatingBadges ratings={r.ratings} /> : !settings.hasOmdbKey ? <span>Add an OMDb key in Settings to see the Rotten Tomatoes score.</span> : <span>No Rotten Tomatoes score found.</span>}
-        {!settings.hasSaKey && <span>Add a Streaming Availability key in Settings to see English audio and subtitles.</span>}
+    <Card className="gap-0 py-5"><CardContent className="flex gap-4">
+      {poster && <img src={poster} alt="" className="h-28 w-20 shrink-0 rounded-md object-cover shadow-border-xs" />}
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-base font-medium">{r.name}{r.year && <span className="font-normal text-muted-foreground">{r.year}</span>}</div>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><Badge variant="secondary">{r.type === "movie" ? "Movie" : "Series"}</Badge>{r.status}{r.nextEpisode && <> · Next: season {r.nextEpisode.season}, {dateLabel(r.nextEpisode.date)}</>}</div>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          {r.ratings ? <RatingBadges ratings={r.ratings} /> : !settings.hasOmdbKey ? <span>Add an OMDb key in Settings to see Rotten Tomatoes and IMDb scores.</span> : <span>OMDb has no scores for this title.</span>}
+          {r.ratings && r.ratings.rottenTomatoes === null && <span className="text-xs">OMDb has no Rotten Tomatoes score for this title; tap to look it up.</span>}
+          {!settings.hasSaKey && <span>Add a Streaming Availability key in Settings to see English audio and subtitles.</span>}
+        </div>
       </div>
-    </Section>
+    </CardContent></Card>
     {r.warning && <Notice tone="warn">{r.warning}</Notice>}
     {r.extraWarnings && r.extraWarnings.length > 0 && <Notice tone="warn">{r.extraWarnings.join(" ")}</Notice>}
     <Section title="Where to watch" description={homeOnly
