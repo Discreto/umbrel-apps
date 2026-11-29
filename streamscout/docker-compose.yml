@@ -1,7 +1,7 @@
 # Plain Docker deployment, outside Umbrel [U-01]:  docker compose up -d   →  http://localhost:3000
 services:
   web:
-    image: ghcr.io/discreto/streamscout:2.2.0
+    image: ghcr.io/discreto/streamscout:2.5.0@sha256:c95131a9dc97cc40ce6ffce30e8852f83f03e6cd6f5099703f33f5fa0884a90d
     restart: on-failure
     init: true
     user: "1000:1000"
