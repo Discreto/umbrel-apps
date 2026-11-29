@@ -1,6 +1,6 @@
 /** Settings: where you are and your VPN, your subscriptions, the TMDB key, result options, security
  *  (same layout as MyFinances) and your data. */
-import { KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Trash2 } from "lucide-react";
+import { KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { CheckRow, ConfirmButton, ErrorText, Field, FormGrid, PageHeader, Section } from "@/components/kit/blocks";
@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { TmdbCredit } from "@/components/stream";
+import { TastesForm } from "@/components/tastes";
 import { api, ApiError, safeSrc, TEST_PAGE } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { COUNTRIES, countryName, countryOptions, flag, fmtDate } from "@/lib/countries";
@@ -23,6 +24,7 @@ export default function Settings() {
     <PageHeader title="Settings" description="Where you are, which VPN you use and what you pay for." />
     <div className="flex flex-col gap-4">
       <Preferences />
+      <Recommendations />
       {!TEST_PAGE && <SecuritySettings />}
       {!TEST_PAGE && <YourData />}
     </div>
@@ -40,6 +42,8 @@ function Preferences() {
   const [includeSpecials, setIncludeSpecials] = useState(s.includeSpecials);
   const [tmdb, setTmdb] = useState("");
   const [clearTmdb, setClearTmdb] = useState(false);
+  const [omdb, setOmdb] = useState(""), [clearOmdb, setClearOmdb] = useState(false);
+  const [saKey, setSaKey] = useState(""), [clearSa, setClearSa] = useState(false);
   const [all, setAll] = useState<ProviderInfo[] | null>(null);
   const [showChannels, setShowChannels] = useState(false);
   const [note, setNote] = useState("Loading the service list…");
@@ -66,8 +70,11 @@ function Preferences() {
     e.preventDefault(); setError(""); setBusy(true);
     const payload: Record<string, unknown> = { homeCountry: home, myServices: services, vpnProvider: vpnId, customVpnCountries: custom, hideChannels, includeSpecials };
     if (tmdb.trim()) payload.tmdbKey = tmdb.trim();
-    if (clearTmdb) payload.clear = ["tmdbKey"];
-    try { await save(payload); setTmdb(""); setClearTmdb(false); notify("Settings saved"); }
+    if (omdb.trim()) payload.omdbKey = omdb.trim();
+    if (saKey.trim()) payload.saKey = saKey.trim();
+    const clear = [clearTmdb && "tmdbKey", clearOmdb && "omdbKey", clearSa && "saKey"].filter(Boolean);
+    if (clear.length) payload.clear = clear;
+    try { await save(payload); setTmdb(""); setOmdb(""); setSaKey(""); setClearTmdb(false); setClearOmdb(false); setClearSa(false); notify("Settings saved"); }
     catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
 
@@ -104,6 +111,19 @@ function Preferences() {
       {s.hasTmdbKey && <CheckRow label="Remove the saved TMDB key"><Checkbox checked={clearTmdb} onCheckedChange={(c) => setClearTmdb(c === true)} /></CheckRow>}
     </Section>
 
+    <Section title="Scores and languages" description="Optional. Both keys are free, stored encrypted and never shown again." contentClassName="flex flex-col gap-4">
+      <FormGrid className="lg:grid-cols-2">
+        <Field label={`OMDb key ${s.hasOmdbKey ? "(saved)" : ""}`} hint="For Rotten Tomatoes and IMDb scores. Get one at omdbapi.com (free: 1,000 lookups a day).">
+          <Input type="password" autoComplete="off" spellCheck={false} value={omdb} onChange={(e) => setOmdb(e.target.value)} placeholder={s.hasOmdbKey ? "Saved. Leave empty to keep it." : "Not set"} /></Field>
+        <Field label={`Streaming Availability key ${s.hasSaKey ? "(saved)" : ""}`} hint="For English audio and subtitles per service. A RapidAPI key for the Streaming Availability API (free plan, limited calls a day).">
+          <Input type="password" autoComplete="off" spellCheck={false} value={saKey} onChange={(e) => setSaKey(e.target.value)} placeholder={s.hasSaKey ? "Saved. Leave empty to keep it." : "Not set"} /></Field>
+      </FormGrid>
+      {(s.hasOmdbKey || s.hasSaKey) && <div className="flex flex-wrap gap-4">
+        {s.hasOmdbKey && <CheckRow label="Remove the OMDb key"><Checkbox checked={clearOmdb} onCheckedChange={(c) => setClearOmdb(c === true)} /></CheckRow>}
+        {s.hasSaKey && <CheckRow label="Remove the Streaming Availability key"><Checkbox checked={clearSa} onCheckedChange={(c) => setClearSa(c === true)} /></CheckRow>}
+      </div>}
+    </Section>
+
     <Section title="Results" contentClassName="flex flex-col gap-3">
       <CheckRow label="Hide add-on channels (Amazon and Apple TV channels)"><Checkbox checked={hideChannels} onCheckedChange={(c) => setHideChannels(c === true)} /></CheckRow>
       <CheckRow label={'Include "Specials" (season 0)'}><Checkbox checked={includeSpecials} onCheckedChange={(c) => setIncludeSpecials(c === true)} /></CheckRow>
@@ -111,6 +131,28 @@ function Preferences() {
 
     <div className="flex flex-wrap items-center justify-end gap-3"><ErrorText msg={error} /><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save settings"}</Button></div>
   </form>;
+}
+
+interface Feedback { type: "tv" | "movie"; id: string; kind: "watched" | "dislike" | "like"; name: string; ts: number }
+const KIND_TEXT: Record<Feedback["kind"], string> = { watched: "Watched", dislike: "Not for me", like: "More like this" };
+
+function Recommendations() {
+  const [list, setList] = useState<Feedback[] | null>(null);
+  const load = () => api<{ feedback: Feedback[] }>("api/feedback").then((r) => setList(r.feedback), () => setList([]));
+  useEffect(() => { if (!TEST_PAGE) void load(); else setList([]); }, []);
+  return <Section title={<><Sparkles className="size-4" />Recommendations</>} description="What Home suggests: a movie and a series per subscription each day, matching these tastes." contentClassName="flex flex-col gap-6">
+    <TastesForm />
+    <div className="flex flex-col gap-3 border-t pt-5">
+      <div className="text-sm font-medium">Your marks <span className="font-normal text-muted-foreground">· titles you marked on Home; remove one to undo it</span></div>
+      {list && list.length ? <div className="flex max-h-80 flex-col divide-y overflow-auto rounded-lg border">{list.map((f) => <div key={f.type + f.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+        <span className="min-w-0 flex-1 truncate font-medium">{f.name || `${f.type} ${f.id}`}</span>
+        <span className="text-xs text-muted-foreground">{f.type === "movie" ? "Movie" : "Series"} · {KIND_TEXT[f.kind]}</span>
+        <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={async () => {
+          try { await api(`api/feedback/${f.type}/${f.id}`, { method: "DELETE" }); await load(); } catch (e) { notify((e as Error).message, true); }
+        }}>Undo</Button></div>)}</div>
+        : <p className="text-sm text-muted-foreground">Nothing marked yet.</p>}
+    </div>
+  </Section>;
 }
 
 interface SessionRow { id: number; current: boolean; device?: string; ip?: string; lastSeenAt: number; createdAt?: number }

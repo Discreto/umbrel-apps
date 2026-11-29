@@ -20,6 +20,7 @@ const makeCore = _core.makeCore;
 const API_HOSTS = _core.API_HOSTS;
 const IMAGE_HOSTS = _core.IMAGE_HOSTS;
 const makeImages = require("./images").makeImages;
+const makeRecs = require("./recs").makeRecs;
 const createApp = require("./app").createApp;
 
 async function start(env = process.env, { silent = false } = {}) {
@@ -53,7 +54,8 @@ async function start(env = process.env, { silent = false } = {}) {
     const core = makeCore({ fetchJson: upstream.fetchJson, getSettings: settings.get, bases });
     const images = makeImages({ dataDir: config.dataDir, safeFetch, logger });
     const auth = makeAuth({ db, logger });
-    Object.assign(services, { db, settings, core, images, auth });
+    const recs = makeRecs({ db });
+    Object.assign(services, { db, settings, core, images, auth, recs });
     state.db = db;
     state.clearCaches = () => upstream.clear();
     state.degraded = false;
@@ -61,7 +63,7 @@ async function start(env = process.env, { silent = false } = {}) {
 
   // Lazy proxies so the HTTP server can start (and report "degraded") before storage is ready.
   const lazy = (name) => new Proxy({}, { get: (_t, prop) => { const s = services[name]; const v = s[prop]; return typeof v === "function" ? v.bind(s) : v; } });
-  const app = createApp({ config, logger, auth: lazy("auth"), settings: lazy("settings"), core: lazy("core"), images: lazy("images"), state });
+  const app = createApp({ config, logger, auth: lazy("auth"), settings: lazy("settings"), core: lazy("core"), images: lazy("images"), recs: lazy("recs"), state });
 
   let attempt = 0;
   const tryInit = () => {

@@ -199,3 +199,19 @@ no widgets. If any of these are added, extend this file first.
   exact keys in the map (traversal gives 404, tested). The CSP stays `script-src 'self'` (no inline
   scripts, tested). Front-end packages are the ones MyFinances already uses, at the same versions,
   as dev dependencies only: the runtime image still has one dependency (`hash-wasm`).
+
+## Feature: recommendations, scores and languages (2.4)
+
+- **Entry points:** `GET /api/home`, `GET/POST /api/feedback`, `DELETE /api/feedback/:type/:id`,
+  `GET /api/extras/:type/:id`, all behind the session (tested: 401 without one). Two new optional
+  write-only secrets (`omdbKey`, `saKey`), checked against their service before saving.
+- **New outbound hosts:** `www.omdbapi.com` and `streaming-availability.p.rapidapi.com`, added to
+  the SSRF-safe fetch allowlist; nothing else. Calls only happen when the user saved that key.
+- **Data touched:** a `rec_feedback` table (title id, type, kind, name, genre ids) and `rec_shown`
+  (day, title id), both wiped by "Delete all data". No personal data beyond viewing preferences.
+- **Abuse cases:** injected ids or kinds in feedback; HTML in upstream titles; an IMDb id from TMDB
+  used to build a URL; a key sent to the wrong host; quota exhaustion of the free plans.
+- **Mitigations:** feedback is validated (type and kind allowlists, integer ids, genre ids capped);
+  React renders text only; IMDb ids must match `^tt\d{5,10}$` before use (tested with a hostile
+  value); each key goes only to its own base URL; OMDb answers are cached 7 days and Streaming
+  Availability answers 24 hours; `/api/extras` and `/api/home` are rate limited.

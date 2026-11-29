@@ -44,7 +44,7 @@ const appScript = (built.match(/<script type="module"[^>]*>([\s\S]*?)<\/script>/
 if (!styles || !appScript) throw new Error("dist/test-page-build/index.html has no inlined styles or script; run npm run build:test-page");
 const csp = [
   "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'",
-  "img-src https://image.tmdb.org data:", "font-src data:", "connect-src https://api.themoviedb.org",
+  "img-src https://image.tmdb.org data:", "font-src data:", "connect-src https://api.themoviedb.org https://www.omdbapi.com https://streaming-availability.p.rapidapi.com",
   "base-uri 'none'", "form-action 'none'", "object-src 'none'",
 ].join("; ");
 // Keep inlined code from closing its <script> early.

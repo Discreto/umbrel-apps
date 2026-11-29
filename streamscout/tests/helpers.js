@@ -49,7 +49,25 @@ const TMDB = {
   ] },
   "/3/movie/2": { id: 2, title: "Sample Movie", release_date: "2020-05-01" },
   "/3/movie/2/watch/providers": { results: { GB: { flatrate: [prov(337, "Disney Plus")] }, DE: { flatrate: [prov(337, "Disney Plus")] } } },
+  "/3/tv/1/external_ids": { imdb_id: "tt1234567" },
+  "/3/movie/2/external_ids": { imdb_id: "javascript:alert(1)" },
+  "/3/discover/movie": { results: [
+    { id: 101, title: "Movie A", release_date: "2023-01-01", vote_average: 7.9, genre_ids: [35, 18], overview: "a", poster_path: "/a.jpg" },
+    { id: 102, title: "Movie B <b>", release_date: "2022-01-01", vote_average: 7.1, genre_ids: [27], overview: "b" },
+    { id: 103, title: "Movie C", release_date: "2021-01-01", vote_average: 6.5, genre_ids: [35] },
+  ] },
+  "/3/discover/tv": { results: [
+    { id: 201, name: "Series A", first_air_date: "2024-01-01", vote_average: 8.2, genre_ids: [18] },
+    { id: 202, name: "Series B", first_air_date: "2020-01-01", vote_average: 7.4, genre_ids: [35] },
+  ] },
+  "/3/movie/101/recommendations": { results: [{ id: 103 }] },
 };
+const OMDB = { Response: "True", Title: "Matlock", imdbRating: "7.4", Ratings: [{ Source: "Internet Movie Database", Value: "7.4/10" }, { Source: "Rotten Tomatoes", Value: "93%" }] };
+const SA = { streamingOptions: {
+  nl: [{ service: { name: "Netflix" }, type: "subscription", audios: [{ language: "eng" }, { language: "nld" }], subtitles: [{ closedCaptions: false, locale: { language: "eng" } }] }],
+  fr: [{ service: { name: "Netflix" }, type: "subscription", audios: [{ language: "fra" }], subtitles: [{ locale: { language: "fra" } }] }],
+  __proto__x: [{ service: { name: "Polluter" } }],
+} };
 // A hostile response: a "__proto__" country key must not pollute anything.
 TMDB["/3/tv/1/season/2/watch/providers"].results = Object.assign(JSON.parse('{"__proto__": {"flatrate": [{"provider_name": "Polluter"}]}}'), TMDB["/3/tv/1/season/2/watch/providers"].results);
 
@@ -61,6 +79,8 @@ function startUpstream() {
     const send = (o, status = 200) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
     if (u.pathname.startsWith("/img/")) { res.writeHead(200, { "content-type": "image/png" }); return res.end(PNG); }
     if (u.pathname.startsWith("/notimg")) { res.writeHead(200, { "content-type": "image/png" }); return res.end("<svg onload=alert(1)>"); }
+    if (u.pathname === "/omdb/") return String(u.searchParams.get("apikey") || "").startsWith("fake") ? send(OMDB) : send({ Response: "False", Error: "Invalid API key!" }, 401);
+    if (u.pathname.startsWith("/sa/shows/")) return String(req.headers["x-rapidapi-key"] || "").startsWith("fake") ? send(SA) : send({ message: "You are not subscribed to this API." }, 403);
     // Fake TMDB accepts fictional keys only: any v3 key starting with "fake", or the fake JWT below.
     const authed = String(u.searchParams.get("api_key") || "").startsWith("fake") || req.headers.authorization === `Bearer ${FAKE_JWT}`;
     if (!authed) return send({ status_message: "Invalid API key" }, 401);
@@ -75,7 +95,7 @@ async function startApp({ dataDir, upstreamPort, env = {} } = {}) {
   dataDir ||= fs.mkdtempSync(path.join(os.tmpdir(), "streamscout-test-"));
   const app = await start({
     NODE_ENV: "test", PORT: "0", HOST: "127.0.0.1", DATA_DIR: dataDir, TRUST_PROXY: "1",
-    STREAMSCOUT_TEST_BASES: JSON.stringify({ bases: { tmdb: `http://localhost:${upstreamPort}/3` }, httpHosts: ["localhost"] }),
+    STREAMSCOUT_TEST_BASES: JSON.stringify({ bases: { tmdb: `http://localhost:${upstreamPort}/3`, omdb: `http://localhost:${upstreamPort}/omdb`, sa: `http://localhost:${upstreamPort}/sa` }, httpHosts: ["localhost"] }),
     ...env,
   }, { silent: true });
   const base = `http://127.0.0.1:${app.server.address().port}`;

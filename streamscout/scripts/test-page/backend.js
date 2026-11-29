@@ -9,7 +9,8 @@
   delete window.__streamscoutLoadCore;
 
   const DEFAULTS = JSON.parse(document.getElementById("ss-defaults").textContent);
-  const state = { tmdbKey: "", demo: false, ...DEFAULTS };   // in memory only: gone when you close or reload the page
+  const state = { tmdbKey: "", omdbKey: "", saKey: "", demo: false, recGenres: [], recAvoid: [], recMinRating: 0, recSince: 0, recOnboarded: false, ...DEFAULTS };
+  const feedback = [];   // recommendation marks, in memory only   // in memory only: gone when you close or reload the page
   const VPN = window.__streamscoutVpns;
   const getSettings = () => state;
 
@@ -44,7 +45,7 @@
     if (v && typeof v === "object") { const o = {}; for (const [k, x] of Object.entries(v)) o[k] = unproxy(x); return o; }
     return v;
   };
-  const view = () => { const { tmdbKey, ...rest } = state; return { ...rest, hasTmdbKey: Boolean(tmdbKey) || state.demo }; };
+  const view = () => { const { tmdbKey, omdbKey, saKey, ...rest } = state; return { ...rest, hasTmdbKey: Boolean(tmdbKey) || state.demo, hasOmdbKey: Boolean(omdbKey), hasSaKey: Boolean(saKey) }; };
   const json = (body, status = 200) => new Response(JSON.stringify(unproxy(body)), { status, headers: { "content-type": "application/json" } });
   const fail = (e) => json({ error: e.message, code: e.code }, e.status || 500);
   const CC = /^[A-Z]{2}$/;
@@ -85,6 +86,13 @@
         if (Array.isArray(b.customVpnCountries)) state.customVpnCountries = [...new Set(b.customVpnCountries.map((x) => String(x).trim().toUpperCase()).filter((x) => CC.test(x)))].slice(0, 250);
         if (typeof b.hideChannels === "boolean") state.hideChannels = b.hideChannels;
         if (typeof b.includeSpecials === "boolean") state.includeSpecials = b.includeSpecials;
+        if (typeof b.omdbKey === "string" && /^[A-Za-z0-9]{6,40}$/.test(b.omdbKey.trim())) { await core.checkOmdbKey(b.omdbKey.trim()); state.omdbKey = b.omdbKey.trim(); }
+        if (typeof b.saKey === "string" && /^[A-Za-z0-9_-]{20,100}$/.test(b.saKey.trim())) { await core.checkSaKey(b.saKey.trim()); state.saKey = b.saKey.trim(); }
+        if (Array.isArray(b.clear)) { if (b.clear.includes("omdbKey")) state.omdbKey = ""; if (b.clear.includes("saKey")) state.saKey = ""; }
+        for (const k of ["recGenres", "recAvoid"]) if (Array.isArray(b[k])) state[k] = b[k].filter((g) => typeof g === "string").slice(0, 20);
+        if (typeof b.recMinRating === "number") state.recMinRating = b.recMinRating;
+        if (typeof b.recSince === "number") state.recSince = b.recSince;
+        if (typeof b.recOnboarded === "boolean") state.recOnboarded = b.recOnboarded;
         return json(view());
       }
       if (route === "GET api/providers") return json(await core.providers());
@@ -95,6 +103,20 @@
       }
       const t = route.match(/^GET api\/title\/(tv|movie)\/(\d{1,10})$/);
       if (t) return json(await core.report(t[1], t[2]));
+      if (route === "GET api/home") return json(await core.recommendations({ day: new Date().toISOString().slice(0, 10), feedback, recent: new Set() }));
+      if (route === "GET api/feedback") return json({ feedback });
+      if (route === "POST api/feedback") {
+        const b = JSON.parse(opts.body || "{}");
+        if (!["tv", "movie"].includes(b.type) || !["watched", "dislike", "like"].includes(b.kind) || !/^\d{1,10}$/.test(String(b.id))) throw new HttpError(400, "Invalid feedback.");
+        const i = feedback.findIndex((f) => f.type === b.type && f.id === String(b.id));
+        if (i >= 0) feedback.splice(i, 1);
+        feedback.unshift({ type: b.type, id: String(b.id), kind: b.kind, name: String(b.name || "").slice(0, 200), genres: Array.isArray(b.genres) ? b.genres.filter(Number.isInteger) : [], ts: Date.now() });
+        return json({ ok: true });
+      }
+      const fb = route.match(/^DELETE api\/feedback\/(tv|movie)\/(\d{1,10})$/);
+      if (fb) { const i = feedback.findIndex((f) => f.type === fb[1] && f.id === fb[2]); if (i >= 0) feedback.splice(i, 1); return json({ ok: true }); }
+      const ex = route.match(/^GET api\/extras\/(tv|movie)\/(\d{1,10})$/);
+      if (ex) return json({ ratings: await core.ratings(ex[1], ex[2], u.searchParams.get("name") || "") });
       if (route === "POST api/auth/logout") return json({ ok: true });
       throw new HttpError(404, "Not available in the test page.");
     } catch (e) { return fail(e); }

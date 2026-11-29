@@ -12,7 +12,8 @@ Security rules: `CLAUDE.md` and `SECURITY-BASELINE.md`. Status: `docs/security/c
 1. Open the app and create your account. Save the 10 recovery codes it shows once.
 2. Paste your TMDB API Read Access Token (or API key) from themoviedb.org → Settings → API.
    It's stored encrypted (AES-256-GCM) and never shown again.
-3. Search.
+3. Pick the genres you like: Home then suggests a movie and a series on each of your subscriptions, every day.
+4. Optional, in Settings: a free OMDb key (Rotten Tomatoes and IMDb scores) and a free Streaming Availability key from RapidAPI (English audio and subtitles per service).
 
 ## Preview (no install)
 
@@ -79,7 +80,7 @@ server/            app code (Node, no framework)
   vpns.js          VPN providers and their server countries (hand-maintained data)
   security/        auth, passwords, sessions, CSRF/headers, rate limits, SSRF-safe fetch, crypto, logging
 web/               the UI (React + the shared UI kit), built into web/dist; no inline scripts
-  src/views/       Search, Settings
+  src/views/       Home (recommendations), Search, Settings
   src/components/  kit/ and ui/ (shared, copied from ../app/web), stream.tsx, setup-sidebar.tsx
   src/lib/         api, auth, data, router, countries, changelog (What's new: one entry per version)
   public/          theme-init.js (light/dark before paint), icon, web manifest

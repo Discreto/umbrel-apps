@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.4.0 — 2026-11-29
+
+- **Home with daily recommendations**: one movie and one series per subscription, available in your
+  home country (TMDB discover), matching the genres you like or skip, a minimum rating and how
+  recent. Asked on the first visit, editable in Settings. Picks rotate daily; titles shown in the last
+  14 days make way for new ones. Watched / Not for me remove a title (and lower similar genres);
+  More like this adds TMDB's similar titles to the mix. Stored in SQLite (migration 2).
+- **Rotten Tomatoes and IMDb scores** from OMDb (optional free key), shown on results and Home; the
+  score opens Rotten Tomatoes.
+- **English audio and subtitles** per service and country from the Streaming Availability API
+  (optional free RapidAPI key).
+- When the home country streams any season, other countries aren't listed.
+- The streaming-service dropdown is now an "Only my subscriptions" checkbox.
+- Links to other streaming-search sites removed.
+
 ## 2.3.0 — 2026-11-28
 
 - The UI is rebuilt on the shared UI kit of the umbrel-apps store (React, shadcn/ui, Tailwind CSS),

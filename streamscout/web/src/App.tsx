@@ -1,4 +1,4 @@
-import { Search as SearchIcon } from "lucide-react";
+import { House, Search as SearchIcon } from "lucide-react";
 import { AppShell, type NavEntry } from "@/components/kit/app-shell";
 import { WhatsNewPage } from "@/components/kit/whats-new";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -8,12 +8,13 @@ import { DataProvider } from "./lib/data";
 import { Router, useNav, type View } from "./lib/router";
 import { ThemeProvider } from "./lib/theme";
 import { ToastProvider } from "./lib/toast";
+import Home from "./views/Home";
 import Search from "./views/Search";
 import Settings from "./views/Settings";
 
-const NAV: NavEntry[] = [{ id: "search", label: "Search", icon: SearchIcon }];
-const TITLES: Record<string, string> = { search: "Search", settings: "Settings", whatsnew: "What's new" };
-const SCREENS: Record<View, () => React.JSX.Element | null> = { search: Search, settings: Settings, whatsnew: WhatsNewPage };
+const NAV: NavEntry[] = [{ id: "home", label: "Home", icon: House }, { id: "search", label: "Search", icon: SearchIcon }];
+const TITLES: Record<string, string> = { home: "Home", search: "Search", settings: "Settings", whatsnew: "What's new" };
+const SCREENS: Record<View, () => React.JSX.Element | null> = { home: Home, search: Search, settings: Settings, whatsnew: WhatsNewPage };
 
 function Shell() {
   const { view, go, nonce } = useNav();

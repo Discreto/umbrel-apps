@@ -4,6 +4,17 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.4.0", date: "2026-11-29", title: "Something to watch, every day",
+    summary: "A new Home page suggests a movie and a series on each of your subscriptions, and results show scores and English audio and subtitles.",
+    items: [
+      "Home: a movie and a series per subscription, streaming in your home country, new every day and based on the genres you like.",
+      "Mark a suggestion as watched, not for you, or ask for more like it. Change your tastes or undo marks in Settings.",
+      "Rotten Tomatoes and IMDb scores (add a free OMDb key in Settings); tap the score to open Rotten Tomatoes.",
+      "English audio and subtitles per service and country (add a free Streaming Availability key in Settings).",
+      "When your home country streams a show, other countries aren't listed. One checkbox shows only your subscriptions.",
+    ],
+  },
+  {
     version: "2.3.0", date: "2026-11-28", title: "The same app frame as MyFinances",
     summary: "StreamScout now uses the exact same building blocks as MyFinances and CV Matcher: the same rail, sidebar, cards and dropdowns.",
     items: [

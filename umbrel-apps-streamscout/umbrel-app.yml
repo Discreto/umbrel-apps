@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.3.0"
+version: "2.4.0"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,9 +23,11 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  StreamScout now uses the exact same app frame and building blocks as MyFinances and CV Matcher:
-  the same icon rail, a sidebar with your setup (home country, VPN, subscriptions), the same cards,
-  dropdowns and sign-in screens. Preferences and Security are together in Settings.
+  A new Home page with a movie and a series to watch on each of your subscriptions, new every day
+  and based on what you like; mark titles as watched, not for you, or ask for more like them.
+  Results show Rotten Tomatoes scores (with a free OMDb key) and English audio and subtitles per
+  service (with a free Streaming Availability key), hide other countries when your home country
+  streams the show, and filter on your own subscriptions with one checkbox.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps

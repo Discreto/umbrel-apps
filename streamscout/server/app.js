@@ -44,13 +44,14 @@ const PUBLIC_API = new Set(["GET /api/auth/status", "POST /api/auth/setup", "POS
 const TYPE_RE = /^(tv|movie)$/;
 const ID_RE = /^\d{1,10}$/;
 
-function createApp({ config, logger, auth, settings, core, images, state }) {
+function createApp({ config, logger, auth, settings, core, images, recs, state }) {
   const staticFiles = loadStatic(WEB_DIR);
   const limits = {
     setup: makeRateLimiter({ windowMs: 15 * 60_000, max: 10 }),
     search: makeRateLimiter({ windowMs: 60_000, max: 30 }),
     title: makeRateLimiter({ windowMs: 60_000, max: 20 }),
     img: makeRateLimiter({ windowMs: 60_000, max: 600 }),
+    extras: makeRateLimiter({ windowMs: 60_000, max: 120 }),
     settings: makeRateLimiter({ windowMs: 60_000, max: 30 }),
   };
   const limit = (name, key, req) => {
@@ -98,17 +99,27 @@ function createApp({ config, logger, auth, settings, core, images, state }) {
     ["GET", "/api/settings", (req, res) => json(res, 200, settings.publicView())],
     ["POST", "/api/settings", async (req, res) => {
       limit("settings", req.session.id, req);
-      // A new TMDB key is tried against TMDB first, so a wrong key is caught right away.
+      // New keys are tried against their service first, so a wrong key is caught right away.
       if (typeof req.body.tmdbKey === "string" && req.body.tmdbKey.trim()) {
         const key = SCHEMA.tmdbKey(req.body.tmdbKey);
         await core.checkKey(key);
         req.body = { ...req.body, tmdbKey: key };
       }
+      if (typeof req.body.omdbKey === "string" && req.body.omdbKey.trim()) {
+        const key = SCHEMA.omdbKey(req.body.omdbKey);
+        await core.checkOmdbKey(key);
+        req.body = { ...req.body, omdbKey: key };
+      }
+      if (typeof req.body.saKey === "string" && req.body.saKey.trim()) {
+        const key = SCHEMA.saKey(req.body.saKey);
+        await core.checkSaKey(key);
+        req.body = { ...req.body, saKey: key };
+      }
       json(res, 200, settings.update(req, req.session, req.body));
     }],
     ["POST", "/api/data/delete-all", (req, res) => {
       auth.requireRecentReauth(req.session);
-      settings.deleteAll(); images.clear(); state.clearCaches();
+      settings.deleteAll(); images.clear(); recs.clearAll(); state.clearCaches();
       logger.security("delete_all", { ip: req.ip, requestId: req.id, userId: req.session.userId });
       json(res, 200, { ok: true });
     }],
@@ -127,6 +138,23 @@ function createApp({ config, logger, auth, settings, core, images, state }) {
       if (!TYPE_RE.test(m[1]) || !ID_RE.test(m[2])) throw new HttpError(400, "Invalid title.");
       limit("title", req.session.id, req);
       json(res, 200, await core.report(m[1], m[2]));
+    }],
+    // Recommendations: one movie and one series per subscription, new picks every day.
+    ["GET", "/api/home", async (req, res) => {
+      limit("title", req.session.id, req);
+      const day = new Date().toISOString().slice(0, 10);
+      const r = await core.recommendations({ day, feedback: recs.feedback(), recent: recs.recent(day) });
+      recs.markShown(day, r.services.flatMap((x) => [x.movie, x.tv]).filter(Boolean));
+      json(res, 200, r);
+    }],
+    ["GET", "/api/feedback", (req, res) => json(res, 200, { feedback: recs.feedback() })],
+    ["POST", "/api/feedback", (req, res) => { recs.setFeedback(req.body); json(res, 200, { ok: true }); }],
+    ["DELETE", /^\/api\/feedback\/(tv|movie)\/(\d{1,10})$/, (req, res, m) => { recs.clearFeedback(m[1], Number(m[2])); json(res, 200, { ok: true }); }],
+    ["GET", /^\/api\/extras\/([a-z]{2,5})\/([a-z0-9]{1,20})$/, async (req, res, m) => {
+      if (!TYPE_RE.test(m[1]) || !ID_RE.test(m[2])) throw new HttpError(400, "Invalid title.");
+      limit("extras", req.session.id, req);
+      const name = stripControl(req.query.get("name") || "").slice(0, 200);
+      json(res, 200, { ratings: await core.ratings(m[1], m[2], name) });
     }],
     ["GET", "/api/img", async (req, res) => {
       limit("img", req.session.id, req);

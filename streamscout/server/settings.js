@@ -5,6 +5,7 @@ const HttpError = require("./security/http").HttpError;
 const transaction = require("./db").transaction;
 const hasControl = require("./text").hasControl;
 const extractKey = require("./core").extractKey;
+const GENRES = require("./core").GENRES;
 
 const VPN = require("./vpns");
 
@@ -14,7 +15,7 @@ const DEFAULT_NORD = VPN.NORD;
 // Ticked by default for a new install.
 const DEFAULT_SERVICES = Object.freeze(["Netflix", "Disney Plus", "HBO Max", "SkyShowtime", "RTP Play"]);
 
-const SECRET_FIELDS = new Set(["tmdbKey"]);
+const SECRET_FIELDS = new Set(["tmdbKey", "omdbKey", "saKey"]);
 const CC = /^[A-Z]{2}$/;
 
 const SCHEMA = {
@@ -35,8 +36,19 @@ const SCHEMA = {
   },
   includeSpecials: (v) => (typeof v === "boolean" ? v : bad("includeSpecials must be true or false.")),
   hideChannels: (v) => (typeof v === "boolean" ? v : bad("hideChannels must be true or false.")),
+  omdbKey: (v) => (typeof v === "string" && /^[A-Za-z0-9]{6,40}$/.test(v.trim()) ? v.trim() : bad("OMDb key: paste the key from the e-mail OMDb sent you (letters and digits).")),
+  saKey: (v) => (typeof v === "string" && /^[A-Za-z0-9_-]{20,100}$/.test(v.trim()) ? v.trim() : bad("Streaming Availability key: paste your RapidAPI key exactly as shown.")),
+  recGenres: (v) => genreList(v, "Genres you like"),
+  recAvoid: (v) => genreList(v, "Genres to skip"),
+  recMinRating: (v) => ([0, 5, 6, 7, 8].includes(v) ? v : bad("Minimum rating: 0, 5, 6, 7 or 8.")),
+  recSince: (v) => (Number.isInteger(v) && (v === 0 || (v >= 1950 && v <= 2100)) ? v : bad("Released since: a year from 1950, or 0 for any year.")),
+  recOnboarded: (v) => (typeof v === "boolean" ? v : bad("recOnboarded must be true or false.")),
 };
-const CLEARABLE = new Set(["tmdbKey"]);
+const CLEARABLE = new Set(["tmdbKey", "omdbKey", "saKey"]);
+function genreList(v, what) {
+  if (!Array.isArray(v) || v.length > 20 || v.some((g) => typeof g !== "string" || !Object.hasOwn(GENRES, g))) return bad(`${what}: pick from the list.`);
+  return [...new Set(v)];
+}
 
 function bad(msg) { throw new HttpError(400, msg); }
 
@@ -44,6 +56,7 @@ function makeSettings({ db, cipher, logger, defaults }) {
   const DEFAULTS = Object.freeze({
     tmdbKey: "", homeCountry: defaults.homeCountry, myServices: DEFAULT_SERVICES,
     vpnProvider: "nordvpn", customVpnCountries: [], includeSpecials: false, hideChannels: true,
+    omdbKey: "", saKey: "", recGenres: [], recAvoid: [], recMinRating: 0, recSince: 0, recOnboarded: false,
   });
   const q = {
     all: db.prepare("SELECT key, value, encrypted FROM settings"),
@@ -89,8 +102,8 @@ function makeSettings({ db, cipher, logger, defaults }) {
     get: load,
     // What the browser may see: never the keys themselves.
     publicView() {
-      const { tmdbKey, ...rest } = load();
-      return { ...rest, hasTmdbKey: Boolean(tmdbKey) };
+      const { tmdbKey, omdbKey, saKey, ...rest } = load();
+      return { ...rest, hasTmdbKey: Boolean(tmdbKey), hasOmdbKey: Boolean(omdbKey), hasSaKey: Boolean(saKey) };
     },
     update(req, session, body) {
       const changes = [];
@@ -102,7 +115,7 @@ function makeSettings({ db, cipher, logger, defaults }) {
         changes.push([k, SCHEMA[k](v)]);
       }
       if (body.clear !== undefined) {
-        if (!Array.isArray(body.clear) || body.clear.some((k) => !CLEARABLE.has(k))) bad("clear can only list tmdbKey.");
+        if (!Array.isArray(body.clear) || body.clear.some((k) => !CLEARABLE.has(k))) bad("clear can only list tmdbKey, omdbKey and saKey.");
         clears.push(...body.clear);
       }
       transaction(db, () => {

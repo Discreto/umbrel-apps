@@ -54,6 +54,28 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS security_events_ts ON security_events(ts);
     `,
   },
+  {
+    // 2.4: recommendations. Feedback per title (watched / not for me / more like this) and the titles
+    // shown on each day, so tomorrow brings something new.
+    version: 2,
+    sql: `
+      CREATE TABLE IF NOT EXISTS rec_feedback (
+        type TEXT NOT NULL CHECK (type IN ('tv', 'movie')),
+        tmdb_id INTEGER NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('watched', 'dislike', 'like')),
+        name TEXT NOT NULL DEFAULT '',
+        genres TEXT NOT NULL DEFAULT '[]',
+        ts INTEGER NOT NULL,
+        PRIMARY KEY (type, tmdb_id)
+      );
+      CREATE TABLE IF NOT EXISTS rec_shown (
+        day TEXT NOT NULL,
+        type TEXT NOT NULL,
+        tmdb_id INTEGER NOT NULL,
+        PRIMARY KEY (day, type, tmdb_id)
+      );
+    `,
+  },
 ];
 
 function openDatabase(dataDir) {
