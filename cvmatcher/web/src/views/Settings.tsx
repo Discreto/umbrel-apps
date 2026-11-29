@@ -197,56 +197,65 @@ function Retention({ days: initial }: { days: number }) {
   </Section>;
 }
 
-const COUNTRIES: [string, string][] = [["nl", "Netherlands"], ["be", "Belgium"], ["de", "Germany"], ["fr", "France"], ["es", "Spain"], ["it", "Italy"], ["at", "Austria"], ["ch", "Switzerland"],
-  ["pl", "Poland"], ["gb", "United Kingdom"], ["us", "United States"], ["ca", "Canada"], ["au", "Australia"], ["nz", "New Zealand"], ["br", "Brazil"], ["mx", "Mexico"], ["in", "India"], ["sg", "Singapore"], ["za", "South Africa"]];
-const SOURCE_HINT: Record<string, string> = { adzuna: "Large aggregator, many countries. Free app ID and key from developer.adzuna.com.", jooble: "Large aggregator, many countries. Free key from jooble.org/api/about.",
-  arbeitnow: "Free, no key. Mostly Europe, many tech jobs.", remotive: "Free, no key. Remote jobs only." };
+const COUNTRIES: [string, string][] = ([["nl", "Netherlands"], ["pt", "Portugal"], ["be", "Belgium"], ["de", "Germany"], ["fr", "France"], ["es", "Spain"], ["it", "Italy"], ["at", "Austria"],
+  ["ch", "Switzerland"], ["lu", "Luxembourg"], ["ie", "Ireland"], ["gb", "United Kingdom"], ["dk", "Denmark"], ["se", "Sweden"], ["no", "Norway"], ["fi", "Finland"], ["pl", "Poland"],
+  ["cz", "Czech Republic"], ["hu", "Hungary"], ["ro", "Romania"], ["gr", "Greece"], ["us", "United States"], ["ca", "Canada"], ["mx", "Mexico"], ["br", "Brazil"], ["ar", "Argentina"],
+  ["cl", "Chile"], ["co", "Colombia"], ["au", "Australia"], ["nz", "New Zealand"], ["in", "India"], ["sg", "Singapore"], ["jp", "Japan"], ["ae", "United Arab Emirates"], ["il", "Israel"],
+  ["za", "South Africa"]] as [string, string][]).sort((x, y) => x[1].localeCompare(y[1]));
+const SOURCE_HINT: Record<string, string> = {
+  fantastic: "Jobs from 200,000+ company career pages, updated hourly. Needs an API key (dashboard.fantastic.jobs); each job returned costs one credit.",
+  arbeitnow: "Free, no key. Mostly Europe, many tech jobs.", remotive: "Free, no key. Remote jobs only.",
+};
 
 function JobFeedSettings() {
   const [s, setS] = useState<JobSettings | null>(null);
-  const [adzunaKey, setAdzunaKey] = useState(""), [joobleKey, setJoobleKey] = useState("");
+  const [fantasticKey, setFantasticKey] = useState("");
   const [error, setError] = useState("");
   useEffect(() => { api<{ settings: JobSettings }>("GET", "/api/jobfeed").then((r) => setS(r.settings), (e) => setError(errorText(e))); }, []);
   if (!s) return error ? <Section title="Job feed"><ErrorText msg={error} /></Section> : null;
   const save = async (e: FormEvent) => {
     e.preventDefault(); setError("");
     try {
-      const { adzunaKeySet: _a, joobleKeySet: _j, ...rest } = s;
+      const { fantasticKeySet: _f, ...rest } = s;
       let r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/settings", rest);
-      if (adzunaKey || joobleKey) r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/keys", { ...(adzunaKey ? { adzunaAppKey: adzunaKey } : {}), ...(joobleKey ? { joobleKey } : {}) });
-      setS(r.settings); setAdzunaKey(""); setJoobleKey(""); notify("Job feed settings saved");
+      if (fantasticKey) r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/keys", { fantasticKey });
+      setS(r.settings); setFantasticKey(""); notify("Job feed settings saved");
     } catch (err) { setError(errorText(err)); }
   };
-  const removeKey = async (k: "adzunaAppKey" | "joobleKey") => {
-    try { const r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/keys", { [k]: null }); setS(r.settings); notify("Key removed"); } catch (err) { notify(errorText(err), true); }
+  const removeKey = async () => {
+    try { const r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/keys", { fantasticKey: null }); setS(r.settings); notify("Key removed"); } catch (err) { notify(errorText(err), true); }
   };
   return <Section title={<><Radar className="size-4" />Job feed</>} description="Where to look for new jobs for your CVs, and how much AI to spend on scoring them. Searches use your jobs' titles plus the words below.">
     <form className="flex flex-col gap-5" onSubmit={save}>
       <div className="grid gap-2"><div className="text-sm font-medium">Job sites</div>
-        <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(SOURCE_NAMES) as (keyof JobSettings["sources"])[]).map((k) =>
+        <div className="grid gap-2 sm:grid-cols-3">{(Object.keys(SOURCE_HINT) as (keyof JobSettings["sources"])[]).map((k) =>
           <CheckRow key={k} className="rounded-lg border p-3" label={<span><span className="font-medium">{SOURCE_NAMES[k]}</span><span className="block text-xs text-muted-foreground">{SOURCE_HINT[k]}</span></span>}>
             <Checkbox checked={s.sources[k]} onCheckedChange={(v) => setS({ ...s, sources: { ...s.sources, [k]: v === true } })} /></CheckRow>)}</div>
       </div>
+      {s.sources.fantastic && <div className="flex flex-col gap-3 rounded-lg border p-3">
+        <div className="text-sm font-medium">fantastic.jobs</div>
+        <FormGrid>
+          <Field label={`API key ${s.fantasticKeySet ? "(saved)" : ""}`} hint="From your subscription page on dashboard.fantastic.jobs. Stored encrypted; never shown again.">
+            <Input type="password" value={fantasticKey} onChange={(e) => setFantasticKey(e.target.value)} autoComplete="off" spellCheck={false} placeholder={s.fantasticKeySet ? "Saved. Leave empty to keep it." : "zpka_…"} /></Field>
+          <Field label="Most jobs per search" hint="Each job fantastic.jobs returns costs one credit. Later searches only ask for jobs added since the last one.">
+            <Input type="number" min={10} max={1000} value={s.fantasticMaxJobs} onChange={(e) => setS({ ...s, fantasticMaxJobs: Number(e.target.value) })} /></Field>
+        </FormGrid>
+        <CheckRow label="Also job boards (LinkedIn, Wellfound, Y Combinator); a second search, up to the same number of credits"><Checkbox checked={s.fantasticBoards} onCheckedChange={(v) => setS({ ...s, fantasticBoards: v === true })} /></CheckRow>
+      </div>}
       <FormGrid>
         <Field label="Extra search words" hint="Comma-separated, e.g. backend developer, platform engineer."><Input value={s.keywords} onChange={(e) => setS({ ...s, keywords: e.target.value })} maxLength={300} /></Field>
-        <Field label="Countries that interest you" hint="Searched on Adzuna and Jooble; postings from Arbeitnow and Remotive are kept when their location fits (remote and worldwide always fit). Up to 6.">
+        <Field label="Countries that interest you" hint="Searched on fantastic.jobs; postings from Arbeitnow and Remotive are kept when their location fits (remote and worldwide always fit). Up to 6.">
           <SearchSelect multiple options={COUNTRIES.map(([v, l]) => ({ value: v, label: l }))} value={s.countries} onChange={(v) => setS({ ...s, countries: v.slice(0, 6) })}
             searchPlaceholder="Find a country…" summary={(v) => (v.length ? COUNTRIES.filter(([c]) => v.includes(c)).map(([, l]) => l).join(", ") : "Pick at least one country")} /></Field>
-        <Field label="City or region (optional)" hint="Narrows Adzuna and Jooble to one place; empty for the whole of each country."><Input value={s.location} onChange={(e) => setS({ ...s, location: e.target.value })} maxLength={100} placeholder="e.g. Amsterdam" /></Field>
+        <Field label="City or region (optional)" hint={'Searches fantastic.jobs in this place instead of the countries, e.g. Amsterdam or "North Holland, Netherlands".'}><Input value={s.location} onChange={(e) => setS({ ...s, location: e.target.value })} maxLength={100} placeholder="e.g. Amsterdam" /></Field>
         <Field label="AI calls per day (at most)" hint="One call scores one posting against one CV."><Input type="number" min={0} max={200} value={s.dailyBudget} onChange={(e) => setS({ ...s, dailyBudget: Number(e.target.value) })} /></Field>
         <Field label="Postings scored per CV per run"><Input type="number" min={1} max={20} value={s.perCv} onChange={(e) => setS({ ...s, perCv: Number(e.target.value) })} /></Field>
       </FormGrid>
-      {(s.sources.adzuna || s.sources.jooble) && <FormGrid>
-        {s.sources.adzuna && <Field label="Adzuna app ID"><Input value={s.adzunaAppId} onChange={(e) => setS({ ...s, adzunaAppId: e.target.value })} maxLength={40} autoComplete="off" /></Field>}
-        {s.sources.adzuna && <Field label={`Adzuna app key ${s.adzunaKeySet ? "(saved)" : ""}`}><Input type="password" value={adzunaKey} onChange={(e) => setAdzunaKey(e.target.value)} autoComplete="off" placeholder={s.adzunaKeySet ? "Saved. Leave empty to keep it." : ""} /></Field>}
-        {s.sources.jooble && <Field label={`Jooble key ${s.joobleKeySet ? "(saved)" : ""}`}><Input type="password" value={joobleKey} onChange={(e) => setJoobleKey(e.target.value)} autoComplete="off" placeholder={s.joobleKeySet ? "Saved. Leave empty to keep it." : ""} /></Field>}
-      </FormGrid>}
       <CheckRow label="Look for new jobs automatically once a day"><Checkbox checked={s.auto} onCheckedChange={(v) => setS({ ...s, auto: v === true })} /></CheckRow>
       <ErrorText msg={error} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit">Save</Button>
-        {s.adzunaKeySet && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void removeKey("adzunaAppKey")}>Remove Adzuna key</Button>}
-        {s.joobleKeySet && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void removeKey("joobleKey")}>Remove Jooble key</Button>}
+        {s.fantasticKeySet && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void removeKey()}>Remove fantastic.jobs key</Button>}
       </div>
     </form>
   </Section>;

@@ -101,9 +101,12 @@ These three facts drive most of the design.
 
 - **Entry points:** `GET /api/jobfeed`, `PUT /api/jobfeed/settings`, `PUT /api/jobfeed/keys` (needs a recent password),
   `POST /api/jobfeed/run` (rate limited), and an optional hourly scheduler that runs once a day. All routes need a session.
-- **New outbound hosts:** `api.adzuna.com`, `jooble.org`, `www.arbeitnow.com`, `remotive.com`, fixed in code and checked before
-  every request (https only, no redirects, 20 s timeout, 3 MB cap). No URL part comes from upstream data; the Jooble key is
-  URL-encoded into its path.
+- **Outbound hosts:** `data.fantastic.jobs` (since 1.6, replacing Adzuna and Jooble), `www.arbeitnow.com`, `remotive.com`, fixed
+  in code and checked before every request (https only, no redirects, 20 s timeout, 3 MB cap). No URL part comes from upstream
+  data. The fantastic.jobs key is stored encrypted, format-checked, write-only, and sent only to data.fantastic.jobs as an
+  `Authorization: Bearer` header. Search terms are quoted without regular expressions; country names come from a fixed table.
+  Each job returned costs a fantastic.jobs credit: capped per search (10-1,000), and later searches ask only for jobs indexed
+  since the last one (`date_created_gte`).
 - **Data touched:** job postings (public data) and match results per CV (personal data, deleted with the CV through
   `ON DELETE CASCADE`, exported with "Export everything", removed by delete-all). The CV text (contact details masked) and
   the posting text go to Anthropic, as for assessments.

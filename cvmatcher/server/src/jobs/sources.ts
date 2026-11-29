@@ -6,7 +6,7 @@
 import { HttpError } from "../security/http.js";
 
 export interface Posting {
-  source: "adzuna" | "jooble" | "arbeitnow" | "remotive";
+  source: "fantastic" | "arbeitnow" | "remotive";
   externalId: string;
   title: string;
   company: string;
@@ -19,13 +19,16 @@ export interface Posting {
 /** fetch-like function; tests pass a fake. */
 export type JobFetch = (url: string, init: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ status: number; text: string }>;
 
-export const SOURCE_HOSTS = { adzuna: "api.adzuna.com", jooble: "jooble.org", arbeitnow: "www.arbeitnow.com", remotive: "remotive.com" } as const;
-export const ADZUNA_COUNTRIES = ["at", "au", "be", "br", "ca", "ch", "de", "es", "fr", "gb", "in", "it", "mx", "nl", "nz", "pl", "sg", "us", "za"] as const;
-/** English names, for Jooble's location and to recognise postings' locations. */
-export const COUNTRY_NAMES: Record<(typeof ADZUNA_COUNTRIES)[number], string> = {
-  at: "Austria", au: "Australia", be: "Belgium", br: "Brazil", ca: "Canada", ch: "Switzerland", de: "Germany", es: "Spain", fr: "France", gb: "United Kingdom",
-  in: "India", it: "Italy", mx: "Mexico", nl: "Netherlands", nz: "New Zealand", pl: "Poland", sg: "Singapore", us: "United States", za: "South Africa",
-};
+export const SOURCE_HOSTS = { fantastic: "data.fantastic.jobs", arbeitnow: "www.arbeitnow.com", remotive: "remotive.com" } as const;
+/** Countries you can pick for the job feed, with the full English names fantastic.jobs' location search needs. */
+export const COUNTRY_NAMES = {
+  ar: "Argentina", at: "Austria", au: "Australia", be: "Belgium", br: "Brazil", ca: "Canada", ch: "Switzerland", cl: "Chile", co: "Colombia", cz: "Czech Republic",
+  de: "Germany", dk: "Denmark", es: "Spain", fi: "Finland", fr: "France", gb: "United Kingdom", gr: "Greece", hu: "Hungary", ie: "Ireland", il: "Israel",
+  in: "India", it: "Italy", jp: "Japan", lu: "Luxembourg", mx: "Mexico", nl: "Netherlands", no: "Norway", nz: "New Zealand", pl: "Poland", pt: "Portugal",
+  ro: "Romania", se: "Sweden", sg: "Singapore", ae: "United Arab Emirates", us: "United States", za: "South Africa",
+} as const;
+export type CountryCode = keyof typeof COUNTRY_NAMES;
+export const JOB_COUNTRIES = Object.keys(COUNTRY_NAMES) as [CountryCode, ...CountryCode[]];
 // Words that show a posting's location fits a country: the country, big cities, and regions.
 const EUROPE = ["europe", "emea", "eu"];
 const REGION: Record<string, string[]> = {
@@ -33,7 +36,10 @@ const REGION: Record<string, string[]> = {
   de: [...EUROPE, "germany", "deutschland", "berlin", "munich", "hamburg", "frankfurt", "cologne"], es: [...EUROPE, "spain", "madrid", "barcelona", "valencia"],
   fr: [...EUROPE, "france", "paris", "lyon"], gb: [...EUROPE, "uk", "united kingdom", "britain", "england", "scotland", "london", "manchester"],
   it: [...EUROPE, "italy", "milan", "rome"], nl: [...EUROPE, "netherlands", "holland", "amsterdam", "rotterdam", "utrecht", "eindhoven", "the hague"],
-  pl: [...EUROPE, "poland", "warsaw", "krakow"], us: ["us", "usa", "united states", "americas", "north america"], ca: ["canada", "toronto", "vancouver", "americas", "north america"],
+  pl: [...EUROPE, "poland", "warsaw", "krakow"], pt: [...EUROPE, "portugal", "lisbon", "lisboa", "porto"], ie: [...EUROPE, "ireland", "dublin"],
+  se: [...EUROPE, "sweden", "stockholm"], dk: [...EUROPE, "denmark", "copenhagen"], no: [...EUROPE, "norway", "oslo"], fi: [...EUROPE, "finland", "helsinki"],
+  lu: [...EUROPE, "luxembourg"], cz: [...EUROPE, "czech republic", "czechia", "prague"], gr: [...EUROPE, "greece", "athens"], ro: [...EUROPE, "romania", "bucharest"],
+  hu: [...EUROPE, "hungary", "budapest"], us: ["us", "usa", "united states", "americas", "north america"], ca: ["canada", "toronto", "vancouver", "americas", "north america"],
   br: ["brazil", "latam", "latin america", "south america", "americas"], mx: ["mexico", "latam", "latin america", "americas"], in: ["india", "apac", "asia", "bangalore"],
   sg: ["singapore", "apac", "asia"], au: ["australia", "apac", "oceania", "sydney", "melbourne"], nz: ["new zealand", "apac", "oceania", "auckland"], za: ["south africa", "emea", "africa", "cape town"],
 };
@@ -54,7 +60,7 @@ export function inCountries(location: string, countries: readonly string[]): boo
   const w = words(location);
   const has = (term: string) => w.includes(` ${term} `);
   if (ANYWHERE.some(has)) return true;
-  return countries.some((c) => (REGION[c] ?? [COUNTRY_NAMES[c as keyof typeof COUNTRY_NAMES]?.toLowerCase() ?? ""]).filter(Boolean).some(has));
+  return countries.some((c) => (REGION[c] ?? [COUNTRY_NAMES[c as CountryCode]?.toLowerCase() ?? ""]).filter(Boolean).some(has));
 }
 
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -110,29 +116,42 @@ async function getJson(fetcher: JobFetch, label: string, url: string, init: Para
   try { return JSON.parse(r.text); } catch { throw new HttpError(502, "source_error", `${label} sent an unreadable answer.`); }
 }
 
-export async function fetchAdzuna(fetcher: JobFetch, o: { appId: string; appKey: string; country: string; what: string; where: string }): Promise<Posting[]> {
-  if (!(ADZUNA_COUNTRIES as readonly string[]).includes(o.country)) return [];
-  const u = new URL(`https://${SOURCE_HOSTS.adzuna}/v1/api/jobs/${o.country}/search/1`);
-  for (const [k, v] of Object.entries({ app_id: o.appId, app_key: o.appKey, what: o.what, results_per_page: "50", max_days_old: "14", "content-type": "application/json" })) u.searchParams.set(k, v);
-  if (o.where) u.searchParams.set("where", o.where);
-  const data = obj(await getJson(fetcher, "Adzuna", u.toString()));
-  return arr(data.results).map((x) => { const r = obj(x); return clean({
-    source: "adzuna", externalId: str(r.id, 64), title: str(r.title, 200), company: str(obj(r.company).display_name, 200),
-    location: str(obj(r.location).display_name, 200), url: https(r.redirect_url), description: str(r.description, 20000), postedAt: time(r.created),
+/** Quotes a search term for fantastic.jobs' Google-style search and drops characters that are operators there. */
+const term = (t: string) => {
+  let out = "";
+  for (const ch of t.slice(0, 120)) out += ch === '"' || ch === "(" || ch === ")" || ch.trim() === "" ? " " : ch;
+  return `"${out.split(" ").filter(Boolean).join(" ")}"`;
+};
+/** First string among a job's possible fields (the API's field names differ slightly per feed). */
+const first = (...vals: unknown[]) => { for (const v of vals) { const t = typeof v === "string" ? v.trim() : ""; if (t) return t; } return ""; };
+
+/**
+ * fantastic.jobs: jobs from company career pages (active-ats) or job boards like LinkedIn (active-jb),
+ * one request with all search words and places joined by OR. Every returned job costs one credit,
+ * so `limit` caps the cost; `createdAfter` asks only for jobs indexed since the last search.
+ */
+export async function fetchFantastic(fetcher: JobFetch, o: {
+  key: string; feed: "active-ats" | "active-jb"; titles: string[]; places: string[]; timeFrame: "24h" | "7d"; createdAfter: string | null; limit: number;
+}): Promise<Posting[]> {
+  const u = new URL(`https://${SOURCE_HOSTS.fantastic}/v1/${o.feed}`);
+  u.searchParams.set("time_frame", o.timeFrame);
+  u.searchParams.set("limit", String(Math.min(1000, Math.max(1, Math.floor(o.limit)))));
+  u.searchParams.set("description_format", "text");
+  if (o.titles.length) u.searchParams.set("title", o.titles.map(term).join(" OR "));
+  if (o.places.length) u.searchParams.set("location", o.places.map(term).join(" OR "));
+  if (o.createdAfter) u.searchParams.set("date_created_gte", o.createdAfter);
+  if (o.feed === "active-ats") u.searchParams.set("include_basic_organization_details", "false");
+  const label = o.feed === "active-jb" ? "fantastic.jobs (job boards)" : "fantastic.jobs";
+  const data = await getJson(fetcher, label, u.toString(), { headers: { authorization: `Bearer ${o.key}` } });
+  const list = Array.isArray(data) ? data : arr(obj(data).jobs ?? obj(data).data ?? obj(data).results);
+  return list.slice(0, 1000).map((x) => { const r = obj(x); return clean({
+    source: "fantastic", externalId: str(r.id, 64), title: str(r.title, 200), company: str(first(r.organization, r.organization_name, r.company), 200),
+    location: str(first(arr(r.locations_derived).filter((l) => typeof l === "string").join("; "), r.location, arr(r.locations_raw).filter((l) => typeof l === "string").join("; ")), 200),
+    url: https(first(r.url, r.apply_url, r.external_apply_url)),
+    description: str(first(r.description_text, r.description, typeof r.description_html === "string" ? htmlToText(r.description_html) : ""), 20000),
+    postedAt: time(first(r.date_posted, r.date_created)),
   }); }).filter((p): p is Posting => p !== null);
 }
-
-export async function fetchJooble(fetcher: JobFetch, o: { key: string; keywords: string; location: string }): Promise<Posting[]> {
-  // The key's format is checked when it is saved (routes/jobfeed.ts); here it only goes into the path, encoded.
-  const data = obj(await getJson(fetcher, "Jooble", `https://${SOURCE_HOSTS.jooble}/api/${encodeURIComponent(o.key)}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ keywords: o.keywords, location: o.location, page: "1" }),
-  }));
-  return arr(data.jobs).map((x) => { const r = obj(x); return clean({
-    source: "jooble", externalId: str(r.id, 64), title: str(r.title, 200), company: str(r.company, 200), location: str(r.location, 200),
-    url: https(r.link), description: str(r.snippet, 20000), postedAt: time(r.updated),
-  }); }).filter((p): p is Posting => p !== null);
-}
-
 export async function fetchArbeitnow(fetcher: JobFetch, o: { keywords: string[] }): Promise<Posting[]> {
   const data = obj(await getJson(fetcher, "Arbeitnow", `https://${SOURCE_HOSTS.arbeitnow}/api/job-board-api?page=1`));
   const words = o.keywords.map((k) => k.toLowerCase());

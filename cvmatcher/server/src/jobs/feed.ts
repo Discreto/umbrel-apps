@@ -10,25 +10,26 @@ import { HttpError } from "../security/http.js";
 import { logError, logSecurityEvent } from "../security/log.js";
 import type { AiFactory } from "../settings.js";
 import { matchPosting } from "./match.js";
-import { COUNTRY_NAMES, fetchAdzuna, fetchArbeitnow, fetchJooble, fetchRemotive, inCountries, type JobFetch, type Posting } from "./sources.js";
+import { COUNTRY_NAMES, fetchArbeitnow, fetchFantastic, fetchRemotive, inCountries, type CountryCode, type JobFetch, type Posting } from "./sources.js";
 
 export const MIN_SCORE = 75;
 export const MIN_CONFIDENCE = 75;
-export const SOURCES = ["adzuna", "jooble", "arbeitnow", "remotive"] as const;
+export const SOURCES = ["fantastic", "arbeitnow", "remotive"] as const;
 export type SourceName = (typeof SOURCES)[number];
 
 export interface JobSettings {
   sources: Record<SourceName, boolean>;
   keywords: string;
   location: string;
-  /** countries that interest you (Adzuna country codes), searched and used to filter postings */
+  /** countries that interest you, searched on fantastic.jobs and used to filter the other sources */
   countries: string[];
   dailyBudget: number;
   perCv: number;
   auto: boolean;
-  adzunaAppId: string;
-  adzunaKeySet: boolean;
-  joobleKeySet: boolean;
+  /** fantastic.jobs: most jobs per search (each returned job costs a credit), and whether to add job boards (LinkedIn…) */
+  fantasticMaxJobs: number;
+  fantasticBoards: boolean;
+  fantasticKeySet: boolean;
 }
 export interface RunSummary {
   at: number; finishedAt: number | null; terms: string[]; fetched: number; newPostings: number; scored: number; shown: number;
@@ -40,19 +41,19 @@ const json = <T>(v: string | undefined, fallback: T): T => { if (!v) return fall
 export function readJobSettings(db: DB): JobSettings {
   const sources = json<Partial<Record<SourceName, boolean>>>(getSetting(db, "job_sources")?.value, {});
   return {
-    sources: { adzuna: !!sources.adzuna, jooble: !!sources.jooble, arbeitnow: sources.arbeitnow ?? true, remotive: sources.remotive ?? true },
+    sources: { fantastic: !!sources.fantastic, arbeitnow: sources.arbeitnow ?? true, remotive: sources.remotive ?? true },
     keywords: getSetting(db, "job_keywords")?.value ?? "",
     location: getSetting(db, "job_location")?.value ?? "",
     countries: json<string[]>(getSetting(db, "job_countries")?.value, [getSetting(db, "job_country")?.value ?? "nl"]),
     dailyBudget: Number(getSetting(db, "job_daily_budget")?.value ?? 30),
     perCv: Number(getSetting(db, "job_per_cv")?.value ?? 5),
     auto: getSetting(db, "job_auto")?.value === "1",
-    adzunaAppId: getSetting(db, "adzuna_app_id")?.value ?? "",
-    adzunaKeySet: !!getSetting(db, "adzuna_app_key"),
-    joobleKeySet: !!getSetting(db, "jooble_key"),
+    fantasticMaxJobs: Number(getSetting(db, "fantastic_max_jobs")?.value ?? 100),
+    fantasticBoards: getSetting(db, "fantastic_boards")?.value === "1",
+    fantasticKeySet: !!getSetting(db, "fantastic_key"),
   };
 }
-export function saveJobSettings(db: DB, s: Omit<JobSettings, "adzunaKeySet" | "joobleKeySet">): void {
+export function saveJobSettings(db: DB, s: Omit<JobSettings, "fantasticKeySet">): void {
   tx(db, () => {
     setSetting(db, "job_sources", JSON.stringify(s.sources));
     setSetting(db, "job_keywords", s.keywords);
@@ -61,15 +62,18 @@ export function saveJobSettings(db: DB, s: Omit<JobSettings, "adzunaKeySet" | "j
     setSetting(db, "job_daily_budget", String(s.dailyBudget));
     setSetting(db, "job_per_cv", String(s.perCv));
     setSetting(db, "job_auto", s.auto ? "1" : "0");
-    setSetting(db, "adzuna_app_id", s.adzunaAppId);
+    setSetting(db, "fantastic_max_jobs", String(s.fantasticMaxJobs));
+    setSetting(db, "fantastic_boards", s.fantasticBoards ? "1" : "0");
+    // Adzuna and Jooble were removed in 1.6: forget their settings and saved keys
+    for (const old of ["adzuna_app_id", "adzuna_app_key", "jooble_key", "job_country"]) deleteSetting(db, old);
   });
 }
 /** Job-site keys are stored encrypted, like the AI key [A04-2]. */
-export function saveSourceKey(db: DB, settingsKey: Buffer, name: "adzuna_app_key" | "jooble_key", value: string | null): void {
+export function saveSourceKey(db: DB, settingsKey: Buffer, name: "fantastic_key", value: string | null): void {
   if (value === null) deleteSetting(db, name);
   else setSetting(db, name, encrypt(settingsKey, value, `setting:${name}`), true);
 }
-function sourceKey(db: DB, settingsKey: Buffer, name: "adzuna_app_key" | "jooble_key"): string {
+function sourceKey(db: DB, settingsKey: Buffer, name: "fantastic_key"): string {
   const s = getSetting(db, name);
   if (!s) return "";
   try { return decrypt(settingsKey, s.value, `setting:${name}`); } catch { return ""; }
@@ -113,18 +117,25 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
     // 1. fetch
     const found: Posting[] = [];
     const attempt = async (label: string, fn: () => Promise<Posting[]>) => { try { found.push(...(await fn())); } catch (e) { summary.errors.push(e instanceof HttpError ? e.message : `${label} failed.`); } };
-    if (s.sources.adzuna) {
-      const appKey = sourceKey(db, deps.settingsKey, "adzuna_app_key");
-      if (!s.adzunaAppId || !appKey) summary.errors.push("Adzuna is on, but its app ID or key is missing.");
-      else for (const c of s.countries) for (const t of summary.terms) await attempt("Adzuna", () => fetchAdzuna(deps.fetcher, { appId: s.adzunaAppId, appKey, country: c, what: t, where: s.location }));
-    }
-    if (s.sources.jooble) {
-      const key = sourceKey(db, deps.settingsKey, "jooble_key");
-      if (!key) summary.errors.push("Jooble is on, but its key is missing.");
+    if (s.sources.fantastic) {
+      const key = sourceKey(db, deps.settingsKey, "fantastic_key");
+      if (!key) summary.errors.push("fantastic.jobs is on, but its API key is missing.");
       else {
-        // a city you typed, or else each chosen country
-        const places = s.location ? [s.location] : s.countries.map((c) => COUNTRY_NAMES[c as keyof typeof COUNTRY_NAMES]).filter(Boolean);
-        for (const place of places) for (const t of summary.terms) await attempt("Jooble", () => fetchJooble(deps.fetcher, { key, keywords: t, location: place }));
+        // Only jobs indexed since the last search (with 2 hours' overlap for the API's indexing delay),
+        // so the same jobs aren't paid for twice. First search, or after a week: the last 7 days.
+        const last = Number(getSetting(db, "fantastic_last_at")?.value ?? 0);
+        const since = last && now() - last < 7 * 86400e3 ? last - 2 * 3600e3 : now() - 7 * 86400e3;
+        const timeFrame = now() - since <= 24 * 3600e3 ? "24h" : "7d";
+        const createdAfter = new Date(since).toISOString().slice(0, 19);
+        const places = s.location ? [s.location] : s.countries.map((c) => COUNTRY_NAMES[c as CountryCode]).filter(Boolean);
+        const feeds: ("active-ats" | "active-jb")[] = s.fantasticBoards ? ["active-ats", "active-jb"] : ["active-ats"];
+        let ok = false;
+        for (const feed of feeds) await attempt("fantastic.jobs", async () => {
+          const jobs = await fetchFantastic(deps.fetcher, { key, feed, titles: summary.terms, places, timeFrame, createdAfter, limit: s.fantasticMaxJobs });
+          ok = true;
+          return jobs;
+        });
+        if (ok) setSetting(db, "fantastic_last_at", String(now()));
       }
     }
     // Arbeitnow (a German job board) and Remotive (remote jobs) don't search by country: keep only

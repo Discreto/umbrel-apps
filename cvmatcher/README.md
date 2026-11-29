@@ -18,7 +18,7 @@ E-mail addresses and phone numbers are masked before the CV is sent to the AI. T
 
 ## Job feed
 
-CV Matcher can also look for jobs for the CVs you uploaded. It searches Adzuna, Jooble (free keys), Arbeitnow and Remotive with the titles of your jobs plus your own search words, scores the most promising postings against each CV with the AI, and shows only matches with a score of 75 or more and 75% confidence or more. Set the job sites, location, a daily limit on AI calls and an optional daily run in Settings → Job feed.
+CV Matcher can also look for jobs for the CVs you uploaded. It searches fantastic.jobs (API key; jobs from 200,000+ company career pages, optionally LinkedIn and other job boards), Arbeitnow and Remotive with the titles of your jobs plus your own search words, in the countries you pick, scores the most promising postings against each CV with the AI, and shows only matches with a score of 75 or more and 75% confidence or more. Set the job sites, location, a daily limit on AI calls and an optional daily run in Settings → Job feed.
 
 ## Privacy: read this before using it on real candidates
 

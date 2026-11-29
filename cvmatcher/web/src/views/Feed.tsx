@@ -12,7 +12,7 @@ import { dayLabel } from "@/lib/format";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 
-export interface JobSettings { sources: Record<"adzuna" | "jooble" | "arbeitnow" | "remotive", boolean>; keywords: string; location: string; countries: string[]; dailyBudget: number; perCv: number; auto: boolean; adzunaAppId: string; adzunaKeySet: boolean; joobleKeySet: boolean }
+export interface JobSettings { sources: Record<"fantastic" | "arbeitnow" | "remotive", boolean>; keywords: string; location: string; countries: string[]; dailyBudget: number; perCv: number; auto: boolean; fantasticMaxJobs: number; fantasticBoards: boolean; fantasticKeySet: boolean }
 interface Match { postingId: string; source: string; title: string; company: string; location: string; url: string; postedAt: number | null; score: number; confidence: number; summary: string; concerns: string[]; requirements: { text: string; rating: number; ratingLabel: string; mustHave: boolean; quotes: string[] }[] }
 interface FeedData {
   ai: { provider: "anthropic" | "ollama"; model: string } | null;
@@ -22,7 +22,7 @@ interface FeedData {
   postings: { postingId: string; source: string; title: string; company: string; location: string; url: string; postedAt: number | null; fetchedAt: number;
     scores: { candidateId: string; label: string; score: number; confidence: number; shown: boolean }[] }[];
 }
-export const SOURCE_NAMES: Record<string, string> = { adzuna: "Adzuna", jooble: "Jooble", arbeitnow: "Arbeitnow", remotive: "Remotive" };
+export const SOURCE_NAMES: Record<string, string> = { fantastic: "fantastic.jobs", arbeitnow: "Arbeitnow", remotive: "Remotive", adzuna: "Adzuna", jooble: "Jooble" }; // last two: postings fetched before 1.6
 const safeUrl = (u: string) => { try { return new URL(u).protocol === "https:" ? u : undefined; } catch { return undefined; } };
 
 export default function Feed() {

@@ -28,12 +28,20 @@ const remotive = {
 };
 
 function fakeFetch(calls: string[]): JobFetch {
-  return async (url) => {
+  return async (url, init) => {
     calls.push(url);
     const u = new URL(url);
     if (u.hostname === "remotive.com") return { status: 200, text: JSON.stringify(remotive) };
     if (u.hostname === "www.arbeitnow.com") return { status: 200, text: JSON.stringify({ data: [{ slug: "acme-backend", title: "Backend Developer", company_name: "Acme DE", url: "https://www.arbeitnow.com/jobs/acme-backend", location: "Berlin", remote: true, description: "TypeScript Node.js PostgreSQL Docker AWS team lead", created_at: 1764000000 }] }) };
-    if (u.hostname === "api.adzuna.com") return { status: 401, text: "{}" };
+    if (u.hostname === "data.fantastic.jobs") {
+      // fictional key [C-05]; the API answers with an array of jobs
+      if (init.headers?.authorization !== "Bearer fakefantastic_0000000000000000") return { status: 401, text: JSON.stringify({ message: "Unauthorized" }) };
+      return { status: 200, text: JSON.stringify([
+        { id: 9001, title: "Senior Backend Engineer (Platform)", organization: "Fantastic Co", locations_derived: ["Amsterdam, North Holland, Netherlands"], url: "https://jobs.example.com/9001",
+          date_posted: "2026-11-28T09:00:00", description_text: "Strong TypeScript and Node.js backend role with PostgreSQL, Docker and AWS." },
+        { id: 9002, title: "No link", organization: "X", url: "javascript:alert(1)", description_text: "TypeScript" },
+      ]) };
+    }
     return { status: 404, text: "{}" };
   };
 }
@@ -132,19 +140,42 @@ describe("job feed", () => {
     expect(pairs).toEqual([]);
   });
 
-  it("reports a missing Adzuna key, validates settings, and keeps keys write-only", async () => {
+  it("fantastic.jobs: asks for missing key, sends the key as Bearer, one search with all words and countries, only new jobs after the first search", async () => {
     await addCv("Senior Backend Developer", "Sam");
     const s = strip((await client.get("/api/jobfeed")).data.settings);
-    expect((await client.put("/api/jobfeed/settings", { ...s, sources: { ...s.sources, adzuna: true } })).status).toBe(200);
-    expect((await runAndWait()).lastRun.errors).toContain("Adzuna is on, but its app ID or key is missing.");
-    for (const bad of [{ countries: ["xx"] }, { countries: [] }, { countries: ["nl", "be", "de", "fr", "es", "it", "at"] }, { dailyBudget: 1000 }, { perCv: 0 }, { keywords: "<script>" }, { adzunaAppId: "id with spaces" }, { extra: 1 }])
-      expect((await client.put("/api/jobfeed/settings", { ...s, ...bad })).status, JSON.stringify(bad)).toBe(400);
-    expect((await client.put("/api/jobfeed/keys", { joobleKey: "not a key!" })).status).toBe(400);
-    const ok = await client.put("/api/jobfeed/keys", { adzunaAppKey: "fakeadzunakey00000000", joobleKey: "fake-jooble-key-0000" });
+    expect((await client.put("/api/jobfeed/settings", { ...s, sources: { fantastic: true, arbeitnow: false, remotive: false }, countries: ["nl", "pt"], fantasticMaxJobs: 50 })).status).toBe(200);
+    expect((await runAndWait()).lastRun.errors).toContain("fantastic.jobs is on, but its API key is missing.");
+    // keys: format-checked, encrypted at rest, never returned
+    expect((await client.put("/api/jobfeed/keys", { fantasticKey: "not a key!" })).status).toBe(400);
+    const ok = await client.put("/api/jobfeed/keys", { fantasticKey: "fakefantastic_0000000000000000" });
     expect(ok.status).toBe(200);
-    expect(ok.data.settings).toMatchObject({ adzunaKeySet: true, joobleKeySet: true });
-    expect(JSON.stringify(ok.data)).not.toContain("fakeadzunakey");
-    expect((app.db.prepare("SELECT value FROM settings WHERE key = 'jooble_key'").get() as { value: string }).value).not.toContain("fake-jooble");
+    expect(ok.data.settings.fantasticKeySet).toBe(true);
+    expect(JSON.stringify(ok.data)).not.toContain("fakefantastic");
+    expect((app.db.prepare("SELECT value FROM settings WHERE key = 'fantastic_key'").get() as { value: string }).value).not.toContain("fakefantastic");
+
+    calls.length = 0;
+    await runAndWait();
+    const req = new URL(calls.find((u) => u.includes("data.fantastic.jobs"))!);
+    expect(req.pathname).toBe("/v1/active-ats");
+    expect(req.searchParams.get("title")).toBe('"Senior Backend Developer"');
+    expect(req.searchParams.get("location")).toBe('"Netherlands" OR "Portugal"');
+    expect(req.searchParams.get("time_frame")).toBe("7d"); // first search: the last week
+    expect(req.searchParams.get("limit")).toBe("50");
+    expect(req.searchParams.get("description_format")).toBe("text");
+    const postings = (await client.get("/api/jobfeed")).data.postings;
+    const job = postings.find((p: any) => p.title === "Senior Backend Engineer (Platform)");
+    expect(job).toMatchObject({ source: "fantastic", company: "Fantastic Co", location: "Amsterdam, North Holland, Netherlands", url: "https://jobs.example.com/9001" });
+    expect(postings.some((p: any) => p.title === "No link")).toBe(false); // links must be https
+
+    calls.length = 0;
+    await runAndWait(); // next search: only jobs indexed since the last one
+    const next = new URL(calls.find((u) => u.includes("data.fantastic.jobs"))!);
+    expect(next.searchParams.get("time_frame")).toBe("24h");
+    expect(next.searchParams.get("date_created_gte")).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
+
+    // validation
+    for (const bad of [{ countries: ["xx"] }, { countries: [] }, { countries: ["nl", "be", "de", "fr", "es", "it", "at"] }, { dailyBudget: 1000 }, { perCv: 0 }, { keywords: "<script>" }, { fantasticMaxJobs: 5000 }, { sources: { adzuna: true, arbeitnow: true, remotive: true } }, { extra: 1 }])
+      expect((await client.put("/api/jobfeed/settings", { ...s, ...bad })).status, JSON.stringify(bad)).toBe(400);
   });
 
   it("keeps postings from sources without a country search only when their location fits your countries", async () => {
@@ -171,6 +202,6 @@ describe("job feed", () => {
 });
 
 function strip(s: any) {
-  const { adzunaKeySet: _a, joobleKeySet: _j, ...rest } = s;
+  const { fantasticKeySet: _f, ...rest } = s;
   return rest;
 }

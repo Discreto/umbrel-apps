@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0 (2026-11-29)
+
+- Job source fantastic.jobs (GET https://data.fantastic.jobs/v1/active-ats, optionally active-jb;
+  Authorization: Bearer key; title/location joined with OR; description_format=text; limit = most jobs
+  per search; time_frame 7d on the first search, then 24h/7d with date_created_gte = last search - 2 h).
+- Adzuna and Jooble removed (settings and saved keys deleted on the next save). 36 countries.
+
 ## 1.5.0 (2026-11-29)
 
 - Job feed: countries[] (1-6, Adzuna codes; the old single country carries over) instead of one

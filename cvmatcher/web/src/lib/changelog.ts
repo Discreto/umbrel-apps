@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.6.0", date: "2026-11-29", title: "Jobs from fantastic.jobs",
+    summary: "The job feed now uses fantastic.jobs (jobs from 200,000+ company career pages) next to Arbeitnow and Remotive; Adzuna and Jooble are gone.",
+    items: [
+      "fantastic.jobs: add your API key in Settings → Job feed. One search covers all your search words and countries, optionally with LinkedIn and other job boards too.",
+      "Each job fantastic.jobs returns costs a credit: set the most jobs per search, and later searches only ask for jobs added since the last one.",
+      "More countries to pick, including Portugal, Ireland and the Nordic countries.",
+      "Adzuna and Jooble are removed, together with their saved keys.",
+    ],
+  },
+  {
     version: "1.5.0", date: "2026-11-29", title: "Pick the countries you want jobs in",
     summary: "The job feed searches the countries you choose (up to 6) and drops postings from elsewhere.",
     items: [
