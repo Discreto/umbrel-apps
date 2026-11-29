@@ -8,12 +8,14 @@ import { fixture, honestAnswer, setUp, startApp, type Client, type TestApp } fro
 function fakeOllama() {
   const models = ["qwen2.5:3b"];
   const chats: any[] = [];
+  const state = { hold: false, waiting: [] as (() => void)[] };
   const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       const send = (o: unknown, status = 200) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
       if (req.method === "GET" && req.url === "/api/tags") return send({ models: models.map((name) => ({ name, size: 1_900_000_000, details: { parameter_size: "3.1B" } })) });
+      if (req.method === "POST" && req.url === "/api/chat" && state.hold) { state.waiting.push(() => { state.hold = false; req.emit("end"); }); return; }
       if (req.method === "POST" && req.url === "/api/chat") {
         const b = JSON.parse(body);
         chats.push(b);
@@ -40,8 +42,12 @@ function fakeOllama() {
       send({ error: "not found" }, 404);
     });
   });
-  return new Promise<{ url: string; chats: any[]; close: () => void }>((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, chats, close: () => server.close() })),
+  return new Promise<{ url: string; chats: any[]; close: () => void; hold: boolean; release: () => void }>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve({
+      url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, chats, close: () => { server.closeAllConnections(); server.close(); },
+      set hold(v: boolean) { state.hold = v; }, get hold() { return state.hold; },
+      release: () => { for (const w of state.waiting.splice(0)) w(); },
+    })),
   );
 }
 
@@ -88,6 +94,8 @@ describe("local AI with Ollama", () => {
     let st: any = null;
     for (let i = 0; i < 100 && st?.status !== "done"; i++) { await new Promise((ok) => setTimeout(ok, 20)); st = (await client.get(`/api/candidates/${cand.data.id}/assess-status`)).data; }
     expect(st.status).toBe("done");
+    // the CV list says nothing is running any more (it would, while the run was busy: localBusy)
+    expect((await client.get(`/api/jobs/${job.data.id}/candidates`)).data.localBusy).toBeNull();
     const a = await client.get(`/api/assessments/${st.id}`);
     expect(a.status).toBe(200);
     expect(a.data.model).toBe("qwen2.5:3b");
@@ -96,6 +104,28 @@ describe("local AI with Ollama", () => {
     expect(ollama.chats[0].options.temperature).toBe(0);
     expect(ollama.chats[0].stream).toBe(true); // streamed, so a slow CPU answer isn't cut off after 5 minutes
     expect(ollama.chats[0].options.num_gpu).toBe(0); // CPU only unless "Use the graphics card" is on
+  });
+
+  it("a running local assessment is shown in the CV list after coming back, and isn't started twice", async () => {
+    await client.put("/api/settings/ai/ollama", { url: ollama.url, model: "qwen2.5:3b" });
+    const job = await client.post("/api/jobs", { title: "Backend developer" });
+    await client.put(`/api/jobs/${job.data.id}`, { title: "Backend developer", postingText: "", criteria: [{ text: "TypeScript and Node.js", weight: 3, mustHave: false }] });
+    const a = await client.upload(job.data.id, fixture("cv-example.txt"), "a.txt", "Sam A");
+    const b = await client.upload(job.data.id, fixture("cv-example.txt"), "b.txt", "Sam B");
+    ollama.hold = true; // the fake model takes its time
+    expect((await client.post(`/api/candidates/${a.data.id}/assess`)).status).toBe(202);
+    const list = await client.get(`/api/jobs/${job.data.id}/candidates`);
+    expect(list.data.localBusy).toMatchObject({ candidateId: a.data.id, jobId: job.data.id, label: "Sam A" });
+    const again = await client.post(`/api/candidates/${a.data.id}/assess`);
+    expect(again.status).toBe(409);
+    expect(again.text).toMatch(/already being assessed/);
+    const other = await client.post(`/api/candidates/${b.data.id}/assess`);
+    expect(other.status).toBe(409);
+    expect(other.text).toMatch(/busy with \\?"Sam A/);
+    ollama.release();
+    let st: any = null;
+    for (let i = 0; i < 100 && st?.status !== "done"; i++) { await new Promise((ok) => setTimeout(ok, 20)); st = (await client.get(`/api/candidates/${a.data.id}/assess-status`)).data; }
+    expect(st.status).toBe("done");
   });
 
   it("refuses addresses that are never an Ollama server (negative)", async () => {

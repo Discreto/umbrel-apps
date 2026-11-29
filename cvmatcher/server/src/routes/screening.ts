@@ -212,6 +212,14 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   // ---- Candidates
 
+  // Background assessments with a local model (Ollama), by candidate id. Kept in memory: the page
+  // asks for their state, also after you leave and come back.
+  const localRuns = new Map<string, { status: "running" | "done" | "failed"; id?: string; error?: string; startedAt: number; label: string; jobId: string }>();
+  const runningLocal = () => {
+    for (const [candidateId, run] of localRuns) if (run.status === "running") return { candidateId, jobId: run.jobId, label: run.label, seconds: Math.round((Date.now() - run.startedAt) / 1000) };
+    return null;
+  };
+
   r.get("/jobs/:jobId/candidates", (req, res) => {
     const db = getDb();
     const job = getJob(db, idParam(req, "jobId"));
@@ -222,6 +230,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const total = (db.prepare("SELECT COUNT(*) AS n FROM candidates WHERE job_id = ?").get(job.id) as { n: number }).n;
     res.json({
       total,
+      localBusy: runningLocal(),
       candidates: rows.map((c) => ({
         id: c.id,
         label: c.label,
@@ -330,7 +339,6 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   // A local model (Ollama on the server's CPU) can need minutes: longer than browsers and proxies wait
   // for one request. Those assessments run in the background, one at a time, and the page asks
   // GET /candidates/:id/assess-status until it's done.
-  const localRuns = new Map<string, { status: "running" | "done" | "failed"; id?: string; error?: string; startedAt: number }>();
   const assess = async (db: DB, ai: ReturnType<AiFactory>, c: ReturnType<typeof getCandidate>, log: ReturnType<typeof ctx>) => {
     const criteria = getCriteria(db, c.job_id);
     const result = await runAssessment(ai, criteria, c.cv_text, c.text_truncated === 1);
@@ -349,8 +357,9 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const c = getCandidate(db, idParam(req, "candidateId"));
     const ai = aiFactory(db);
     if (!ai.local) return res.status(201).json({ id: await assess(db, ai, c, ctx(req, res)) });
-    if ([...localRuns.values()].some((x) => x.status === "running")) throw new HttpError(409, "conflict", "The local model is still busy with another CV. Try again when it's done.");
-    const run: { status: "running" | "done" | "failed"; id?: string; error?: string; startedAt: number } = { status: "running", startedAt: Date.now() };
+    const busy = runningLocal();
+    if (busy) throw new HttpError(409, "conflict", busy.candidateId === c.id ? "This CV is already being assessed. The result opens when it's done." : `The local model is still busy with "${busy.label}". Try again when it's done.`);
+    const run: { status: "running" | "done" | "failed"; id?: string; error?: string; startedAt: number; label: string; jobId: string } = { status: "running", startedAt: Date.now(), label: c.label, jobId: c.job_id };
     localRuns.set(c.id, run);
     const log = ctx(req, res);
     assess(db, ai, c, log).then(

@@ -20,6 +20,7 @@ interface Criterion { id?: string; text: string; weight: number; mustHave: boole
 interface JobData { id: string; title: string; postingText: string; criteria: Criterion[] }
 interface Latest { id: string; aiScore: number; aiConfidence: number; confidenceLabel: string; flagCount: number; status: "ai_draft" | "signed_off"; finalScore: number | null; decision: string | null }
 interface Candidate { id: string; label: string; fileName: string; createdAt: number; latest: Latest | null }
+interface LocalBusy { candidateId: string; jobId: string; label: string; seconds: number }
 
 export default function Job({ id }: { id: string }) {
   const { go } = useNav();
@@ -142,7 +143,12 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
-  const load = () => api<{ candidates: Candidate[] }>("GET", `/api/jobs/${jobId}/candidates?limit=100`).then((r) => setList(r.candidates), (e) => setError(errorText(e)));
+  const [localBusy, setLocalBusy] = useState<LocalBusy | null>(null);
+  const load = () => api<{ candidates: Candidate[]; localBusy: LocalBusy | null }>("GET", `/api/jobs/${jobId}/candidates?limit=100`).then((r) => {
+    setList(r.candidates); setLocalBusy(r.localBusy);
+    // back on the page while a local assessment of one of these CVs runs: show it and wait for it again
+    if (r.localBusy && r.localBusy.jobId === jobId) void follow(r.localBusy.candidateId, r.localBusy.seconds);
+  }, (e) => setError(errorText(e)));
   useEffect(() => { void load(); }, [jobId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upload = async (e: FormEvent) => {
@@ -155,21 +161,33 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
     } catch (err) { setError(errorText(err)); } finally { setBusy(""); }
   };
   const [waited, setWaited] = useState(0);
+  const following = useRef("");
+  /** A local model (Ollama) works in the background: ask every few seconds until it's done. */
+  const follow = async (candidateId: string, seconds = 0) => {
+    if (following.current === candidateId) return;
+    following.current = candidateId; setBusy(candidateId); setWaited(seconds);
+    try {
+      for (;;) {
+        await new Promise((ok) => setTimeout(ok, 4000));
+        if (following.current !== candidateId) return; // left the page
+        const st = await api<{ status: string; id: string | null; error: string | null; seconds?: number }>("GET", `/api/candidates/${candidateId}/assess-status`);
+        setWaited(st.seconds ?? 0);
+        if (st.status === "done" && st.id) { following.current = ""; return go(`assessment/${st.id}`); }
+        if (st.status !== "running") { following.current = ""; setError(st.error || "The assessment stopped. Try again."); setBusy(""); setLocalBusy(null); return; }
+      }
+    } catch (err) { following.current = ""; setError(errorText(err)); setBusy(""); }
+  };
+  useEffect(() => () => { following.current = ""; }, []);
   const assess = async (c: Candidate) => {
     setBusy(c.id); setError(""); setWaited(0);
     try {
       const r = await api<{ id?: string; pending?: boolean }>("POST", `/api/candidates/${c.id}/assess`);
       if (r.id) return go(`assessment/${r.id}`);
-      // A local model (Ollama) works in the background: ask every few seconds until it's done.
-      for (;;) {
-        await new Promise((ok) => setTimeout(ok, 4000));
-        const st = await api<{ status: string; id: string | null; error: string | null; seconds?: number }>("GET", `/api/candidates/${c.id}/assess-status`);
-        setWaited(st.seconds ?? 0);
-        if (st.status === "done" && st.id) return go(`assessment/${st.id}`);
-        if (st.status !== "running") { setError(st.error || "The assessment stopped. Try again."); setBusy(""); return; }
-      }
+      setLocalBusy({ candidateId: c.id, jobId, label: c.label, seconds: 0 });
+      await follow(c.id);
     } catch (err) { setError(errorText(err)); setBusy(""); }
   };
+  const elsewhere = localBusy && localBusy.jobId !== jobId ? localBusy : null;
 
   return <Section title="CVs" description="PDF (with selectable text), Word .docx or .txt, up to 16 MB. Scanned images can't be read.">
     <form className="flex flex-col gap-2 lg:flex-row" onSubmit={upload}>
@@ -178,6 +196,8 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
       <Button type="submit" className="shrink-0" disabled={!file || busy !== ""}>{busy === "upload" ? <Loader2 className="animate-spin" /> : <Upload />}{busy === "upload" ? "Reading CV…" : "Upload CV"}</Button>
     </form>
     <div className="mt-3 flex flex-col gap-3">
+      {elsewhere && <Notice>The local model is assessing “{elsewhere.label}” for another job (running {Math.floor(elsewhere.seconds / 60)} min). New assessments can start when it's done.</Notice>}
+      {busy && busy !== "upload" && list?.some((c) => c.id === busy) && <Notice>Assessing with the local model. This takes several minutes on a CPU; you can leave this page, and the result opens here when you come back after it's done.</Notice>}
       {unsaved && <Notice tone="warn">Save the job first: assessments use the saved criteria.</Notice>}
       {!hasCriteria && !unsaved && <Notice>Add and save criteria before running assessments.</Notice>}
       <ErrorText msg={error} />
@@ -195,7 +215,7 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
               {c.latest?.decision && <div className="mt-1 text-xs text-muted-foreground">{DECISION_LABELS[c.latest.decision] ?? c.latest.decision} · {c.latest.finalScore}</div>}</TableCell>
             <TableCell className="text-muted-foreground">{dayLabel(c.createdAt)}</TableCell>
             <TableCell><div className="flex items-center justify-end gap-1">
-              <Button size="sm" variant="outline" disabled={busy !== "" || !hasCriteria || unsaved} onClick={() => void assess(c)}>
+              <Button size="sm" variant="outline" disabled={busy !== "" || !!elsewhere || !hasCriteria || unsaved} onClick={() => void assess(c)}>
                 {busy === c.id ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy === c.id ? (waited > 0 ? `Assessing… ${Math.floor(waited / 60)}:${String(waited % 60).padStart(2, "0")}` : "Assessing…") : c.latest ? "Re-assess" : "Assess"}</Button>
               <ConfirmButton confirmText="Delete?" onConfirm={async () => {
                 try { await api("DELETE", `/api/candidates/${c.id}`); await load(); jobsChanged(); notify("CV deleted"); } catch (err) { notify(errorText(err), true); }

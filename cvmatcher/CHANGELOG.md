@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.3 (2026-11-29)
+
+- The CV list returns the running local assessment (localBusy); the Job page picks it up again
+  after you leave and come back, and disables other Assess buttons while it runs. Clearer 409
+  messages ("already being assessed" / "busy with <CV>").
+
 ## 1.2.2 (2026-11-29)
 
 - Ollama chat is streamed (stream: true, NDJSON joined in memory, 2 MB cap). Non-streamed calls hit

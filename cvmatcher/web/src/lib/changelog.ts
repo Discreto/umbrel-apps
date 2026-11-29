@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.3", date: "2026-11-29", title: "Local assessments you can walk away from",
+    summary: "Leave the page while the local model works: when you come back the CV shows it's still being assessed, and the result opens when it's done.",
+    items: [
+      "Back on the job page while a local assessment runs: its button shows the running time again and the result opens when it's ready.",
+      "While the local model is busy, the other Assess buttons wait, with a note saying which CV it's working on.",
+    ],
+  },
+  {
     version: "1.2.2", date: "2026-11-29", title: "Long local assessments finish",
     summary: "Assessments with Ollama that take more than 5 minutes no longer fail with \"could not be reached\".",
     items: [
