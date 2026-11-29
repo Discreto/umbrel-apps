@@ -1,7 +1,8 @@
 /** Rules, categorisation, transfer pairing and merchant names. Pure functions on plain objects. */
 import { detectCountry } from "./countries";
 import { CARD_PAYMENT_PATTERN, KNOWN_LOGOS } from "./data";
-import type { Category, Rule, Transaction } from "./types";
+import type { Cents } from "./money";
+import type { Category, Rule, Transaction, TransactionView } from "./types";
 
 const CARD_RE = new RegExp(CARD_PAYMENT_PATTERN, "i");
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -33,9 +34,9 @@ export const normIban = (v: string | null | undefined) => (v || "").replace(/\s/
 /** The category the first matching rule gives this transaction, or null. */
 export function matchCategory(
   t: Pick<Transaction, "amountCents" | "counterparty" | "description" | "counterIban" | "transferId">,
-  rules: CompiledRule[], ownAccounts: Set<string>, transferCategoryId: number | null,
+  rules: CompiledRule[], ownAccounts: Set<string>, transferCategoryId: number | null, isOwnName: (name: string) => boolean = () => false,
 ): number | null {
-  if (transferCategoryId && (t.transferId || (t.counterIban && ownAccounts.has(normIban(t.counterIban))))) return transferCategoryId;
+  if (transferCategoryId && (t.transferId || (t.counterIban && ownAccounts.has(normIban(t.counterIban))) || isOwnName(t.counterparty))) return transferCategoryId;
   const text = `${t.counterparty || ""} | ${t.description || ""}`;
   const direction = t.amountCents < 0 ? "out" : "in";
   const card = isCardPayment(t);
@@ -54,7 +55,7 @@ const dayNumber = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.sl
  * accounts within a few days (ING → Revolut). Both sides then count as a transfer, so the
  * money isn't counted twice as income and spending. Returns id → matching id.
  */
-export function pairTransfers(txs: Transaction[], categories: Category[], maxDays = 3): Map<number, number> {
+export function pairTransfers(txs: Transaction[], categories: Category[], maxDays = 5): Map<number, number> {
   const kind = new Map(categories.map((c) => [c.id, c.kind]));
   const pool = txs.filter((t) => !t.categoryManual || (t.categoryId !== null && kind.get(t.categoryId) === "transfer"));
   const sorted = [...pool].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id));
@@ -86,18 +87,19 @@ export interface CategorizeChange { id: number; categoryId: number | null; trans
  * Your own accounts are the ones in your bank files plus `ownAccounts`: accounts you told the app
  * are yours (a savings or joint account you don't upload). Money to or from them is a transfer.
  */
-export function categorizeAll(txs: Transaction[], rules: Rule[], categories: Category[], ownAccounts: string[] = []): CategorizeChange[] {
+export function categorizeAll(txs: Transaction[], rules: Rule[], categories: Category[], ownAccounts: string[] = [], ownNames: string[] = []): CategorizeChange[] {
   const pairs = pairTransfers(txs, categories);
   const compiled = compileRules(rules);
   const own = new Set([...txs.filter((t) => t.account).map((t) => normIban(t.account)), ...ownAccounts.map(normIban).filter(Boolean)]);
   const transfer = categories.find((c) => c.kind === "transfer");
   const kind = new Map(categories.map((c) => [c.id, c.kind]));
+  const isOwnName = ownNameMatcher(ownNames);
   const changes: CategorizeChange[] = [];
   for (const t of txs) {
     const inPool = !t.categoryManual || (t.categoryId !== null && kind.get(t.categoryId) === "transfer");
     const transferId = inPool ? pairs.get(t.id) ?? null : t.transferId;
     let categoryId = t.categoryId;
-    if (!t.categoryManual) categoryId = matchCategory({ ...t, transferId }, compiled, own, transfer?.id ?? null);
+    if (!t.categoryManual) categoryId = matchCategory({ ...t, transferId }, compiled, own, transfer?.id ?? null, isOwnName);
     if (categoryId !== t.categoryId || transferId !== t.transferId) changes.push({ id: t.id, categoryId, transferId });
   }
   return changes;
@@ -141,3 +143,51 @@ export function cleanDomain(input: string): string {
 
 /** An IBAN as written by a bank or a person ("NL91 ABNA 0417 1643 00"), checked by shape only. */
 export const looksLikeIban = (v: string | null | undefined) => /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(normIban(v));
+
+/** "A.M. Ferreira", "AM FERREIRA", "Hr A M Ferreira" → "amferreira": letters only, for comparing names banks write differently. */
+export const squashName = (v: string | null | undefined) => (v || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/^(dhr|mevr|hr|mw|mr|mrs|ms|sr|sra)\.?\s+/, "").replace(/[^a-z]/g, "");
+
+/**
+ * Your own names as banks write them (you, a joint account): money to or from them is a transfer
+ * between your own accounts. A counterparty matches when its letters contain one of your names
+ * (at least 6 letters, so a short name can't match half the world).
+ */
+export function ownNameMatcher(names: string[]): (counterparty: string | null | undefined) => boolean {
+  const own = [...new Set(names.map(squashName).filter((n) => n.length >= 6))];
+  if (!own.length) return () => false;
+  return (cp) => { const c = squashName(cp); return c.length >= 6 && own.some((n) => c === n || c.includes(n)); };
+}
+
+export interface TransferSuggestion { key: string; name: string; counterIban: string; outCents: Cents; inCents: Cents; count: number; reason: "both_ways" | "round_amounts" }
+
+/**
+ * Payments that look like money moving between your own accounts but aren't recognised as such:
+ * a counterparty you both pay and receive money from (another account of yours, or a joint one),
+ * or a person you send round amounts to regularly. You confirm them; nothing changes by itself.
+ */
+export function transferSuggestions(views: TransactionView[], dismissed: Set<string> = new Set()): TransferSuggestion[] {
+  const groups = new Map<string, TransferSuggestion & { round: number }>();
+  for (const t of views) {
+    if (t.transferId || t.categoryKind === "transfer") continue;
+    if (!t.counterIban && !t.counterparty) continue;
+    if (t.categoryFixed) continue; // mortgage, utilities, subscriptions…: real bills
+    const key = t.counterIban ? normIban(t.counterIban) : squashName(t.counterparty);
+    if (!key || dismissed.has(key)) continue;
+    const g = groups.get(key) || { key, name: t.counterparty || t.counterIban, counterIban: t.counterIban ? normIban(t.counterIban) : "", outCents: 0, inCents: 0, count: 0, round: 0, reason: "both_ways" as const };
+    if (t.amountCents < 0) { g.outCents -= t.amountCents; if (t.amountCents % 1000 === 0) g.round++; } else g.inCents += t.amountCents;
+    g.count++;
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .filter((g) => (g.outCents > 0 && g.inCents > 0 && g.count >= 2) || (g.round >= 3 && g.inCents === 0 && looksLikePerson(g.name)))
+    .map(({ round, ...g }) => ({ ...g, reason: g.inCents > 0 ? "both_ways" as const : "round_amounts" as const }))
+    .sort((a, b) => b.outCents - a.outCents)
+    .slice(0, 8);
+}
+/** A person or account holder rather than a shop: no digits, two to five words, no company words. */
+function looksLikePerson(name: string): boolean {
+  const n = name.trim();
+  if (!n || /\d/.test(n) || /\b(b\.?v\.?|n\.?v\.?|ltd|gmbh|inc|lda|s\.?a\.?|bank|store|shop|online|www|\.com|\.nl)\b/i.test(n)) return false;
+  const words = n.split(/\s+/).length;
+  return words >= 2 && words <= 5;
+}

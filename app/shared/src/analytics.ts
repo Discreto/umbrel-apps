@@ -171,3 +171,35 @@ export function netWorth(accounts: AccountInfo[], propertyValueCents: Cents, mor
   return { accounts: shown, cashCents: cash, propertyValueCents, mortgageBalanceCents, netWorthCents: cash + propertyValueCents - mortgageBalanceCents,
     missing: shown.filter((a) => a.balanceCents === null).map((a) => a.name || a.account) };
 }
+
+// ---------------------------------------------------------------- one month at a glance
+
+export interface MonthReport {
+  month: string; previous: string; months: string[];
+  spendCents: Cents; incomeCents: Cents; netCents: Cents; prevSpendCents: Cents; prevIncomeCents: Cents;
+  /** biggest categories this month, with the same category the month before */
+  categories: { id: number | null; name: string; color: string; icon: string; amountCents: Cents; prevCents: Cents }[];
+  /** biggest single payments this month (transfers between your accounts left out) */
+  payments: { id: number; date: string; name: string; amountCents: Cents; categoryId: number | null; logoDomain: string | null }[];
+  transfersCents: Cents; count: number; uncategorized: number;
+}
+
+const lastDay = (ym: string) => `${ym}-${String(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate()).padStart(2, "0")}`;
+const prevMonth = (ym: string) => { const t = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 2; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
+
+/** How much went out in a month, compared with the month before, and where it went. */
+export function monthReport(views: TransactionView[], categories: Category[], month: string): MonthReport {
+  const previous = prevMonth(month);
+  const now = buildSummary(views, categories, `${month}-01`, lastDay(month));
+  const before = buildSummary(views, categories, `${previous}-01`, lastDay(previous));
+  const prevBy = new Map(before.byCategory.map((c) => [c.name, c.amountCents]));
+  const months = [...new Set(views.map((t) => t.date.slice(0, 7)))].sort().reverse();
+  const payments = views.filter((t) => t.date.slice(0, 7) === month && isSpend(t)).sort((a, b) => a.amountCents - b.amountCents).slice(0, 8)
+    .map((t) => ({ id: t.id, date: t.date, name: t.merchant || t.counterparty || t.description || "–", amountCents: -t.amountCents, categoryId: t.categoryId, logoDomain: t.logoDomain }));
+  return {
+    month, previous, months,
+    spendCents: now.spendCents, incomeCents: now.incomeCents, netCents: now.netCents, prevSpendCents: before.spendCents, prevIncomeCents: before.incomeCents,
+    categories: now.byCategory.slice(0, 8).map((c) => ({ id: c.id, name: c.name, color: c.color, icon: c.icon, amountCents: c.amountCents, prevCents: prevBy.get(c.name) ?? 0 })),
+    payments, transfersCents: now.transfersCents, count: now.count, uncategorized: now.uncategorized,
+  };
+}

@@ -5,6 +5,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.11.0", date: "2026-11-29", title: "Your month at a glance, and transfers counted once",
+    summary: "A new Month tab shows what you spent, how it compares with the month before and where it went; money between your own accounts no longer counts as spending.",
+    items: [
+      "Month: pick any month to see what you spent, the change since the month before, income, what's left over, the biggest costs per category and the biggest payments.",
+      "Transfers: the money arriving on your other account may now be up to 5 days later and still be recognised. Add your name as banks write it (Settings) so transfers to accounts you don't upload count too.",
+      "\"Between your own accounts?\": the Month tab lists payments that look like transfers between your accounts; one tap confirms or dismisses them.",
+      "On a transaction without an IBAN: \"It's me\" adds that name as yours.",
+    ],
+  },
+  {
     version: "0.10.0", date: "2026-11-29", title: "Your subscriptions, matched to their payments",
     summary: "Add a subscription yourself; when its payments show up in your bank data, you're asked whether they're the same, or you link them by hand.",
     items: [

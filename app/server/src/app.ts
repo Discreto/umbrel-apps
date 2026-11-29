@@ -4,7 +4,7 @@
  */
 import {
   ImportError, NeedsMapping, PERIODS, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, looksLikeIban, normIban, centsToDecimal, cleanDomain, countryList,
-  defaultRange, detectCountries, detectSubscriptions, isValidDomain, mergeSubscriptions, mortgageOverview, suggestLinks, netWorth, parseBankFile,
+  defaultRange, detectCountries, detectSubscriptions, isValidDomain, mergeSubscriptions, mortgageOverview, suggestLinks, monthReport, transferSuggestions, netWorth, parseBankFile,
   rulePattern, transactionHash, tripSuggestions, tripTotals,
   type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule, type Subscription,
   type Transaction, type TransactionView, type Trip,
@@ -96,6 +96,9 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     return v === undefined || v === "" ? DEFAULT_EXTRA_LIMIT_BP : Number(v);
   };
   const home = () => getSettings().home_country || "NL";
+  const jsonList = (v: string | undefined): string[] => { try { const a = JSON.parse(v || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string") : []; } catch { return []; } };
+  /** Your names as banks write them: money to or from them is a transfer between your own accounts. */
+  const ownNames = () => jsonList(getSettings().own_names);
   const allCategories = (): Category[] => db.select().from(S.categories).all();
   const allRules = (): Rule[] => db.select().from(S.rules).all();
   const allTrips = (): Trip[] => db.select().from(S.trips).all();
@@ -109,7 +112,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     db.transaction((tx) => {
       const txs = tx.select().from(S.transactions).all();
       const own = tx.select({ account: S.accounts.account }).from(S.accounts).all().map((a) => a.account);
-      for (const ch of categorizeAll(txs, tx.select().from(S.rules).all(), tx.select().from(S.categories).all(), own)) {
+      for (const ch of categorizeAll(txs, tx.select().from(S.rules).all(), tx.select().from(S.categories).all(), own, ownNames())) {
         const before = txs.find((t) => t.id === ch.id)!;
         if (before.categoryId !== ch.categoryId) changed++;
         tx.update(S.transactions).set({ categoryId: ch.categoryId, transferId: ch.transferId }).where(eq(S.transactions.id, ch.id)).run();
@@ -612,9 +615,29 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
         tx.delete(t).run();
       tx.delete(S.settings).where(eq(S.settings.key, "example_data")).run();
       tx.update(S.settings).set({ value: "" }).where(eq(S.settings.key, "property_value_cents")).run();
+      for (const k of ["own_names", "transfer_dismissed"]) tx.update(S.settings).set({ value: "" }).where(eq(S.settings.key, k)).run();
     });
     seed(db); // default categories and rules back
     auth.event(c, "example_data_removed");
+    return c.json({ ok: true });
+  });
+
+  // ---------------------------------------------------------------- one month at a glance
+  app.get("/month", (c) => {
+    const v = views();
+    const q = c.req.query("month");
+    const lastFull = (() => { const d = new Date(`${today()}T12:00:00Z`); d.setUTCDate(0); return d.toISOString().slice(0, 7); })();
+    const months = [...new Set(v.map((t) => t.date.slice(0, 7)))].sort();
+    const month = q && /^\d{4}-(0[1-9]|1[0-2])$/.test(q) ? q : months.includes(lastFull) ? lastFull : months.at(-1) ?? lastFull;
+    const dismissed = new Set(jsonList(getSettings().transfer_dismissed));
+    return c.json({ ...monthReport(v, allCategories(), month), transferSuggestions: transferSuggestions(v, dismissed), ownNames: ownNames() });
+  });
+  /** "Not between my accounts": don't suggest this counterparty as a transfer again. */
+  app.post("/transfers/dismiss", async (c) => {
+    const key = str((await body(c)).key).trim().slice(0, 80);
+    if (!key) throw bad("Which one?");
+    const v = JSON.stringify([...new Set([...jsonList(getSettings().transfer_dismissed), key])].slice(-200));
+    db.insert(S.settings).values({ key: "transfer_dismissed", value: v }).onConflictDoUpdate({ target: S.settings.key, set: { value: v } }).run();
     return c.json({ ok: true });
   });
 
@@ -628,13 +651,20 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
       const v = optCents(b.property_value_cents, "property_value_cents");
       db.insert(S.settings).values({ key: "property_value_cents", value: v === null ? "" : String(v) }).onConflictDoUpdate({ target: S.settings.key, set: { value: v === null ? "" : String(v) } }).run();
     }
+    if ("own_names" in b) {
+      const names = Array.isArray(b.own_names) ? b.own_names.map((n: unknown) => str(n).trim()).filter(Boolean) : null;
+      if (!names || names.length > 10 || names.some((n: string) => n.length > 60 || /[<>]/.test(n))) throw bad("Your names: up to 10, each up to 60 characters");
+      const v = JSON.stringify([...new Set(names)]);
+      db.insert(S.settings).values({ key: "own_names", value: v }).onConflictDoUpdate({ target: S.settings.key, set: { value: v } }).run();
+      recategorize();
+    }
     if ("mortgage_extra_limit_bp" in b) {
       const v = Number(b.mortgage_extra_limit_bp);
       if (!Number.isInteger(v) || v < 0 || v > 10000) throw bad("Extra repayment limit must be 0–100% (whole basis points, 10% = 1000)");
       db.insert(S.settings).values({ key: "mortgage_extra_limit_bp", value: String(v) }).onConflictDoUpdate({ target: S.settings.key, set: { value: String(v) } }).run();
     }
     if ("home_country" in b) redetectCountries();
-    auth.event(c, "settings_changed", { fields: Object.keys(b).filter((k) => ["home_country", "household_name", "property_value_cents", "mortgage_extra_limit_bp"].includes(k)) });
+    auth.event(c, "settings_changed", { fields: Object.keys(b).filter((k) => ["home_country", "household_name", "property_value_cents", "mortgage_extra_limit_bp", "own_names"].includes(k)) });
     return c.json({ ok: true });
   });
 

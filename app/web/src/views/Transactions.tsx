@@ -70,7 +70,7 @@ export default function Transactions() {
 }
 
 function TxRow({ t, open, onToggle, onChanged }: { t: TransactionView; open: boolean; onToggle: () => void; onChanged: () => void }) {
-  const { sortedCategories, countries, trips, catById, countryName, reload } = useData();
+  const { sortedCategories, countries, trips, catById, countryName, reload, settings } = useData();
   const toast = useToast();
   const [cat, setCat] = useState(t.categoryId);
   const [rule, setRule] = useState<{ categoryId: number; pattern: string } | null>(null);
@@ -126,6 +126,16 @@ function TxRow({ t, open, onToggle, onChanged }: { t: TransactionView; open: boo
               window.dispatchEvent(new Event("accounts-changed")); await reload(); onChanged();
             } catch (e) { toast((e as Error).message, true); }
           }}>It's my account</Button></div>}
+        {!t.counterIban && t.counterparty && !t.transferId && t.categoryKind !== "transfer" && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-background p-3 text-sm">
+          <ArrowLeftRight className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1">Is <b>{t.counterparty}</b> you, or another account of yours? Then money to and from this name is a transfer, not spending or income.</span>
+          <Button size="sm" variant="outline" onClick={async () => {
+            try {
+              let names: string[] = []; try { names = JSON.parse(settings.own_names || "[]"); } catch { /* none yet */ }
+              await api("/settings", { method: "PUT", json: { own_names: [...names, t.counterparty] } });
+              toast(`${t.counterparty} added to your names: their payments now count as transfers`); await reload(); onChanged();
+            } catch (e) { toast((e as Error).message, true); }
+          }}>It's me</Button></div>}
         {rule && c && <div className="banner flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-background p-3 text-sm">
           <span>Always put</span>
           <Input type="text" className="h-8 w-auto min-w-40 flex-1" value={rule.pattern} onChange={(e) => setRule({ ...rule, pattern: e.target.value })} />

@@ -256,6 +256,31 @@ describe("your subscriptions vs bank payments", () => {
   });
 });
 
+describe("your own names and transfer suggestions", () => {
+  it("matches names written differently, never short fragments", async () => {
+    const { ownNameMatcher } = await import("@finances/shared");
+    const me = ownNameMatcher(["A M Ferreira"]);
+    for (const n of ["A.M. Ferreira", "AM FERREIRA", "Hr A M Ferreira", "a m ferreira cj"]) expect(me(n), n).toBe(true);
+    for (const n of ["Ferreira Bakkerij", "J Ferreira", "Albert Heijn", ""]) expect(me(n), n).toBe(false);
+    expect(ownNameMatcher(["Jo"])("Jo Bakker")).toBe(false); // under 6 letters: ignored
+  });
+  it("suggests counterparties money goes to and from, and people you send round amounts to", async () => {
+    const { transferSuggestions } = await import("@finances/shared");
+    const v = (id: number, amountCents: number, counterparty: string, counterIban = "", extra = {}) =>
+      ({ id, date: "2026-10-01", amountCents, counterparty, counterIban, transferId: null, categoryKind: null, categoryFixed: false, ...extra } as any);
+    const s = transferSuggestions([
+      v(1, -50000, "Joint account", "NL22INGB0007654321"), v(2, 20000, "Joint account", "NL22INGB0007654321"),
+      v(3, -10000, "Maria Silva"), v(4, -20000, "Maria Silva"), v(5, -15000, "Maria Silva"),
+      v(6, -4210, "Albert Heijn 1234"), v(7, -4210, "Albert Heijn 1234"),
+      v(8, -90000, "Hypotheek BV", "NL33INGB0009999999", { categoryFixed: true }), v(9, 10, "Hypotheek BV", "NL33INGB0009999999", { categoryFixed: true }),
+    ]);
+    expect(s.map((x) => x.name)).toEqual(["Joint account", "Maria Silva"]);
+    expect(s[0]).toMatchObject({ reason: "both_ways", counterIban: "NL22INGB0007654321", outCents: 50000, inCents: 20000 });
+    expect(s[1]).toMatchObject({ reason: "round_amounts", outCents: 45000 });
+    expect(transferSuggestions([v(1, -50000, "Joint account", "NL22INGB0007654321"), v(2, 20000, "Joint account", "NL22INGB0007654321")], new Set(["NL22INGB0007654321"]))).toEqual([]);
+  });
+});
+
 describe("amounts typed by a person", () => {
   it("dots in groups of three are thousands, as written in Dutch", async () => {
     const { parseTypedCents } = await import("@finances/shared");

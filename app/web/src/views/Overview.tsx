@@ -19,10 +19,11 @@ import { useData } from "@/lib/data";
 import { MONTHS, dateLabel, euroInput, money, moneySigned, monthLabel, pct } from "@/lib/format";
 import { useNav } from "@/lib/router";
 import { cn } from "@/lib/utils";
+import { MonthView } from "./month";
 
 // remembered while the app is open
 let period = "12m";
-let mode: "overview" | "compare" = "overview";
+let mode: "month" | "overview" | "compare" = "month";
 let compareYears: string[] | null = null;
 let sameMonths = true;
 
@@ -55,11 +56,11 @@ export default function Overview() {
   return (
     <>
       <PageHeader title={settings.household_name && settings.household_name !== "Us" ? `Welcome back, ${settings.household_name}` : "Welcome back"}
-        description={mode === "compare" ? "Your years side by side" : "Here's what's happening with your finances"} action={
+        description={mode === "compare" ? "Your years side by side" : mode === "month" ? "What went out this month, and how it compares" : "Here's what's happening with your finances"} action={
         <Tabs value={mode} onValueChange={(v) => { mode = v as typeof mode; rerender(); }}>
-          <TabsList><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="compare">Compare years</TabsTrigger></TabsList>
+          <TabsList><TabsTrigger value="month">Month</TabsTrigger><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="compare">Compare years</TabsTrigger></TabsList>
         </Tabs>} />
-      {mode === "compare" ? <Compare years={years} /> : <Period years={years} />}
+      {mode === "compare" ? <Compare years={years} /> : mode === "month" ? <MonthView /> : <Period years={years} />}
     </>
   );
 }

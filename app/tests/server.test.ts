@@ -218,6 +218,44 @@ describe("holidays, subscriptions, mortgage", () => {
     expect((await send("POST", `/subscriptions/${other}/dismiss-link`, { key: g.bankKey })).status).toBe(200);
     expect((await json("/subscriptions")).body.linkSuggestions.some((l: any) => l.subscriptionId === other)).toBe(false);
   });
+  it("3000 in on account A, 1000 to account B: income 3000, spending 0 (both files, a few days apart, or B only known by name)", async () => {
+    const H = '"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"';
+    // both accounts uploaded; the money arrives on B four days later (weekend + bank processing)
+    await upload("a.csv", {}, [H, '"20261025";"Werkgever BV";"NL11INGB0001234567";"NL99ABNA0123456789";"OV";"Bij";"3000,00";"Overschrijving";"Salaris";"";""',
+      '"20261027";"Spaarrekening";"NL11INGB0001234567";"NL22INGB0007654321";"OV";"Af";"1000,00";"Online bankieren";"";"";""'].join("\n"));
+    await upload("b.csv", {}, [H, '"20261031";"A M Ferreira";"NL22INGB0007654321";"NL11INGB0001234567";"OV";"Bij";"1000,00";"Overschrijving";"";"";""'].join("\n"));
+    let m = (await json("/summary?start=2026-10-01&end=2026-10-31")).body;
+    expect(m).toMatchObject({ incomeCents: 300000, spendCents: 0 });
+
+    // November: only account A uploaded; the transfer goes to "A M Ferreira" without an IBAN in the file
+    await upload("a2.csv", {}, [H, '"20261125";"Werkgever BV";"NL11INGB0001234567";"NL99ABNA0123456789";"OV";"Bij";"3000,00";"Overschrijving";"Salaris";"";""',
+      '"20261126";"A.M. Ferreira";"NL11INGB0001234567";"";"OV";"Af";"1000,00";"Online bankieren";"";"";""',
+      '"20261127";"Albert Heijn 1234";"NL11INGB0001234567";"";"BA";"Af";"42,10";"Betaalautomaat";"";"";""'].join("\n"));
+    m = (await json("/summary?start=2026-11-01&end=2026-11-30")).body;
+    expect(m.spendCents).toBe(104210); // not known yet as yours
+    expect((await send("PUT", "/settings", { own_names: ["A M Ferreira"] })).status).toBe(200);
+    m = (await json("/summary?start=2026-11-01&end=2026-11-30")).body;
+    expect(m).toMatchObject({ incomeCents: 300000, spendCents: 4210 });
+    // negative: too many or overlong names
+    expect((await send("PUT", "/settings", { own_names: Array.from({ length: 11 }, (_, i) => `Name ${i}`) })).status).toBe(400);
+    expect((await send("PUT", "/settings", { own_names: ["x".repeat(61)] })).status).toBe(400);
+  });
+  it("one month at a glance: spending, change since the month before, biggest costs and payments", async () => {
+    const H = '"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"';
+    await upload("m.csv", {}, [H,
+      '"20260915";"Albert Heijn 1234";"NL11INGB0001234567";"";"BA";"Af";"100,00";"Betaalautomaat";"";"";""',
+      '"20261003";"Albert Heijn 1234";"NL11INGB0001234567";"";"BA";"Af";"150,00";"Betaalautomaat";"";"";""',
+      '"20261010";"IKEA Delft";"NL11INGB0001234567";"";"BA";"Af";"400,00";"Betaalautomaat";"";"";""',
+      '"20261025";"Werkgever BV";"NL11INGB0001234567";"NL99ABNA0123456789";"OV";"Bij";"3000,00";"Overschrijving";"Salaris";"";""'].join("\n"));
+    const r = (await json("/month?month=2026-10")).body;
+    expect(r).toMatchObject({ month: "2026-10", previous: "2026-09", spendCents: 55000, prevSpendCents: 10000, incomeCents: 300000 });
+    expect(r.categories[0]).toMatchObject({ name: "Home & furniture", amountCents: 40000, prevCents: 0 });
+    expect(r.categories.find((c: any) => c.name === "Groceries")).toMatchObject({ amountCents: 15000, prevCents: 10000 });
+    expect(r.payments[0]).toMatchObject({ amountCents: 40000 });
+    expect(r.months).toEqual(["2026-10", "2026-09"]);
+    expect((await json("/month")).body.month).toBe("2026-10"); // default: the last full month (today is 15 Nov)
+    expect((await json("/month?month=2026-13")).body.month).toBe("2026-10"); // nonsense falls back
+  });
   it("subscriptions with price change, yearly ones and shared rotation", async () => {
     const lines = ['"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"'];
     for (let m = 1; m <= 10; m++) lines.push(`"2026${String(m).padStart(2, "0")}06";"Netflix.com";"NL11INGB0001234567";"";"ID";"Af";"${m < 7 ? "13,99" : "15,99"}";"Online bankieren";"";"";""`);
