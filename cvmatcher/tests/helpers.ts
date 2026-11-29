@@ -8,6 +8,7 @@ import { openDatabase, type DB } from "../server/src/db.js";
 import { deriveKey, loadSecretKey } from "../server/src/security/crypto.js";
 import type { AiClient, ToolCall } from "../server/src/ai/client.js";
 import { defaultAiFactory } from "../server/src/settings.js";
+import type { JobFetch } from "../server/src/jobs/sources.js";
 
 export const FIXTURES = path.join(path.dirname(new URL(import.meta.url).pathname), "fixtures");
 export const PASSWORD = "plum tractor violet harbour";
@@ -30,7 +31,7 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function startApp(opts: { realAiFactory?: boolean } = {}): Promise<TestApp> {
+export async function startApp(opts: { realAiFactory?: boolean; jobFetch?: JobFetch } = {}): Promise<TestApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "cvm-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
@@ -42,6 +43,7 @@ export async function startApp(opts: { realAiFactory?: boolean } = {}): Promise<
     aiFactory: opts.realAiFactory ? defaultAiFactory(settingsKey, "https://api.anthropic.com") : () => ai,
     aiBaseUrl: "https://api.anthropic.com",
     trustProxy: 0,
+    jobFetch: opts.jobFetch ?? (async () => ({ status: 503, text: "" })),
   });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));

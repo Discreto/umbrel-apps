@@ -1,8 +1,10 @@
 /** Settings: AI provider, how long CVs are kept, security (same layout as MyFinances) and your data. */
-import { Download, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { Download, KeyRound, LogOut, MonitorSmartphone, Radar, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
-import { ErrorText, Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
+import { CheckRow, ErrorText, Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
+import { Checkbox } from "@/components/ui/checkbox";
+import { SOURCE_NAMES, type JobSettings } from "./Feed";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +40,7 @@ export default function Settings() {
     <div className="flex flex-col gap-4">
       {s && <AiSettings s={s} reload={load} />}
       {s && <Retention days={s.retentionDays} />}
+      <JobFeedSettings />
       <SecuritySettings />
       <YourData />
     </div>
@@ -87,6 +90,59 @@ function Retention({ days: initial }: { days: number }) {
     }}>
       <Field label="Delete after (days)" className="w-48"><Input type="number" min={0} max={3650} value={days} onChange={(e) => setDays(Number(e.target.value))} required /></Field>
       <Button type="submit">Save</Button>
+    </form>
+  </Section>;
+}
+
+const COUNTRIES: [string, string][] = [["nl", "Netherlands"], ["be", "Belgium"], ["de", "Germany"], ["fr", "France"], ["es", "Spain"], ["it", "Italy"], ["at", "Austria"], ["ch", "Switzerland"],
+  ["pl", "Poland"], ["gb", "United Kingdom"], ["us", "United States"], ["ca", "Canada"], ["au", "Australia"], ["nz", "New Zealand"], ["br", "Brazil"], ["mx", "Mexico"], ["in", "India"], ["sg", "Singapore"], ["za", "South Africa"]];
+const SOURCE_HINT: Record<string, string> = { adzuna: "Large aggregator, many countries. Free app ID and key from developer.adzuna.com.", jooble: "Large aggregator, many countries. Free key from jooble.org/api/about.",
+  arbeitnow: "Free, no key. Mostly Europe, many tech jobs.", remotive: "Free, no key. Remote jobs only." };
+
+function JobFeedSettings() {
+  const [s, setS] = useState<JobSettings | null>(null);
+  const [adzunaKey, setAdzunaKey] = useState(""), [joobleKey, setJoobleKey] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => { api<{ settings: JobSettings }>("GET", "/api/jobfeed").then((r) => setS(r.settings), (e) => setError(errorText(e))); }, []);
+  if (!s) return error ? <Section title="Job feed"><ErrorText msg={error} /></Section> : null;
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); setError("");
+    try {
+      const { adzunaKeySet: _a, joobleKeySet: _j, ...rest } = s;
+      let r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/settings", rest);
+      if (adzunaKey || joobleKey) r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/keys", { ...(adzunaKey ? { adzunaAppKey: adzunaKey } : {}), ...(joobleKey ? { joobleKey } : {}) });
+      setS(r.settings); setAdzunaKey(""); setJoobleKey(""); notify("Job feed settings saved");
+    } catch (err) { setError(errorText(err)); }
+  };
+  const removeKey = async (k: "adzunaAppKey" | "joobleKey") => {
+    try { const r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/keys", { [k]: null }); setS(r.settings); notify("Key removed"); } catch (err) { notify(errorText(err), true); }
+  };
+  return <Section title={<><Radar className="size-4" />Job feed</>} description="Where to look for new jobs for your CVs, and how much AI to spend on scoring them. Searches use your jobs' titles plus the words below.">
+    <form className="flex flex-col gap-5" onSubmit={save}>
+      <div className="grid gap-2"><div className="text-sm font-medium">Job sites</div>
+        <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(SOURCE_NAMES) as (keyof JobSettings["sources"])[]).map((k) =>
+          <CheckRow key={k} className="rounded-lg border p-3" label={<span><span className="font-medium">{SOURCE_NAMES[k]}</span><span className="block text-xs text-muted-foreground">{SOURCE_HINT[k]}</span></span>}>
+            <Checkbox checked={s.sources[k]} onCheckedChange={(v) => setS({ ...s, sources: { ...s.sources, [k]: v === true } })} /></CheckRow>)}</div>
+      </div>
+      <FormGrid>
+        <Field label="Extra search words" hint="Comma-separated, e.g. backend developer, platform engineer."><Input value={s.keywords} onChange={(e) => setS({ ...s, keywords: e.target.value })} maxLength={300} /></Field>
+        <Field label="Location (Adzuna, Jooble)" hint="A city or region; empty for the whole country."><Input value={s.location} onChange={(e) => setS({ ...s, location: e.target.value })} maxLength={100} placeholder="e.g. Amsterdam" /></Field>
+        <Field label="Country (Adzuna)"><NativeSelect value={s.country} onChange={(e) => setS({ ...s, country: e.target.value })}>{COUNTRIES.map(([v, l]) => <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>)}</NativeSelect></Field>
+        <Field label="AI calls per day (at most)" hint="One call scores one posting against one CV."><Input type="number" min={0} max={200} value={s.dailyBudget} onChange={(e) => setS({ ...s, dailyBudget: Number(e.target.value) })} /></Field>
+        <Field label="Postings scored per CV per run"><Input type="number" min={1} max={20} value={s.perCv} onChange={(e) => setS({ ...s, perCv: Number(e.target.value) })} /></Field>
+      </FormGrid>
+      {(s.sources.adzuna || s.sources.jooble) && <FormGrid>
+        {s.sources.adzuna && <Field label="Adzuna app ID"><Input value={s.adzunaAppId} onChange={(e) => setS({ ...s, adzunaAppId: e.target.value })} maxLength={40} autoComplete="off" /></Field>}
+        {s.sources.adzuna && <Field label={`Adzuna app key ${s.adzunaKeySet ? "(saved)" : ""}`}><Input type="password" value={adzunaKey} onChange={(e) => setAdzunaKey(e.target.value)} autoComplete="off" placeholder={s.adzunaKeySet ? "Saved. Leave empty to keep it." : ""} /></Field>}
+        {s.sources.jooble && <Field label={`Jooble key ${s.joobleKeySet ? "(saved)" : ""}`}><Input type="password" value={joobleKey} onChange={(e) => setJoobleKey(e.target.value)} autoComplete="off" placeholder={s.joobleKeySet ? "Saved. Leave empty to keep it." : ""} /></Field>}
+      </FormGrid>}
+      <CheckRow label="Look for new jobs automatically once a day"><Checkbox checked={s.auto} onCheckedChange={(v) => setS({ ...s, auto: v === true })} /></CheckRow>
+      <ErrorText msg={error} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit">Save</Button>
+        {s.adzunaKeySet && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void removeKey("adzunaAppKey")}>Remove Adzuna key</Button>}
+        {s.joobleKeySet && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void removeKey("joobleKey")}>Remove Jooble key</Button>}
+      </div>
     </form>
   </Section>;
 }

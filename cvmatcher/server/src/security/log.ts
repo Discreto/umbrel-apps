@@ -24,7 +24,9 @@ export type SecurityEventName =
   | "ai_assessment"
   | "ai_injection_suspected"
   | "review_signed_off"
-  | "retention_purge";
+  | "retention_purge"
+  | "job_feed_run"
+  | "job_feed_settings";
 
 const SENSITIVE_KEY = /pass|token|cookie|secret|key|auth|session|code|cv|text|label|name|email|phone|iban|amount|body/i;
 

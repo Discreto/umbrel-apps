@@ -6,6 +6,8 @@ import { authRouter, loadSession, requireSession } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { screeningRouter } from "./routes/screening.js";
 import { settingsRouter } from "./routes/settings.js";
+import { jobFeedRouter } from "./routes/jobfeed.js";
+import { defaultJobFetch, type JobFetch } from "./jobs/sources.js";
 import type { AiFactory } from "./settings.js";
 
 export interface AppOptions {
@@ -16,6 +18,8 @@ export interface AppOptions {
   aiBaseUrl: string;
   trustProxy: number;
   webDir?: string;
+  /** Job-site client for the job feed; tests pass a fake. */
+  jobFetch?: JobFetch;
 }
 
 /**
@@ -43,6 +47,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api/auth", authRouter(getDb));
   app.use("/api", screeningRouter(getDb, opts.dataDir, opts.aiFactory));
   app.use("/api", settingsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiBaseUrl));
+  app.use("/api", jobFeedRouter(getDb, opts.settingsKey, opts.aiFactory, opts.jobFetch ?? defaultJobFetch));
   app.use("/api", () => {
     throw notFound();
   });

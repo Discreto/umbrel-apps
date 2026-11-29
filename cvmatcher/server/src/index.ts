@@ -6,6 +6,8 @@ import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
+import { scheduleJobFeed } from "./jobs/feed.js";
+import { defaultJobFetch } from "./jobs/sources.js";
 import { logError, logInfo } from "./security/log.js";
 import { defaultAiFactory } from "./settings.js";
 import { scheduleRetention } from "./retention.js";
@@ -54,6 +56,7 @@ async function boot(attempt = 1): Promise<void> {
     });
     handler = app;
     scheduleRetention(() => db, config.DATA_DIR);
+    scheduleJobFeed(() => db, { settingsKey: encryption, aiFactory: defaultAiFactory(encryption, config.AI_API_BASE), fetcher: defaultJobFetch });
     logInfo("ready");
   } catch (err) {
     const wait = Math.min(30, 2 ** Math.min(attempt, 5));

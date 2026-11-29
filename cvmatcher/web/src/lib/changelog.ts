@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.1.0", date: "2026-11-29", title: "A job feed for your CVs",
+    summary: "CV Matcher looks for new jobs on job sites and shows the ones that fit each CV with a score and a confidence of 75 or more.",
+    items: [
+      "Job feed: new postings from Adzuna, Jooble, Arbeitnow and Remotive, scored against every CV you uploaded.",
+      "Only strong fits show up: a score of 75 or more and 75% confidence or more, listed per CV (a job can show up under several CVs).",
+      "Tap Why to see each requirement from the posting and the quotes from the CV behind the score.",
+      "Pick the job sites, search words, location and a daily limit on AI calls in Settings, and let it look once a day.",
+    ],
+  },
+  {
     version: "1.0.0", date: "2026-11-28", title: "First version on your Umbrel",
     summary: "Score CVs against the criteria from a job posting, with quotes from the CV as evidence and a person signing off every decision.",
     items: [

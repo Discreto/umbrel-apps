@@ -16,6 +16,10 @@ Self-hosted CV screening for Umbrel (or any Docker host). Upload CVs to a job, a
 
 E-mail addresses and phone numbers are masked before the CV is sent to the AI. The prompt tells the model to ignore name, age, gender, nationality, religion, health, family status and other protected characteristics.
 
+## Job feed
+
+CV Matcher can also look for jobs for the CVs you uploaded. It searches Adzuna, Jooble (free keys), Arbeitnow and Remotive with the titles of your jobs plus your own search words, scores the most promising postings against each CV with the AI, and shows only matches with a score of 75 or more and 75% confidence or more. Set the job sites, location, a daily limit on AI calls and an optional daily run in Settings → Job feed.
+
 ## Privacy: read this before using it on real candidates
 
 - Each assessment sends the CV text (with contact details masked) and the criteria to **Anthropic's API**. You add your own key in Settings, where it is stored encrypted.

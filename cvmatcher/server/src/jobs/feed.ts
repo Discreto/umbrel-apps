@@ -1,0 +1,222 @@
+/**
+ * The job feed: fetch new postings from the enabled job sites, then score the most promising ones
+ * against every CV with the AI. Only matches with a score and a confidence of 75 or more are shown.
+ * Spending is capped: a daily limit of AI calls, and a posting is never scored twice for the same CV.
+ */
+import crypto from "node:crypto";
+import { deleteSetting, getSetting, setSetting, tx, type DB } from "../db.js";
+import { decrypt, encrypt } from "../security/crypto.js";
+import { HttpError } from "../security/http.js";
+import { logError, logSecurityEvent } from "../security/log.js";
+import type { AiFactory } from "../settings.js";
+import { matchPosting } from "./match.js";
+import { fetchAdzuna, fetchArbeitnow, fetchJooble, fetchRemotive, type JobFetch, type Posting } from "./sources.js";
+
+export const MIN_SCORE = 75;
+export const MIN_CONFIDENCE = 75;
+export const SOURCES = ["adzuna", "jooble", "arbeitnow", "remotive"] as const;
+export type SourceName = (typeof SOURCES)[number];
+
+export interface JobSettings {
+  sources: Record<SourceName, boolean>;
+  keywords: string;
+  location: string;
+  country: string;
+  dailyBudget: number;
+  perCv: number;
+  auto: boolean;
+  adzunaAppId: string;
+  adzunaKeySet: boolean;
+  joobleKeySet: boolean;
+}
+export interface RunSummary {
+  at: number; finishedAt: number | null; terms: string[]; fetched: number; newPostings: number; scored: number; shown: number;
+  budgetLeft: number; errors: string[];
+}
+
+const json = <T>(v: string | undefined, fallback: T): T => { if (!v) return fallback; try { return JSON.parse(v) as T; } catch { return fallback; } };
+
+export function readJobSettings(db: DB): JobSettings {
+  const sources = json<Partial<Record<SourceName, boolean>>>(getSetting(db, "job_sources")?.value, {});
+  return {
+    sources: { adzuna: !!sources.adzuna, jooble: !!sources.jooble, arbeitnow: sources.arbeitnow ?? true, remotive: sources.remotive ?? true },
+    keywords: getSetting(db, "job_keywords")?.value ?? "",
+    location: getSetting(db, "job_location")?.value ?? "",
+    country: getSetting(db, "job_country")?.value ?? "nl",
+    dailyBudget: Number(getSetting(db, "job_daily_budget")?.value ?? 30),
+    perCv: Number(getSetting(db, "job_per_cv")?.value ?? 5),
+    auto: getSetting(db, "job_auto")?.value === "1",
+    adzunaAppId: getSetting(db, "adzuna_app_id")?.value ?? "",
+    adzunaKeySet: !!getSetting(db, "adzuna_app_key"),
+    joobleKeySet: !!getSetting(db, "jooble_key"),
+  };
+}
+export function saveJobSettings(db: DB, s: Omit<JobSettings, "adzunaKeySet" | "joobleKeySet">): void {
+  tx(db, () => {
+    setSetting(db, "job_sources", JSON.stringify(s.sources));
+    setSetting(db, "job_keywords", s.keywords);
+    setSetting(db, "job_location", s.location);
+    setSetting(db, "job_country", s.country);
+    setSetting(db, "job_daily_budget", String(s.dailyBudget));
+    setSetting(db, "job_per_cv", String(s.perCv));
+    setSetting(db, "job_auto", s.auto ? "1" : "0");
+    setSetting(db, "adzuna_app_id", s.adzunaAppId);
+  });
+}
+/** Job-site keys are stored encrypted, like the AI key [A04-2]. */
+export function saveSourceKey(db: DB, settingsKey: Buffer, name: "adzuna_app_key" | "jooble_key", value: string | null): void {
+  if (value === null) deleteSetting(db, name);
+  else setSetting(db, name, encrypt(settingsKey, value, `setting:${name}`), true);
+}
+function sourceKey(db: DB, settingsKey: Buffer, name: "adzuna_app_key" | "jooble_key"): string {
+  const s = getSetting(db, name);
+  if (!s) return "";
+  try { return decrypt(settingsKey, s.value, `setting:${name}`); } catch { return ""; }
+}
+
+export const lastRun = (db: DB) => json<RunSummary | null>(getSetting(db, "job_last_run")?.value, null);
+const today = (now: number) => new Date(now).toISOString().slice(0, 10);
+export function aiUsedToday(db: DB, now = Date.now()): number {
+  const u = json<{ day: string; count: number }>(getSetting(db, "job_ai_used")?.value, { day: "", count: 0 });
+  return u.day === today(now) ? u.count : 0;
+}
+
+// ---- cheap pre-filter: words the CV and the posting share, so the AI only sees likely fits
+const STOP = new Set(("the and for with you your our are will have from this that who all can any job work team role new years year experience strong good " +
+  "een het van voor met zijn wij jij als ook bij naar wordt deze die dat aan door hebben").split(" "));
+const words = (t: string) => new Set((t.toLowerCase().match(/[a-z0-9+#.]{3,}/g) ?? []).filter((w) => !STOP.has(w)));
+export function overlap(cvWords: Set<string>, text: string): number {
+  const w = words(text);
+  let shared = 0;
+  for (const x of w) if (cvWords.has(x)) shared++;
+  return shared < 3 ? 0 : shared / Math.sqrt(w.size + 1);
+}
+
+let running = false;
+export const isRunning = () => running;
+
+export interface FeedDeps { settingsKey: Buffer; aiFactory: AiFactory; fetcher: JobFetch; now?: () => number }
+
+export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
+  if (running) throw new HttpError(409, "busy", "The job feed is already running.");
+  running = true;
+  const now = deps.now ?? Date.now;
+  const s = readJobSettings(db);
+  const summary: RunSummary = { at: now(), finishedAt: null, terms: [], fetched: 0, newPostings: 0, scored: 0, shown: 0, budgetLeft: 0, errors: [] };
+  try {
+    const own = s.keywords.split(",").map((k) => k.trim()).filter(Boolean);
+    const fromJobs = (db.prepare("SELECT DISTINCT j.title FROM jobs j JOIN candidates c ON c.job_id = j.id ORDER BY j.updated_at DESC LIMIT 5").all() as { title: string }[]).map((r) => r.title);
+    summary.terms = [...new Set([...own, ...fromJobs].map((t) => t.slice(0, 80)))].slice(0, 5);
+    if (!summary.terms.length) throw new HttpError(400, "no_terms", "Add search words in the job feed settings, or upload CVs to a job first.");
+
+    // 1. fetch
+    const found: Posting[] = [];
+    const attempt = async (label: string, fn: () => Promise<Posting[]>) => { try { found.push(...(await fn())); } catch (e) { summary.errors.push(e instanceof HttpError ? e.message : `${label} failed.`); } };
+    if (s.sources.adzuna) {
+      const appKey = sourceKey(db, deps.settingsKey, "adzuna_app_key");
+      if (!s.adzunaAppId || !appKey) summary.errors.push("Adzuna is on, but its app ID or key is missing.");
+      else for (const t of summary.terms) await attempt("Adzuna", () => fetchAdzuna(deps.fetcher, { appId: s.adzunaAppId, appKey, country: s.country, what: t, where: s.location }));
+    }
+    if (s.sources.jooble) {
+      const key = sourceKey(db, deps.settingsKey, "jooble_key");
+      if (!key) summary.errors.push("Jooble is on, but its key is missing.");
+      else for (const t of summary.terms) await attempt("Jooble", () => fetchJooble(deps.fetcher, { key, keywords: t, location: s.location }));
+    }
+    if (s.sources.arbeitnow) await attempt("Arbeitnow", () => fetchArbeitnow(deps.fetcher, { keywords: summary.terms }));
+    if (s.sources.remotive) for (const t of summary.terms) await attempt("Remotive", () => fetchRemotive(deps.fetcher, { search: t }));
+    summary.fetched = found.length;
+
+    // 2. store (new ones inserted, known ones refreshed), and forget postings older than 30 days
+    const id = (p: Posting) => crypto.createHash("sha256").update(`${p.source}:${p.externalId}`).digest("hex").slice(0, 32);
+    const ins = db.prepare("INSERT OR IGNORE INTO job_postings (id, source, external_id, title, company, location, url, description, posted_at, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    const touch = db.prepare("UPDATE job_postings SET fetched_at = ? WHERE id = ?");
+    tx(db, () => {
+      for (const p of found) {
+        const r = ins.run(id(p), p.source, p.externalId, p.title, p.company, p.location, p.url, p.description, p.postedAt, now());
+        if (Number(r.changes) > 0) summary.newPostings++; else touch.run(now(), id(p));
+      }
+      db.prepare("DELETE FROM job_postings WHERE fetched_at < ?").run(now() - 30 * 86400e3);
+    });
+
+    // 3. score the best fits per CV, within the daily AI budget
+    let used = aiUsedToday(db, now());
+    const budget = () => Math.max(0, s.dailyBudget - used);
+    const cvs = db.prepare("SELECT id, cv_text, text_truncated FROM candidates ORDER BY created_at DESC").all() as { id: string; cv_text: string; text_truncated: number }[];
+    const open = db.prepare(`SELECT p.* FROM job_postings p WHERE p.suspicious = 0 AND p.fetched_at >= ?
+      AND NOT EXISTS (SELECT 1 FROM posting_matches m WHERE m.posting_id = p.id AND m.candidate_id = ?)`);
+    const save = db.prepare("INSERT OR REPLACE INTO posting_matches (candidate_id, posting_id, score, confidence, result_json, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const flag = db.prepare("UPDATE job_postings SET suspicious = 1 WHERE id = ?");
+    let ai: ReturnType<AiFactory> | null = null;
+    outer: for (const cv of cvs) {
+      if (!budget()) break;
+      const cvWords = words(cv.cv_text);
+      const rows = open.all(now() - 14 * 86400e3, cv.id) as { id: string; source: Posting["source"]; external_id: string; title: string; company: string; location: string; url: string; description: string; posted_at: number | null }[];
+      const best = rows.map((r) => ({ r, o: overlap(cvWords, `${r.title} ${r.description}`) })).filter((x) => x.o > 0).sort((a, b) => b.o - a.o).slice(0, s.perCv);
+      for (const { r } of best) {
+        if (!budget()) break outer;
+        ai ??= deps.aiFactory(db);
+        const posting: Posting = { source: r.source, externalId: r.external_id, title: r.title, company: r.company, location: r.location, url: r.url, description: r.description, postedAt: r.posted_at };
+        try {
+          const m = await matchPosting(ai, cv.cv_text, cv.text_truncated === 1, posting);
+          used++;
+          if (m.postingSuspicious) { flag.run(r.id); continue; }
+          save.run(cv.id, r.id, m.result.score, m.result.confidence, JSON.stringify(m.result), ai.model, now());
+          summary.scored++;
+          if (m.result.score >= MIN_SCORE && m.result.confidence >= MIN_CONFIDENCE) summary.shown++;
+        } catch (e) {
+          used++;
+          summary.errors.push(e instanceof HttpError ? e.message : "The AI could not score a posting.");
+          if (e instanceof HttpError && ["ai_key_rejected", "ai_not_configured", "ai_unreachable"].includes(e.code)) break outer;
+        } finally {
+          setSetting(db, "job_ai_used", JSON.stringify({ day: today(now()), count: used }));
+        }
+      }
+    }
+    summary.budgetLeft = budget();
+    if (!cvs.length) summary.errors.push("There are no CVs yet. Upload a CV to a job to get matches.");
+  } catch (e) {
+    summary.errors.push(e instanceof HttpError ? e.message : "The job feed failed.");
+    if (!(e instanceof HttpError)) logError("job_feed_failed", e);
+  } finally {
+    summary.finishedAt = now();
+    summary.errors = [...new Set(summary.errors)].slice(0, 10);
+    setSetting(db, "job_last_run", JSON.stringify(summary));
+    running = false;
+  }
+  logSecurityEvent(db, "job_feed_run", { ip: "system", requestId: "job-feed" }, { fetched: summary.fetched, scored: summary.scored, shown: summary.shown });
+  return summary;
+}
+
+/** Matches worth showing, per CV (a posting can appear under several CVs). */
+export function feedGroups(db: DB) {
+  const rows = db.prepare(`SELECT m.candidate_id, m.score, m.confidence, m.result_json, m.created_at, p.id AS posting_id, p.source, p.title, p.company, p.location, p.url, p.posted_at,
+      c.label, c.original_name AS file_name, j.title AS job_title
+    FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id JOIN candidates c ON c.id = m.candidate_id JOIN jobs j ON j.id = c.job_id
+    WHERE m.score >= ? AND m.confidence >= ? AND p.suspicious = 0 ORDER BY c.created_at DESC, m.score DESC, m.confidence DESC`).all(MIN_SCORE, MIN_CONFIDENCE) as Record<string, unknown>[];
+  const groups = new Map<string, { candidate: { id: string; label: string; fileName: string; jobTitle: string }; matches: unknown[] }>();
+  for (const r of rows) {
+    const key = String(r.candidate_id);
+    if (!groups.has(key)) groups.set(key, { candidate: { id: key, label: String(r.label), fileName: String(r.file_name ?? ""), jobTitle: String(r.job_title) }, matches: [] });
+    const result = json<{ summary?: string; concerns?: string[]; criteria?: { text: string; ratingLabel: string; rating: number; mustHave: boolean; evidence: { quote: string; verified: boolean }[] }[] }>(String(r.result_json), {});
+    groups.get(key)!.matches.push({
+      postingId: r.posting_id, source: r.source, title: r.title, company: r.company, location: r.location, url: r.url, postedAt: r.posted_at,
+      score: r.score, confidence: r.confidence, scoredAt: r.created_at, summary: result.summary ?? "", concerns: result.concerns ?? [],
+      requirements: (result.criteria ?? []).map((c) => ({ text: c.text, rating: c.rating, ratingLabel: c.ratingLabel, mustHave: c.mustHave, quotes: c.evidence.filter((e) => e.verified).map((e) => e.quote) })),
+    });
+  }
+  return [...groups.values()];
+}
+
+/** Daily run when "check every day" is on. Checks hourly; runs when the last run is over 23 hours old. */
+export function scheduleJobFeed(getDb: () => DB | undefined, deps: FeedDeps): NodeJS.Timeout {
+  const tick = () => {
+    const db = getDb();
+    if (!db || running || !readJobSettings(db).auto) return;
+    const last = lastRun(db);
+    if (last && Date.now() - last.at < 23 * 3600e3) return;
+    runFeed(db, deps).catch((e) => logError("job_feed_failed", e));
+  };
+  const t = setInterval(tick, 3600e3);
+  t.unref();
+  return t;
+}

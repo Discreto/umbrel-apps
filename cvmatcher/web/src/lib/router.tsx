@@ -1,8 +1,8 @@
-/** Hash navigation: #jobs, #job/<id>, #assessment/<id>, #settings, #whatsnew.
+/** Hash navigation: #jobs, #job/<id>, #assessment/<id>, #feed, #settings, #whatsnew.
  *  Older links (#/jobs/<id>, #/assessments/<id>) still work. */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-export type View = "jobs" | "job" | "assessment" | "settings" | "whatsnew";
+export type View = "jobs" | "job" | "assessment" | "feed" | "settings" | "whatsnew";
 interface Route { view: View; id: string }
 interface Nav extends Route { go: (path: string) => void; nonce: number }
 
@@ -14,7 +14,7 @@ export function parse(hash: string): Route {
   const id = /^[A-Za-z0-9_-]{1,64}$/.test(b) ? b : "";
   if ((a === "job" || a === "jobs") && id) return { view: "job", id };
   if ((a === "assessment" || a === "assessments") && id) return { view: "assessment", id };
-  if (a === "settings" || a === "whatsnew") return { view: a, id: "" };
+  if (a === "settings" || a === "whatsnew" || a === "feed") return { view: a, id: "" };
   return { view: "jobs", id: "" };
 }
 

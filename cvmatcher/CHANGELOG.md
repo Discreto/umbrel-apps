@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 (2026-11-29)
+
+- Job feed: fetches postings from Adzuna and Jooble (free keys) and Arbeitnow and Remotive (no key), searching with the titles of jobs that have CVs plus your own words.
+- A word-overlap pre-filter picks the most promising postings per CV; each is scored by one AI call that lists the posting's requirements and rates the CV on them with quotes. The score and confidence are calculated by the same code as assessments, so quotes that aren't in the CV count for nothing.
+- Shown only when score >= 75 and confidence >= 75, per CV. Postings with text aimed at the AI are skipped. A daily cap on AI calls; a posting is never scored twice for the same CV; postings are forgotten after 30 days.
+- Optional daily automatic run. Job-site keys are stored encrypted; changing them asks for your password again.
+- Export includes the feed matches; delete-all removes them.
+
 ## 1.0.0 (unreleased)
 
 - First version: jobs with weighted criteria (with AI suggestions from the posting), CV upload (PDF, .docx, .txt), AI draft assessments with quotes checked against the CV, a score calculated by the app, a confidence level, prompt-injection warnings and a required human sign-off.

@@ -96,6 +96,9 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
           "SELECT id, candidate_id, job_id, created_at, model, result_json, ai_score, ai_confidence, status, final_score, decision, review_notes, override_reason, reviewed_by, reviewed_at FROM assessments",
         )
         .all(),
+      jobFeedMatches: db
+        .prepare("SELECT m.candidate_id, m.score, m.confidence, m.result_json, m.model, m.created_at, p.source, p.title, p.company, p.location, p.url FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id")
+        .all(),
     };
     logSecurityEvent(db, "export", ctx(req, res), { what: "all" });
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -107,7 +110,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const db = getDb();
     parseBody(z.object({ confirm: z.literal("DELETE") }).strict(), req.body);
     tx(db, () => {
-      db.exec("DELETE FROM assessments; DELETE FROM candidates; DELETE FROM criteria; DELETE FROM jobs;");
+      db.exec("DELETE FROM posting_matches; DELETE FROM job_postings; DELETE FROM assessments; DELETE FROM candidates; DELETE FROM criteria; DELETE FROM jobs;");
     });
     const dir = safePath(dataDir, "uploads");
     if (fs.existsSync(dir)) {

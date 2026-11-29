@@ -105,6 +105,37 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       CREATE INDEX assessments_candidate ON assessments(candidate_id, created_at);
     `,
   },
+  {
+    // Job feed: postings fetched from job sites, and how well each CV matches each posting.
+    version: 2,
+    sql: `
+      CREATE TABLE job_postings (
+        id TEXT PRIMARY KEY,
+        source TEXT NOT NULL,
+        external_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        company TEXT NOT NULL DEFAULT '',
+        location TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL,
+        description TEXT NOT NULL,
+        posted_at INTEGER,
+        fetched_at INTEGER NOT NULL,
+        suspicious INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX job_postings_fetched ON job_postings(fetched_at);
+      CREATE TABLE posting_matches (
+        candidate_id TEXT NOT NULL REFERENCES candidates(id) ON DELETE CASCADE,
+        posting_id TEXT NOT NULL REFERENCES job_postings(id) ON DELETE CASCADE,
+        score INTEGER NOT NULL,
+        confidence INTEGER NOT NULL,
+        result_json TEXT NOT NULL,
+        model TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (candidate_id, posting_id)
+      );
+      CREATE INDEX posting_matches_score ON posting_matches(candidate_id, score, confidence);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

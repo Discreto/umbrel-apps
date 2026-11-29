@@ -5,7 +5,7 @@ storage:
 category: ai
 name: CV Matcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
-version: "1.0.0"
+version: "1.1.0"
 tagline: Score CVs against job criteria, with evidence and a human sign-off
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -28,7 +28,11 @@ description: >-
 
 
   AI scores are suggestions. They can be wrong and must not be the only basis for a hiring decision.
-releaseNotes: ""
+releaseNotes: >-
+  A new Job feed: CV Matcher looks for new postings on Adzuna, Jooble, Arbeitnow and Remotive and
+  shows, per CV, only the jobs it matches with a score of 75 or more and 75% confidence or more,
+  with the requirements and the quotes from the CV behind each score. Choose the job sites, search
+  words, location and a daily limit on AI calls in Settings.
 
 developer: CV Matcher
 website: https://github.com/Discreto/umbrel-apps

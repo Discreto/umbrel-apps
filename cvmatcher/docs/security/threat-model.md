@@ -95,3 +95,22 @@ These three facts drive most of the design.
 - **Injection detection is heuristic.** A subtle injection can still bias ratings. The evidence rule limits the damage, because invented evidence can't raise the score.
 - **Scanned (image-only) PDFs give no text**, and are flagged "short CV". There is no OCR.
 - Single user. If several reviewers are needed later, add roles and per-object ownership checks [A01-2].
+
+
+## Feature: job feed (1.1)
+
+- **Entry points:** `GET /api/jobfeed`, `PUT /api/jobfeed/settings`, `PUT /api/jobfeed/keys` (needs a recent password),
+  `POST /api/jobfeed/run` (rate limited), and an optional hourly scheduler that runs once a day. All routes need a session.
+- **New outbound hosts:** `api.adzuna.com`, `jooble.org`, `www.arbeitnow.com`, `remotive.com`, fixed in code and checked before
+  every request (https only, no redirects, 20 s timeout, 3 MB cap). No URL part comes from upstream data; the Jooble key is
+  URL-encoded into its path.
+- **Data touched:** job postings (public data) and match results per CV (personal data, deleted with the CV through
+  `ON DELETE CASCADE`, exported with "Export everything", removed by delete-all). The CV text (contact details masked) and
+  the posting text go to Anthropic, as for assessments.
+- **Abuse cases:** HTML or scripts in postings; `javascript:` links; prompt injection in a posting or a CV; runaway AI cost;
+  a job site sending huge or malformed answers.
+- **Mitigations:** postings are reduced to plain text and rendered as text; only https links are stored and shown; both
+  documents are fenced and the model is told to ignore instructions, and a posting flagged by the model or the injection
+  heuristics is marked suspicious and never shown; quotes are verified against the CV before any score counts; a daily
+  limit on AI calls and no re-scoring; answers are type-checked and capped. Job-site keys are AES-256-GCM encrypted and
+  write-only. Covered by tests/jobfeed.test.ts.

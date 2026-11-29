@@ -241,7 +241,7 @@ describe("screening flow", () => {
   it("migrations are idempotent", () => {
     migrate(app.db);
     migrate(app.db);
-    expect((app.db.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get() as { n: number }).n).toBe(1);
+    expect((app.db.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get() as { n: number }).n).toBe(2);
   });
 
   it("paginates lists with a maximum page size", async () => {
