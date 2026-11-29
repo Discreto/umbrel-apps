@@ -5,8 +5,8 @@ storage:
 category: ai
 name: CV Matcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
-version: "1.2.3"
-tagline: Score CVs against job criteria, with evidence and a human sign-off
+version: "1.3.0"
+tagline: Check how well a CV meets your requirements, with quotes as evidence
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
   To run assessments, pick an AI provider in Settings: an Anthropic API key (each assessment sends the CV text and the job criteria to Anthropic), or a local model with the Ollama app from the Umbrel App Store, so nothing leaves your Umbrel (slower on a CPU).
@@ -22,16 +22,15 @@ description: >-
 
   - Warnings when a CV seems to contain instructions aimed at the AI
 
-  - A required human sign-off: a person chooses the decision and final score, gives a reason when changing the score, and their name is recorded
-
   - Automatic deletion of old CVs after a period you choose, plus export and delete-all for data requests
 
 
-  AI scores are suggestions. They can be wrong and must not be the only basis for a hiring decision.
+  AI scores are suggestions. They can be wrong: check the evidence yourself.
 releaseNotes: >-
-  Leave the page while the local model assesses a CV: when you come back, the CV still shows it's
-  being assessed and the result opens when it's done, and the other Assess buttons wait meanwhile.
-  Also in 1.2: long local assessments finish, requirements upload, Ollama on the CPU by default.
+  Local models find more in the CV: with Ollama each requirement is checked on its own, and quotes
+  that are nearly word for word in the CV now count (shown as a close match). More models to
+  download, or type any name. The decision step is gone: the assessment shows how many
+  requirements the CV clearly meets.
 
 developer: CV Matcher
 website: https://github.com/Discreto/umbrel-apps
