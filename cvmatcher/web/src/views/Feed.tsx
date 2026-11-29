@@ -12,7 +12,7 @@ import { dayLabel } from "@/lib/format";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 
-export interface JobSettings { sources: Record<"adzuna" | "jooble" | "arbeitnow" | "remotive", boolean>; keywords: string; location: string; country: string; dailyBudget: number; perCv: number; auto: boolean; adzunaAppId: string; adzunaKeySet: boolean; joobleKeySet: boolean }
+export interface JobSettings { sources: Record<"adzuna" | "jooble" | "arbeitnow" | "remotive", boolean>; keywords: string; location: string; countries: string[]; dailyBudget: number; perCv: number; auto: boolean; adzunaAppId: string; adzunaKeySet: boolean; joobleKeySet: boolean }
 interface Match { postingId: string; source: string; title: string; company: string; location: string; url: string; postedAt: number | null; score: number; confidence: number; summary: string; concerns: string[]; requirements: { text: string; rating: number; ratingLabel: string; mustHave: boolean; quotes: string[] }[] }
 interface FeedData {
   ai: { provider: "anthropic" | "ollama"; model: string } | null;

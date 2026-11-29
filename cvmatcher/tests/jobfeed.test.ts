@@ -103,7 +103,7 @@ describe("job feed", () => {
     expect(weak.scores.length).toBeGreaterThan(0);
     expect(weak.scores.every((s: any) => !s.shown)).toBe(true);
     expect(feed.postings.find((p: any) => p.title === "Senior Backend Engineer").scores.some((s: any) => s.shown)).toBe(true);
-    expect(feed.postings.some((p: any) => p.title === "Head Chef" && p.scores.length === 0)).toBe(true);
+    expect(feed.postings.some((p: any) => p.title === "Head Chef")).toBe(false); // Lisbon: not in the chosen countries (NL)
     expect(feed.postings.some((p: any) => p.title === "Backend Developer TypeScript")).toBe(false); // suspicious: hidden
     expect(calls.every((u) => u.startsWith("https://"))).toBe(true);
   });
@@ -137,7 +137,7 @@ describe("job feed", () => {
     const s = strip((await client.get("/api/jobfeed")).data.settings);
     expect((await client.put("/api/jobfeed/settings", { ...s, sources: { ...s.sources, adzuna: true } })).status).toBe(200);
     expect((await runAndWait()).lastRun.errors).toContain("Adzuna is on, but its app ID or key is missing.");
-    for (const bad of [{ country: "xx" }, { dailyBudget: 1000 }, { perCv: 0 }, { keywords: "<script>" }, { adzunaAppId: "id with spaces" }, { extra: 1 }])
+    for (const bad of [{ countries: ["xx"] }, { countries: [] }, { countries: ["nl", "be", "de", "fr", "es", "it", "at"] }, { dailyBudget: 1000 }, { perCv: 0 }, { keywords: "<script>" }, { adzunaAppId: "id with spaces" }, { extra: 1 }])
       expect((await client.put("/api/jobfeed/settings", { ...s, ...bad })).status, JSON.stringify(bad)).toBe(400);
     expect((await client.put("/api/jobfeed/keys", { joobleKey: "not a key!" })).status).toBe(400);
     const ok = await client.put("/api/jobfeed/keys", { adzunaAppKey: "fakeadzunakey00000000", joobleKey: "fake-jooble-key-0000" });
@@ -145,6 +145,17 @@ describe("job feed", () => {
     expect(ok.data.settings).toMatchObject({ adzunaKeySet: true, joobleKeySet: true });
     expect(JSON.stringify(ok.data)).not.toContain("fakeadzunakey");
     expect((app.db.prepare("SELECT value FROM settings WHERE key = 'jooble_key'").get() as { value: string }).value).not.toContain("fake-jooble");
+  });
+
+  it("keeps postings from sources without a country search only when their location fits your countries", async () => {
+    await addCv("Senior Backend Developer", "Sam");
+    const s = strip((await client.get("/api/jobfeed")).data.settings);
+    expect(s.countries).toEqual(["nl"]); // the old single country carries over
+    expect((await client.put("/api/jobfeed/settings", { ...s, keywords: "backend", countries: ["us"] })).status).toBe(200);
+    await runAndWait();
+    const titles = (await client.get("/api/jobfeed")).data.postings.map((p: any) => p.title);
+    expect(titles).not.toContain("Senior Backend Engineer"); // Remotive, "Europe" only
+    expect(titles).toContain("Backend Developer"); // Arbeitnow, remote
   });
 
   it("needs a session", async () => {

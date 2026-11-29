@@ -21,6 +21,25 @@ export type JobFetch = (url: string, init: { method?: string; headers?: Record<s
 
 export const SOURCE_HOSTS = { adzuna: "api.adzuna.com", jooble: "jooble.org", arbeitnow: "www.arbeitnow.com", remotive: "remotive.com" } as const;
 export const ADZUNA_COUNTRIES = ["at", "au", "be", "br", "ca", "ch", "de", "es", "fr", "gb", "in", "it", "mx", "nl", "nz", "pl", "sg", "us", "za"] as const;
+/** English names, for Jooble's location and to recognise postings' locations. */
+export const COUNTRY_NAMES: Record<(typeof ADZUNA_COUNTRIES)[number], string> = {
+  at: "Austria", au: "Australia", be: "Belgium", br: "Brazil", ca: "Canada", ch: "Switzerland", de: "Germany", es: "Spain", fr: "France", gb: "United Kingdom",
+  in: "India", it: "Italy", mx: "Mexico", nl: "Netherlands", nz: "New Zealand", pl: "Poland", sg: "Singapore", us: "United States", za: "South Africa",
+};
+const REGION: Record<string, RegExp> = {
+  at: /europe|emea|\beu\b|austria|vienna/i, be: /europe|emea|\beu\b|belgium|brussels|antwerp/i, ch: /europe|emea|switzerland|zurich|geneva/i,
+  de: /europe|emea|\beu\b|germany|deutschland|berlin|munich|hamburg/i, es: /europe|emea|\beu\b|spain|madrid|barcelona/i, fr: /europe|emea|\beu\b|france|paris/i,
+  gb: /europe|emea|\buk\b|united kingdom|britain|england|london/i, it: /europe|emea|\beu\b|italy|milan|rome/i, nl: /europe|emea|\beu\b|netherlands|holland|amsterdam|rotterdam|utrecht/i,
+  pl: /europe|emea|\beu\b|poland|warsaw|krakow/i, us: /\busa?\b|united states|americas|north america/i, ca: /canada|americas|north america/i,
+  br: /brazil|latam|latin america|americas|south america/i, mx: /mexico|latam|latin america|americas/i, in: /india|apac|asia/i, sg: /singapore|apac|asia/i,
+  au: /australia|apac|oceania/i, nz: /new zealand|apac|oceania/i, za: /south africa|emea|africa/i,
+};
+/** Does a posting's location fit one of the chosen countries? Worldwide and "anywhere" fit all. */
+export function inCountries(location: string, countries: readonly string[]): boolean {
+  if (/worldwide|anywhere|global|any location/i.test(location)) return true;
+  return countries.some((c) => (REGION[c] ?? new RegExp(COUNTRY_NAMES[c as keyof typeof COUNTRY_NAMES] ?? "^$", "i")).test(location));
+}
+
 const MAX_BYTES = 3 * 1024 * 1024;
 
 export const defaultJobFetch: JobFetch = async (url, init) => {

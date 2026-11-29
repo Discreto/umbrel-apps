@@ -31,7 +31,7 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
       sources: z.object(Object.fromEntries(SOURCES.map((s) => [s, z.boolean()])) as Record<(typeof SOURCES)[number], z.ZodBoolean>).strict(),
       keywords: plain(300),
       location: plain(100),
-      country: z.enum(ADZUNA_COUNTRIES),
+      countries: z.array(z.enum(ADZUNA_COUNTRIES)).min(1, "Pick at least one country.").max(6, "Pick up to 6 countries.").transform((c) => [...new Set(c)]),
       dailyBudget: z.number().int().min(0).max(200),
       perCv: z.number().int().min(1).max(20),
       auto: z.boolean(),

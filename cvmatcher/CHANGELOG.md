@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0 (2026-11-29)
+
+- Job feed: countries[] (1-6, Adzuna codes; the old single country carries over) instead of one
+  country. Adzuna per country, Jooble per country (or the typed city), Arbeitnow/Remotive postings
+  filtered by location (country names, main cities and regions like Europe/EMEA/APAC; remote and
+  worldwide always fit).
+
 ## 1.4.0 (2026-11-29)
 
 - GET /api/jobs/:id/other-cvs and POST /api/jobs/:id/candidates/from {candidateId}: add a CV from

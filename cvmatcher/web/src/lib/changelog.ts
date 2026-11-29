@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.5.0", date: "2026-11-29", title: "Pick the countries you want jobs in",
+    summary: "The job feed searches the countries you choose (up to 6) and drops postings from elsewhere.",
+    items: [
+      "Settings → Job feed: \"Countries that interest you\" is a dropdown where you tick several countries. Adzuna and Jooble search each of them.",
+      "Arbeitnow and Remotive can't search by country: their postings are kept when the location fits one of your countries, and remote or worldwide jobs always fit.",
+    ],
+  },
+  {
     version: "1.4.0", date: "2026-11-29", title: "Use a CV in more than one job",
     summary: "Add a CV you already uploaded to another job from a dropdown, without uploading it again.",
     items: [

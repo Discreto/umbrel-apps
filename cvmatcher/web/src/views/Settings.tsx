@@ -2,6 +2,7 @@
 import { Download, KeyRound, LogOut, MonitorSmartphone, Radar, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
+import { SearchSelect } from "@/components/kit/multi-select";
 import { CheckRow, ErrorText, Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SOURCE_NAMES, type JobSettings } from "./Feed";
@@ -228,8 +229,10 @@ function JobFeedSettings() {
       </div>
       <FormGrid>
         <Field label="Extra search words" hint="Comma-separated, e.g. backend developer, platform engineer."><Input value={s.keywords} onChange={(e) => setS({ ...s, keywords: e.target.value })} maxLength={300} /></Field>
-        <Field label="Location (Adzuna, Jooble)" hint="A city or region; empty for the whole country."><Input value={s.location} onChange={(e) => setS({ ...s, location: e.target.value })} maxLength={100} placeholder="e.g. Amsterdam" /></Field>
-        <Field label="Country (Adzuna)"><NativeSelect value={s.country} onChange={(e) => setS({ ...s, country: e.target.value })}>{COUNTRIES.map(([v, l]) => <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>)}</NativeSelect></Field>
+        <Field label="Countries that interest you" hint="Searched on Adzuna and Jooble; postings from Arbeitnow and Remotive are kept when their location fits (remote and worldwide always fit). Up to 6.">
+          <SearchSelect multiple options={COUNTRIES.map(([v, l]) => ({ value: v, label: l }))} value={s.countries} onChange={(v) => setS({ ...s, countries: v.slice(0, 6) })}
+            searchPlaceholder="Find a country…" summary={(v) => (v.length ? COUNTRIES.filter(([c]) => v.includes(c)).map(([, l]) => l).join(", ") : "Pick at least one country")} /></Field>
+        <Field label="City or region (optional)" hint="Narrows Adzuna and Jooble to one place; empty for the whole of each country."><Input value={s.location} onChange={(e) => setS({ ...s, location: e.target.value })} maxLength={100} placeholder="e.g. Amsterdam" /></Field>
         <Field label="AI calls per day (at most)" hint="One call scores one posting against one CV."><Input type="number" min={0} max={200} value={s.dailyBudget} onChange={(e) => setS({ ...s, dailyBudget: Number(e.target.value) })} /></Field>
         <Field label="Postings scored per CV per run"><Input type="number" min={1} max={20} value={s.perCv} onChange={(e) => setS({ ...s, perCv: Number(e.target.value) })} /></Field>
       </FormGrid>

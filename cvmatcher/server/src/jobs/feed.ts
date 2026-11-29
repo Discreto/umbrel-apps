@@ -10,7 +10,7 @@ import { HttpError } from "../security/http.js";
 import { logError, logSecurityEvent } from "../security/log.js";
 import type { AiFactory } from "../settings.js";
 import { matchPosting } from "./match.js";
-import { fetchAdzuna, fetchArbeitnow, fetchJooble, fetchRemotive, type JobFetch, type Posting } from "./sources.js";
+import { COUNTRY_NAMES, fetchAdzuna, fetchArbeitnow, fetchJooble, fetchRemotive, inCountries, type JobFetch, type Posting } from "./sources.js";
 
 export const MIN_SCORE = 75;
 export const MIN_CONFIDENCE = 75;
@@ -21,7 +21,8 @@ export interface JobSettings {
   sources: Record<SourceName, boolean>;
   keywords: string;
   location: string;
-  country: string;
+  /** countries that interest you (Adzuna country codes), searched and used to filter postings */
+  countries: string[];
   dailyBudget: number;
   perCv: number;
   auto: boolean;
@@ -42,7 +43,7 @@ export function readJobSettings(db: DB): JobSettings {
     sources: { adzuna: !!sources.adzuna, jooble: !!sources.jooble, arbeitnow: sources.arbeitnow ?? true, remotive: sources.remotive ?? true },
     keywords: getSetting(db, "job_keywords")?.value ?? "",
     location: getSetting(db, "job_location")?.value ?? "",
-    country: getSetting(db, "job_country")?.value ?? "nl",
+    countries: json<string[]>(getSetting(db, "job_countries")?.value, [getSetting(db, "job_country")?.value ?? "nl"]),
     dailyBudget: Number(getSetting(db, "job_daily_budget")?.value ?? 30),
     perCv: Number(getSetting(db, "job_per_cv")?.value ?? 5),
     auto: getSetting(db, "job_auto")?.value === "1",
@@ -56,7 +57,7 @@ export function saveJobSettings(db: DB, s: Omit<JobSettings, "adzunaKeySet" | "j
     setSetting(db, "job_sources", JSON.stringify(s.sources));
     setSetting(db, "job_keywords", s.keywords);
     setSetting(db, "job_location", s.location);
-    setSetting(db, "job_country", s.country);
+    setSetting(db, "job_countries", JSON.stringify(s.countries));
     setSetting(db, "job_daily_budget", String(s.dailyBudget));
     setSetting(db, "job_per_cv", String(s.perCv));
     setSetting(db, "job_auto", s.auto ? "1" : "0");
@@ -115,15 +116,22 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
     if (s.sources.adzuna) {
       const appKey = sourceKey(db, deps.settingsKey, "adzuna_app_key");
       if (!s.adzunaAppId || !appKey) summary.errors.push("Adzuna is on, but its app ID or key is missing.");
-      else for (const t of summary.terms) await attempt("Adzuna", () => fetchAdzuna(deps.fetcher, { appId: s.adzunaAppId, appKey, country: s.country, what: t, where: s.location }));
+      else for (const c of s.countries) for (const t of summary.terms) await attempt("Adzuna", () => fetchAdzuna(deps.fetcher, { appId: s.adzunaAppId, appKey, country: c, what: t, where: s.location }));
     }
     if (s.sources.jooble) {
       const key = sourceKey(db, deps.settingsKey, "jooble_key");
       if (!key) summary.errors.push("Jooble is on, but its key is missing.");
-      else for (const t of summary.terms) await attempt("Jooble", () => fetchJooble(deps.fetcher, { key, keywords: t, location: s.location }));
+      else {
+        // a city you typed, or else each chosen country
+        const places = s.location ? [s.location] : s.countries.map((c) => COUNTRY_NAMES[c as keyof typeof COUNTRY_NAMES]).filter(Boolean);
+        for (const place of places) for (const t of summary.terms) await attempt("Jooble", () => fetchJooble(deps.fetcher, { key, keywords: t, location: place }));
+      }
     }
-    if (s.sources.arbeitnow) await attempt("Arbeitnow", () => fetchArbeitnow(deps.fetcher, { keywords: summary.terms }));
-    if (s.sources.remotive) for (const t of summary.terms) await attempt("Remotive", () => fetchRemotive(deps.fetcher, { search: t }));
+    // Arbeitnow (a German job board) and Remotive (remote jobs) don't search by country: keep only
+    // postings whose location fits one of your countries (remote and worldwide ones always fit)
+    const fits = (p: Posting) => /\(remote\)|^remote$/i.test(p.location) || inCountries(p.location, s.countries);
+    if (s.sources.arbeitnow) await attempt("Arbeitnow", async () => (await fetchArbeitnow(deps.fetcher, { keywords: summary.terms })).filter(fits));
+    if (s.sources.remotive) for (const t of summary.terms) await attempt("Remotive", async () => (await fetchRemotive(deps.fetcher, { search: t })).filter(fits));
     summary.fetched = found.length;
 
     // 2. store (new ones inserted, known ones refreshed), and forget postings older than 30 days
