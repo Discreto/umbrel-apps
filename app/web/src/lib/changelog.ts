@@ -5,6 +5,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.9.1", date: "2026-11-29", title: "Who pays, inside each subscription",
+    summary: "The schedule, reminder and who pays which year now live in each subscription's own screen, opened when you add or edit it.",
+    items: [
+      "The \"Who pays which year\" table is no longer on the Subscriptions page: tick Shared when adding or editing a subscription and set who pays each year right there.",
+      "Who pays is saved together with the rest of the subscription, also for a new one.",
+    ],
+  },
+  {
     version: "0.9.0", date: "2026-11-29", title: "Renegotiate your rate, and try what-ifs",
     summary: "Add a renegotiated mortgage rate from any month, try higher or lower extra repayments to see when you'd be mortgage-free, and set your yearly penalty-free limit.",
     items: [

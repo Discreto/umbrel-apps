@@ -175,6 +175,10 @@ describe("holidays, subscriptions, mortgage", () => {
     expect(by["Disney Plus"]).toMatchObject({ period: "yearly", monthlyCents: 599 });
     const sid = (await send("PUT", "/subscriptions", { key: by["Disney Plus"].key, name: "Disney+", period: "yearly", shared: true })).body.id;
     await send("PUT", `/subscriptions/${sid}/payers`, { year: 2026, payer: "Jo & Kim" });
+    // negative: payers only for a subscription that exists, a sensible year and a short name
+    expect((await send("PUT", "/subscriptions/99999/payers", { year: 2026, payer: "X" })).status).toBe(404);
+    expect((await send("PUT", `/subscriptions/${sid}/payers`, { year: 12026, payer: "X" })).status).toBe(400);
+    expect((await send("PUT", `/subscriptions/${sid}/payers`, { year: 2026, payer: "x".repeat(61) })).status).toBe(400);
     await send("PUT", "/subscriptions", { name: "Gmail storage", amountCents: 3000, period: "yearly" });
     data = (await json("/subscriptions")).body;
     by = Object.fromEntries(data.items.map((i: any) => [i.name, i]));

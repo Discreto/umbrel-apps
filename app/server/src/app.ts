@@ -498,7 +498,9 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
   app.put("/subscriptions/:id/payers", async (c) => {
     const id = idParam(c), b = await body(c);
     const year = Number(b.year), payer = str(b.payer).trim();
-    if (!Number.isInteger(year)) throw bad("Year is required");
+    if (!Number.isInteger(year) || year < 1990 || year > 2200) throw bad("Year is required (1990–2200)");
+    if (payer.length > 60) throw bad("Name: 60 characters at most");
+    if (!db.select({ id: S.subscriptions.id }).from(S.subscriptions).where(eq(S.subscriptions.id, id)).get()) throw new HttpError(404, "Subscription not found");
     const where = and(eq(S.subscriptionPayers.subscriptionId, id), eq(S.subscriptionPayers.year, year));
     if (!payer) db.delete(S.subscriptionPayers).where(where).run();
     else db.insert(S.subscriptionPayers).values({ subscriptionId: id, year, payer })

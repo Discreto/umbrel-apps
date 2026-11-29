@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "0.9.0"
+version: "0.9.1"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -25,10 +25,9 @@ description: >-
   Your data stays on your Umbrel. The only outside connections are merchant websites (for
   logos) and, only if you add your own key, the Anthropic API to read tax documents.
 releaseNotes: >-
-  Mortgage: add a renegotiated interest rate from any month (with its new fixed period); it only
-  counts from that month on. A new "What if…" section shows when you'd be mortgage-free and what
-  you'd still pay with higher or lower one-off or yearly extra repayments or a new rate. Set your
-  yearly penalty-free extra repayment limit (10% of what you borrowed by default) in Settings.
+  Subscriptions: who pays which year is now set inside each shared subscription, when you add or
+  edit it, instead of in one table on the page. Also in 0.9: renegotiated mortgage rates, "What if…"
+  simulations of extra repayments, and a yearly penalty-free extra repayment limit in Settings.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps

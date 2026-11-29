@@ -55,7 +55,9 @@ export default function Subscriptions() {
       <PageHeader title="Subscriptions" action={<Button onClick={() => setEdit({ period: "monthly", source: "manual" })}><Plus />Add</Button>}
         description="Found automatically from repeating payments in your bank data. Add the ones you pay elsewhere or share with others." />
       <div className="flex flex-col gap-4">
-        {edit && <SubForm item={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
+        {edit && <SubForm item={edit} household={data.household} years={data.years} thisYear={data.year}
+          names={[...new Set([data.household, ...shared.flatMap((i) => Object.values(i.payers))])]}
+          onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
         <div className="stats grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="Subscriptions / month" value={money(t.subscriptionsMonthlyCents)} hint={`${t.subscriptionsCount} active${t.sharedByOthers.length ? ` · ${t.sharedByOthers.length} paid by others in ${data.year}` : ""}`} />
           <Stat label="Subscriptions / year" value={money(t.subscriptionsYearlyCents, true)} hint="What you pay yourself" />
@@ -71,22 +73,8 @@ export default function Subscriptions() {
               <div className="privacy-sensitive text-sm font-medium tabular-nums">{money(u.amountCents)}</div>
             </button>)}</div>
         </Section>}
-        <Section title="Subscriptions" description="Tap one to edit, mark it as shared, or hide it if it isn't a subscription.">
+        <Section title="Subscriptions" description="Tap one to edit its schedule and reminder, mark it as shared and set who pays each year, or hide it if it isn't a subscription.">
           <div className="-mx-2 flex flex-col">{visible.filter((i) => i.section === "subscriptions").map(row)}</div></Section>
-        {shared.length > 0 && <Section title="Who pays which year" description={<>For subscriptions you share. Type a name; “{data.household}” (or empty) means you pay. Change your name in Settings.</>}>
-          <div className="overflow-x-auto rounded-lg border"><Table className="rotation">
-            <TableHeader className="bg-container-inset"><TableRow><TableHead>Year</TableHead>{shared.map((i) => <TableHead key={i.id}>{i.name}</TableHead>)}</TableRow></TableHeader>
-            <TableBody>{data.years.map((y) => <TableRow key={y} className={y === data.year ? "bg-muted/40" : ""}><TableCell className="font-medium">{y}</TableCell>
-              {shared.map((i) => <TableCell key={i.id}><Input type="text" className="h-8 min-w-28" list="payers" defaultValue={i.payers[String(y)] || ""} placeholder="—"
-                onBlur={async (e) => {
-                  if (e.target.value === (i.payers[String(y)] || "")) return;
-                  await api(`/subscriptions/${i.id}/payers`, { method: "PUT", json: { year: y, payer: e.target.value } });
-                  toast("Saved");
-                  if (y === data.year) load();
-                }} /></TableCell>)}</TableRow>)}</TableBody>
-          </Table></div>
-          <datalist id="payers">{[...new Set([data.household, ...shared.flatMap((i) => Object.values(i.payers))])].map((n) => <option key={n} value={n} />)}</datalist>
-        </Section>}
         <Section title="Fixed bills"><div className="-mx-2 flex flex-col">{visible.filter((i) => i.section === "bills").map(row)}</div></Section>
         {hidden.length > 0 && <Card className="py-4"><CardContent><Collapsible className="group/hid">
           <CollapsibleTrigger className="flex w-full items-center justify-between text-sm font-medium">Hidden ({hidden.length})<ChevronDown className="size-4 transition-transform group-data-[state=open]/hid:rotate-180" /></CollapsibleTrigger>
@@ -99,8 +87,11 @@ export default function Subscriptions() {
 const CATALOG_OPTIONS: Option[] = [{ value: "", label: "Custom (type a name)", hint: "" },
   ...SUBSCRIPTION_CATALOG.map((e) => ({ value: e.id, label: e.name, hint: e.category }))];
 
-function SubForm({ item, onClose, onSaved }: { item: Partial<SubscriptionItem>; onClose: () => void; onSaved: () => void }) {
+function SubForm({ item, household, years, thisYear, names, onClose, onSaved }: {
+  item: Partial<SubscriptionItem>; household: string; years: number[]; thisYear: number; names: string[]; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
+  const before = item.payers || {};
+  const [payers, setPayers] = useState<Record<string, string>>({ ...before });
   const [f, setF] = useState({ name: item.name || "", amount: centsToInput(item.amountCents), period: item.period || "monthly", payDay: item.payDay || "",
     notes: item.notes || "", shared: !!item.shared, ended: !!item.ended, hidden: !!item.hidden, catalogId: item.catalogId || "",
     interval: String(item.intervalCount || 1), startDate: item.startDate || "", remind: item.remindDays === null || item.remindDays === undefined ? "" : String(item.remindDays) });
@@ -111,9 +102,14 @@ function SubForm({ item, onClose, onSaved }: { item: Partial<SubscriptionItem>; 
     if (!f.name.trim()) return toast("Give it a name", true);
     if (item.source === "manual" && amountCents === null) return toast("Fill in the price", true);
     try {
-      await api("/subscriptions", { method: "PUT", json: { id: item.id || null, key: item.key || null, name: f.name, amountCents, period: f.period, payDay: f.payDay,
+      const { id } = await api<{ id: number }>("/subscriptions", { method: "PUT", json: { id: item.id || null, key: item.key || null, name: f.name, amountCents, period: f.period, payDay: f.payDay,
         notes: f.notes, shared: f.shared, ended: f.ended, hidden: item.source === "bank" ? f.hidden : false,
         catalogId: f.catalogId, intervalCount: Number(f.interval) || 1, startDate: f.startDate, remindDays: f.remind === "" ? null : Number(f.remind) } });
+      // who pays which year belongs to this subscription only: saved with it, only the years that changed
+      if (f.shared) for (const y of years) {
+        const v = (payers[String(y)] || "").trim();
+        if (v !== (before[String(y)] || "")) await api(`/subscriptions/${id}/payers`, { method: "PUT", json: { year: y, payer: v } });
+      }
       toast("Saved"); onSaved();
     } catch (e) { toast((e as Error).message, true); }
   };
@@ -137,5 +133,16 @@ function SubForm({ item, onClose, onSaved }: { item: Partial<SubscriptionItem>; 
     <div className="flex flex-wrap gap-x-6 gap-y-3">
       {check("shared", "Shared, we take turns paying")}{check("ended", "Cancelled")}{item.source === "bank" && check("hidden", "Not a subscription (hide)")}
     </div>
+    {f.shared && <div className="flex flex-col gap-2">
+      <div><div className="text-sm font-medium">Who pays which year</div>
+        <p className="text-xs text-muted-foreground">Type a name; “{household}” (or empty) means you pay. Change your name in Settings.</p></div>
+      <div className="overflow-hidden rounded-lg border"><Table>
+        <TableHeader className="bg-container-inset"><TableRow><TableHead className="w-24">Year</TableHead><TableHead>Pays</TableHead></TableRow></TableHeader>
+        <TableBody>{years.map((y) => <TableRow key={y} className={y === thisYear ? "bg-muted/40" : ""}><TableCell className="font-medium">{y}</TableCell>
+          <TableCell><Input type="text" className="h-8" list="payers" maxLength={60} value={payers[String(y)] || ""} placeholder={household}
+            onChange={(e) => setPayers({ ...payers, [String(y)]: e.target.value })} aria-label={`Who pays in ${y}`} /></TableCell></TableRow>)}</TableBody>
+      </Table></div>
+      <datalist id="payers">{names.map((n) => <option key={n} value={n} />)}</datalist>
+    </div>}
   </FormPanel>;
 }
