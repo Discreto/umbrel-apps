@@ -245,6 +245,17 @@ describe("insights from bank files", () => {
   });
 });
 
+describe("your subscriptions vs bank payments", () => {
+  it("matches by name, by the service's website, and rates the amount and period", async () => {
+    const { linkScore } = await import("@finances/shared");
+    const m = { name: "HBO Max", catalogId: "", amountCents: 999, period: "monthly" as const };
+    expect(linkScore(m, { name: "HBO Max NL", key: "hbo max nl", logoDomain: null, amountCents: 1099, period: "monthly" })).toBe(4);
+    expect(linkScore(m, { name: "HBOMAX*Subscription", key: "hbomax", logoDomain: null, amountCents: 1999, period: "yearly" })).toBe(2);
+    expect(linkScore(m, { name: "Albert Heijn", key: "albert heijn", logoDomain: null, amountCents: 999, period: "monthly" })).toBe(0);
+    expect(linkScore({ name: "Max", catalogId: "", amountCents: 999, period: "monthly" }, { name: "Netflix", key: "netflix", logoDomain: null, amountCents: 999, period: "monthly" })).toBe(0);
+  });
+});
+
 describe("amounts typed by a person", () => {
   it("dots in groups of three are thousands, as written in Dutch", async () => {
     const { parseTypedCents } = await import("@finances/shared");

@@ -51,7 +51,7 @@ const txByName = async () => Object.fromEntries((await json("/transactions?limit
 describe("migrations", () => {
   it("are idempotent and record what ran", () => {
     expect(runMigrations(db, migrations)).toEqual([]);
-    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log", "0003_subscription_cycles_and_reminders", "0004_mortgage_renegotiation"]);
+    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log", "0003_subscription_cycles_and_reminders", "0004_mortgage_renegotiation", "0005_subscription_links"]);
   });
   it("store every amount as INTEGER", () => {
     const cols = (t: string) => db.all<{ name: string; type: string }>(sql.raw(`PRAGMA table_info(${t})`));
@@ -182,6 +182,41 @@ describe("holidays, subscriptions, mortgage", () => {
     expect((await json("/summary?start=2026-11-01&end=2026-11-30")).body.spendCents).toBe(54210);
     // negative: overlong account identifiers are refused
     expect((await send("PUT", "/accounts", { account: "x".repeat(65) })).status).toBe(400);
+  });
+  it("your own subscription: asked whether matching bank payments are the same, linked, unlinked and not asked again", async () => {
+    const mine = (await send("PUT", "/subscriptions", { name: "HBO Max", amountCents: 999, period: "monthly", shared: true, remindDays: 3 })).body.id;
+    await send("PUT", `/subscriptions/${mine}/payers`, { year: 2026, payer: "Jo & Kim" });
+    const other = (await send("PUT", "/subscriptions", { name: "Gym", amountCents: 3000, period: "monthly" })).body.id;
+    const lines = ['"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"'];
+    for (let m = 6; m <= 10; m++) lines.push(`"2026${String(m).padStart(2, "0")}04";"HBO Max NL";"NL11INGB0001234567";"";"ID";"Af";"10,99";"Online bankieren";"";"";""`);
+    await upload("hbo.csv", {}, lines.join("\n"));
+    let data = (await json("/subscriptions")).body;
+    const sugg = data.linkSuggestions.find((l: any) => l.subscriptionId === mine);
+    expect(sugg).toMatchObject({ name: "HBO Max", bankName: "HBO Max NL", bankAmountCents: 1099, count: 5, amountClose: true });
+    expect(data.linkSuggestions.some((l: any) => l.subscriptionId === other)).toBe(false);
+    // negative: only your own subscriptions, only payments that exist
+    expect((await send("POST", `/subscriptions/${mine}/link`, { key: "no such payments" })).status).toBe(400);
+    expect((await send("POST", "/subscriptions/99999/link", { key: sugg.bankKey })).status).toBe(404);
+    expect((await send("POST", `/subscriptions/${mine}/link`, { key: sugg.bankKey })).status).toBe(200);
+    data = (await json("/subscriptions")).body;
+    const linked = data.items.find((i: any) => i.id === mine);
+    expect(linked).toMatchObject({ source: "bank", origin: "manual", name: "HBO Max", amountCents: 1099, count: 5, shared: true, remindDays: 3, payerThisYear: "Jo & Kim" });
+    expect(data.items.filter((i: any) => i.key === sugg.bankKey)).toHaveLength(1);
+    expect(data.linkSuggestions).toHaveLength(0);
+    // the second time the same payments can't be linked to another subscription
+    expect((await send("POST", `/subscriptions/${other}/link`, { key: sugg.bankKey })).status).toBe(400);
+    // unlink: your subscription stands alone again, and these payments aren't suggested for it again
+    expect((await send("POST", `/subscriptions/${mine}/unlink`, {})).status).toBe(200);
+    data = (await json("/subscriptions")).body;
+    expect(data.items.find((i: any) => i.id === mine)).toMatchObject({ source: "manual", origin: "manual", amountCents: 1099 });
+    expect(data.linkSuggestions.some((l: any) => l.subscriptionId === mine)).toBe(false);
+    // "No": dismissing removes the question
+    const gym = lines.slice(0, 1).concat([6, 7, 8].map((m) => `"2026${String(m).padStart(2, "0")}15";"Basic-Fit Gym";"NL11INGB0001234567";"";"ID";"Af";"29,99";"Online bankieren";"";"";""`));
+    await upload("gym.csv", {}, gym.join("\n"));
+    const g = (await json("/subscriptions")).body.linkSuggestions.find((l: any) => l.subscriptionId === other);
+    expect(g).toBeTruthy();
+    expect((await send("POST", `/subscriptions/${other}/dismiss-link`, { key: g.bankKey })).status).toBe(200);
+    expect((await json("/subscriptions")).body.linkSuggestions.some((l: any) => l.subscriptionId === other)).toBe(false);
   });
   it("subscriptions with price change, yearly ones and shared rotation", async () => {
     const lines = ['"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"'];

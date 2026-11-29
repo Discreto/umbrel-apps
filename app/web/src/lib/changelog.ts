@@ -5,6 +5,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.10.0", date: "2026-11-29", title: "Your subscriptions, matched to their payments",
+    summary: "Add a subscription yourself; when its payments show up in your bank data, you're asked whether they're the same, or you link them by hand.",
+    items: [
+      "Subscriptions you add yourself are matched to repeating bank payments by name or service: \"Are these payments your HBO Max subscription?\" Yes links them, No doesn't ask again.",
+      "Linked: the amounts and dates come from the payments, while your name, sharing, who pays and reminder stay.",
+      "In the subscription's own screen: link it to payments by hand, or unlink it.",
+    ],
+  },
+  {
     version: "0.9.2", date: "2026-11-29", title: "Transfers to your own accounts aren't spending",
     summary: "Mark a savings or joint account you don't upload as yours, and money to and from it counts as a transfer. Plus a clear Extra repayment button on the Mortgage page.",
     items: [

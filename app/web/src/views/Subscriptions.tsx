@@ -1,5 +1,5 @@
-import { SUBSCRIPTION_CATALOG, type SubscriptionItem } from "@finances/shared";
-import { ArrowLeftRight, BellRing, CalendarClock, ChevronDown, Plus, TrendingUp } from "lucide-react";
+import { SUBSCRIPTION_CATALOG, linkScore, type LinkSuggestion, type SubscriptionItem } from "@finances/shared";
+import { ArrowLeftRight, BellRing, CalendarClock, ChevronDown, Link2, Plus, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ const PERIOD_PLURAL: Record<string, string> = { weekly: "weeks", monthly: "month
 export const cycleLabel = (period: string, n = 1) => (n > 1 ? `${n} ${PERIOD_PLURAL[period]}` : PERIOD_LABEL[period]);
 const REMIND: [string, string][] = [["", "No reminder"], ["0", "On the day"], ["1", "1 day before"], ["2", "2 days before"], ["3", "3 days before"], ["7", "A week before"], ["14", "2 weeks before"]];
 export const whenLabel = (days: number) => (days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`);
-interface Data { items: SubscriptionItem[]; household: string; year: number; years: number[]; totals: Record<string, any> }
+interface Data { items: SubscriptionItem[]; household: string; year: number; years: number[]; totals: Record<string, any>; linkSuggestions: LinkSuggestion[] }
 
 export default function Subscriptions() {
   const { catByName } = useData();
@@ -42,6 +42,7 @@ export default function Subscriptions() {
     className={cn("sub-row flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left hover:bg-accent/50", !i.counts && "opacity-55")}>
     <Avatar name={i.name} categoryId={i.categoryId ?? subCat?.id ?? null} domain={i.logoDomain} />
     <div className="min-w-0 flex-1"><div className="sub-name flex flex-wrap items-center gap-1.5 text-sm font-medium">{i.name}
+      {i.origin === "manual" && i.source === "bank" && <Badge variant="outline" title="Your subscription, linked to its payments in your bank data"><Link2 />linked</Badge>}
       {i.shared && <Badge variant="secondary"><ArrowLeftRight />Shared{i.payerThisYear ? ` · ${i.payerThisYear} pays ${data.year}` : ""}</Badge>}
       {i.priceChangeCents > 0 && <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400"><TrendingUp />{money(i.priceChangeCents)}</Badge>}
       {!i.active && !i.ended && i.source === "bank" && <Badge variant="outline">stopped?</Badge>}{i.ended && <Badge variant="outline">ended</Badge>}
@@ -55,7 +56,19 @@ export default function Subscriptions() {
       <PageHeader title="Subscriptions" action={<Button onClick={() => setEdit({ period: "monthly", source: "manual" })}><Plus />Add</Button>}
         description="Found automatically from repeating payments in your bank data. Add the ones you pay elsewhere or share with others." />
       <div className="flex flex-col gap-4">
+        {data.linkSuggestions.map((l) => <div key={`${l.subscriptionId}-${l.bankKey}`} className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/[0.04] px-4 py-3 text-sm">
+          <Link2 className="size-4 shrink-0 text-primary" />
+          <div className="min-w-0 flex-1"><div className="font-medium">Are these payments your {l.name} subscription?</div>
+            <div className="privacy-sensitive text-muted-foreground">“{l.bankName}” in your bank data: {money(l.bankAmountCents)} / {cycleLabel(l.period)} · {l.count} payment{l.count === 1 ? "" : "s"}{l.lastDate ? `, last ${dateLabel(l.lastDate)}` : ""}{l.amountClose ? "" : " · a different amount than you entered"}</div></div>
+          <Button size="sm" onClick={async () => {
+            try { await api(`/subscriptions/${l.subscriptionId}/link`, { method: "POST", json: { key: l.bankKey } }); toast(`Linked: ${l.name} now follows its bank payments`); load(); } catch (e) { toast((e as Error).message, true); }
+          }}>Yes, the same</Button>
+          <Button size="sm" variant="ghost" onClick={async () => {
+            try { await api(`/subscriptions/${l.subscriptionId}/dismiss-link`, { method: "POST", json: { key: l.bankKey } }); load(); } catch (e) { toast((e as Error).message, true); }
+          }}>No</Button>
+        </div>)}
         {edit && <SubForm item={edit} household={data.household} years={data.years} thisYear={data.year}
+          bankItems={data.items.filter((i) => i.source === "bank" && i.origin === "bank" && !!i.key)}
           names={[...new Set([data.household, ...shared.flatMap((i) => Object.values(i.payers))])]}
           onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
         <div className="stats grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -87,8 +100,8 @@ export default function Subscriptions() {
 const CATALOG_OPTIONS: Option[] = [{ value: "", label: "Custom (type a name)", hint: "" },
   ...SUBSCRIPTION_CATALOG.map((e) => ({ value: e.id, label: e.name, hint: e.category }))];
 
-function SubForm({ item, household, years, thisYear, names, onClose, onSaved }: {
-  item: Partial<SubscriptionItem>; household: string; years: number[]; thisYear: number; names: string[]; onClose: () => void; onSaved: () => void }) {
+function SubForm({ item, household, years, thisYear, names, bankItems, onClose, onSaved }: {
+  item: Partial<SubscriptionItem>; household: string; years: number[]; thisYear: number; names: string[]; bankItems: SubscriptionItem[]; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const before = item.payers || {};
   const [payers, setPayers] = useState<Record<string, string>>({ ...before });
@@ -115,7 +128,7 @@ function SubForm({ item, household, years, thisYear, names, onClose, onSaved }: 
   };
   return <FormPanel title={item.id || item.key ? item.name : "Add a subscription"} onClose={onClose}
     description={item.source === "bank" ? `Found in your bank data: ${item.count} payments since ${dateLabel(item.firstDate)}, ${money(item.paidLast12mCents || 0)} in the last 12 months.` : undefined}
-    footer={<>{item.id && item.source === "manual" && <Button variant="ghost" className="mr-auto text-destructive hover:text-destructive" onClick={async () => { await api(`/subscriptions/${item.id}`, { method: "DELETE" }); toast("Deleted"); onSaved(); }}>Delete</Button>}
+    footer={<>{item.id && item.origin === "manual" && <Button variant="ghost" className="mr-auto text-destructive hover:text-destructive" onClick={async () => { await api(`/subscriptions/${item.id}`, { method: "DELETE" }); toast("Deleted"); onSaved(); }}>Delete</Button>}
       <Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
     <FormGrid>
       <Field label="Service" className="sm:col-span-2"><SearchSelect options={CATALOG_OPTIONS} value={[f.catalogId]} searchPlaceholder="Find a service…"
@@ -144,5 +157,29 @@ function SubForm({ item, household, years, thisYear, names, onClose, onSaved }: 
       </Table></div>
       <datalist id="payers">{names.map((n) => <option key={n} value={n} />)}</datalist>
     </div>}
+    {item.id && item.origin === "manual" && <LinkPayments item={item as SubscriptionItem} bankItems={bankItems} onChanged={onSaved} />}
   </FormPanel>;
+}
+
+/** Your own subscription and its payments in the bank data: link them by hand, or unlink. */
+function LinkPayments({ item, bankItems, onChanged }: { item: SubscriptionItem; bankItems: SubscriptionItem[]; onChanged: () => void }) {
+  const toast = useToast();
+  const ranked = [...bankItems].sort((a, b) => linkScore(item, b) - linkScore(item, a) || a.name.localeCompare(b.name));
+  const [key, setKey] = useState(ranked[0] && linkScore(item, ranked[0]) > 0 ? ranked[0].key : "");
+  const call = async (path: string, json: object, msg: string) => {
+    try { await api(`/subscriptions/${item.id}/${path}`, { method: "POST", json }); toast(msg); onChanged(); } catch (e) { toast((e as Error).message, true); }
+  };
+  return <div className="flex flex-col gap-2 rounded-lg border p-3">
+    <div className="flex items-center gap-2 text-sm font-medium"><Link2 className="size-4" />Payments in your bank data</div>
+    {item.source === "bank"
+      ? <div className="flex flex-wrap items-center gap-2 text-sm"><span className="min-w-0 flex-1 text-muted-foreground">Linked: amounts and dates come from {item.count} payment{item.count === 1 ? "" : "s"}{item.lastDate ? `, last on ${dateLabel(item.lastDate)}` : ""}. Your name, sharing and reminder stay.</span>
+        <Button size="sm" variant="outline" onClick={() => void call("unlink", {}, "Unlinked")}>Unlink</Button></div>
+      : ranked.length === 0 ? <p className="text-sm text-muted-foreground">No repeating payments found in your bank data yet. When one looks like this subscription, you'll be asked whether it's the same.</p>
+      : <div className="flex flex-wrap items-center gap-2">
+        <NativeSelect value={key} onChange={(e) => setKey(e.target.value)} className="min-w-64 flex-1" aria-label="Bank payments">
+          <NativeSelectOption value="">Choose the payments…</NativeSelectOption>
+          {ranked.map((b) => <NativeSelectOption key={b.key} value={b.key}>{b.name} · {money(b.amountCents)} / {cycleLabel(b.period, b.intervalCount)} · {b.count}×{linkScore(item, b) > 0 ? " · looks alike" : ""}</NativeSelectOption>)}
+        </NativeSelect>
+        <Button size="sm" variant="outline" disabled={!key} onClick={() => void call("link", { key }, "Linked to the bank payments")}>Link</Button></div>}
+  </div>;
 }

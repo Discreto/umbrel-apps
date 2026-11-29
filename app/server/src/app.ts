@@ -4,7 +4,7 @@
  */
 import {
   ImportError, NeedsMapping, PERIODS, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, looksLikeIban, normIban, centsToDecimal, cleanDomain, countryList,
-  defaultRange, detectCountries, detectSubscriptions, isValidDomain, mergeSubscriptions, mortgageOverview, netWorth, parseBankFile,
+  defaultRange, detectCountries, detectSubscriptions, isValidDomain, mergeSubscriptions, mortgageOverview, suggestLinks, netWorth, parseBankFile,
   rulePattern, transactionHash, tripSuggestions, tripTotals,
   type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule, type Subscription,
   type Transaction, type TransactionView, type Trip,
@@ -469,7 +469,58 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     const data = subscriptionData();
     const years = allTx().map((t) => +t.date.slice(0, 4));
     const minY = Math.min(year - 2, ...years);
-    return c.json({ ...data, years: Array.from({ length: year + 4 - minY }, (_, k) => minY + k) });
+    const dismissed = new Set(db.select().from(S.subscriptionLinkDismissals).all().map((d) => `${d.subscriptionId}|${d.bankKey}`));
+    return c.json({ ...data, years: Array.from({ length: year + 4 - minY }, (_, k) => minY + k), linkSuggestions: suggestLinks(data.items, dismissed) });
+  });
+
+  // ---- your own subscription <-> the payments found in the bank data
+  const ownSubscription = (id: number) => {
+    const row = db.select().from(S.subscriptions).where(eq(S.subscriptions.id, id)).get();
+    if (!row) throw new HttpError(404, "Subscription not found");
+    if (row.origin !== "manual") throw bad("Only subscriptions you added yourself can be linked to bank payments");
+    return row;
+  };
+  /** Link: your subscription takes over the bank payments (their amounts and dates); your settings stay. */
+  app.post("/subscriptions/:id/link", async (c) => {
+    const row = ownSubscription(idParam(c));
+    const key = str((await body(c)).key);
+    const detected = subscriptionData().items.find((i) => i.source === "bank" && i.key === key);
+    if (!key || !detected) throw bad("Those bank payments weren't found");
+    if (detected.origin === "manual") throw bad(`Those payments are already linked to ${detected.name}`);
+    db.transaction((tx) => {
+      // settings you made on the detected payments before move over where yours are empty
+      const other = tx.select().from(S.subscriptions).where(eq(S.subscriptions.key, key)).get();
+      if (other) {
+        for (const p of tx.select().from(S.subscriptionPayers).where(eq(S.subscriptionPayers.subscriptionId, other.id)).all())
+          tx.insert(S.subscriptionPayers).values({ subscriptionId: row.id, year: p.year, payer: p.payer }).onConflictDoNothing().run();
+        tx.update(S.subscriptions).set({ remindDays: row.remindDays ?? other.remindDays, notes: row.notes || other.notes, shared: row.shared || other.shared }).where(eq(S.subscriptions.id, row.id)).run();
+        tx.delete(S.subscriptions).where(eq(S.subscriptions.id, other.id)).run();
+      }
+      tx.update(S.subscriptions).set({ key, amountCents: null }).where(eq(S.subscriptions.id, row.id)).run();
+      tx.delete(S.subscriptionLinkDismissals).where(eq(S.subscriptionLinkDismissals.subscriptionId, row.id)).run();
+    });
+    auth.event(c, "subscription_linked", { id: row.id });
+    return c.json({ ok: true });
+  });
+  /** Unlink: your subscription stands alone again (with the last amount paid); the payments show separately. */
+  app.post("/subscriptions/:id/unlink", (c) => {
+    const row = ownSubscription(idParam(c));
+    if (!row.key) throw bad("This subscription isn't linked to bank payments");
+    const detected = subscriptionData().items.find((i) => i.id === row.id);
+    db.transaction((tx) => {
+      tx.update(S.subscriptions).set({ key: null, amountCents: row.amountCents ?? detected?.amountCents ?? null }).where(eq(S.subscriptions.id, row.id)).run();
+      tx.insert(S.subscriptionLinkDismissals).values({ subscriptionId: row.id, bankKey: row.key! }).onConflictDoNothing().run();
+    });
+    auth.event(c, "subscription_unlinked", { id: row.id });
+    return c.json({ ok: true });
+  });
+  /** "No, that's not it": don't suggest these payments for this subscription again. */
+  app.post("/subscriptions/:id/dismiss-link", async (c) => {
+    const row = ownSubscription(idParam(c));
+    const key = str((await body(c)).key).slice(0, 300);
+    if (!key) throw bad("Which bank payments?");
+    db.insert(S.subscriptionLinkDismissals).values({ subscriptionId: row.id, bankKey: key }).onConflictDoNothing().run();
+    return c.json({ ok: true });
   });
   app.put("/subscriptions", async (c) => {
     const b = await body(c);
@@ -489,7 +540,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     let row = b.id ? db.select().from(S.subscriptions).where(eq(S.subscriptions.id, Number(b.id))).get()
       : b.key ? db.select().from(S.subscriptions).where(eq(S.subscriptions.key, String(b.key))).get() : undefined;
     if (row) db.update(S.subscriptions).set(vals).where(eq(S.subscriptions.id, row.id)).run();
-    else row = db.insert(S.subscriptions).values({ key: b.key ? String(b.key) : null, ...vals }).returning().get();
+    else row = db.insert(S.subscriptions).values({ key: b.key ? String(b.key) : null, origin: b.key ? "bank" : "manual", ...vals }).returning().get();
     return c.json({ id: row!.id });
   });
   app.delete("/subscriptions/:id", (c) => {
@@ -557,7 +608,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
   app.delete("/example", auth.requireRecentAuth, (c) => {
     if (getSettings().example_data !== "1") throw new HttpError(409, "There is no example data to remove.");
     db.transaction((tx) => {
-      for (const t of [S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories])
+      for (const t of [S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories])
         tx.delete(t).run();
       tx.delete(S.settings).where(eq(S.settings.key, "example_data")).run();
       tx.update(S.settings).set({ value: "" }).where(eq(S.settings.key, "property_value_cents")).run();
@@ -626,7 +677,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
       settings: getSettings(), accounts: db.select().from(S.accounts).all(), categories: allCategories(), rules: allRules(),
       imports: db.select().from(S.imports).all(), transactions: allTx(), trips: allTrips(), merchantDomains: db.select().from(S.merchantDomains).all(),
       mortgageParts: db.select().from(S.mortgageParts).all(), mortgageEvents: db.select().from(S.mortgageEvents).all(),
-      subscriptions: db.select().from(S.subscriptions).all(), subscriptionPayers: db.select().from(S.subscriptionPayers).all(),
+      subscriptions: db.select().from(S.subscriptions).all(), subscriptionPayers: db.select().from(S.subscriptionPayers).all(), subscriptionLinkDismissals: db.select().from(S.subscriptionLinkDismissals).all(),
     };
     return c.body(JSON.stringify(dump, null, 2), 200, { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="myfinances-${today()}.json"` });
   });

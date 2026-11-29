@@ -128,6 +128,7 @@ export interface Subscription {
   startDate: string;          // first payment (YYYY-MM-DD); "" = unknown
   remindDays: number | null;  // remind this many days before a payment; null = no reminder
   catalogId: string;          // entry in SUBSCRIPTION_CATALOG, "" = custom
+  origin: "manual" | "bank";  // added by you (also once linked to bank payments) or found in the bank data
 }
 
 export interface ImportRecord { id: number; filename: string; bank: string; importedAt: string; added: number; skipped: number }

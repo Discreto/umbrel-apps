@@ -83,7 +83,9 @@ export function detectSubscriptions(views: TransactionView[], todayIso: string):
 }
 
 export interface SubscriptionItem extends Omit<Detected, "firstDate" | "lastDate" | "count" | "paidLast12mCents"> {
-  id: number | null; source: "bank" | "manual"; notes: string; payDay: string; shared: boolean; hidden: boolean; ended: boolean;
+  id: number | null; source: "bank" | "manual";
+  /** "manual" when you added it yourself; with source "bank" too once it's linked to its bank payments */
+  origin: "manual" | "bank"; notes: string; payDay: string; shared: boolean; hidden: boolean; ended: boolean;
   intervalCount: number; startDate: string; remindDays: number | null; catalogId: string; daysUntil: number | null; remindNow: boolean;
   firstDate: string | null; lastDate: string | null; count: number; paidLast12mCents: Cents | null;
   monthlyCents: Cents; yearlyCents: Cents; payers: Record<string, string>; payerThisYear: string; youPay: boolean; counts: boolean;
@@ -96,7 +98,7 @@ export function mergeSubscriptions(detected: Detected[], stored: Subscription[],
   for (const d of detected) {
     const s = byKey.get(d.key);
     byKey.delete(d.key);
-    const item: SubscriptionItem = { ...d, ...base, id: s?.id ?? null, source: "bank", notes: "", payDay: "", shared: false, hidden: false, ended: false };
+    const item: SubscriptionItem = { ...d, ...base, id: s?.id ?? null, source: "bank", origin: s?.origin === "manual" ? "manual" : "bank", notes: "", payDay: "", shared: false, hidden: false, ended: false };
     if (s) {
       Object.assign(item, { notes: s.notes, payDay: s.payDay, shared: s.shared, hidden: s.hidden, ended: s.ended,
         intervalCount: s.intervalCount || 1, startDate: s.startDate || "", remindDays: s.remindDays ?? null, catalogId: s.catalogId || "" });
@@ -117,7 +119,7 @@ export function mergeSubscriptions(detected: Detected[], stored: Subscription[],
     out.push({ ...base, id: s.id, key: s.key || "", name: s.name, period: s.period, amountCents: s.amountCents || 0, previousAmountCents: null, priceChangeCents: 0,
       lastDate: null, nextDate: s.startDate && !s.ended ? nextFromStart(s.startDate, s.period, s.intervalCount || 1, todayIso) : null,
       firstDate: s.startDate || null, count: 0, active: !s.ended, paidLast12mCents: null, categoryId: null, category: cat ? cat.category : null, logoDomain: cat ? cat.domain : null,
-      section: "subscriptions", source: "manual", notes: s.notes, payDay: s.payDay, shared: s.shared, hidden: s.hidden, ended: s.ended,
+      section: "subscriptions", source: "manual", origin: "manual", notes: s.notes, payDay: s.payDay, shared: s.shared, hidden: s.hidden, ended: s.ended,
       intervalCount: s.intervalCount || 1, startDate: s.startDate || "", remindDays: s.remindDays ?? null, catalogId: s.catalogId || "" });
   }
   const me = (household || "Us").trim().toLowerCase();
@@ -148,4 +150,53 @@ export function mergeSubscriptions(detected: Detected[], stored: Subscription[],
         .map((i) => ({ id: i.id, key: i.key, name: i.name, nextDate: i.nextDate!, daysUntil: i.daysUntil!, amountCents: i.amountCents, logoDomain: i.logoDomain, categoryId: i.categoryId })),
     },
   };
+}
+
+// ------------------------------------------------------------------ linking your own subscriptions to bank payments
+
+const STOP = new Set(["the", "www", "com", "net", "plus", "premium", "subscription", "abonnement", "payment", "payments", "betaling", "inc", "ltd", "europe", "nederland", "online", "services"]);
+const squash = (v: string) => v.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
+const words = (v: string) => v.toLowerCase().normalize("NFKD").split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w));
+const stem = (domain: string | null | undefined) => (domain || "").toLowerCase().replace(/^www\./, "").split(".")[0] || "";
+
+export interface LinkSuggestion {
+  subscriptionId: number; name: string; bankKey: string; bankName: string; bankAmountCents: Cents; period: Period;
+  lastDate: string | null; count: number; amountClose: boolean;
+}
+
+/** How likely bank payments `b` are your own subscription `m`: 0 = not, higher = more alike. */
+export function linkScore(m: Pick<SubscriptionItem, "name" | "catalogId" | "amountCents" | "period">, b: Pick<SubscriptionItem, "name" | "key" | "logoDomain" | "amountCents" | "period">): number {
+  const mn = squash(m.name), bn = squash(`${b.name} ${b.key}`);
+  const cat = m.catalogId ? CATALOG_BY_ID.get(m.catalogId) : undefined;
+  const st = stem(cat?.domain);
+  const nameHit = (mn.length >= 3 && bn.includes(mn)) || (squash(b.name).length >= 3 && mn.includes(squash(b.name)))
+    || words(m.name).some((w) => words(`${b.name} ${b.key}`).includes(w))
+    || (st.length >= 3 && (bn.includes(st) || stem(b.logoDomain) === st));
+  if (!nameHit) return 0;
+  const close = !!m.amountCents && !!b.amountCents && Math.abs(m.amountCents - b.amountCents) <= Math.max(100, m.amountCents * 0.2);
+  return 2 + (close ? 1 : 0) + (m.period === b.period ? 1 : 0);
+}
+
+/**
+ * For each subscription you added yourself that isn't linked yet, the bank payments that look like
+ * it (best first), skipping pairs you said no to (`dismissed`: "id|bankKey") and bank payments that
+ * are already linked to one of your subscriptions.
+ */
+export function suggestLinks(items: SubscriptionItem[], dismissed: Set<string>): LinkSuggestion[] {
+  const mine = items.filter((i) => i.origin === "manual" && i.source === "manual" && i.id !== null && !i.ended);
+  const bank = items.filter((i) => i.source === "bank" && i.origin === "bank" && !i.hidden && i.key);
+  const pairs: { m: SubscriptionItem; b: SubscriptionItem; score: number }[] = [];
+  for (const m of mine) for (const b of bank) {
+    if (dismissed.has(`${m.id}|${b.key}`)) continue;
+    const score = linkScore(m, b);
+    if (score > 0) pairs.push({ m, b, score });
+  }
+  pairs.sort((x, y) => y.score - x.score);
+  const usedM = new Set<number>(), usedB = new Set<string>(), out: LinkSuggestion[] = [];
+  for (const { m, b, score } of pairs) {
+    if (usedM.has(m.id!) || usedB.has(b.key)) continue;
+    usedM.add(m.id!); usedB.add(b.key);
+    out.push({ subscriptionId: m.id!, name: m.name, bankKey: b.key, bankName: b.name, bankAmountCents: b.amountCents, period: b.period, lastDate: b.lastDate, count: b.count, amountClose: score >= 3 });
+  }
+  return out;
 }

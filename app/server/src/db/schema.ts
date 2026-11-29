@@ -127,7 +127,15 @@ export const subscriptions = sqliteTable("subscriptions", {
   startDate: text("start_date").notNull().default(""),
   remindDays: integer("remind_days"),
   catalogId: text("catalog_id").notNull().default(""),
+  // 0.10: "manual" for subscriptions you added yourself (also once linked to bank payments), "bank" for detected ones
+  origin: text("origin", { enum: ["manual", "bank"] }).notNull().default("bank"),
 });
+
+/** "These payments are not my subscription": suggestions you said no to are not asked again. */
+export const subscriptionLinkDismissals = sqliteTable("subscription_link_dismissals", {
+  subscriptionId: integer("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "cascade" }),
+  bankKey: text("bank_key").notNull(),
+}, (t) => [primaryKey({ columns: [t.subscriptionId, t.bankKey] })]);
 
 export const subscriptionPayers = sqliteTable("subscription_payers", {
   subscriptionId: integer("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "cascade" }),

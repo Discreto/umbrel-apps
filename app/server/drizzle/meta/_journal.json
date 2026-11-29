@@ -36,6 +36,13 @@
       "when": 1795942770176,
       "tag": "0004_mortgage_renegotiation",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795956287890,
+      "tag": "0005_subscription_links",
+      "breakpoints": true
     }
   ]
 }
