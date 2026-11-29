@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.1 — 2026-11-29
+
+- Re-release of 2.5.0. The store offered 2.5.0 while the compose file still pinned the 2.4.1 image,
+  so installs that updated in that window kept the old code. Images are now tagged from
+  package.json and the store version only changes together with the digest pin.
+
 ## 2.5.0 — 2026-11-29
 
 - **MDBList** as a second, optional score source (free key, write-only and encrypted like the

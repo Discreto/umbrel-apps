@@ -4,6 +4,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.5.1", date: "2026-11-29", title: "2.5 for everyone",
+    summary: "Re-release of 2.5.0: installs that updated early got the previous version's code.",
+    items: [
+      "Everything from 2.5.0: MDBList Rotten Tomatoes scores, the IMDb logo, countries your VPN reaches for seasons not at home, and the VPN dropdown.",
+    ],
+  },
+  {
     version: "2.5.0", date: "2026-11-29", title: "Rotten Tomatoes scores for far more titles",
     summary: "Add a free MDBList key to see Rotten Tomatoes critics and audience scores, also for series; seasons your home country lacks list the countries your VPN reaches.",
     items: [
