@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Keeps the shared UI kit identical in every app of the umbrel-apps store.
-// MyFinances (app/web) is the source; CV Matcher and StreamScout get exact copies.
+// MyFinances (app/web) is the source; CV Matcher, StreamScout and MyParcels get exact copies.
 //   node scripts/sync-ui-kit.mjs          copy the kit from app/web into the other apps
 //   node scripts/sync-ui-kit.mjs --check  fail (exit 1) when a copy differs or is missing (CI)
 // Each app keeps its own src/app.config.ts (name, icon, storage prefix), src/lib/changelog.ts,
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = "app/web";
-const TARGETS = ["cvmatcher/web", "streamscout/web"];
+const TARGETS = ["cvmatcher/web", "streamscout/web", "myparcels/web"];
 // Folders are copied whole (files that exist only in a copy are removed); files one by one.
 const KIT = [
   "src/components/ui",

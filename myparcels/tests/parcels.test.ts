@@ -1,0 +1,152 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cleanNumber, cleanPostcode, guessCarrier } from "../server/src/track/carriers.js";
+import { parseTrackInfo } from "../server/src/track/seventeen.js";
+import { refreshParcels } from "../server/src/track/refresh.js";
+import { defaultTrackerFactory } from "../server/src/settings.js";
+import { setUp, startApp, TRACK_BASE, type Client, type TestApp } from "./helpers.js";
+
+const iso = (d: Date) => d.toISOString();
+const hoursAgo = (h: number) => iso(new Date(Date.now() - h * 3600e3));
+
+describe("tracking numbers", () => {
+  it("cleans numbers and recognises PostNL and DHL", () => {
+    expect(cleanNumber(" 3s abcd-1234 567 ")).toBe("3SABCD1234567");
+    expect(cleanNumber("abc")).toBeNull();
+    expect(cleanNumber("3SABCD1234567<script>")).toBeNull();
+    expect(cleanNumber("x".repeat(41))).toBeNull();
+    expect(guessCarrier("3SABCD1234567").name).toBe("PostNL");
+    expect(guessCarrier("RR123456789NL").name).toBe("PostNL");
+    expect(guessCarrier("JVGL0123456789012345").name).toBe("DHL");
+    expect(guessCarrier("JJD000390007766554433").name).toBe("DHL");
+    expect(guessCarrier("1234567890").name).toBe("DHL Express");
+    expect(guessCarrier("1Z999AA10123456784").key).toBe("other");
+    expect(cleanPostcode("1234 ab")).toBe("1234AB");
+    expect(cleanPostcode("")).toBe("");
+    expect(cleanPostcode("12345")).toBeNull();
+  });
+
+  it("reads 17TRACK answers defensively", () => {
+    expect(parseTrackInfo(null)).toBeNull();
+    expect(parseTrackInfo({ number: 5 })).toBeNull();
+    const t = parseTrackInfo({ number: "X1", carrier: "nope", track_info: { latest_status: { status: "Weird" }, tracking: { providers: [{ events: [{ description: "<b>Hi</b>", time_utc: "not a date" }, "junk"] }] } } })!;
+    expect(t).toMatchObject({ number: "X1", carrierCode: null, status: "NotFound", latest: { text: "<b>Hi</b>", at: null } });
+    expect(t.events).toHaveLength(1); // the junk event is dropped
+  });
+});
+
+describe("packages", () => {
+  let app: TestApp, client: Client;
+  beforeEach(async () => { app = await startApp(); ({ client } = await setUp(app)); });
+  afterEach(async () => { await app.close(); });
+
+  it("adds a package, registers it with 17TRACK and shows its tracking", async () => {
+    app.track.tracking.set("3SABCD1234567", { status: "InTransit", events: [{ time: hoursAgo(2), text: "Sorted at the parcel centre", place: "Nieuwegein" }, { time: hoursAgo(20), text: "Shipment announced" }], eta: [iso(new Date(Date.now() + 86400e3)), iso(new Date(Date.now() + 86400e3))] });
+    const r = await client.post("/api/parcels", { number: "3SABCD 1234567", name: "Headphones", shop: "Coolblue", postcode: "1234 ab" });
+    expect(r.status).toBe(201);
+    expect(r.data.warning).toBe("");
+    expect(r.data.parcel).toMatchObject({ number: "3SABCD1234567", name: "Headphones", shop: "Coolblue", postcode: "1234AB", carrier: "PostNL", status: "InTransit", group: "transit",
+      latest: { text: "Sorted at the parcel centre", place: "Nieuwegein" } });
+    // registered with the postcode as PostNL's extra parameter, our key as the token
+    const reg = app.track.calls.find((c) => c.path === "register")!;
+    expect(reg.body).toEqual([{ number: "3SABCD1234567", param: "1234AB" }]);
+    expect(reg.token).toBe("fake17token_000000000000");
+    const d = (await client.get(`/api/parcels/${r.data.parcel.id}`)).data;
+    expect(d.events.map((e: { text: string }) => e.text)).toEqual(["Sorted at the parcel centre", "Shipment announced"]);
+    // the same number twice is refused
+    expect((await client.post("/api/parcels", { number: "3SABCD1234567", name: "Again" })).status).toBe(409);
+  });
+
+  it("groups packages and moves a delivered one to the archive when you confirm it", async () => {
+    app.track.tracking.set("3SAAAA1111111", { status: "OutForDelivery", events: [{ time: hoursAgo(1), text: "Out for delivery" }] });
+    app.track.tracking.set("JVGL0000000000000001", { status: "Delivered", events: [{ time: hoursAgo(3), text: "Delivered at the door" }], provider: "DHL Parcel" });
+    app.track.tracking.set("3SBBBB2222222", { status: "DeliveryFailure", events: [{ time: hoursAgo(5), text: "Not at home" }] });
+    const ids: Record<string, string> = {};
+    for (const [n, name] of [["3SAAAA1111111", "Shoes"], ["JVGL0000000000000001", "Book"], ["3SBBBB2222222", "Lamp"], ["3SCCCC3333333", "Mug"]]) ids[name!] = (await client.post("/api/parcels", { number: n, name })).data.parcel.id;
+    const list = (await client.get("/api/parcels")).data;
+    const group = (name: string) => list.parcels.find((p: { name: string }) => p.name === name).group;
+    expect([group("Shoes"), group("Book"), group("Lamp"), group("Mug")]).toEqual(["today", "delivered", "problem", "waiting"]);
+    expect(list.parcels.find((p: { name: string }) => p.name === "Book").carrier).toBe("DHL Parcel");
+    expect(list.parcels.find((p: { name: string }) => p.name === "Mug").error).toContain("No tracking information yet");
+
+    expect((await client.post(`/api/parcels/${ids.Book}/received`, {})).status).toBe(200);
+    expect(app.track.stopped.has("JVGL0000000000000001")).toBe(true);
+    const after = (await client.get("/api/parcels")).data;
+    expect(after.parcels.map((p: { name: string }) => p.name)).not.toContain("Book");
+    expect(after.counts).toEqual({ active: 3, archived: 1 });
+    const archive = (await client.get("/api/parcels?view=archived")).data.parcels;
+    expect(archive).toEqual([expect.objectContaining({ name: "Book", group: "archived", receivedAt: expect.any(Number) })]);
+    // archived packages aren't checked any more
+    expect((await client.post(`/api/parcels/${ids.Book}/check`, {})).status).toBe(409);
+    // the same number can be followed again, and a restore is refused while it is
+    const again = await client.post("/api/parcels", { number: "JVGL0000000000000001", name: "Book (return)" });
+    expect(again.status).toBe(201);
+    expect((await client.post(`/api/parcels/${ids.Book}/restore`, {})).status).toBe(409);
+    await client.del(`/api/parcels/${again.data.parcel.id}`);
+    expect((await client.post(`/api/parcels/${ids.Book}/restore`, {})).status).toBe(200);
+    expect((await client.get("/api/parcels")).data.counts).toEqual({ active: 4, archived: 0 });
+  });
+
+  it("edits, checks and deletes a package", async () => {
+    app.track.tracking.set("3SDDDD4444444", { status: "InfoReceived", events: [{ time: hoursAgo(10), text: "Announced" }] });
+    const id = (await client.post("/api/parcels", { number: "3SDDDD4444444", name: "Desk" })).data.parcel.id;
+    expect((await client.req("PATCH", `/api/parcels/${id}`, { json: { name: "Standing desk", shop: "IKEA", postcode: "" } })).data.parcel).toMatchObject({ name: "Standing desk", shop: "IKEA" });
+    app.track.tracking.set("3SDDDD4444444", { status: "InTransit", events: [{ time: hoursAgo(1), text: "In the van" }, { time: hoursAgo(10), text: "Announced" }] });
+    const c = await client.post(`/api/parcels/${id}/check`, {});
+    expect(c.data.parcel).toMatchObject({ status: "InTransit", latest: { text: "In the van" } });
+    expect((await client.del(`/api/parcels/${id}`)).status).toBe(200);
+    expect(app.track.stopped.has("3SDDDD4444444")).toBe(true);
+    expect((await client.get(`/api/parcels/${id}`)).status).toBe(404);
+  });
+
+  it("keeps the package when 17TRACK refuses or fails, and says why", async () => {
+    app.track.reject.set("3SEEEE5555555", "Carrier not supported.");
+    const a = await client.post("/api/parcels", { number: "3SEEEE5555555", name: "Gift" });
+    expect(a.status).toBe(201);
+    expect(a.data.warning).toContain("Carrier not supported");
+    expect(a.data.parcel).toMatchObject({ status: "NotFound", error: "Carrier not supported." });
+    app.track.status = 401;
+    const b = await client.post("/api/parcels", { number: "3SFFFF6666666", name: "Cable" });
+    expect(b.status).toBe(201);
+    expect(b.data.warning).toMatch(/refused the API key/);
+    expect((await client.post(`/api/parcels/${b.data.parcel.id}/check`, {})).status).toBe(409);
+    app.track.status = 503;
+    expect((await client.post(`/api/parcels/${b.data.parcel.id}/check`, {})).status).toBe(502);
+  });
+
+  it("without a 17TRACK key the package is saved and the app says what to do", async () => {
+    const other = await startApp({ withKey: false });
+    try {
+      const { client: c } = await setUp(other);
+      const r = await c.post("/api/parcels", { number: "3SGGGG7777777", name: "Plant" });
+      expect(r.status).toBe(201);
+      expect(r.data.warning).toMatch(/17TRACK API key in Settings/);
+      expect(other.track.calls).toHaveLength(0);
+      expect((await c.get("/api/settings")).data.trackKeySet).toBe(false);
+    } finally { await other.close(); }
+  });
+
+  it("checks a key before saving it, and the background check only asks for packages that are due", async () => {
+    const t = await client.post("/api/settings/track-key/test", { key: "anotherfake17token_00000" });
+    expect(t.data.quota).toEqual({ total: 200, used: 0, remaining: 200 });
+    app.track.status = 401;
+    expect((await client.post("/api/settings/track-key/test", { key: "anotherfake17token_00000" })).status).toBe(409);
+    app.track.status = 200;
+    app.track.tracking.set("3SHHHH8888888", { status: "InTransit", events: [{ time: hoursAgo(1), text: "Moving" }] });
+    await client.post("/api/parcels", { number: "3SHHHH8888888", name: "Chair" });
+    const tracker = defaultTrackerFactory(app.settingsKey, TRACK_BASE, app.track.fetch);
+    const before = app.track.calls.length;
+    expect(await refreshParcels(app.db, tracker)).toEqual({ updated: 0, errors: [] }); // checked a moment ago: not due
+    expect(app.track.calls.length).toBe(before);
+    const later = await refreshParcels(app.db, tracker, { now: Date.now() + 5 * 3600e3 });
+    expect(later.updated).toBe(1);
+  });
+
+  it("exports and deletes everything", async () => {
+    await client.post("/api/parcels", { number: "3SIIII9999999", name: "Socks" });
+    const ex = await client.get("/api/export/all");
+    expect(ex.status).toBe(200);
+    expect(ex.text).toContain("Socks");
+    expect((await client.post("/api/data/delete-all", { confirm: "DELETE" })).status).toBe(200);
+    expect((await client.get("/api/parcels")).data.counts).toEqual({ active: 0, archived: 0 });
+  });
+});

@@ -1,0 +1,160 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { createApp } from "../server/src/app.js";
+import { openDatabase, type DB } from "../server/src/db.js";
+import { deriveKey, loadSecretKey } from "../server/src/security/crypto.js";
+import { defaultTrackerFactory, saveTrackKey } from "../server/src/settings.js";
+import type { TrackFetch } from "../server/src/track/seventeen.js";
+
+export const PASSWORD = "plum tractor violet harbour";
+export const TRACK_BASE = "https://api.17track.net";
+
+/** A fake 17TRACK: remembers registered numbers and answers with the tracking you set per number. */
+export class FakeTrack {
+  calls: { path: string; body: unknown; token: string }[] = [];
+  registered = new Set<string>();
+  stopped = new Set<string>();
+  tracking = new Map<string, { status: string; sub?: string; events: { time: string; text: string; place?: string }[]; eta?: [string, string]; provider?: string }>();
+  reject = new Map<string, string>();
+  status = 200;
+  hold: Promise<void> | null = null;
+  fetch: TrackFetch = async (url, init) => {
+    if (this.hold) await this.hold;
+    const path = new URL(url).pathname.split("/").pop()!;
+    const body = JSON.parse(init.body) as unknown;
+    this.calls.push({ path, body, token: init.headers["17token"]! });
+    if (this.status !== 200) return { status: this.status, text: "" };
+    const items = (Array.isArray(body) ? body : []) as { number: string }[];
+    const ok = (data: unknown) => ({ status: 200, text: JSON.stringify({ code: 0, data }) });
+    if (path === "getquota") return ok({ quota_total: 200, quota_used: this.registered.size, quota_remain: 200 - this.registered.size });
+    if (path === "register") {
+      const accepted: unknown[] = [], rejected: unknown[] = [];
+      for (const i of items) {
+        if (this.reject.has(i.number)) rejected.push({ number: i.number, error: { code: -18019909, message: this.reject.get(i.number) } });
+        else if (this.registered.has(i.number)) rejected.push({ number: i.number, error: { code: -18019901, message: "The tracking number is already registered." } });
+        else { this.registered.add(i.number); accepted.push({ number: i.number, carrier: 14041, origin: 1 }); }
+      }
+      return ok({ accepted, rejected });
+    }
+    if (path === "gettrackinfo") {
+      const accepted: unknown[] = [], rejected: unknown[] = [];
+      for (const i of items) {
+        const t = this.tracking.get(i.number);
+        if (!this.registered.has(i.number) || !t) { rejected.push({ number: i.number, error: { code: -18019902, message: "No tracking information yet." } }); continue; }
+        const events = t.events.map((e) => ({ time_iso: e.time, time_utc: e.time, description: e.text, location: e.place ?? "" }));
+        accepted.push({ number: i.number, carrier: 14041, track_info: {
+          latest_status: { status: t.status, sub_status: t.sub ?? `${t.status}_Other` },
+          latest_event: events[0] ?? null,
+          time_metrics: { estimated_delivery_date: t.eta ? { source: "Official", from: t.eta[0], to: t.eta[1] } : { from: null, to: null } },
+          tracking: { providers: [{ provider: { key: 14041, name: t.provider ?? "PostNL" }, events }] },
+        } });
+      }
+      return ok({ accepted, rejected });
+    }
+    if (path === "stoptrack") { for (const i of items) this.stopped.add(i.number); return ok({ accepted: items, rejected: [] }); }
+    return { status: 404, text: "" };
+  };
+}
+
+export interface TestApp {
+  base: string;
+  db: DB;
+  dataDir: string;
+  track: FakeTrack;
+  settingsKey: Buffer;
+  close(): Promise<void>;
+}
+
+export async function startApp(opts: { withKey?: boolean } = {}): Promise<TestApp> {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "myparcels-test-"));
+  const db = openDatabase(dataDir);
+  const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
+  const track = new FakeTrack();
+  if (opts.withKey !== false) saveTrackKey(db, settingsKey, "fake17token_000000000000");
+  const app = createApp({
+    db,
+    settingsKey,
+    tracker: defaultTrackerFactory(settingsKey, TRACK_BASE, track.fetch),
+    trackBase: TRACK_BASE,
+    trustProxy: 0,
+    trackFetch: track.fetch,
+  });
+  const server: Server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const { port } = server.address() as AddressInfo;
+  return {
+    base: `http://127.0.0.1:${port}`,
+    db,
+    dataDir,
+    track,
+    settingsKey,
+    async close() {
+      await new Promise<void>((r) => server.close(() => r()));
+      db.close();
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    },
+  };
+}
+
+/** A tiny browser: keeps the session cookie and sends a same-origin Origin header. */
+export class Client {
+  cookie = "";
+  constructor(
+    private base: string,
+    public origin: string | null = base,
+  ) {}
+
+  async req(method: string, url: string, opts: { json?: unknown; body?: Buffer | string; headers?: Record<string, string> } = {}) {
+    const headers: Record<string, string> = { ...(opts.headers ?? {}) };
+    if (this.origin) headers.origin = this.origin;
+    if (this.cookie) headers.cookie = this.cookie;
+    let body: RequestInit["body"];
+    if (opts.json !== undefined) {
+      headers["content-type"] = "application/json";
+      body = JSON.stringify(opts.json);
+    } else if (opts.body !== undefined) {
+      body = opts.body as RequestInit["body"];
+    }
+    const res = await fetch(this.base + url, { method, headers, body, redirect: "manual" });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(";");
+      const [name, value] = pair!.split("=");
+      if (name === "cvm_session") this.cookie = value ? `cvm_session=${value}` : "";
+    }
+    const text = await res.text();
+    let data: any = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = text;
+    }
+    return { status: res.status, data, headers: res.headers, text };
+  }
+
+  get(url: string) {
+    return this.req("GET", url);
+  }
+  post(url: string, json?: unknown) {
+    return this.req("POST", url, { json: json ?? {} });
+  }
+  put(url: string, json: unknown) {
+    return this.req("PUT", url, { json });
+  }
+  del(url: string) {
+    return this.req("DELETE", url);
+  }
+}
+
+export async function setUp(app: TestApp): Promise<{ client: Client; recoveryCodes: string[] }> {
+  const client = new Client(app.base);
+  const r = await client.post("/api/auth/setup", { username: "reviewer", displayName: "Rita Reviewer", password: PASSWORD });
+  if (r.status !== 201) throw new Error("setup failed: " + JSON.stringify(r.data));
+  return { client, recoveryCodes: r.data.recoveryCodes };
+}
+
+
+/** Fake AI answer that quotes the example CV honestly for every criterion. */

@@ -1,0 +1,95 @@
+/**
+ * Keeps packages up to date: registers new numbers with 17TRACK and fetches the tracking of packages
+ * that are still on the way. One run at a time; delivered packages are checked once a day until you
+ * confirm you received them, then never again.
+ */
+import { tx, type DB } from "../db.js";
+import { HttpError } from "../security/http.js";
+import { logError, logSecurityEvent } from "../security/log.js";
+import type { TrackerFactory } from "../settings.js";
+import { readSettings } from "../settings.js";
+import type { TrackInfo } from "./seventeen.js";
+
+export interface ParcelRow {
+  id: string; number: string; carrier_code: number | null; carrier_name: string; name: string; shop: string; postcode: string;
+  status: string; sub_status: string; last_event_at: number | null; last_event_text: string; last_event_place: string;
+  eta_from: number | null; eta_to: number | null; events_json: string; registered: number; last_error: string;
+  created_at: number; updated_at: number; checked_at: number | null; delivered_at: number | null; received_at: number | null;
+}
+
+let running = false;
+export const isRefreshing = () => running;
+
+function apply(db: DB, p: ParcelRow, info: TrackInfo, now: number) {
+  const deliveredAt = info.status === "Delivered" ? p.delivered_at ?? info.latest?.at ?? now : null;
+  db.prepare(`UPDATE parcels SET carrier_code = COALESCE(?, carrier_code), carrier_name = CASE WHEN ? <> '' THEN ? ELSE carrier_name END, status = ?, sub_status = ?,
+      last_event_at = ?, last_event_text = ?, last_event_place = ?, eta_from = ?, eta_to = ?, events_json = ?, last_error = '', checked_at = ?, updated_at = ?, delivered_at = ?
+    WHERE id = ?`).run(info.carrierCode, info.carrierName, info.carrierName, info.status, info.subStatus, info.latest?.at ?? null, info.latest?.text ?? "", info.latest?.place ?? "",
+    info.etaFrom, info.etaTo, JSON.stringify(info.events), now, now, deliveredAt, p.id);
+}
+
+/** Refreshes the given packages (all due ones when none are given). Returns how many were updated. */
+export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { ids?: string[]; now?: number } = {}): Promise<{ updated: number; errors: string[] }> {
+  if (running) throw new HttpError(409, "busy", "Packages are being checked already. Try again in a moment.");
+  running = true;
+  const now = opts.now ?? Date.now();
+  const errors: string[] = [];
+  let updated = 0;
+  try {
+    const every = readSettings(db).checkEveryHours * 3600e3;
+    const rows = (opts.ids?.length
+      ? db.prepare(`SELECT * FROM parcels WHERE received_at IS NULL AND id IN (${opts.ids.map(() => "?").join(",")})`).all(...opts.ids)
+      : db.prepare(`SELECT * FROM parcels WHERE received_at IS NULL AND (checked_at IS NULL OR (status <> 'Delivered' AND checked_at < ?) OR (status = 'Delivered' AND checked_at < ?)) ORDER BY checked_at IS NOT NULL, checked_at LIMIT 200`)
+        .all(now - every + 60e3, now - 24 * 3600e3)) as unknown as ParcelRow[];
+    if (!rows.length) return { updated, errors };
+    const t = tracker(db);
+    // 1. register new ones
+    const fresh = rows.filter((r) => !r.registered);
+    for (let i = 0; i < fresh.length; i += 40) {
+      const batch = fresh.slice(i, i + 40);
+      const r = await t.register(batch.map((p) => ({ number: p.number, param: p.postcode || undefined })));
+      tx(db, () => {
+        for (const a of r.accepted) db.prepare("UPDATE parcels SET registered = 1, carrier_code = COALESCE(?, carrier_code), last_error = '' WHERE number = ? AND received_at IS NULL").run(a.carrier, a.number);
+        for (const x of r.rejected) db.prepare("UPDATE parcels SET last_error = ?, checked_at = ?, status = CASE WHEN status = 'pending' THEN 'NotFound' ELSE status END WHERE number = ? AND received_at IS NULL").run(x.message.slice(0, 200) || "17TRACK did not accept this number.", now, x.number);
+      });
+      for (const x of r.rejected) errors.push(x.message || "17TRACK did not accept a number.");
+    }
+    // 2. fetch tracking of the registered ones
+    const ready = (db.prepare(`SELECT * FROM parcels WHERE received_at IS NULL AND registered = 1 AND id IN (${rows.map(() => "?").join(",")})`).all(...rows.map((r) => r.id)) as unknown as ParcelRow[]);
+    for (let i = 0; i < ready.length; i += 40) {
+      const batch = ready.slice(i, i + 40);
+      const r = await t.trackInfo(batch.map((p) => ({ number: p.number, carrier: p.carrier_code })));
+      tx(db, () => {
+        for (const info of r.infos) {
+          const p = batch.find((b) => b.number === info.number);
+          if (p) { apply(db, p, info, now); updated++; }
+        }
+        for (const x of r.rejected) db.prepare("UPDATE parcels SET last_error = ?, checked_at = ? WHERE number = ? AND received_at IS NULL").run(x.message.slice(0, 200) || "No tracking yet.", now, x.number);
+      });
+    }
+  } catch (e) {
+    errors.push(e instanceof HttpError ? e.message : "Checking packages failed.");
+    if (!(e instanceof HttpError)) logError("refresh_failed", e);
+    else if (opts.ids?.length) throw e;
+  } finally {
+    running = false;
+  }
+  return { updated, errors: [...new Set(errors)].slice(0, 5) };
+}
+
+/** Checks due packages every 15 minutes (each package at most every few hours, as set). */
+export function scheduleRefresh(getDb: () => DB | undefined, tracker: TrackerFactory): NodeJS.Timeout {
+  const tick = () => {
+    const db = getDb();
+    if (!db || running) return;
+    const s = readSettings(db);
+    if (!s.autoCheck || !s.trackKeySet) return;
+    refreshParcels(db, tracker).then((r) => {
+      if (r.updated || r.errors.length) logSecurityEvent(db, "parcels_checked", { ip: "system", requestId: "refresh" }, { updated: r.updated, errors: r.errors.length });
+    }).catch((e) => logError("refresh_failed", e));
+  };
+  const t = setInterval(tick, 15 * 60e3);
+  t.unref();
+  setTimeout(tick, 60e3).unref();
+  return t;
+}

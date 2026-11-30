@@ -1,12 +1,13 @@
-# umbrel-apps: MyFinances, StreamScout and CV Matcher for Umbrel
+# umbrel-apps: MyFinances, StreamScout, CV Matcher and MyParcels for Umbrel
 
-This repository is your own **Umbrel Community App Store** (`umbrel-app-store.yml`) with three apps that look and work the same:
+This repository is your own **Umbrel Community App Store** (`umbrel-app-store.yml`) with four apps that look and work the same:
 
 | App | Source | Store package | Port |
 | --- | --- | --- | --- |
 | **MyFinances**: bank uploads, spending, mortgage and Dutch taxes | `app/` (+ `dutch-tax/` for the Taxes section) | `umbrel-apps-myfinances/` | 8742 |
 | **StreamScout**: where a series streams, season by season | `streamscout/` | `umbrel-apps-streamscout/` | 3417 |
-| **CV Matcher**: score CVs against job criteria, with evidence and a human sign-off | `cvmatcher/` | `umbrel-apps-cvmatcher/` | 3877 |
+| **CV Matcher**: check your own CV against jobs, with quotes as evidence, plus a job feed | `cvmatcher/` | `umbrel-apps-cvmatcher/` | 3877 |
+| **MyParcels**: follow your packages (PostNL, DHL and more via 17TRACK) | `myparcels/` | `umbrel-apps-myparcels/` | 3961 |
 
 ## One look for every app: the shared UI kit
 
@@ -17,7 +18,7 @@ MyFinances is the lead design. Its app frame and building blocks are the **share
 - `src/styles/theme.css`: the colour tokens for light and dark, Geist, card shadows and the segmented control. `src/lib/theme.tsx`, `toast.tsx`, `utils.ts` and the Geist font.
 
 Each app keeps only its own `src/app.config.ts` (name, icon, storage prefix), `src/lib/changelog.ts`, icon, routes and screens.
-Change the kit in `app/web/src/…`, then run `node scripts/sync-ui-kit.mjs` to copy it into `streamscout/web` and `cvmatcher/web`. CI runs `node scripts/sync-ui-kit.mjs --check` and fails when a copy differs.
+Change the kit in `app/web/src/…`, then run `node scripts/sync-ui-kit.mjs` to copy it into `streamscout/web`, `cvmatcher/web` and `myparcels/web`. CI runs `node scripts/sync-ui-kit.mjs --check` and fails when a copy differs.
 
 # MyFinances
 
@@ -261,3 +262,18 @@ npm run dev:web      # Vite on :5173, proxies /api
 npm run typecheck && npm test && npm run build
 ```
 Details: `cvmatcher/README.md`, security notes in `cvmatcher/docs/security/`.
+
+
+# MyParcels
+
+`umbrel-apps-myparcels/` (store package) and `myparcels/` (source) hold MyParcels: add a tracking number,
+and the app follows the package through 17TRACK (PostNL, DHL and thousands of other carriers), grouped by
+what needs your attention. Confirm a delivered package as received and it moves to the archive. Built on the
+shared UI kit, with the same Express + `node:sqlite` server base as CV Matcher. Details in `myparcels/README.md`.
+
+## Install
+- Pushing to `main` runs `.github/workflows/build-myparcels.yml`, which tests, scans and builds
+  `ghcr.io/discreto/myparcels:<version>` (version from `myparcels/package.json`). Make the `myparcels`
+  package public once (as in step 3), then pin the `tag@digest` in `umbrel-apps-myparcels/docker-compose.yml`.
+- In the umbrel-apps store, install **MyParcels** (port 3961). Create its own account, then add your
+  17TRACK API key in Settings.
