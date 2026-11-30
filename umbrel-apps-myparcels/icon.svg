@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- MyParcels icon, same recipe as MyFinances, StreamScout and CV Matcher: 256 square, 56 corner radius,
+       diagonal gradient (orange for MyParcels), a simple white glyph with stepped opacity, one amber accent. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fb923c"/>
+      <stop offset="1" stop-color="#c2410c"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#g)"/>
+  <path d="M128 48 L200 86 L128 124 L56 86 Z" fill="#fff" opacity=".95"/>
+  <path d="M56 98 L122 133 L122 208 L56 172 Z" fill="#fff" opacity=".75"/>
+  <path d="M134 133 L200 98 L200 172 L134 208 Z" fill="#fff" opacity=".55"/>
+  <path d="M92 67 L164 105 L164 128" fill="none" stroke="#c2410c" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/>
+  <circle cx="186" cy="186" r="34" fill="#fbbf24"/>
+  <path d="M170 187 L182 199 L203 176" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
