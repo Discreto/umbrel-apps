@@ -45,7 +45,8 @@ export default function Job({ id }: { id: string }) {
   const move = (i: number, d: number) => { const list = [...job.criteria]; const [c] = list.splice(i, 1); list.splice(i + d, 0, c!); update({ criteria: list }); };
   const short = job.postingText.trim().length < 50;
 
-  const save = async (e?: FormEvent) => {
+  /** Saves the job; returns how many criteria it has afterwards, or null when saving failed. */
+  const save = async (e?: FormEvent): Promise<number | null> => {
     e?.preventDefault(); setBusy("save"); setError("");
     try {
       const r = await api<{ criteria: Criterion[] }>("PUT", `/api/jobs/${job.id}`, {
@@ -54,7 +55,19 @@ export default function Job({ id }: { id: string }) {
       });
       setJob({ ...job, criteria: r.criteria }); setSavedTitle(job.title); setDirty(false); jobsChanged();
       notify("Job saved. New assessments use these criteria; earlier ones keep theirs.");
-    } catch (err) { setError(errorText(err)); } finally { setBusy(""); }
+      return r.criteria.length;
+    } catch (err) { setError(errorText(err)); return null; } finally { setBusy(""); }
+  };
+  /** Before an assessment: save unsaved changes, and point to the criteria when there are none. */
+  const readyToAssess = async (): Promise<boolean> => {
+    const count = dirty ? await save() : job.criteria.filter((c) => c.id).length;
+    if (count === null) { document.getElementById("criteria")?.scrollIntoView({ behavior: "smooth" }); return false; }
+    if (count === 0) {
+      notify("Add at least one criterion and save the job first: the CV is checked against them.", true);
+      document.getElementById("criteria")?.scrollIntoView({ behavior: "smooth" });
+      return false;
+    }
+    return true;
   };
   const suggest = async () => {
     setBusy("suggest"); setError("");
@@ -108,6 +121,7 @@ export default function Job({ id }: { id: string }) {
           </div>
         </Section>
 
+        <div id="criteria" className="scroll-mt-20" />
         <Section title="Criteria" description="Each CV is rated 0–4 per criterion, only on evidence quoted from the CV. Weight sets how much a criterion counts toward the 0–100 score."
           action={<Button type="button" size="sm" variant="outline" onClick={() => update({ criteria: [...job.criteria, { text: "", weight: 3, mustHave: false }] })}><Plus />Add criterion</Button>}>
           {job.criteria.length === 0 ? <p className="text-sm text-muted-foreground">No criteria yet. Add your own or let the AI suggest them from the posting.</p>
@@ -131,12 +145,12 @@ export default function Job({ id }: { id: string }) {
         </Section>
       </form>
 
-      <Candidates jobId={job.id} hasCriteria={job.criteria.some((c) => c.id)} unsaved={dirty} />
+      <Candidates jobId={job.id} hasCriteria={job.criteria.some((c) => c.id)} unsaved={dirty} readyToAssess={readyToAssess} />
     </div>
   </>;
 }
 
-function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteria: boolean; unsaved: boolean }) {
+function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: string; hasCriteria: boolean; unsaved: boolean; readyToAssess: () => Promise<boolean> }) {
   const { go } = useNav();
   const [list, setList] = useState<Candidate[] | null>(null);
   const [label, setLabel] = useState("");
@@ -190,7 +204,9 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
   };
   useEffect(() => () => { following.current = ""; }, []);
   const assess = async (c: Candidate) => {
-    setBusy(c.id); setError(""); setWaited(0);
+    setError("");
+    if (!(await readyToAssess())) return;
+    setBusy(c.id); setWaited(0);
     try {
       const r = await api<{ id?: string; pending?: boolean }>("POST", `/api/candidates/${c.id}/assess`);
       if (r.id) return go(`assessment/${r.id}`);
@@ -216,8 +232,8 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
     <div className="mt-3 flex flex-col gap-3">
       {elsewhere && <Notice>The local model is assessing “{elsewhere.label}” for another job (running {Math.floor(elsewhere.seconds / 60)} min). New assessments can start when it's done.</Notice>}
       {busy && busy !== "upload" && list?.some((c) => c.id === busy) && <Notice>Assessing with the local model. This takes several minutes on a CPU; you can leave this page, and the result opens here when you come back after it's done.</Notice>}
-      {unsaved && <Notice tone="warn">Save the job first: assessments use the saved criteria.</Notice>}
-      {!hasCriteria && !unsaved && <Notice>Add and save criteria before running assessments.</Notice>}
+      {unsaved && <Notice tone="warn">You have unsaved changes to this job. Assess saves them first.</Notice>}
+      {!hasCriteria && !unsaved && <Notice tone="warn">This job has no criteria yet. Add them above (or use Upload requirements / Suggest criteria and add the ones you want), then Save job.</Notice>}
       <ErrorText msg={error} />
       {list === null ? <Loading />
         : !list.length ? <EmptyState icon={FileText} title="No CVs yet">Upload a CV above; it's read on your Umbrel and only sent to the AI when you press Assess.</EmptyState>
@@ -231,7 +247,7 @@ function Candidates({ jobId, hasCriteria, unsaved }: { jobId: string; hasCriteri
               : <span className="text-muted-foreground">Not assessed</span>}</TableCell>
             <TableCell className="text-muted-foreground">{dayLabel(c.createdAt)}</TableCell>
             <TableCell><div className="flex items-center justify-end gap-1">
-              <Button size="sm" variant="outline" disabled={busy !== "" || !!elsewhere || !hasCriteria || unsaved} onClick={() => void assess(c)}>
+              <Button size="sm" variant="outline" disabled={busy !== "" || !!elsewhere} onClick={() => void assess(c)}>
                 {busy === c.id ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy === c.id ? (waited > 0 ? `Assessing… ${Math.floor(waited / 60)}:${String(waited % 60).padStart(2, "0")}` : "Assessing…") : c.latest ? "Re-assess" : "Assess"}</Button>
               <Button size="sm" variant="outline" onClick={() => go(`improve/${c.id}`)} title="Keyword check, CV tips and interview preparation"><Lightbulb />Improve</Button>
               <ConfirmButton confirmText="Delete?" onConfirm={async () => {

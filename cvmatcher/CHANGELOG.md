@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1 (2026-11-30)
+
+- Assess is only disabled while something is running: with unsaved changes it saves the job first;
+  without saved criteria it explains and scrolls to the criteria.
+
 ## 1.7.0 (2026-11-29)
 
 - Improve page per CV + job: keyword check (no AI, no regex on untrusted text), CV tips and interview

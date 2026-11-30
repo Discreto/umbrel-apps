@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.7.1", date: "2026-11-30", title: "Assess is never greyed out without a reason",
+    summary: "Assess now saves your job changes first, and tells you when the job still needs criteria.",
+    items: [
+      "With unsaved changes (for example criteria you just added), Assess saves the job and then starts.",
+      "A job without criteria (a new job, or one where you uploaded requirements but didn't add them yet) now says so and takes you to the Criteria section, instead of a greyed-out button.",
+    ],
+  },
+  {
     version: "1.7.0", date: "2026-11-29", title: "Improve your CV for a job",
     summary: "A new Improve page per CV and job: a keyword check, CV tips and interview preparation. And things meant for screening other people are gone.",
     items: [
