@@ -157,6 +157,8 @@ export const taxBlobs = sqliteTable("tax_blobs", {
 /** The one household account. password_hash is Argon2id (encoded string). */
 export const authUser = sqliteTable("auth_user", {
   id: integer("id").primaryKey(),
+  /** Sign-in name (lower case). Null for accounts made before 0.13: chosen at the next sign-in. */
+  username: text("username"),
   passwordHash: text("password_hash").notNull(),
   createdAt: text("created_at").notNull(),
   passwordChangedAt: text("password_changed_at").notNull(),

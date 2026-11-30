@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.1 (2026-11-30)
+
+- Setup: displayName optional (defaults to the username); the form asks only username + password.
+
 ## 1.12.0 (2026-11-30)
 
 - Public address setting (GET/PUT /api/settings/public-address, PUT needs a recent password): page

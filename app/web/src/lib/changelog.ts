@@ -5,6 +5,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.13.0", date: "2026-11-30", title: "Sign in with a username, like your other apps",
+    summary: "MyFinances now signs in with a username and password, the same as StreamScout, CV Matcher and MyParcels.",
+    items: [
+      "Your next sign-in asks you to choose a username once; your password stays the same.",
+      "From then on, sign in with that username and your password. A password manager remembers both.",
+      "Resetting the password with a recovery code also asks for the username.",
+    ],
+  },
+  {
     version: "0.12.0", date: "2026-11-30", title: "Open the app through your own address",
     summary: "Settings → Public address: enter the address you publish the app at (for example a Cloudflare tunnel) and opening the app from Umbrel takes you there.",
     items: [

@@ -4,6 +4,11 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.8.1", date: "2026-11-30", title: "Public address can be saved",
+    summary: "Saving the Public address now asks for your password, as it should, instead of showing an error.",
+    items: ["Settings → Public address: saving asks for your password and then saves."],
+  },
+  {
     version: "2.8.0", date: "2026-11-30", title: "Open the app through your own address",
     summary: "Settings → Public address: enter the address you publish the app at (for example a Cloudflare tunnel) and opening the app from Umbrel takes you there.",
     items: [

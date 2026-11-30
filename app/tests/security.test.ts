@@ -41,13 +41,14 @@ beforeEach(() => {
 afterEach(() => setLogSink((l) => console.log(l)));
 
 const SAME = { "sec-fetch-site": "same-origin" };
+const USER = "household";
 const call = (path: string, init: RequestInit & { cookie?: string; headers?: Record<string, string> } = {}) =>
   app.request(`/api${path}`, { ...init, headers: { ...SAME, ...(init.cookie ? { cookie: init.cookie } : {}), ...(init.headers || {}) } });
 const post = (path: string, body: unknown, cookie?: string, headers: Record<string, string> = {}) =>
   call(path, { method: "POST", cookie, headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
 const cookieOf = (res: Response) => (res.headers.get("set-cookie") || "").split(";")[0];
 async function setup(password = PASSWORD) {
-  const res = await post("/auth/setup", { password });
+  const res = await post("/auth/setup", { username: USER, password });
   return { res, cookie: cookieOf(res), body: await res.json() as { recoveryCodes: string[] } };
 }
 
@@ -69,12 +70,12 @@ describe("authentication: deny by default (A01-1, U-06)", () => {
 
 describe("first-run setup (A07-1, A07-2)", () => {
   it("reports no account, creates it once, then locks permanently", async () => {
-    expect(await (await call("/auth/status")).json()).toEqual({ hasAccount: false, signedIn: false });
+    expect(await (await call("/auth/status")).json()).toEqual({ hasAccount: false, signedIn: false, needsUsername: false });
     const { res, body } = await setup();
     expect(res.status).toBe(200);
     expect(body.recoveryCodes).toHaveLength(10);
     expect(new Set(body.recoveryCodes).size).toBe(10);
-    expect((await post("/auth/setup", { password: "another long password" })).status).toBe(409);
+    expect((await post("/auth/setup", { username: USER, password: "another long password" })).status).toBe(409);
     const stored = db.select().from(schema.authUser).get()!;
     expect(stored.passwordHash.startsWith("$argon2id$")).toBe(true);
     expect(stored.passwordHash).not.toContain(PASSWORD);
@@ -86,7 +87,7 @@ describe("first-run setup (A07-1, A07-2)", () => {
     expect(passwordProblem("12345678")).toMatch(/common/);
     expect(passwordProblem("aaaaaaaaaa")).toBeTruthy();
     expect(passwordProblem("ünïcödé ✓ pässwörd")).toBeNull();
-    expect((await post("/auth/setup", { password: "password1" })).status).toBe(400);
+    expect((await post("/auth/setup", { username: USER, password: "password1" })).status).toBe(400);
     expect((await post("/auth/setup", {})).status).toBe(400);
   });
 });
@@ -96,12 +97,12 @@ describe("sessions (A07-3)", () => {
     const { res } = await setup();
     const sc = res.headers.get("set-cookie")!;
     expect(sc).toMatch(/HttpOnly/); expect(sc).toMatch(/SameSite=Strict/); expect(sc).not.toMatch(/Secure/);
-    const https = await post("/auth/login", { password: PASSWORD }, undefined, { "x-forwarded-proto": "https" });
+    const https = await post("/auth/login", { username: USER, password: PASSWORD }, undefined, { "x-forwarded-proto": "https" });
     expect(https.headers.get("set-cookie")).toMatch(/Secure/);
   });
   it("a new session on every sign-in; only the token's hash is stored", async () => {
     const a = await setup();
-    const b = cookieOf(await post("/auth/login", { password: PASSWORD }));
+    const b = cookieOf(await post("/auth/login", { username: USER, password: PASSWORD }));
     expect(b).not.toBe(a.cookie);
     const token = b.split("=")[1];
     expect(db.select().from(schema.authSessions).all().some((s) => s.tokenHash === token)).toBe(false);
@@ -117,7 +118,7 @@ describe("sessions (A07-3)", () => {
     expect((await call("/settings", { cookie })).status).toBe(200);
     clock += 13 * 3600_000;
     expect((await call("/settings", { cookie })).status).toBe(401);
-    const c2 = cookieOf(await post("/auth/login", { password: PASSWORD }));
+    const c2 = cookieOf(await post("/auth/login", { username: USER, password: PASSWORD }));
     for (let i = 0; i < 70; i++) { clock += 11 * 3600_000; if ((await call("/settings", { cookie: c2 })).status === 401) { expect(i).toBeGreaterThanOrEqual(65); return; } }
     throw new Error("session outlived the absolute timeout");
   });
@@ -127,16 +128,16 @@ describe("brute force (A07-4) and generic errors", () => {
   it("locks out after 5 wrong passwords, even for the right one, and unlocks later", async () => {
     await setup();
     for (let i = 0; i < 4; i++) {
-      const r = await post("/auth/login", { password: `wrong ${i} password` });
+      const r = await post("/auth/login", { username: USER, password: `wrong ${i} password` });
       expect(r.status).toBe(401);
-      expect((await r.json() as any).detail).toBe("That password isn't right.");
+      expect((await r.json() as any).detail).toBe("Wrong username or password.");
     }
-    expect((await post("/auth/login", { password: "wrong again password" })).status).toBe(401);
-    const locked = await post("/auth/login", { password: PASSWORD });
+    expect((await post("/auth/login", { username: USER, password: "wrong again password" })).status).toBe(401);
+    const locked = await post("/auth/login", { username: USER, password: PASSWORD });
     expect(locked.status).toBe(429);
     expect(Number(locked.headers.get("retry-after"))).toBeGreaterThan(0);
     clock += 61_000;
-    expect((await post("/auth/login", { password: PASSWORD })).status).toBe(200);
+    expect((await post("/auth/login", { username: USER, password: PASSWORD })).status).toBe(200);
     const events = db.select().from(schema.securityEvents).all().map((e) => e.event);
     expect(events).toContain("login_failed");
     expect(events).toContain("lockout");
@@ -146,7 +147,7 @@ describe("brute force (A07-4) and generic errors", () => {
 describe("password change and recovery (A07-7)", () => {
   it("change needs the current password and signs out other devices", async () => {
     const { cookie } = await setup();
-    const other = cookieOf(await post("/auth/login", { password: PASSWORD }));
+    const other = cookieOf(await post("/auth/login", { username: USER, password: PASSWORD }));
     expect((await post("/auth/password", { password: "not it at all", newPassword: "a brand new passphrase" }, cookie)).status).toBe(401);
     const ok = await post("/auth/password", { password: PASSWORD, newPassword: "a brand new passphrase" }, cookie);
     expect(ok.status).toBe(200);
@@ -156,13 +157,13 @@ describe("password change and recovery (A07-7)", () => {
   it("a recovery code resets the password once and can't be reused", async () => {
     const { body, cookie } = await setup();
     const code = body.recoveryCodes[0];
-    expect((await post("/auth/recover", { code: "0000-0000-0000-0000-0000-0000-0000-0000", newPassword: "recovered passphrase" })).status).toBe(401);
-    const r = await post("/auth/recover", { code: code.toUpperCase().replace(/-/g, " "), newPassword: "recovered passphrase" });
+    expect((await post("/auth/recover", { username: USER, code: "0000-0000-0000-0000-0000-0000-0000-0000", newPassword: "recovered passphrase" })).status).toBe(401);
+    const r = await post("/auth/recover", { username: USER, code: code.toUpperCase().replace(/-/g, " "), newPassword: "recovered passphrase" });
     expect(r.status).toBe(200);
     expect((await r.json() as any).codesLeft).toBe(9);
     expect((await call("/settings", { cookie })).status).toBe(401);
-    expect((await post("/auth/recover", { code, newPassword: "another passphrase" })).status).toBe(401);
-    expect((await post("/auth/login", { password: "recovered passphrase" })).status).toBe(200);
+    expect((await post("/auth/recover", { username: USER, code, newPassword: "another passphrase" })).status).toBe(401);
+    expect((await post("/auth/login", { username: USER, password: "recovered passphrase" })).status).toBe(200);
   });
 });
 
@@ -267,8 +268,8 @@ describe("headers, errors and logging (A02-2, A09, A10-2)", () => {
   it("unknown routes give a plain 404, and logs never contain the password", async () => {
     const { cookie } = await setup();
     expect((await call("/nope", { cookie })).status).toBe(404);
-    await post("/auth/login", { password: "my secret attempt 123" });
-    await post("/auth/login", { password: PASSWORD });
+    await post("/auth/login", { username: USER, password: "my secret attempt 123" });
+    await post("/auth/login", { username: USER, password: PASSWORD });
     expect(logs.join("\n")).not.toContain(PASSWORD);
     expect(logs.join("\n")).not.toContain("my secret attempt");
     expect(logs.join("\n")).not.toContain(cookie.split("=")[1]);
@@ -276,7 +277,7 @@ describe("headers, errors and logging (A02-2, A09, A10-2)", () => {
   });
   it("security events are kept and readable only when signed in", async () => {
     const { cookie } = await setup();
-    await post("/auth/login", { password: "wrong one here" });
+    await post("/auth/login", { username: USER, password: "wrong one here" });
     const events = (await (await call("/auth/events", { cookie })).json() as any).events.map((e: any) => e.event);
     expect(events).toEqual(expect.arrayContaining(["account_created", "login_failed"]));
   });
@@ -356,6 +357,36 @@ describe("public address (tunnel): local page opens go there, nothing else does"
     const r = await put({ url: "https://myfinances.example.com", redirect: true });
     expect(r.status).toBe(403);
     expect((await r.json()).reauth).toBe(true);
+  });
+});
+
+describe("username and password (the same sign-in as the other apps)", () => {
+  it("needs a valid username at setup, and both at sign-in, with one generic message", async () => {
+    expect((await post("/auth/setup", { password: PASSWORD })).status).toBe(400);
+    expect((await post("/auth/setup", { username: "a", password: PASSWORD })).status).toBe(400);
+    expect((await post("/auth/setup", { username: "bad name!", password: PASSWORD })).status).toBe(400);
+    expect((await setup()).res.status).toBe(200);
+    expect((await (await call("/auth/status")).json()).needsUsername).toBe(false);
+    const wrongName = await post("/auth/login", { username: "someone", password: PASSWORD });
+    const wrongPw = await post("/auth/login", { username: USER, password: "not the password at all" });
+    expect(wrongName.status).toBe(401);
+    expect(wrongPw.status).toBe(401);
+    expect((await wrongName.json()).detail).toBe((await wrongPw.json()).detail); // no hint which one was wrong
+    expect((await post("/auth/login", { username: "HOUSEHOLD", password: PASSWORD })).status).toBe(200); // case doesn't matter
+    expect((await post("/auth/recover", { username: "someone", code: "0000-0000-0000-0000-0000-0000-0000-0000", newPassword: "recovered passphrase" })).status).toBe(401);
+  });
+
+  it("an account from before usernames chooses one at its next sign-in, once", async () => {
+    await setup();
+    db.update(schema.authUser).set({ username: null }).run(); // as made by 0.12 and earlier
+    expect((await (await call("/auth/status")).json()).needsUsername).toBe(true);
+    expect((await post("/auth/login", { username: "no!", password: PASSWORD })).status).toBe(401); // invalid name: nothing saved
+    expect((await post("/auth/login", { username: "alex", password: "wrong password here" })).status).toBe(401); // wrong password: nothing saved
+    expect(db.select().from(schema.authUser).get()!.username).toBeNull();
+    expect((await post("/auth/login", { username: "Alex", password: PASSWORD })).status).toBe(200);
+    expect(db.select().from(schema.authUser).get()!.username).toBe("alex");
+    expect((await post("/auth/login", { username: "other", password: PASSWORD })).status).toBe(401); // fixed from now on
+    expect((await post("/auth/login", { username: "alex", password: PASSWORD })).status).toBe(200);
   });
 });
 

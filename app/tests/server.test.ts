@@ -31,7 +31,7 @@ beforeEach(async () => {
   clock = Date.parse("2026-11-15T12:00:00Z");
   app = createApp({ db, today: () => "2026-11-15", now: () => clock });
   cookie = "";
-  const res = await req("/api/auth/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: PASSWORD }) });
+  const res = await req("/api/auth/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "household", password: PASSWORD }) });
   cookie = cookieFrom(res);
 });
 
@@ -51,7 +51,7 @@ const txByName = async () => Object.fromEntries((await json("/transactions?limit
 describe("migrations", () => {
   it("are idempotent and record what ran", () => {
     expect(runMigrations(db, migrations)).toEqual([]);
-    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log", "0003_subscription_cycles_and_reminders", "0004_mortgage_renegotiation", "0005_subscription_links"]);
+    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log", "0003_subscription_cycles_and_reminders", "0004_mortgage_renegotiation", "0005_subscription_links", "0006_auth_username"]);
   });
   it("store every amount as INTEGER", () => {
     const cols = (t: string) => db.all<{ name: string; type: string }>(sql.raw(`PRAGMA table_info(${t})`));

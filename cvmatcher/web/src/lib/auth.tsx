@@ -16,7 +16,7 @@ export const useAuth = () => useContext(AuthCtx);
 export { RecoveryCodes };
 
 function Setup({ onDone }: { onDone: (codes: string[]) => void }) {
-  const [username, setUsername] = useState(""), [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
   const [pw, setPw] = useState(""), [pw2, setPw2] = useState("");
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   return <AuthShell title="Create your account" subtitle="This account protects the CVs stored here, even when someone reaches the app without your Umbrel login.">
@@ -24,11 +24,10 @@ function Setup({ onDone }: { onDone: (codes: string[]) => void }) {
       e.preventDefault(); setErr("");
       if (pw !== pw2) return setErr("The two passwords don't match.");
       setBusy(true);
-      try { const r = await api<{ recoveryCodes: string[] }>("POST", "/api/auth/setup", { username, displayName, password: pw }); onDone(r.recoveryCodes); }
+      try { const r = await api<{ recoveryCodes: string[] }>("POST", "/api/auth/setup", { username, password: pw }); onDone(r.recoveryCodes); }
       catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
     }}>
       <TextField label="Username" name="username" value={username} onChange={setUsername} autoComplete="username" autoFocus minLength={3} maxLength={64} />
-      <TextField label="Your name" name="name" value={displayName} onChange={setDisplayName} autoComplete="name" maxLength={100} />
       <PasswordField label="Password" name="new-password" value={pw} onChange={setPw} autoComplete="new-password" minLength={12} />
       <PasswordField label="Password again" name="confirm-password" value={pw2} onChange={setPw2} autoComplete="new-password" />
       <p className="text-xs text-muted-foreground">At least 12 characters; a few words strung together is easy to remember and hard to guess. Any characters are fine.</p>

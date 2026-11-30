@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { notify } from "@/lib/toast";
 
 export function PublicAddressSettings() {
+  const { withReauth } = useAuth();
   const [saved, setSaved] = useState<{ url: string; redirect: boolean } | null>(null);
   const [url, setUrl] = useState("");
   const [redirect, setRedirect] = useState(true);
@@ -22,7 +24,7 @@ export function PublicAddressSettings() {
   const save = async (e: FormEvent) => {
     e.preventDefault(); setError("");
     try {
-      const r = await api<{ url: string; redirect: boolean }>("api/settings/public-address", { method: "PUT", body: { url, redirect } });
+      const r = await withReauth(() => api<{ url: string; redirect: boolean }>("api/settings/public-address", { method: "PUT", body: { url, redirect } })); // asks for the password if needed (A06-4)
       setSaved(r); setUrl(r.url);
       notify(!r.url ? "Public address removed" : r.redirect ? "Saved. Opening the app from Umbrel now goes to this address." : "Saved");
     } catch (err) { if (!(err instanceof ApiError && err.code === "cancelled")) setError((err as Error).message); }

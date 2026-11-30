@@ -43,6 +43,13 @@
       "when": 1795956287890,
       "tag": "0005_subscription_links",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796051680745,
+      "tag": "0006_auth_username",
+      "breakpoints": true
     }
   ]
 }

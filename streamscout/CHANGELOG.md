@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.1 — 2026-11-30
+
+- Public address: the save is wrapped in withReauth, so the server's "reauth" answer opens the password
+  prompt instead of failing.
+
 ## 2.8.0 — 2026-11-30
 
 - Public address setting (GET/PUT /api/settings/public-address, PUT needs a recent password): page

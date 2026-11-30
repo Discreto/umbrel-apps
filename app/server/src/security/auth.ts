@@ -96,7 +96,15 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
   }
   function succeeded(c: Context) { ipLockout.reset(clientIp(c)); accountLockout.reset("account"); }
 
-  async function passwordFrom(c: Context): Promise<{ password?: unknown; newPassword?: unknown; code?: unknown }> {
+  /** 3-32 characters: a-z, 0-9, dot, dash, underscore (stored in lower case); null when not valid. */
+  const validUsername = (v: unknown): string | null => {
+    if (typeof v !== "string") return null;
+    const u = v.trim().toLowerCase();
+    return u.length >= 3 && u.length <= 32 && [...u].every((ch) => (ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9") || ch === "." || ch === "-" || ch === "_") ? u : null;
+  };
+  const BAD_LOGIN = "Wrong username or password.";
+
+  async function passwordFrom(c: Context): Promise<{ username?: unknown; password?: unknown; newPassword?: unknown; code?: unknown }> {
     try { const b = await c.req.json(); return b && typeof b === "object" ? b : {}; } catch { return {}; }
   }
 
@@ -123,19 +131,23 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
   const routes = new Hono();
   routes.get("/status", async (c) => {
     const s = await currentSession(c);
-    return c.json({ hasAccount: hasAccount(), signedIn: !!s });
+    const user = db.select().from(S.authUser).get();
+    // accounts made before usernames existed choose one at their next sign-in
+    return c.json({ hasAccount: !!user, signedIn: !!s, needsUsername: !!user && !user.username });
   });
 
   routes.post("/setup", async (c) => {
     const stop = throttled(c); if (stop) return stop;
     if (hasAccount()) { event(c, "setup_refused", {}, "warn"); return c.json({ detail: "The account already exists. Sign in instead." }, 409); }
-    const { password } = await passwordFrom(c);
+    const { username: rawName, password } = await passwordFrom(c);
+    const username = validUsername(rawName);
+    if (!username) return c.json({ detail: "Username: 3-32 characters, using a-z, 0-9, dot, dash or underscore." }, 400);
     const problem = passwordProblem(password);
     if (problem) return c.json({ detail: problem }, 400);
     const hash = await hashPassword(password as string);
     const at = new Date(now()).toISOString();
     // insert-or-fail on the fixed id makes two simultaneous setups impossible
-    try { db.insert(S.authUser).values({ id: 1, passwordHash: hash, createdAt: at, passwordChangedAt: at }).run(); }
+    try { db.insert(S.authUser).values({ id: 1, username, passwordHash: hash, createdAt: at, passwordChangedAt: at }).run(); }
     catch { return c.json({ detail: "The account already exists. Sign in instead." }, 409); }
     const codes = await newRecoveryCodes();
     await startSession(c);
@@ -146,9 +158,13 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
   routes.post("/login", async (c) => {
     const stop = throttled(c); if (stop) return stop;
     const user = db.select().from(S.authUser).get();
-    const { password } = await passwordFrom(c);
-    const ok = !!user && typeof password === "string" && password.length <= 1024 && await verifyPassword(password, user.passwordHash);
-    if (!ok) { failed(c, "login"); return c.json({ detail: "That password isn't right." }, 401); }
+    const { username: rawName, password } = await passwordFrom(c);
+    const username = validUsername(rawName);
+    // the password is always checked, also for a wrong username, so both take the same time (no enumeration)
+    const passwordOk = !!user && typeof password === "string" && password.length <= 1024 && await verifyPassword(password, user.passwordHash);
+    const nameOk = !!user && !!username && (user.username ? user.username === username : true);
+    if (!passwordOk || !nameOk) { failed(c, "login"); return c.json({ detail: user && !user.username ? "Wrong password, or the username isn't valid (3-32 characters: a-z, 0-9, dot, dash, underscore)." : BAD_LOGIN }, 401); }
+    if (!user!.username) { db.update(S.authUser).set({ username }).where(eq(S.authUser.id, 1)).run(); event(c, "username_set"); }
     succeeded(c);
     await startSession(c); // a fresh session on every sign-in (no session fixation)
     event(c, "login");
@@ -157,7 +173,9 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
 
   routes.post("/recover", async (c) => {
     const stop = throttled(c); if (stop) return stop;
-    const { code, newPassword } = await passwordFrom(c);
+    const { username: rawName, code, newPassword } = await passwordFrom(c);
+    const current = db.select().from(S.authUser).get();
+    if (current?.username && validUsername(rawName) !== current.username) { failed(c, "recovery"); return c.json({ detail: "That username or recovery code isn't valid." }, 401); }
     const problem = passwordProblem(newPassword);
     const canonical = typeof code === "string" && code.length <= 100 ? code.toLowerCase().replace(/[^0-9a-f]/g, "") : "";
     if (canonical.length !== 32) { failed(c, "recovery"); return c.json({ detail: "That recovery code isn't valid." }, 401); }

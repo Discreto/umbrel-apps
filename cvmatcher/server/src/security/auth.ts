@@ -227,7 +227,7 @@ export function authRouter(getDb: () => DB): Router {
   r.post("/setup", rateLimit("setup", 10, 60_000), async (req, res) => {
     const db = getDb();
     const body = z
-      .object({ username: usernameSchema, displayName: z.string().trim().min(1).max(100), password: passwordSchema })
+      .object({ username: usernameSchema, displayName: z.string().trim().max(100).optional(), password: passwordSchema })
       .safeParse(req.body);
     if (userCount(db) > 0) throw new HttpError(409, "already_set_up", "This app is already set up. Please sign in.");
     if (!body.success) throw new HttpError(400, "bad_request", "Please check the form: " + body.error.issues.map((i) => i.message).join(" "));
@@ -241,7 +241,7 @@ export function authRouter(getDb: () => DB): Router {
       if (userCount(db) > 0) throw new HttpError(409, "already_set_up", "This app is already set up. Please sign in.");
       db.prepare(
         "INSERT INTO users (id, username, display_name, password_hash, failed_in_row, locked, created_at, password_changed_at) VALUES (?, ?, ?, ?, 0, 0, ?, ?)",
-      ).run(userId, body.data.username, body.data.displayName, hash, now, now);
+      ).run(userId, body.data.username, body.data.displayName || body.data.username, hash, now, now);
       return generateRecoveryCodes(db, userId);
     });
     createSession(db, req, res, userId);

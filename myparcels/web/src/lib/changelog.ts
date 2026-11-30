@@ -3,6 +3,11 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.2.1", date: "2026-11-30", title: "Simpler account creation",
+    summary: "Creating the account asks only for a username and password, the same as your other apps.",
+    items: ["The \"Your name\" field is gone."],
+  },
+  {
     version: "0.2.0", date: "2026-11-30", title: "Open the app through your own address",
     summary: "Settings → Public address: enter the address you publish the app at (for example a Cloudflare tunnel) and opening the app from Umbrel takes you there.",
     items: [
