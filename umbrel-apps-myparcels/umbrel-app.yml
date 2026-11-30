@@ -5,7 +5,7 @@ storage:
 category: utilities
 name: MyParcels
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myparcels/icon.svg
-version: "0.3.0"
+version: "0.4.0"
 tagline: Follow all your packages in one place
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -25,7 +25,8 @@ description: >-
 
   - Export and delete-all for your data
 releaseNotes: >-
-  Track with pkge.net (free plan: 50 packages a month) next to 17TRACK. Choose your service and paste its API key in Settings → Tracking service.
+  Carrier logos: each package shows its carrier's logo (PostNL, DHL, DPD, UPS, GLS and about 25 more),
+  downloaded once from the carrier's own website and kept on your Umbrel.
 
 developer: MyParcels
 website: https://github.com/Discreto/umbrel-apps
