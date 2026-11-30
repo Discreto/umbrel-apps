@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "0.13.0"
+version: "0.14.0"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -25,8 +25,9 @@ description: >-
   Your data stays on your Umbrel. The only outside connections are merchant websites (for
   logos) and, only if you add your own key, the Anthropic API to read tax documents.
 releaseNotes: >-
-  Sign in with a username and password, like your other apps: your next sign-in asks you to choose a
-  username once (your password stays the same). Recovery also asks for the username.
+  Lost your password and your recovery codes? Sign-in → Forgot your password? → Lost your recovery codes
+  too? MyFinances shows a folder name; create it with Umbrel's Files app (Apps → umbrel-apps-myfinances →
+  data) and choose a new password. You get new recovery codes and your finances stay as they are.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
