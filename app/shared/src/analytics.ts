@@ -10,7 +10,8 @@ export const daysBetween = (a: string, b: string) => dayNumber(b) - dayNumber(a)
 /**
  * Add category info, merchant, logo website and the effective country/trip:
  * country set by hand or detected → country of a trip linked by hand → country of the trip
- * whose dates include the transaction → home.
+ * whose dates include the transaction → home. A transaction removed from its holiday by hand (tripExcluded)
+ * doesn't count towards the holiday of its dates.
  */
 export function buildViews(txs: Transaction[], categories: Category[], trips: Trip[], home: string, merchantDomains: Record<string, string>): TransactionView[] {
   const cats = new Map(categories.map((c) => [c.id, c]));
@@ -25,7 +26,7 @@ export function buildViews(txs: Transaction[], categories: Category[], trips: Tr
       ...t,
       category: c?.name ?? null, categoryColor: c?.color ?? null, categoryKind: c?.kind ?? null, categoryFixed: c?.fixed ?? false,
       categoryIcon: c?.icon ?? null, categoryParent: c?.parentId ?? null,
-      effTripId: t.tripId ?? inRange[0]?.id ?? null,
+      effTripId: t.tripId ?? (t.tripExcluded ? null : inRange[0]?.id ?? null),
       effCountry: t.country || linked?.country || inRange.find((tr) => tr.country)?.country || home,
       merchant, logoDomain: domainFor(merchant, `${t.counterparty} ${t.description}`, merchantDomains),
     };
@@ -109,8 +110,14 @@ export function buildSummary(views: TransactionView[], categories: Category[], s
 export interface TripTotal extends Trip { countryName: string; totalCents: Cents; days: number; perDayCents: Cents; count: number; byCategory: { name: string; amountCents: Cents }[] }
 
 /** Holiday cost: spending in the trip's dates (minus fixed costs like the mortgage), plus anything linked to it by hand. */
+export const tripSpending = (trip: Trip, views: TransactionView[]) =>
+  views.filter((t) => (t.effTripId === trip.id || t.tripId === trip.id) && isSpend(t) && (t.tripId === trip.id || !t.categoryFixed));
+/** Spending in the holiday's dates that was removed from it by hand (shown so it can be put back). */
+export const tripRemoved = (trip: Trip, views: TransactionView[]) =>
+  views.filter((t) => t.tripExcluded && !t.tripId && t.date >= trip.startDate && t.date <= trip.endDate && isSpend(t) && !t.categoryFixed);
+
 export function tripTotals(trip: Trip, views: TransactionView[]): TripTotal {
-  const spent = views.filter((t) => (t.effTripId === trip.id || t.tripId === trip.id) && isSpend(t) && (t.tripId === trip.id || !t.categoryFixed));
+  const spent = tripSpending(trip, views);
   const byCat = new Map<string, Cents>();
   for (const t of spent) byCat.set(t.category || "Uncategorized", (byCat.get(t.category || "Uncategorized") || 0) - t.amountCents);
   const days = daysBetween(trip.startDate, trip.endDate) + 1, total = -spent.reduce((a, t) => a + t.amountCents, 0);

@@ -5,6 +5,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.15.0", date: "2026-11-30", title: "Tidier holidays and mortgage",
+    summary: "Leave single payments out of a holiday, set the first mortgage payment's interest right on the loan part, and fold the mortgage screen's sections.",
+    items: [
+      "Holidays: open a holiday's payments and leave out one that doesn't belong (e.g. a bill paid while away); put it back any time.",
+      "Mortgage: the loan part shows the first payment's interest; tap the pencil to enter what your bank charged (often a partial month).",
+      "Mortgage: every section folds open and shut, with Collapse all / Expand all. Your choice is remembered in this browser.",
+    ],
+  },
+  {
     version: "0.14.0", date: "2026-11-30", title: "Get back in without your recovery codes",
     summary: "Lost your password and your recovery codes? Reset the password by creating a folder with Umbrel's Files app: only the server's owner can do that.",
     items: [

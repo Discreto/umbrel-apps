@@ -65,6 +65,7 @@ export interface Transaction {
   country: string | null;     // ISO2; null = home / not detected
   countryManual: boolean;
   tripId: number | null;      // linked by hand
+  tripExcluded: boolean;      // removed by hand from the holiday its date falls in
   note: string;
   transferId: number | null;  // the matching transaction on your other account
   balanceCents: Cents | null; // account balance after this transaction, when the file has it

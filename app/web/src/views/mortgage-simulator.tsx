@@ -1,6 +1,7 @@
 /** Mortgage what-if: try higher or lower one-off (or yearly) extra repayments and a renegotiated rate,
  *  and see what you would still pay and when the mortgage is repaid. Worked out in the browser with the
  *  same maths as the schedule (shared/mortgage.ts); nothing is saved. */
+import { FoldSection } from "@/components/fold";
 import { simulateMortgage, type MortgageOverview, type MortgageScenario, type SimulationResult } from "@finances/shared";
 import type { ChartConfiguration } from "chart.js";
 import { Plus, RotateCcw, X } from "lucide-react";
@@ -11,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { BLUE, ChartCanvas, Field, FormGrid, GRID, Section, euroLabel, euroTick } from "@/components/finance";
+import { BLUE, ChartCanvas, Field, FormGrid, GRID, euroLabel, euroTick } from "@/components/finance";
 import { MONTHS, bpInput, bpToInput, dateLabel, euroInput, money, monthLong } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -82,7 +83,7 @@ export function MortgageSimulator({ m, onSettings }: { m: MortgageOverview; onSe
   const capped = r.extras.filter((e) => e.appliedCents < e.requestedCents);
   const over = r.scenario.extraYears.filter((y) => y.overCents > 0);
 
-  return <Section title="What if…" description="Try higher or lower extra repayments, or a new rate, and see when you'd be mortgage-free and what you'd still pay. Nothing here is saved or changes your plan."
+  return <FoldSection id="what-if" title="What if…" description="Try higher or lower extra repayments, or a new rate, and see when you'd be mortgage-free and what you'd still pay. Nothing here is saved or changes your plan."
     action={changed && <Button size="sm" variant="ghost" onClick={() => setF(empty)}><RotateCcw />Start over</Button>} contentClassName="flex flex-col gap-5">
     <div className="flex flex-col gap-2">
       <div className="text-sm font-medium">One-off extra repayments</div>
@@ -127,5 +128,5 @@ export function MortgageSimulator({ m, onSettings }: { m: MortgageOverview; onSe
         <TableCell className={cn(num, /sooner|saves/.test(d) ? "text-positive" : /later|costs/.test(d) ? "text-negative" : "text-muted-foreground")}>{d}</TableCell></TableRow>)}</TableBody>
     </Table></div>
     <ChartCanvas config={cfg} />
-  </Section>;
+  </FoldSection>;
 }

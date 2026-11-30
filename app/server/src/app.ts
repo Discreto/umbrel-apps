@@ -5,7 +5,7 @@
 import {
   ImportError, NeedsMapping, PERIODS, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, looksLikeIban, normIban, centsToDecimal, cleanDomain, countryList,
   defaultRange, detectCountries, detectSubscriptions, isValidDomain, mergeSubscriptions, mortgageOverview, suggestLinks, monthReport, transferSuggestions, netWorth, parseBankFile,
-  rulePattern, transactionHash, tripSuggestions, tripTotals,
+  rulePattern, transactionHash, tripRemoved, tripSpending, tripSuggestions, tripTotals,
   type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule, type Subscription,
   type Transaction, type TransactionView, type Trip,
   CATALOG_BY_ID,
@@ -231,7 +231,8 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
       if (b.country === "") set.countryManual = false;
       else Object.assign(set, { country: String(b.country).toUpperCase(), countryManual: true });
     }
-    if (b.tripId !== undefined) set.tripId = b.tripId ? Number(b.tripId) : null;
+    if (b.tripId !== undefined) { set.tripId = b.tripId ? Number(b.tripId) : null; if (set.tripId) set.tripExcluded = false; }
+    if (b.tripExcluded !== undefined) set.tripExcluded = b.tripExcluded === true;
     if (b.note !== undefined) set.note = String(b.note);
     if (Object.keys(set).length) db.update(S.transactions).set(set).where(eq(S.transactions.id, id)).run();
     if (b.country === "") redetectCountries();
@@ -349,6 +350,24 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
   });
   app.delete("/trips/:id", (c) => {
     db.delete(S.trips).where(eq(S.trips.id, idParam(c))).run();
+    return c.json({ ok: true });
+  });
+  const tripOr404 = (id: number) => { const t = allTrips().find((x) => x.id === id); if (!t) throw new HttpError(404, "No such holiday"); return t; };
+  /** The payments that count towards a holiday, and the ones removed from it by hand. */
+  app.get("/trips/:id/transactions", (c) => {
+    const trip = tripOr404(idParam(c)), v = views();
+    return c.json({ counted: tripSpending(trip, v), removed: tripRemoved(trip, v) });
+  });
+  /** Leave one payment out of a holiday (e.g. a bill paid while away), or put it back. */
+  app.post("/trips/:id/transactions/:txId/:action", (c) => {
+    const trip = tripOr404(idParam(c));
+    const txId = Number(c.req.param("txId")), action = c.req.param("action");
+    if (!Number.isInteger(txId) || !["remove", "restore"].includes(action)) throw bad("Bad request");
+    const t = db.select().from(S.transactions).where(eq(S.transactions.id, txId)).get();
+    if (!t) throw new HttpError(404, "No such transaction");
+    const inDates = t.date >= trip.startDate && t.date <= trip.endDate;
+    if (action === "remove") db.update(S.transactions).set({ tripExcluded: true, ...(t.tripId === trip.id ? { tripId: null } : {}) }).where(eq(S.transactions.id, txId)).run();
+    else db.update(S.transactions).set({ tripExcluded: false, ...(inDates ? {} : { tripId: trip.id }) }).where(eq(S.transactions.id, txId)).run();
     return c.json({ ok: true });
   });
 

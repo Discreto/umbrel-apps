@@ -1,17 +1,52 @@
-import type { Summary, TripTotal } from "@finances/shared";
-import { Luggage, Plus } from "lucide-react";
+import type { Summary, TransactionView, TripTotal } from "@finances/shared";
+import { ChevronDown, Loader2, Luggage, Plus, Undo2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { BarList, ConfirmButton, Field, Flag, FormGrid, FormPanel, Icon, PageHeader, Section, financeChartPalette } from "@/components/finance";
+import { Avatar, BarList, ConfirmButton, Field, Flag, FormGrid, FormPanel, Icon, PageHeader, Section, financeChartPalette } from "@/components/finance";
 import { api } from "@/lib/api";
 import { useData } from "@/lib/data";
 import { dateLabel, money } from "@/lib/format";
 import { useNav } from "@/lib/router";
 import { useToast } from "@/lib/toast";
+
+/** A holiday's payments: remove one that doesn't belong (a bill paid while away), or put a removed one back. */
+function TripPayments({ trip, onChanged }: { trip: TripTotal; onChanged: () => void }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<{ counted: TransactionView[]; removed: TransactionView[] } | null>(null);
+  const [busy, setBusy] = useState(0);
+  const load = () => api<{ counted: TransactionView[]; removed: TransactionView[] }>(`/trips/${trip.id}/transactions`).then(setList, (e) => toast((e as Error).message, true));
+  useEffect(() => { if (open) void load(); }, [open, trip.totalCents, trip.count]);
+  const act = async (t: TransactionView, action: "remove" | "restore") => {
+    setBusy(t.id);
+    try { await api(`/trips/${trip.id}/transactions/${t.id}/${action}`, { method: "POST" }); toast(action === "remove" ? "Left out of this holiday" : "Back in this holiday"); onChanged(); }
+    catch (e) { toast((e as Error).message, true); } finally { setBusy(0); }
+  };
+  const row = (t: TransactionView, action: "remove" | "restore") => <div key={t.id} className={`trip-tx flex items-center gap-3 py-2 ${action === "restore" ? "text-muted-foreground" : ""}`}>
+    <Avatar name={t.counterparty || t.description} categoryId={t.categoryId} domain={t.logoDomain} />
+    <div className="min-w-0 flex-1"><div className={`truncate text-sm font-medium ${action === "restore" ? "line-through" : ""}`}>{t.counterparty || t.description || "Payment"}</div>
+      <div className="truncate text-xs text-muted-foreground">{dateLabel(t.date)}{t.category ? ` · ${t.category}` : ""}</div></div>
+    <span className="privacy-sensitive text-sm tabular-nums">{money(-t.amountCents)}</span>
+    {action === "remove"
+      ? <Button size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-destructive" disabled={busy === t.id} title="Leave out of this holiday" aria-label={`Leave ${t.counterparty || "this payment"} out of this holiday`} onClick={() => act(t, "remove")}>{busy === t.id ? <Loader2 className="animate-spin" /> : <X />}</Button>
+      : <Button size="sm" variant="ghost" className="h-7" disabled={busy === t.id} onClick={() => act(t, "restore")}><Undo2 />Put back</Button>}
+  </div>;
+  return <div className="trip-payments border-t pt-2">
+    <Button size="sm" variant="ghost" className="-ml-2" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <ChevronDown className={`transition-transform ${open ? "rotate-180" : ""}`} />{trip.count} payment{trip.count === 1 ? "" : "s"}</Button>
+    {open && (!list ? <div className="py-2 text-sm text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /></div> : <>
+      {list.counted.length ? <div className="flex max-h-80 flex-col divide-y overflow-auto">{list.counted.map((t) => row(t, "remove"))}</div>
+        : <p className="py-2 text-sm text-muted-foreground">No payments count towards this holiday.</p>}
+      {list.removed.length > 0 && <div className="mt-2 rounded-md bg-muted/40 px-3 py-1">
+        <div className="pt-1 text-xs font-medium text-muted-foreground">Left out ({list.removed.length})</div>
+        <div className="flex flex-col divide-y">{list.removed.map((t) => row(t, "restore"))}</div></div>}
+    </>)}
+  </div>;
+}
 
 interface Suggestion { name: string; country: string; startDate: string; endDate: string; count: number; spentCents: number; countries: { code: string; count: number }[] }
 
@@ -70,6 +105,7 @@ export default function Holidays() {
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">{t.byCategory.slice(0, 5).map((c) => <span key={c.name} className="inline-flex items-center gap-1.5">
               <span style={{ color: catColor(c.name) }} className="inline-flex"><Icon name={catByName(c.name)?.icon || "circle-help"} size={13} /></span>{c.name} <span className="privacy-sensitive tabular-nums text-foreground">{money(c.amountCents, true)}</span></span>)}</div>
           </div>}
+          <TripPayments trip={t} onChanged={load} />
           <div className="flex flex-wrap gap-1 border-t pt-3">
             <Button size="sm" variant="outline" onClick={() => go("transactions", { trip: String(t.id) })}>Transactions</Button>
             <Button size="sm" variant="ghost" onClick={() => setForm(t)}>Edit</Button>

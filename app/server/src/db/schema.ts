@@ -65,6 +65,8 @@ export const transactions = sqliteTable("transactions", {
   country: text("country"),
   countryManual: integer("country_manual", { mode: "boolean" }).notNull().default(false),
   tripId: integer("trip_id").references(() => trips.id, { onDelete: "set null" }),
+  /** Left out of the holiday its date falls in (removed by hand); a holiday linked by hand still counts. */
+  tripExcluded: integer("trip_excluded", { mode: "boolean" }).notNull().default(false),
   note: text("note").notNull().default(""),
   transferId: integer("transfer_id"),
   balanceCents: integer("balance_cents"),

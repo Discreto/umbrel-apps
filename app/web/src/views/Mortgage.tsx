@@ -3,7 +3,7 @@ import { Landmark } from "lucide-react";
 import { useData } from "@/lib/data";
 import { useNav } from "@/lib/router";
 import type { ChartConfiguration } from "chart.js";
-import { AlarmClock, Check, ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { AlarmClock, Check, ChevronDown, ChevronRight, Pencil, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -13,11 +13,13 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AMBER, BLUE, ChartCanvas, ConfirmButton, Field, FormGrid, FormPanel, GRID, PageHeader, POSITIVE, Section, Stat, euroLabel, euroTick } from "@/components/finance";
+import { AMBER, BLUE, ChartCanvas, ConfirmButton, Field, FormGrid, FormPanel, GRID, PageHeader, POSITIVE, Stat, euroLabel, euroTick } from "@/components/finance";
 import { api } from "@/lib/api";
 import { MONTHS, bpInput, bpLabel, bpToInput, centsToInput, dateLabel, euroInput, money, monthLong, pct } from "@/lib/format";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { FoldAllButton, FoldBlock, FoldProvider, FoldSection } from "@/components/fold";
+import { APP } from "@/app.config";
 import { MortgageSimulator, pctLabel } from "./mortgage-simulator";
 
 const TYPE_LABEL: Record<string, string> = { annuity: "Annuity (annuïteit)", linear: "Linear (lineair)", interest_only: "Interest-only (aflossingsvrij)" };
@@ -74,13 +76,13 @@ export default function Mortgage() {
   };
   const diff = (v: number) => <span className={Math.abs(v) < 50 ? "text-muted-foreground" : v > 0 ? "text-negative" : "text-positive"}>{v > 0 ? "+" : ""}{money(v)}</span>;
   return (
-    <>
-      <PageHeader title="Mortgage" action={<div className="flex flex-wrap gap-2"><Button onClick={() => setExtra(true)}><Plus />Extra repayment</Button><Button variant="outline" onClick={() => setForm({})}><Plus />Loan part</Button></div>} />
+    <FoldProvider storageKey={`${APP.id}.mortgage.folded`}>
+      <PageHeader title="Mortgage" action={<div className="flex flex-wrap gap-2"><FoldAllButton /><Button onClick={() => setExtra(true)}><Plus />Extra repayment</Button><Button variant="outline" onClick={() => setForm({})}><Plus />Loan part</Button></div>} />
       <div className="flex flex-col gap-4">
         {extra && <ExtraForm parts={m.parts} roomCents={(year) => (limitCents ? Math.max(0, limitCents - (m.extraYears.find((y) => y.year === year)?.extraCents ?? 0)) : null)}
           onClose={() => setExtra(false)} onSaved={() => { setExtra(false); load(); }} />}
         {form && <PartForm dialog part={form.id ? form : undefined} onSaved={() => { setForm(null); load(); }} onCancel={() => setForm(null)} />}
-        <div className="stats grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <FoldBlock id="summary" title="Summary"><div className="stats grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="Borrowed" value={money(t.originalCents, true)} hint={`${m.parts.length} loan part${m.parts.length > 1 ? "s" : ""}`} />
           <Stat label="Repaid" valueClass="text-positive" value={money(t.repaidCents, true)} hint={t.extrasTotalCents ? `Incl. ${money(t.extrasTotalCents, true)} extra` : pct(paidPct)} />
           <Stat label="Still to repay" value={money(t.balanceCents, true)} hint={t.ltvPercent !== null ? `Loan-to-value ${pct(t.ltvPercent)}` : "Add home value in Settings for LTV"} />
@@ -89,30 +91,30 @@ export default function Mortgage() {
           <Stat label="This month (net)" value={money(t.monthlyNetCents)} hint={hasTax ? "After tax relief" : "Set tax relief on the loan part"} />
           <Stat label="Interest" value={money(t.interestTotalCents, true)} hint={`${money(t.interestPaidCents, true)} paid · ${money(t.interestRemainingCents, true)} to come${hasTax ? ` · ${money(t.interestTotalNetCents, true)} after tax` : ""}`} />
           <Stat className="from-positive/10" label="Saved by extra repayments" valueClass="text-positive" value={money(t.interestSavedCents, true)} hint={`${hasTax ? `${money(t.interestSavedNetCents, true)} after tax · ` : ""}less interest than without them`} />
-        </div>
-        <Section title="Repaid so far" action={<span className="text-lg font-medium tabular-nums">{pct(paidPct)}</span>} contentClassName="space-y-2">
+        </div></FoldBlock>
+        <FoldSection id="repaid" title="Repaid so far" action={<span className="text-lg font-medium tabular-nums">{pct(paidPct)}</span>} contentClassName="space-y-2">
           <Progress value={paidPct} className="h-2.5" />
           <div className="privacy-sensitive flex flex-wrap justify-between gap-2 text-sm text-muted-foreground tabular-nums"><span>{money(t.repaidCents, true)} of {money(t.originalCents, true)}</span>{t.equityCents !== null && <span>Home equity {money(t.equityCents, true)}</span>}</div>
-        </Section>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Section title="Balance over time" description="Dashed: the months still to come"><ChartCanvas config={balanceCfg} /></Section>
-          <Section title="Interest vs. repayment per year"><ChartCanvas config={yearCfg} /></Section>
+        </FoldSection>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <FoldSection id="balance" title="Balance over time" description="Dashed: the months still to come"><ChartCanvas config={balanceCfg} /></FoldSection>
+          <FoldSection id="per-year" title="Interest vs. repayment per year"><ChartCanvas config={yearCfg} /></FoldSection>
         </div>
-        <Section title="Loan parts" description="Interest is worked out per month and rounded to the cent, as banks charge it." contentClassName="flex flex-col gap-4">
+        <FoldSection id="parts" title="Loan parts" description="Interest is worked out per month and rounded to the cent, as banks charge it." contentClassName="flex flex-col gap-4">
           {m.parts.map((p) => <PartCard key={p.id} p={p} soon={soon(p.currentFixedUntil)} onEdit={() => setForm(p)} onChanged={load} toast={toast}
-            roomCents={(year) => (limitCents ? Math.max(0, limitCents - (m.extraYears.find((y) => y.year === year)?.extraCents ?? 0)) : null)} />)}</Section>
-        <Section title="Penalty-free extra repayments" description={limitCents ? `Up to ${pctLabel(Number(t.extraLimitBp))} of what you borrowed, ${money(limitCents, true)}, per calendar year.` : "No yearly limit set."}
+            roomCents={(year) => (limitCents ? Math.max(0, limitCents - (m.extraYears.find((y) => y.year === year)?.extraCents ?? 0)) : null)} />)}</FoldSection>
+        <FoldSection id="limit" title="Penalty-free extra repayments" description={limitCents ? `Up to ${pctLabel(Number(t.extraLimitBp))} of what you borrowed, ${money(limitCents, true)}, per calendar year.` : "No yearly limit set."}
           action={<Button size="sm" variant="outline" onClick={() => go("settings")}>Change the limit</Button>} contentClassName="flex flex-col gap-3">
           {limitCents > 0 && thisYear && <><Progress value={Math.min(100, (thisYear.extraCents / limitCents) * 100)} className="h-2.5" />
             <div className="privacy-sensitive flex flex-wrap justify-between gap-2 text-sm text-muted-foreground tabular-nums"><span>{money(thisYear.extraCents, true)} repaid extra in {nowYear}</span><span>{money(thisYear.leftCents ?? 0, true)} left this year</span></div></>}
           {overYears.length > 0 && <Alert className="border-amber-500/40 [&>svg]:text-amber-500"><AlarmClock /><AlertDescription className="text-foreground">Over the limit in {overYears.map((y) => `${y.year} (${money(y.overCents, true)} too much)`).join(", ")}. Your bank may charge a fee (boete) on that part.</AlertDescription></Alert>}
-        </Section>
+        </FoldSection>
         <MortgageSimulator m={m} onSettings={() => go("settings")} />
-        {hasBank && <Section title="Check against your bank" description={<>{m.bank ? `${m.bank.count} payments to ${m.bank.lender} found in your bank files since ${dateLabel(m.bank.first)}, ` : "Payments "}compared with the schedule month by month. The interest per year also goes to Taxes.</>}
+        {hasBank && <FoldSection id="bank" title="Check against your bank" description={<>{m.bank ? `${m.bank.count} payments to ${m.bank.lender} found in your bank files since ${dateLabel(m.bank.first)}, ` : "Payments "}compared with the schedule month by month. The interest per year also goes to Taxes.</>}
           action={<Button size="sm" variant="outline" onClick={seePayments}>See the payments</Button>}>
           <div className="flex flex-wrap gap-10"><div><div className="text-sm text-muted-foreground">Paid according to your bank</div><div className="text-xl font-medium tabular-nums">{money(t.bankPaidTotalCents, true)}</div></div>
-            <div><div className="text-sm text-muted-foreground">Difference with the schedule</div><div className={cn("text-xl font-medium tabular-nums", Math.abs(bankDiff) < 100 ? "text-positive" : "text-negative")}>{money(bankDiff)}</div></div></div></Section>}
-        <Section title="Month by month" description={<>Tap a year to open it. ✓ = paid. Gross = interest + repayment{hasTax ? "; net = gross minus tax relief" : ""}.</>}>
+            <div><div className="text-sm text-muted-foreground">Difference with the schedule</div><div className={cn("text-xl font-medium tabular-nums", Math.abs(bankDiff) < 100 ? "text-positive" : "text-negative")}>{money(bankDiff)}</div></div></div></FoldSection>}
+        <FoldSection id="months" title="Month by month" description={<>Tap a year to open it. ✓ = paid. Gross = interest + repayment{hasTax ? "; net = gross minus tax relief" : ""}.</>}>
           <div className="mort-wrap privacy-sensitive max-h-[70vh] overflow-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible"><Table className="mort mortgage-table text-[13px]">
             <TableHeader className="sticky top-0 z-10 bg-muted [&_th]:bg-muted"><TableRow><TableHead>Month</TableHead><TableHead className={num}>Extra</TableHead><TableHead className={num}>Debt at start</TableHead><TableHead className={num}>Rate</TableHead><TableHead className={num}>Interest</TableHead><TableHead className={num}>Repayment</TableHead>
               <TableHead className={num}>Repaid total</TableHead><TableHead className={num}>Debt at end</TableHead>{hasTax && <TableHead className={num}>Tax relief</TableHead>}<TableHead className={num}>Gross</TableHead>{hasTax && <TableHead className={num}>Net</TableHead>}
@@ -138,10 +140,35 @@ export default function Mortgage() {
               </TableBody>;
             })}
           </Table></div>
-        </Section>
+        </FoldSection>
       </div>
-    </>
+    </FoldProvider>
   );
+}
+
+/** The first month's interest, as the bank charged it (often a partial month); empty = worked out like any month. */
+function FirstInterest({ p, onChanged, toast }: { p: MortgagePartSummary; onChanged: () => void; toast: (m: string, e?: boolean) => void }) {
+  const [edit, setEdit] = useState<string | null>(null);
+  const save = async () => {
+    const cents = edit!.trim() ? euroInput(edit!) : null;
+    if (edit!.trim() && (cents === null || cents < 0)) return toast("Enter an amount like 412,35, or leave it empty", true);
+    const { id, name, type, principalCents, rateBp, startDate, termMonths, fixedUntil, taxReliefBp, extraMode } = p;
+    try {
+      await api(`/mortgage/parts/${id}`, { method: "PUT", json: { name, type, principalCents, rateBp, startDate, termMonths, fixedUntil, taxReliefBp, extraMode, firstInterestCents: cents } });
+      toast(cents === null ? "First month worked out from the rate" : "First month's interest saved"); setEdit(null); onChanged();
+    } catch (e) { toast((e as Error).message, true); }
+  };
+  if (edit !== null) return <div className="first-interest-edit col-span-full flex flex-col gap-1.5">
+    <dt className="text-muted-foreground">Interest of the first payment ({dateLabel(p.startDate)})</dt>
+    <dd className="flex flex-wrap items-center gap-2">
+      <Input type="text" inputMode="decimal" autoFocus value={edit} onChange={(e) => setEdit(e.target.value)} placeholder="e.g. 412,35" className="w-40"
+        onKeyDown={(e) => { if (e.key === "Enter") void save(); if (e.key === "Escape") setEdit(null); }} />
+      <Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
+      <span className="text-xs text-muted-foreground">As on your bank statement (often a partial month). Leave empty to work it out from the rate.</span></dd>
+  </div>;
+  return <div className="first-interest"><dt className="text-muted-foreground">First payment's interest</dt>
+    <dd className="flex items-center gap-1 font-medium tabular-nums"><span className="privacy-sensitive">{p.firstInterestCents !== null ? money(p.firstInterestCents) : "from the rate"}</span>
+      <Button size="icon" variant="ghost" className="size-6" title="Change the first payment's interest" aria-label="Change the first payment's interest" onClick={() => setEdit(centsToInput(p.firstInterestCents))}><Pencil className="size-3.5" /></Button></dd></div>;
 }
 
 function PartCard({ p, soon, onEdit, onChanged, toast, roomCents }: { p: MortgagePartSummary; soon: boolean; onEdit: () => void; onChanged: () => void; toast: (m: string, e?: boolean) => void; roomCents: (year: string) => number | null }) {
@@ -162,7 +189,8 @@ function PartCard({ p, soon, onEdit, onChanged, toast, roomCents }: { p: Mortgag
     <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><span className="font-medium">{p.name}</span><Badge variant="secondary">{TYPE_LABEL[p.type]}</Badge></div>
       <span className="privacy-sensitive text-lg font-medium tabular-nums">{money(p.balanceCents)}</span></div>
     {soon && <Alert className="mt-3 border-amber-500/40 [&>svg]:text-amber-500"><AlarmClock /><AlertDescription className="text-foreground">Fixed rate ends {dateLabel(p.currentFixedUntil)}. Time to compare offers; try them in "What if…" below, then add the new rate here once you've agreed it.</AlertDescription></Alert>}
-    <dl className="kv mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-4">{kv.map(([k, v]) => <div key={k}><dt className="text-muted-foreground">{k}</dt><dd className="privacy-sensitive font-medium tabular-nums">{v}</dd></div>)}</dl>
+    <dl className="kv mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-4">{kv.map(([k, v]) => <div key={k}><dt className="text-muted-foreground">{k}</dt><dd className="privacy-sensitive font-medium tabular-nums">{v}</dd></div>)}
+      <FirstInterest p={p} onChanged={onChanged} toast={toast} /></dl>
     {p.events.length > 0 && <div className="events mt-4 flex flex-col divide-y rounded-md border text-sm">{p.events.map((e) => <div key={e.id} className="event flex items-center gap-3 px-3 py-2">
       <span className="w-24 shrink-0 text-muted-foreground tabular-nums">{dateLabel(e.date)}</span>
       <span className="min-w-0 flex-1">{e.type === "extra" ? <>Extra repayment <b className="tabular-nums">{money(e.valueCents)}</b></> : e.type === "rate" ? <>Rate changes to <b>{bpLabel(e.rateBp)}</b>{e.fixedUntil && <>, fixed until {dateLabel(e.fixedUntil)}</>}

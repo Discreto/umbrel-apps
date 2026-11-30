@@ -51,7 +51,7 @@ const txByName = async () => Object.fromEntries((await json("/transactions?limit
 describe("migrations", () => {
   it("are idempotent and record what ran", () => {
     expect(runMigrations(db, migrations)).toEqual([]);
-    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log", "0003_subscription_cycles_and_reminders", "0004_mortgage_renegotiation", "0005_subscription_links", "0006_auth_username"]);
+    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log", "0003_subscription_cycles_and_reminders", "0004_mortgage_renegotiation", "0005_subscription_links", "0006_auth_username", "0007_trip_excluded"]);
   });
   it("store every amount as INTEGER", () => {
     const cols = (t: string) => db.all<{ name: string; type: string }>(sql.raw(`PRAGMA table_info(${t})`));
@@ -163,6 +163,46 @@ describe("holidays, subscriptions, mortgage", () => {
     expect((await json("/trips")).body[0].totalCents).toBe(58950);
     const countries = Object.fromEntries((await json("/summary")).body.byCountry.map((c: any) => [c.code, c.amountCents]));
     expect(countries).toMatchObject({ PT: 52550, FR: 6400 });
+  });
+  it("a payment can be left out of a holiday and put back", async () => {
+    await upload("ing.csv");
+    const trip = (await send("POST", "/trips", { name: "Portugal", country: "PT", startDate: "2025-07-14", endDate: "2025-07-21" })).body.id;
+    const list = (await json(`/trips/${trip}/transactions`)).body;
+    expect(list.removed).toEqual([]);
+    const one = list.counted[0];
+    const before = (await json("/trips")).body[0];
+    expect((await send("POST", `/trips/${trip}/transactions/${one.id}/remove`, {})).status).toBe(200);
+    const after = (await json("/trips")).body[0];
+    expect(after.totalCents).toBe(before.totalCents + one.amountCents); // amountCents is negative
+    expect(after.count).toBe(before.count - 1);
+    const again = (await json(`/trips/${trip}/transactions`)).body;
+    expect(again.removed.map((t: any) => t.id)).toEqual([one.id]);
+    expect(again.counted.some((t: any) => t.id === one.id)).toBe(false);
+    // still in the holiday's country and in the transactions list, just not counted
+    expect((await json(`/transactions?trip=${trip}&limit=500`)).body.items.some((t: any) => t.id === one.id)).toBe(false);
+    expect((await send("POST", `/trips/${trip}/transactions/${one.id}/restore`, {})).status).toBe(200);
+    expect((await json("/trips")).body[0].totalCents).toBe(before.totalCents);
+    // linking it to the holiday by hand also brings it back
+    await send("POST", `/trips/${trip}/transactions/${one.id}/remove`, {});
+    await send("PATCH", `/transactions/${one.id}`, { tripId: trip });
+    expect((await json("/trips")).body[0].totalCents).toBe(before.totalCents);
+    // negative: unknown holiday, transaction or action
+    expect((await send("POST", `/trips/99999/transactions/${one.id}/remove`, {})).status).toBe(404);
+    expect((await send("POST", `/trips/${trip}/transactions/99999/remove`, {})).status).toBe(404);
+    expect((await send("POST", `/trips/${trip}/transactions/${one.id}/delete`, {})).status).toBe(400);
+    expect((await json("/trips/99999/transactions")).status).toBe(404);
+  });
+  it("the first month's interest can be set and cleared on a loan part", async () => {
+    const part = { name: "A", principalCents: 30000000, rateBp: 400, type: "annuity", startDate: "2024-01-01", termMonths: 360 };
+    const id = (await send("POST", "/mortgage/parts", part)).body.id;
+    const first = async () => (await json("/mortgage")).body.months.find((m: any) => m.month === "2024-01").interestCents;
+    expect(await first()).toBe(100000); // 300.000 × 4% / 12
+    expect((await send("PUT", `/mortgage/parts/${id}`, { ...part, firstInterestCents: 41235 })).status).toBe(200);
+    expect(await first()).toBe(41235);
+    expect((await json("/mortgage")).body.parts[0].firstInterestCents).toBe(41235);
+    expect((await send("PUT", `/mortgage/parts/${id}`, { ...part, firstInterestCents: null })).status).toBe(200);
+    expect(await first()).toBe(100000);
+    expect((await send("PUT", `/mortgage/parts/${id}`, { ...part, firstInterestCents: 12.5 })).status).toBe(400);
   });
   it("money to your own account that you don't upload counts as a transfer once you mark it as yours", async () => {
     const lines = ['"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"',
