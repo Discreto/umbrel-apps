@@ -6,7 +6,7 @@
 # To supply your own instead, set SECRET_KEY (64+ hex characters), e.g. from `openssl rand -hex 32`.
 services:
   web:
-    image: ghcr.io/discreto/launcher:0.1.0
+    image: ghcr.io/discreto/launcher:0.1.0@sha256:566e30dea36f8a16f06c34f93797e59809192c6b68875442a30c713715a338e1
     restart: on-failure
     init: true
     user: "1000:1000"
