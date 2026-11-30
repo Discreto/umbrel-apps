@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "0.11.1"
+version: "0.12.0"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -25,7 +25,9 @@ description: >-
   Your data stays on your Umbrel. The only outside connections are merchant websites (for
   logos) and, only if you add your own key, the Anthropic API to read tax documents.
 releaseNotes: >-
-  Menu labels are centred under their icon, also when a label takes two lines.
+  New in Settings: Public address. Enter the address you publish the app at (for example a Cloudflare
+  tunnel) and opening the app from Umbrel takes you there. If the tunnel is down, add ?local to the
+  local address to stay on your network.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
