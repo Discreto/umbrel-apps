@@ -6,7 +6,7 @@
 # To supply your own instead, set SECRET_KEY (64+ hex characters), e.g. from `openssl rand -hex 32`.
 services:
   web:
-    image: ghcr.io/discreto/cvmatcher:1.7.1@sha256:7dc0a5206c45156ded44da15cc2775341146bc518ebc9944726a13293816625d
+    image: ghcr.io/discreto/cvmatcher:1.8.0@sha256:722b27b8b9a0b6a9879465874efae25c28f347819d86d33e828bffe02c4e2441
     restart: on-failure
     init: true
     user: "1000:1000"
