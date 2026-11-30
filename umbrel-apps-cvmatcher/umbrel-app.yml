@@ -5,7 +5,7 @@ storage:
 category: ai
 name: CV Matcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
-version: "1.9.0"
+version: "1.10.0"
 tagline: Check how well your CV meets a job's requirements, and improve it
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -29,9 +29,9 @@ description: >-
 
   AI scores and tips are suggestions. They can be wrong: check them yourself.
 releaseNotes: >-
-  CVs now come first, with an Overview of every CV and your 10 best matches (score ring, requirements
-  met, AI confidence). Read any CV in a pop-up with View CV. The menu is now CVs, Job feed, Other
-  opportunities (the jobs you found yourself).
+  Other opportunities is now Selected jobs. Add any job feed posting to it with "Add to selected
+  jobs", also ones that aren't a match; its requirements and the best CV's score come along. Selected
+  jobs show as cards like the overview. Menu labels are centred.
 
 developer: CV Matcher
 website: https://github.com/Discreto/umbrel-apps

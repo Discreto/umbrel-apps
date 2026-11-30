@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "0.11.0"
+version: "0.11.1"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -25,10 +25,7 @@ description: >-
   Your data stays on your Umbrel. The only outside connections are merchant websites (for
   logos) and, only if you add your own key, the Anthropic API to read tax documents.
 releaseNotes: >-
-  A new Month tab shows what you spent in a month, how it compares with the month before, and the
-  biggest costs and payments. Money moving between your own accounts is no longer counted as
-  spending: transfers arriving up to 5 days later are recognised, you can add your own name as banks
-  write it, and the Month tab asks about payments that look like transfers between your accounts.
+  Menu labels are centred under their icon, also when a label takes two lines.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
