@@ -27,12 +27,14 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["GET", `/api/jobs/${ID}/candidates`],
   ["POST", `/api/jobs/${ID}/candidates`],
   ["POST", `/api/jobs/${ID}/requirements-file`],
-  ["GET", `/api/jobs/${ID}/other-cvs`],
-  ["POST", `/api/jobs/${ID}/candidates/from`],
+  ["GET", "/api/candidates"],
+  ["POST", "/api/candidates"],
+  ["PATCH", `/api/candidates/${ID}`],
+  ["POST", `/api/jobs/${ID}/assess-all`],
   ["GET", `/api/candidates/${ID}`],
   ["GET", `/api/candidates/${ID}/file`],
   ["DELETE", `/api/candidates/${ID}`],
-  ["POST", `/api/candidates/${ID}/assess`],
+  ["POST", `/api/jobs/${ID}/candidates/${ID}/assess`],
   ["GET", `/api/assessments/${ID}`],
   ["PUT", `/api/assessments/${ID}/ratings`],
   ["GET", "/api/settings"],
@@ -43,9 +45,8 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["POST", "/api/settings/ollama/pull"],
   ["GET", "/api/settings/ollama/pull"],
   ["PUT", "/api/settings/ai/ollama"],
-  ["GET", `/api/candidates/${ID}/assess-status`],
-  ["GET", `/api/candidates/${ID}/improve`],
-  ["POST", `/api/candidates/${ID}/improve/tips`],
+  ["GET", `/api/jobs/${ID}/candidates/${ID}/improve`],
+  ["POST", `/api/jobs/${ID}/candidates/${ID}/improve/tips`],
   ["GET", "/api/security/events"],
   ["GET", "/api/export/all"],
   ["POST", "/api/data/delete-all"],
@@ -120,7 +121,7 @@ describe("input limits and validation", () => {
   it("an oversized upload returns 413", async () => {
     const { client } = await setUp(app);
     const job = await client.post("/api/jobs", { title: "Dev" });
-    const r = await client.upload(job.data.id, Buffer.alloc(17 * 1024 * 1024, 65), "big.txt");
+    const r = await client.upload(Buffer.alloc(17 * 1024 * 1024, 65), "big.txt");
     expect(r.status).toBe(413);
   });
 
@@ -128,15 +129,15 @@ describe("input limits and validation", () => {
     const { client } = await setUp(app);
     const job = await client.post("/api/jobs", { title: "Dev" });
     const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(500, 1)]);
-    expect((await client.upload(job.data.id, png, "cv.pdf")).status).toBe(415);
+    expect((await client.upload(png, "cv.pdf")).status).toBe(415);
     const exe = Buffer.concat([Buffer.from("MZ"), Buffer.alloc(500, 0)]);
-    expect((await client.upload(job.data.id, exe, "cv.txt")).status).toBe(415);
+    expect((await client.upload(exe, "cv.txt")).status).toBe(415);
   });
 
   it("a zip bomb disguised as .docx is refused before decompression", async () => {
     const { client } = await setUp(app);
     const job = await client.post("/api/jobs", { title: "Dev" });
-    const r = await client.upload(job.data.id, fixture("bomb.docx"), "cv.docx");
+    const r = await client.upload(fixture("bomb.docx"), "cv.docx");
     expect([400, 415]).toContain(r.status);
   });
 
@@ -375,7 +376,7 @@ describe("data at rest", () => {
   it("serves stored CVs only as downloads", async () => {
     const { client } = await setUp(app);
     const job = await client.post("/api/jobs", { title: "Dev" });
-    const up = await client.upload(job.data.id, fixture("cv-example.pdf"), "cv.pdf");
+    const up = await client.upload(fixture("cv-example.pdf"), "cv.pdf");
     const r = await client.get(`/api/candidates/${up.data.id}/file`);
     expect(r.status).toBe(200);
     expect(r.headers.get("content-disposition")).toMatch(/^attachment/);

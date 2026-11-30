@@ -119,7 +119,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
       note: "AI scores are suggestions; ratings marked setByYou were set by you.",
       jobs: db.prepare("SELECT id, title, posting_text, created_at, updated_at FROM jobs").all(),
       criteria: db.prepare("SELECT id, job_id, position, text, weight, must_have FROM criteria").all(),
-      candidates: db.prepare("SELECT id, job_id, label, original_name, file_type, file_size, cv_text, created_at FROM candidates").all(),
+      cvs: db.prepare("SELECT id, label, original_name, file_type, file_size, cv_text, created_at FROM candidates").all(),
       assessments: db
         .prepare(
           "SELECT id, candidate_id, job_id, created_at, model, result_json, ai_score, ai_confidence FROM assessments",
@@ -128,7 +128,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
       jobFeedMatches: db
         .prepare("SELECT m.candidate_id, m.score, m.confidence, m.result_json, m.model, m.created_at, p.source, p.title, p.company, p.location, p.url FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id")
         .all(),
-      cvHelp: db.prepare("SELECT candidate_id, kind, created_at, model, result_json FROM cv_insights").all(),
+      cvHelp: db.prepare("SELECT candidate_id, job_id, kind, created_at, model, result_json FROM cv_insights").all(),
     };
     logSecurityEvent(db, "export", ctx(req, res), { what: "all" });
     res.setHeader("Content-Type", "application/json; charset=utf-8");

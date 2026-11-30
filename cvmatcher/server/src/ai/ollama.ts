@@ -73,7 +73,7 @@ async function request(url: string, init: { method: string; body?: unknown; time
     });
   } catch (e) {
     if ((e as Error).name === "TimeoutError") throw new HttpError(504, "ai_timeout", "The local model took too long to answer. Try a smaller model.");
-    throw new HttpError(503, "ai_unreachable", "Ollama could not be reached. Check that the Ollama app is running and the address in Settings.");
+    throw new HttpError(503, "ai_unreachable", "Ollama isn't answering: it may be stopped. Open your Umbrel, start the Ollama app, then try again. (Also check the address in Settings → AI.)");
   }
 }
 

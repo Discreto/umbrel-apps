@@ -82,6 +82,6 @@ export async function matchPosting(ai: AiClient, cvText: string, truncated: bool
   const result = scoreAssessment(criteria, masked, {
     criteria: d.requirements.map((r, i) => ({ id: `r${i + 1}`, rating: r.rating, confidence: r.confidence, evidence: r.evidence, rationale: r.rationale })),
     summary: d.summary, concerns: d.concerns, injection_suspected: d.injection_suspected,
-  }, truncated);
+  }, truncated, { lenientQuotes: !!ai.local });
   return { result, postingSuspicious: d.injection_suspected || detectInjection(postingText).length > 0 };
 }

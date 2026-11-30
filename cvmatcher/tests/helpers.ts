@@ -109,8 +109,9 @@ export class Client {
   del(url: string) {
     return this.req("DELETE", url);
   }
-  upload(jobId: string, file: Buffer, name: string, label = "Candidate A") {
-    return this.req("POST", `/api/jobs/${jobId}/candidates`, {
+  /** Uploads a CV to your CV list. */
+  upload(file: Buffer, name: string, label = "My CV") {
+    return this.req("POST", "/api/candidates", {
       body: file,
       headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(name), "x-candidate-label": encodeURIComponent(label) },
     });

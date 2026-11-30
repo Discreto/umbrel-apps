@@ -4,9 +4,9 @@ Self-hosted help for **your own CV**, on Umbrel (or any Docker host). Add the jo
 
 ## How it works
 
-1. **Add a job.** Paste the posting and set the requirements: one checkable requirement each, with a weight from 1 to 5 and an optional *must-have* flag. "Suggest criteria" drafts them from the posting, or upload a requirements file. You edit them before saving.
-2. **Upload your CV.** PDF with selectable text, Word .docx, or .txt, up to 16 MB. Scanned image-only PDFs give no text (there's no OCR), and they're flagged. A CV uploaded once can be added to other jobs.
-3. **Assess.** The AI rates each requirement from 0 to 4 and must quote the CV. The app then:
+1. **Upload your CVs** once on the CVs page (PDF with selectable text, Word .docx or .txt, up to 16 MB).
+2. **Add a job** you found yourself. Paste the posting and set the requirements: one checkable requirement each, with a weight from 1 to 5 and an optional *must-have* flag. "Suggest criteria" drafts them from the posting, or upload a requirements file. You edit them before saving.
+3. **Assess** one CV, or press "Assess all CVs": every CV is checked against the job, one after another in the background. The AI rates each requirement from 0 to 4 and must quote the CV. The app then:
    - checks every quote against the CV text (exact, near-exact or a matching sentence for local models; anything else is discarded and shown struck through);
    - **sets any rating with no quote found in the CV to 0**;
    - **calculates the score itself**: `100 × Σ(weight × rating/4) / Σ weight`. The AI's own opinion of the total is never used;
@@ -22,7 +22,7 @@ E-mail addresses and phone numbers are masked before the CV is sent to the AI.
 
 ## Job feed
 
-CV Matcher can also look for jobs for your CVs. It searches fantastic.jobs (API key; jobs from 200,000+ company career pages, optionally LinkedIn and other job boards), Arbeitnow and Remotive with the titles of your jobs plus your own search words, in the countries you pick, scores the most promising postings against each CV with the AI, and shows only matches with a score of 75 or more and 75% confidence or more. Set it up in Settings → Job feed.
+CV Matcher can also look for jobs for your CVs. It searches fantastic.jobs (API key; jobs from 200,000+ company career pages, optionally LinkedIn and other job boards), Arbeitnow and Remotive with the titles of your jobs plus your own search words, in the countries you pick, scores the most promising postings against each CV with the AI, and shows matches from your minimum score and AI confidence (default 75 and 50%). Matches and postings can be filtered by search word. Set it up in Settings → Job feed.
 
 ## AI and privacy
 

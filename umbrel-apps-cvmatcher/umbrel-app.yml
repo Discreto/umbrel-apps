@@ -12,7 +12,7 @@ description: >-
   To use the AI, pick a provider in Settings: a local model with the Ollama app from the Umbrel App Store, so nothing leaves your Umbrel (slower on a CPU), or an Anthropic API key (each run sends the CV text and the job to Anthropic).
 
 
-  CV Matcher helps you check your own CV against the jobs you're interested in. Add a job, upload your CV (PDF, Word or plain text), and the AI rates each requirement from 0 to 4 with quotes copied from the CV.
+  CV Matcher helps you check your own CV against the jobs you're interested in. Upload your CVs once (PDF, Word or plain text), add the jobs you find, and the AI rates each requirement from 0 to 4 with quotes copied from the CV. Every job is checked against all your CVs.
   The app checks every quote against the CV text. A rating whose quotes aren't in the CV counts as 0, so every score is backed by something your CV actually says.
 
 
@@ -20,7 +20,7 @@ description: >-
 
   - Improve: a keyword check, CV tips based only on what your CV says, and interview preparation
 
-  - A job feed that finds postings matching your CV (fantastic.jobs, Arbeitnow, Remotive)
+  - A job feed that finds postings matching your CVs (fantastic.jobs, Arbeitnow, Remotive), filterable by search word
 
   - Export and delete-all for your data
 

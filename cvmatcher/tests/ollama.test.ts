@@ -88,19 +88,28 @@ describe("local AI with Ollama", () => {
     expect((await client.post("/api/settings/ollama/models", { url: ollama.url })).data.models.map((x: any) => x.name)).toContain("llama3.2:3b");
   });
 
+  /** Waits until the background work for this CV and job is finished. */
+  const workDone = async (jobId: string, cvId: string) => {
+    let w: any = null;
+    for (let i = 0; i < 200 && !(w && (w.status === "done" || w.status === "failed")); i++) {
+      await new Promise((ok) => setTimeout(ok, 20));
+      w = (await client.get(`/api/jobs/${jobId}/candidates`)).data.work.find((x: any) => x.cvId === cvId && x.kind === "assess");
+    }
+    return w;
+  };
+
   it("runs an assessment with the local model in the background; the page asks until it's done", async () => {
     await client.put("/api/settings/ai/ollama", { url: ollama.url, model: "qwen2.5:3b" });
     const job = await client.post("/api/jobs", { title: "Backend developer" });
     await client.put(`/api/jobs/${job.data.id}`, { title: "Backend developer", postingText: "", criteria: [{ text: "TypeScript and Node.js", weight: 3, mustHave: false }] });
-    const cand = await client.upload(job.data.id, fixture("cv-example.txt"), "cv.txt");
-    const r = await client.post(`/api/candidates/${cand.data.id}/assess`);
+    const cand = await client.upload(fixture("cv-example.txt"), "cv.txt");
+    const r = await client.post(`/api/jobs/${job.data.id}/candidates/${cand.data.id}/assess`);
     expect(r.status).toBe(202);
     expect(r.data).toEqual({ pending: true });
-    let st: any = null;
-    for (let i = 0; i < 100 && st?.status !== "done"; i++) { await new Promise((ok) => setTimeout(ok, 20)); st = (await client.get(`/api/candidates/${cand.data.id}/assess-status`)).data; }
+    const st = await workDone(job.data.id, cand.data.id);
     expect(st.status).toBe("done");
-    // the CV list says nothing is running any more (it would, while the run was busy: localBusy)
-    expect((await client.get(`/api/jobs/${job.data.id}/candidates`)).data.localBusy).toBeNull();
+    // the CV list says nothing is running any more (it would, while the run was busy)
+    expect((await client.get(`/api/jobs/${job.data.id}/candidates`)).data.busy).toBeNull();
     const a = await client.get(`/api/assessments/${st.id}`);
     expect(a.status).toBe(200);
     expect(a.data.model).toBe("qwen2.5:3b");
@@ -131,26 +140,24 @@ describe("local AI with Ollama", () => {
     expect(ollama.chats[0].options.num_gpu).toBe(0); // CPU only unless "Use the graphics card" is on
   });
 
-  it("a running local assessment is shown in the CV list after coming back, and isn't started twice", async () => {
+  it("a running local assessment is shown in the CV list after coming back; others wait in line, nothing starts twice", async () => {
     await client.put("/api/settings/ai/ollama", { url: ollama.url, model: "qwen2.5:3b" });
     const job = await client.post("/api/jobs", { title: "Backend developer" });
     await client.put(`/api/jobs/${job.data.id}`, { title: "Backend developer", postingText: "", criteria: [{ text: "TypeScript and Node.js", weight: 3, mustHave: false }] });
-    const a = await client.upload(job.data.id, fixture("cv-example.txt"), "a.txt", "Sam A");
-    const b = await client.upload(job.data.id, fixture("cv-example.txt"), "b.txt", "Sam B");
+    const a = await client.upload(fixture("cv-example.txt"), "a.txt", "Sam A");
+    const b = await client.upload(Buffer.from(fixture("cv-example.txt").toString("utf8").replace("Alex", "Sam")), "b.txt", "Sam B");
     ollama.hold = true; // the fake model takes its time
-    expect((await client.post(`/api/candidates/${a.data.id}/assess`)).status).toBe(202);
+    expect((await client.post(`/api/jobs/${job.data.id}/candidates/${a.data.id}/assess`)).status).toBe(202);
     const list = await client.get(`/api/jobs/${job.data.id}/candidates`);
-    expect(list.data.localBusy).toMatchObject({ candidateId: a.data.id, jobId: job.data.id, label: "Sam A" });
-    const again = await client.post(`/api/candidates/${a.data.id}/assess`);
-    expect(again.status).toBe(409);
-    expect(again.text).toMatch(/already being assessed/);
-    const other = await client.post(`/api/candidates/${b.data.id}/assess`);
-    expect(other.status).toBe(409);
-    expect(other.text).toMatch(/busy with \\?"Sam A/);
+    expect(list.data.busy).toMatchObject({ what: "assess", cvId: a.data.id, jobId: job.data.id, label: "Sam A" });
+    expect((await client.post(`/api/jobs/${job.data.id}/candidates/${a.data.id}/assess`)).status).toBe(202); // already running: not added again
+    expect((await client.post(`/api/jobs/${job.data.id}/candidates/${b.data.id}/assess`)).status).toBe(202); // waits in line
+    const work = (await client.get(`/api/jobs/${job.data.id}/candidates`)).data.work;
+    expect(work).toHaveLength(2);
+    expect(work.find((w: any) => w.cvId === b.data.id)).toMatchObject({ status: "queued", position: 1 });
     ollama.release();
-    let st: any = null;
-    for (let i = 0; i < 100 && st?.status !== "done"; i++) { await new Promise((ok) => setTimeout(ok, 20)); st = (await client.get(`/api/candidates/${a.data.id}/assess-status`)).data; }
-    expect(st.status).toBe("done");
+    expect((await workDone(job.data.id, a.data.id)).status).toBe("done");
+    expect((await workDone(job.data.id, b.data.id)).status).toBe("done");
   });
 
   it("refuses addresses that are never an Ollama server (negative)", async () => {

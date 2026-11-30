@@ -3,6 +3,17 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.8.0", date: "2026-11-30", title: "One CV list, every job checked against all your CVs",
+    summary: "Upload each CV once on the new CVs page. Jobs you add are checked against all of them, and the job feed can be filtered by search word.",
+    items: [
+      "New CVs page: upload, rename and delete your CVs in one place. CVs you had added to several jobs are merged into one, with all their results kept.",
+      "Jobs are the ones you found yourself. \"Assess all CVs\" checks every CV against the job; runs wait in line and finish one by one in the background.",
+      "Job feed: filter matches and postings by search word. Every posting that isn't a match says why (score or confidence too low).",
+      "More matches with a local model: its quotes are now checked as leniently as in Assess, and you choose the minimum score and AI confidence (default 75 and 50%) in Settings → Job feed.",
+      "The job feed pauses while your own assessments wait for the AI, and a clear message tells you when Ollama is stopped.",
+    ],
+  },
+  {
     version: "1.7.1", date: "2026-11-30", title: "Assess is never greyed out without a reason",
     summary: "Assess now saves your job changes first, and tells you when the job still needs criteria.",
     items: [

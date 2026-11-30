@@ -17,7 +17,7 @@ interface Tip { requirement: string; kind: "reword" | "add_if_true" | "shorten" 
 interface Tips { summary: string; tips: Tip[] }
 interface Prep { questions: { question: string; why: string; talkingPoints: string[] }[]; askThem: string[] }
 interface Stored<T> { createdAt: number; model: string; result: T }
-interface RunState { status: "none" | "running" | "done" | "failed"; error?: string | null; seconds?: number }
+interface RunState { status: "none" | "queued" | "running" | "done" | "failed"; error?: string | null; seconds?: number; position?: number }
 interface Data {
   candidate: { id: string; label: string; fileName: string };
   job: { id: string; title: string };
@@ -25,12 +25,12 @@ interface Data {
   latest: { id: string; aiScore: number } | null;
   insights: { tips: Stored<Tips> | null; interview: Stored<Prep> | null };
   status: Record<Kind, RunState>;
-  localBusy: { candidateId: string; label: string } | null;
+  busy: { what: string; label: string; cvId: string; jobId: string; queued: number } | null;
 }
 const KIND_LABEL: Record<Tip["kind"], string> = { reword: "Reword", add_if_true: "Add, only if true", shorten: "Shorten", general: "General" };
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-export default function Improve({ id }: { id: string }) {
+export default function Improve({ id: jobId, id2: cvId }: { id: string; id2: string }) {
   const { go } = useNav();
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
@@ -39,22 +39,22 @@ export default function Improve({ id }: { id: string }) {
 
   const load = async () => {
     try {
-      const next = await api<Data>("GET", `/api/candidates/${id}/improve`);
+      const next = await api<Data>("GET", `/api/jobs/${jobId}/candidates/${cvId}/improve`);
       setD(next);
-      const running = (["tips", "interview"] as Kind[]).find((k) => next.status[k].status === "running");
+      const running = (["tips", "interview"] as Kind[]).find((k) => next.status[k].status === "running" || next.status[k].status === "queued");
       setBusy(running ?? "");
       if (timer.current) clearTimeout(timer.current);
       if (running) timer.current = setTimeout(() => void load(), 5000);
       for (const k of ["tips", "interview"] as Kind[]) if (next.status[k].status === "failed" && next.status[k].error) setError(next.status[k].error!);
     } catch (e) { setError(errorText(e)); }
   };
-  useEffect(() => { void load(); return () => { if (timer.current) clearTimeout(timer.current); }; }, [id]);
+  useEffect(() => { void load(); return () => { if (timer.current) clearTimeout(timer.current); }; }, [jobId, cvId]);
   useCrumbs(d ? [{ label: d.job.title, onClick: () => go(`job/${d.job.id}`) }, { label: `Improve: ${d.candidate.label}` }] : [{ label: "Improve" }], [d?.candidate.id]);
 
   const run = async (kind: Kind) => {
     setBusy(kind); setError("");
     try {
-      await api("POST", `/api/candidates/${id}/improve/${kind}`, {});
+      await api("POST", `/api/jobs/${jobId}/candidates/${cvId}/improve/${kind}`, {});
       await load();
     } catch (e) { setBusy(""); notify(errorText(e), true); }
   };
@@ -62,13 +62,14 @@ export default function Improve({ id }: { id: string }) {
   if (!d) return error ? <Notice tone="error">{error}</Notice> : <Loading />;
   const k = d.keywords;
   const missing = k.terms.filter((t) => !t.inCv);
-  const elsewhere = d.localBusy && !busy ? d.localBusy : null;
+  const elsewhere = d.busy && !busy ? d.busy : null;
   const button = (kind: Kind, label: string, again: string) => {
     const st = d.status[kind];
     const has = !!d.insights[kind];
-    return <Button variant="outline" disabled={busy !== "" || !!elsewhere} onClick={() => void run(kind)}>
-      {busy === kind ? <Loader2 className="animate-spin" /> : <Sparkles />}
-      {busy === kind ? `Working…${st.seconds ? ` ${clock(st.seconds)}` : ""}` : has ? again : label}
+    const waiting = st.status === "queued" || st.status === "running";
+    return <Button variant="outline" disabled={waiting} onClick={() => void run(kind)}>
+      {waiting ? <Loader2 className="animate-spin" /> : <Sparkles />}
+      {st.status === "running" ? `Working…${st.seconds ? ` ${clock(st.seconds)}` : ""}` : st.status === "queued" ? `Waiting in line (${st.position ?? 1})` : has ? again : label}
     </Button>;
   };
 
@@ -78,8 +79,8 @@ export default function Improve({ id }: { id: string }) {
       action={d.latest ? <Button variant="outline" onClick={() => go(`assessment/${d.latest!.id}`)}>Match <ScoreBadge score={d.latest.aiScore} /></Button> : undefined} />
     <div className="flex flex-col gap-4">
       {error && <Notice tone="error">{error}</Notice>}
-      {elsewhere && <Notice>The local model is busy with "{elsewhere.label}". You can start here when it's done.</Notice>}
-      {busy && <Notice>The local model is working on this. It takes several minutes on a CPU; you can leave this page and come back.</Notice>}
+      {elsewhere && <Notice>The AI is busy with {elsewhere.what === "feed" ? "the job feed" : `"${elsewhere.label}"`}. What you start here waits in line and runs after it.</Notice>}
+      {busy && <Notice>The AI is working on this or it's waiting in line. With a local model on a CPU it takes several minutes; you can leave this page and come back.</Notice>}
 
       <div className="grid gap-4 md:grid-cols-3">
         <Stat label="Keywords in your CV" value={`${k.coverage}%`} hint={`${k.terms.length - missing.length} of the job's ${k.terms.length} most important terms appear in your CV.`} />

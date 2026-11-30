@@ -6,6 +6,7 @@ import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
+import { removeOrphanUploads } from "./security/uploads.js";
 import { scheduleJobFeed } from "./jobs/feed.js";
 import { defaultJobFetch } from "./jobs/sources.js";
 import { logError, logInfo } from "./security/log.js";
@@ -44,6 +45,10 @@ async function boot(attempt = 1): Promise<void> {
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
     const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
+    // at start-up only, before any upload can be half-stored: files no CV refers to (merged copies)
+    const inUse = new Set((db.prepare("SELECT stored_name FROM candidates").all() as { stored_name: string }[]).map((r) => r.stored_name));
+    const orphans = removeOrphanUploads(config.DATA_DIR, inUse);
+    if (orphans) logInfo("removed_orphan_uploads", { count: orphans });
     const app = createApp({
       db,
       dataDir: config.DATA_DIR,

@@ -1,5 +1,5 @@
-/** Jobs sidebar (next to the rail, like MyFinances' accounts sidebar): totals on top, then every job
- *  with its number of CVs. Opens as a drawer on a phone. */
+/** Jobs sidebar (next to the rail, like MyFinances' accounts sidebar): your number of CVs on top, then
+ *  every job with how many CVs were checked against it. Opens as a drawer on a phone. */
 import { BriefcaseBusiness, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -17,14 +17,17 @@ export function JobsSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const [total, setTotal] = useState(0);
   const [changed, setChanged] = useState(0);
   useEffect(() => { const on = () => setChanged((n) => n + 1); window.addEventListener("jobs-changed", on); return () => window.removeEventListener("jobs-changed", on); }, []);
-  useEffect(() => { api<{ jobs: JobItem[]; total: number }>("GET", "/api/jobs?limit=100&offset=0").then((r) => { setJobs(r.jobs); setTotal(r.total); }).catch(() => setJobs([])); }, [nonce, changed]);
+  const [cvs, setCvs] = useState(0);
+  useEffect(() => {
+    api<{ jobs: JobItem[]; total: number }>("GET", "/api/jobs?limit=100&offset=0").then((r) => { setJobs(r.jobs); setTotal(r.total); }).catch(() => setJobs([]));
+    api<{ cvs: unknown[] }>("GET", "/api/candidates").then((r) => setCvs(r.cvs.length)).catch(() => setCvs(0));
+  }, [nonce, changed]);
   if (!jobs) return null;
-  const cvs = jobs.reduce((a, j) => a + j.candidateCount, 0);
   const open = (path: string) => () => { go(path); onNavigate?.(); };
   return <div className="jobs-sidebar flex flex-col gap-4">
     <div className="px-1">
-      <div className="text-sm text-muted-foreground">CVs</div>
-      <div className="text-2xl font-medium tabular-nums">{cvs}</div>
+      <button onClick={open("cvs")} className="text-left"><div className="text-sm text-muted-foreground">Your CVs</div>
+      <div className="text-2xl font-medium tabular-nums">{cvs}</div></button>
     </div>
     <button onClick={open("jobs")} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground"><Plus className="size-4" />New job</button>
     <div className="flex flex-col">
@@ -35,9 +38,9 @@ export function JobsSidebar({ onNavigate }: { onNavigate?: () => void }) {
           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,#1570ef_12%,transparent)] text-[#1570ef]"><BriefcaseBusiness className="size-4" /></span>
           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{j.title}</span>
             <span className="block truncate text-xs text-muted-foreground">{j.criteriaCount} criteria</span></span>
-          <span className="text-sm font-medium tabular-nums">{j.candidateCount}</span>
+          <span className="text-sm font-medium tabular-nums" title="CVs checked against this job">{j.candidateCount}</span>
         </button>)}
-        {!jobs.length && <p className="px-2 text-sm text-muted-foreground">No jobs yet. Create one to start screening CVs.</p>}
+        {!jobs.length && <p className="px-2 text-sm text-muted-foreground">No jobs yet. Add a job you found yourself; it is checked against all your CVs.</p>}
       </div>
     </div>
   </div>;

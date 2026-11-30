@@ -73,6 +73,12 @@ The app is for checking and improving your own CV. Old assessments may still car
   - Local (Ollama) runs happen in the background, one at a time across assessments and Improve (409 while busy).
   - Each run is logged as `cv_help` (CV id, kind, model; no content).
 
+## 5b. CV library and the work queue (1.8)
+
+- **Entry points:** `GET/POST /api/candidates`, `PATCH /api/candidates/:id`, `POST /api/jobs/:id/assess-all`, `/api/jobs/:jobId/candidates/:id/assess`.
+- **Abuse cases:** queue flooding (DoS on a Pi-class CPU); the same CV uploaded many times; a migration that loses or orphans data; a deleted job taking CVs with it.
+- **Mitigations:** the AI rate limit applies to every start; the queue holds at most 200 items, runs one at a time, and never adds an item that is already waiting; duplicate CV text is refused (409). Migration 4 runs in one transaction with foreign keys off only for the rebuild, checks `PRAGMA foreign_key_check` before committing and rolls back otherwise (tested with copies, assessments, CV help and matches). Orphan files are removed only at start-up and only for our own `<hex>.bin` names. Deleting a job keeps your CVs; deleting a CV removes its results everywhere.
+
 ## 6. Export and delete
 
 - **Entry points:** `/api/export/all`, `/api/data/delete-all`, `DELETE /api/candidates/:id`.

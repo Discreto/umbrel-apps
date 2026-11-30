@@ -74,8 +74,9 @@ export async function download(url: string, fallbackName: string): Promise<void>
   setTimeout(() => URL.revokeObjectURL(href), 10_000);
 }
 
-export async function uploadCv(jobId: string, file: File, label: string): Promise<{ id: string; truncated: boolean }> {
-  const res = await request("POST", `/api/jobs/${jobId}/candidates`, undefined, {
+/** Adds a CV to your CV list. */
+export async function uploadCv(file: File, label: string): Promise<{ id: string; truncated: boolean }> {
+  const res = await request("POST", "/api/candidates", undefined, {
     rawBody: file,
     headers: {
       "content-type": "application/octet-stream",

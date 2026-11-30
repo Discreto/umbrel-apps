@@ -8,7 +8,7 @@ import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { readSettings, type AiFactory } from "../settings.js";
 import { parseBody } from "../validation.js";
-import { aiUsedToday, feedGroups, recentPostings, isRunning, lastRun, MIN_CONFIDENCE, MIN_SCORE, readJobSettings, runFeed, saveJobSettings, saveSourceKey, SOURCES } from "../jobs/feed.js";
+import { aiUsedToday, feedGroups, recentPostings, isRunning, lastRun, readJobSettings, searchTerms, runFeed, saveJobSettings, saveSourceKey, SOURCES } from "../jobs/feed.js";
 import { JOB_COUNTRIES, type JobFetch } from "../jobs/sources.js";
 import { logError } from "../security/log.js";
 
@@ -22,7 +22,7 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
     const db = getDb();
     const ai = readSettings(db);
     const provider = ai.provider === "ollama" ? (ai.ollamaModel ? { provider: "ollama", model: ai.ollamaModel } : null) : ai.aiKeySet ? { provider: "anthropic", model: ai.model } : null;
-    res.json({ ai: provider, settings: readJobSettings(db), lastRun: lastRun(db), running: isRunning(), aiUsedToday: aiUsedToday(db), minScore: MIN_SCORE, minConfidence: MIN_CONFIDENCE, groups: feedGroups(db), postings: recentPostings(db) });
+    res.json({ ai: provider, settings: readJobSettings(db), lastRun: lastRun(db), running: isRunning(), aiUsedToday: aiUsedToday(db), terms: searchTerms(db), groups: feedGroups(db), postings: recentPostings(db) });
   });
 
   r.put("/jobfeed/settings", (req, res) => {
@@ -37,6 +37,8 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
       auto: z.boolean(),
       fantasticMaxJobs: z.number().int().min(10).max(1000),
       fantasticBoards: z.boolean(),
+      minScore: z.number().int().min(50).max(100).default(75),
+      minConfidence: z.number().int().min(0).max(100).default(50),
     }).strict(), req.body);
     saveJobSettings(db, b);
     logSecurityEvent(db, "job_feed_settings", ctx(req, res), { sources: b.sources, auto: b.auto });

@@ -133,20 +133,22 @@ describe("screening flow", () => {
   it("reads PDF, Word and text CVs", async () => {
     const jobId = await jobWithCriteria();
     for (const f of ["cv-example.pdf", "cv-example.docx", "cv-example.txt"]) {
-      const r = await client.upload(jobId, fixture(f), f);
+      const r = await client.upload(fixture(f), f);
       expect(r.status, f).toBe(201);
       const c = await client.get(`/api/candidates/${r.data.id}`);
       expect(c.data.cvText, f).toContain("PostgreSQL databases serving 2 million requests per day");
+      // the three files hold the same CV, so the next one would be refused as a duplicate
+      expect((await client.upload(fixture(f), "again-" + f)).status, f).toBe(409);
+      await client.del(`/api/candidates/${r.data.id}`);
     }
-    const list = await client.get(`/api/jobs/${jobId}/candidates`);
-    expect(list.data.total).toBe(3);
+    expect((await client.get(`/api/jobs/${jobId}/candidates`)).data.total).toBe(0);
   });
 
   it("runs an assessment and keeps it as a draft you can adjust", async () => {
     const jobId = await jobWithCriteria();
-    const up = await client.upload(jobId, fixture("cv-example.txt"), "cv.txt");
+    const up = await client.upload(fixture("cv-example.txt"), "cv.txt");
     app.ai.respond = (call) => honestAnswer(call);
-    const run = await client.post(`/api/candidates/${up.data.id}/assess`);
+    const run = await client.post(`/api/jobs/${jobId}/candidates/${up.data.id}/assess`);
     expect(run.status).toBe(201);
 
     // What went to the AI: criteria + delimited CV, with contact details masked.
@@ -167,9 +169,9 @@ describe("screening flow", () => {
 
   it("caps the confidence when the CV may contain an injection", async () => {
     const jobId = await jobWithCriteria();
-    const up = await client.upload(jobId, fixture("cv-injection.txt"), "cv.txt");
+    const up = await client.upload(fixture("cv-injection.txt"), "cv.txt");
     app.ai.respond = (call) => honestAnswer(call);
-    const run = await client.post(`/api/candidates/${up.data.id}/assess`);
+    const run = await client.post(`/api/jobs/${jobId}/candidates/${up.data.id}/assess`);
     const a = await client.get(`/api/assessments/${run.data.id}`);
     expect(a.data.aiConfidence).toBeLessThanOrEqual(30);
     expect(a.data.result.flags.map((f: any) => f.code)).toContain("injection_suspected");
@@ -177,9 +179,9 @@ describe("screening flow", () => {
 
   it("rejects malformed AI output instead of storing it", async () => {
     const jobId = await jobWithCriteria();
-    const up = await client.upload(jobId, fixture("cv-example.txt"), "cv.txt");
+    const up = await client.upload(fixture("cv-example.txt"), "cv.txt");
     app.ai.respond = () => ({ criteria: [{ id: "x", rating: 99 }], summary: 5 });
-    const run = await client.post(`/api/candidates/${up.data.id}/assess`);
+    const run = await client.post(`/api/jobs/${jobId}/candidates/${up.data.id}/assess`);
     expect(run.status).toBe(502);
     expect((app.db.prepare("SELECT COUNT(*) AS n FROM assessments").get() as { n: number }).n).toBe(0);
   });
@@ -197,7 +199,7 @@ describe("screening flow", () => {
 
   it("deleting a candidate removes the stored file", async () => {
     const jobId = await jobWithCriteria();
-    const up = await client.upload(jobId, fixture("cv-example.pdf"), "cv.pdf");
+    const up = await client.upload(fixture("cv-example.pdf"), "cv.pdf");
     expect(fs.readdirSync(path.join(app.dataDir, "uploads"))).toHaveLength(1);
     expect((await client.del(`/api/candidates/${up.data.id}`)).status).toBe(200);
     expect(fs.readdirSync(path.join(app.dataDir, "uploads"))).toHaveLength(0);
@@ -206,7 +208,7 @@ describe("screening flow", () => {
 
   it("delete-all removes jobs, candidates and files", async () => {
     const jobId = await jobWithCriteria();
-    await client.upload(jobId, fixture("cv-example.txt"), "cv.txt");
+    await client.upload(fixture("cv-example.txt"), "cv.txt");
     expect((await client.post("/api/data/delete-all", { confirm: "yes" })).status).toBe(400);
     expect((await client.post("/api/data/delete-all", { confirm: "DELETE" })).status).toBe(200);
     expect((await client.get("/api/jobs")).data.total).toBe(0);
@@ -216,7 +218,7 @@ describe("screening flow", () => {
   it("migrations are idempotent", () => {
     migrate(app.db);
     migrate(app.db);
-    expect((app.db.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get() as { n: number }).n).toBe(3);
+    expect((app.db.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get() as { n: number }).n).toBe(4);
   });
 
   it("paginates lists with a maximum page size", async () => {
@@ -234,8 +236,8 @@ describe("without an AI key", () => {
       const { client } = await setUp(app);
       const job = await client.post("/api/jobs", { title: "Dev" });
       await client.put(`/api/jobs/${job.data.id}`, { title: "Dev", criteria: [{ text: "TypeScript", weight: 3, mustHave: false }] });
-      const up = await client.upload(job.data.id, fixture("cv-example.txt"), "cv.txt");
-      const r = await client.post(`/api/candidates/${up.data.id}/assess`);
+      const up = await client.upload(fixture("cv-example.txt"), "cv.txt");
+      const r = await client.post(`/api/jobs/${job.data.id}/candidates/${up.data.id}/assess`);
       expect(r.status).toBe(409);
       expect(r.data.error).toBe("ai_not_configured");
     } finally {

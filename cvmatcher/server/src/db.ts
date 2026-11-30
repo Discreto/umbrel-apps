@@ -6,7 +6,7 @@ export type DB = DatabaseSync;
 // Ordered, append-only list. Never edit a released migration; add a new one.
 // Each runs once in its own transaction, so a crash mid-migration rolls back
 // and the next start retries. Users who skip versions just run every pending one.
-const MIGRATIONS: { version: number; sql: string }[] = [
+const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
   {
     version: 1,
     sql: `
@@ -150,8 +150,62 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       );
     `,
   },
-];
+  {
+    // 1.8: one CV library. CVs no longer belong to a job: every job is checked against every CV.
+    // Copies of the same CV (added to several jobs) are merged into the oldest one, keeping their
+    // assessments; CV tips and interview preparation are now saved per CV and job.
+    // Rebuilds tables, so it runs with foreign keys off (checked afterwards), see migrate().
+    version: 4,
+    rebuild: true,
+    sql: `
+      CREATE TEMP TABLE cv_map AS
+        SELECT c.id AS id, c.job_id AS job_id,
+          (SELECT k.id FROM candidates k WHERE k.cv_text = c.cv_text ORDER BY k.created_at, k.rowid LIMIT 1) AS keep
+        FROM candidates c;
 
+      UPDATE assessments SET candidate_id = (SELECT keep FROM cv_map WHERE cv_map.id = assessments.candidate_id);
+
+      UPDATE OR IGNORE posting_matches SET candidate_id = (SELECT keep FROM cv_map WHERE cv_map.id = posting_matches.candidate_id);
+      DELETE FROM posting_matches WHERE candidate_id NOT IN (SELECT keep FROM cv_map);
+
+      CREATE TABLE cv_insights_new (
+        candidate_id TEXT NOT NULL REFERENCES candidates(id) ON DELETE CASCADE,
+        job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('tips', 'interview')),
+        created_at INTEGER NOT NULL,
+        model TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        PRIMARY KEY (candidate_id, job_id, kind)
+      );
+      INSERT OR REPLACE INTO cv_insights_new (candidate_id, job_id, kind, created_at, model, result_json)
+        SELECT m.keep, m.job_id, i.kind, i.created_at, i.model, i.result_json
+        FROM cv_insights i JOIN cv_map m ON m.id = i.candidate_id ORDER BY i.created_at;
+      DROP TABLE cv_insights;
+      ALTER TABLE cv_insights_new RENAME TO cv_insights;
+
+      -- files of merged copies, removed after the migration (see removeOrphanUploads)
+      CREATE TABLE candidates_new (
+        id TEXT PRIMARY KEY,
+        label TEXT NOT NULL,
+        original_name TEXT NOT NULL,
+        stored_name TEXT NOT NULL,
+        file_type TEXT NOT NULL,
+        file_size INTEGER NOT NULL,
+        cv_text TEXT NOT NULL,
+        text_truncated INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      INSERT INTO candidates_new (id, label, original_name, stored_name, file_type, file_size, cv_text, text_truncated, created_at)
+        SELECT id, label, original_name, stored_name, file_type, file_size, cv_text, text_truncated, created_at
+        FROM candidates WHERE id IN (SELECT keep FROM cv_map);
+      DROP TABLE candidates;
+      ALTER TABLE candidates_new RENAME TO candidates;
+      CREATE INDEX candidates_created ON candidates(created_at);
+      CREATE INDEX assessments_job ON assessments(job_id, candidate_id, created_at);
+      DROP TABLE cv_map;
+    `,
+  },
+];
 export function openDatabase(dataDir: string): DB {
   const db = new DatabaseSync(path.join(dataDir, "cv-matcher.sqlite"));
   db.exec("PRAGMA journal_mode = WAL;");
@@ -169,10 +223,18 @@ export function migrate(db: DB): void {
   );
   for (const m of MIGRATIONS) {
     if (applied.has(m.version)) continue;
-    tx(db, () => {
-      db.exec(m.sql);
-      db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(m.version, Date.now());
-    });
+    // A table rebuild must not cascade-delete child rows: foreign keys are off while it runs (SQLite
+    // can't switch them inside a transaction), and the result is checked before it commits.
+    if (m.rebuild) db.exec("PRAGMA foreign_keys = OFF;");
+    try {
+      tx(db, () => {
+        db.exec(m.sql);
+        if (m.rebuild && db.prepare("PRAGMA foreign_key_check").all().length) throw new Error(`migration ${m.version} left broken references`);
+        db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(m.version, Date.now());
+      });
+    } finally {
+      if (m.rebuild) db.exec("PRAGMA foreign_keys = ON;");
+    }
   }
 }
 

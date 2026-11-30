@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.0 (2026-11-30)
+
+- CV library: candidates no longer belong to a job (migration 4 rebuilds candidates and cv_insights
+  with foreign keys off, merges copies with the same text into the oldest, keeps assessments, CV help
+  and posting matches; foreign_key_check before commit). Orphan upload files removed at start-up.
+- Routes: GET/POST /api/candidates, PATCH /api/candidates/:id, POST /api/jobs/:id/assess-all,
+  /api/jobs/:jobId/candidates/:id/{assess,improve,improve/:kind}. Removed other-cvs, candidates/from,
+  assess-status. Background work queue (one at a time, max 200 waiting); the job feed yields to it.
+- Job feed: lenient quote matching for local models, configurable minimum score (50-100, default 75)
+  and confidence (0-100, default 50), search-word tags and filter.
+
 ## 1.7.1 (2026-11-30)
 
 - Assess is only disabled while something is running: with unsaved changes it saves the job first;

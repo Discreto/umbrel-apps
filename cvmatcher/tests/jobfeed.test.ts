@@ -76,7 +76,7 @@ afterEach(async () => { await app.close(); });
 
 async function addCv(title: string, label: string) {
   const job = await client.post("/api/jobs", { title });
-  await client.upload(job.data.id, Buffer.from(CV), "cv.txt", label);
+  await client.upload(Buffer.from(`${CV}\nReference: ${label}`), "cv.txt", label);
   return job.data.id as string;
 }
 async function runAndWait() {
@@ -90,14 +90,14 @@ async function runAndWait() {
 }
 
 describe("job feed", () => {
-  it("shows only matches of 75 or more with 75% confidence or more, per CV, from the fixed job-site hosts", async () => {
+  it("shows matches from your minimum score and confidence, per CV, from the fixed job-site hosts", async () => {
     await addCv("Senior Backend Developer", "Sam A");
     await addCv("Platform Engineer", "Sam B");
     const feed = await runAndWait();
     expect(feed.lastRun.terms).toEqual(expect.arrayContaining(["Senior Backend Developer", "Platform Engineer"]));
     expect(feed.groups.map((g: any) => g.candidate.label).sort()).toEqual(["Sam A", "Sam B"]);
     for (const g of feed.groups) {
-      for (const m of g.matches) { expect(m.score).toBeGreaterThanOrEqual(75); expect(m.confidence).toBeGreaterThanOrEqual(75); }
+      for (const m of g.matches) { expect(m.score).toBeGreaterThanOrEqual(75); expect(m.confidence).toBeGreaterThanOrEqual(50); }
       expect(g.matches.map((m: any) => m.title)).toContain("Senior Backend Engineer");
       expect(g.matches.map((m: any) => m.title)).not.toContain("Backend developer, weak fit");
       expect(g.matches.map((m: any) => m.title)).not.toContain("Head Chef");
@@ -114,6 +114,26 @@ describe("job feed", () => {
     expect(feed.postings.some((p: any) => p.title === "Head Chef")).toBe(false); // Lisbon: not in the chosen countries (NL)
     expect(feed.postings.some((p: any) => p.title === "Backend Developer TypeScript")).toBe(false); // suspicious: hidden
     expect(calls.every((u) => u.startsWith("https://"))).toBe(true);
+  });
+
+  it("tags postings and matches with the search words they fit, and uses your thresholds", async () => {
+    await addCv("Senior Backend Developer", "Sam");
+    const s = (await client.get("/api/jobfeed")).data.settings;
+    expect((await client.put("/api/jobfeed/settings", { ...strip(s), keywords: "backend engineer, platform" })).status).toBe(200);
+    const feed = await runAndWait();
+    expect(feed.terms).toEqual(["backend engineer", "platform"]);
+    const strong = feed.postings.find((p: any) => p.title === "Senior Backend Engineer");
+    expect(strong.terms).toContain("backend engineer");
+    const shownBefore = feed.groups.flatMap((g: any) => g.matches).length;
+    expect(shownBefore).toBeGreaterThan(0);
+    // stricter thresholds: nothing reaches 100
+    expect((await client.put("/api/jobfeed/settings", { ...strip(s), keywords: "backend engineer, platform", minScore: 100, minConfidence: 100 })).status).toBe(200);
+    const strict = (await client.get("/api/jobfeed")).data;
+    expect(strict.groups).toEqual([]);
+    expect(strict.postings.find((p: any) => p.title === "Senior Backend Engineer").scores.every((x: any) => !x.shown)).toBe(true);
+    // out of range is refused
+    expect((await client.put("/api/jobfeed/settings", { ...strip(s), minScore: 20 })).status).toBe(400);
+    expect((await client.put("/api/jobfeed/settings", { ...strip(s), minConfidence: 101 })).status).toBe(400);
   });
 
   it("never stores javascript: links, skips postings aimed at the AI and the unrelated ones", async () => {

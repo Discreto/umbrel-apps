@@ -31,13 +31,13 @@ export default function Jobs() {
   const cvs = jobs?.reduce((a, j) => a + j.candidateCount, 0) ?? 0;
 
   return <>
-    <PageHeader title="Jobs" description="Paste a job posting or upload its requirements, upload CVs and see how each CV meets them, with quotes from the CV." />
+    <PageHeader title="Jobs" description="Jobs you found yourself (not through the job feed). Paste the posting or upload its requirements; every CV in Your CVs is checked against it, with quotes from the CV." />
     <div className="flex flex-col gap-4">
       {!aiReady && <Notice tone="warn" title="AI isn't set up yet" action={<Button size="sm" variant="outline" onClick={() => go("settings")}><KeyRound />Set up AI</Button>}>
-        Choose an AI provider in Settings to run assessments: an Anthropic API key, or a local model with Ollama. You can create jobs and upload CVs already.</Notice>}
+        Choose an AI provider in Settings to run assessments: an Anthropic API key, or a local model with Ollama. You can add jobs and CVs already.</Notice>}
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Jobs" value={total} hint="each with its own requirements" />
-        <Stat label="CVs uploaded" value={cvs} hint="across all jobs" />
+        <Stat label="CV checks" value={cvs} hint="CVs checked across all jobs" />
         <Stat label="Criteria" value={jobs?.reduce((a, j) => a + j.criteriaCount, 0) ?? 0} hint="that CVs are checked against" />
       </div>
       <Section title="New job" description="Start with the title; paste the posting and set the criteria on the next screen.">
@@ -49,9 +49,9 @@ export default function Jobs() {
       </Section>
       <Section title="All jobs" description={total ? `${total} job${total === 1 ? "" : "s"}, most recently changed first.` : undefined}>
         {jobs === null ? <Loading />
-          : !jobs.length ? <EmptyState icon={BriefcaseBusiness} title="No jobs yet">Create one above, paste the job posting and set the criteria CVs are checked against.</EmptyState>
+          : !jobs.length ? <EmptyState icon={BriefcaseBusiness} title="No jobs yet">Add one above, paste the job posting and set the criteria your CVs are checked against.</EmptyState>
           : <div className={tableBox}><Table>
-            <TableHeader className={tableHead}><TableRow><TableHead>Job</TableHead><TableHead className="text-right">Criteria</TableHead><TableHead className="text-right">CVs</TableHead><TableHead>Updated</TableHead><TableHead /></TableRow></TableHeader>
+            <TableHeader className={tableHead}><TableRow><TableHead>Job</TableHead><TableHead className="text-right">Criteria</TableHead><TableHead className="text-right">CVs checked</TableHead><TableHead>Updated</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>{jobs.map((j) => <TableRow key={j.id} className="cursor-pointer" onClick={() => go(`job/${j.id}`)}>
               <TableCell className="font-medium"><a href={`#job/${j.id}`} onClick={(e) => { e.preventDefault(); go(`job/${j.id}`); }}>{j.title}</a></TableCell>
               <TableCell className="text-right tabular-nums">{j.criteriaCount}</TableCell>

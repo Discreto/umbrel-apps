@@ -118,3 +118,20 @@ export function cleanFileName(name: string): string {
   const cleaned = base.normalize("NFC").replace(/[^\p{L}\p{N} ._()-]/gu, "_").replace(/^\.+/, "").slice(0, 120);
   return cleaned || "cv";
 }
+
+/** Deletes stored uploads no CV refers to any more (e.g. merged copies). Only touches our own `<hex>.bin` files. */
+export function removeOrphanUploads(dataDir: string, inUse: Set<string>): number {
+  let removed = 0;
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(safePath(dataDir, "uploads"));
+  } catch {
+    return 0;
+  }
+  for (const n of names) {
+    if (inUse.has(n) || !/^[0-9a-f]{32}\.bin$/.test(n)) continue;
+    removeUpload(dataDir, n);
+    removed++;
+  }
+  return removed;
+}

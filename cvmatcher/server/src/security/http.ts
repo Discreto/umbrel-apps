@@ -84,10 +84,11 @@ export function csrfGuard(db: () => DB | undefined) {
 const jsonParser = express.json({ limit: "1mb", strict: true });
 const uploadParser = express.raw({ type: "application/octet-stream", limit: "16mb" });
 
-/** POST /api/jobs/<id>/candidates, checked by splitting the path (no regex on request input). */
+/** POST /api/candidates (a CV) or /api/jobs/<id>/requirements-file, checked by splitting the path (no regex on request input). */
 export function isUploadPath(p: string): boolean {
   const parts = p.split("/");
-  return parts.length === 5 && parts[0] === "" && parts[1] === "api" && parts[2] === "jobs" && (parts[3] ?? "").length > 0 && (parts[4] === "candidates" || parts[4] === "requirements-file");
+  if (parts.length === 3 && parts[0] === "" && parts[1] === "api" && parts[2] === "candidates") return true;
+  return parts.length === 5 && parts[0] === "" && parts[1] === "api" && parts[2] === "jobs" && (parts[3] ?? "").length > 0 && parts[4] === "requirements-file";
 }
 
 /** 16 MB for CV uploads, 1 MB elsewhere [A06-3]. */

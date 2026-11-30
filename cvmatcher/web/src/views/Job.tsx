@@ -19,10 +19,8 @@ import { notify } from "@/lib/toast";
 
 interface Criterion { id?: string; text: string; weight: number; mustHave: boolean }
 interface JobData { id: string; title: string; postingText: string; criteria: Criterion[] }
-interface Latest { id: string; aiScore: number; aiConfidence: number; confidenceLabel: string; flagCount: number; status: "ai_draft" | "signed_off"; finalScore: number | null; decision: string | null }
+interface Latest { id: string; createdAt: number; aiScore: number; aiConfidence: number; confidenceLabel: string; flagCount: number }
 interface Candidate { id: string; label: string; fileName: string; createdAt: number; latest: Latest | null }
-interface OtherCv { id: string; label: string; fileName: string; jobTitle: string; createdAt: number }
-interface LocalBusy { candidateId: string; jobId: string; label: string; seconds: number }
 
 export default function Job({ id }: { id: string }) {
   const { go } = useNav();
@@ -87,10 +85,10 @@ export default function Job({ id }: { id: string }) {
   };
 
   return <>
-    <PageHeader title={savedTitle} description="The criteria every CV for this job is checked against, and the CVs themselves."
+    <PageHeader title={savedTitle} description="A job you found yourself: its criteria, and how each of your CVs meets them."
       action={<>
-        <ConfirmButton size="default" confirmText="Delete job and its CVs?" onConfirm={async () => {
-          try { await api("DELETE", `/api/jobs/${job.id}`); jobsChanged(); notify("Job deleted"); go("jobs"); } catch (err) { notify(errorText(err), true); }
+        <ConfirmButton size="default" confirmText="Delete job and its results?" onConfirm={async () => {
+          try { await api("DELETE", `/api/jobs/${job.id}`); jobsChanged(); notify("Job deleted. Your CVs are kept."); go("jobs"); } catch (err) { notify(errorText(err), true); }
         }}><Trash2 />Delete job</ConfirmButton>
       </>} />
     <div className="flex flex-col gap-4">
@@ -150,111 +148,83 @@ export default function Job({ id }: { id: string }) {
   </>;
 }
 
+interface Work { kind: "assess" | "tips" | "interview"; cvId: string; status: "queued" | "running" | "done" | "failed"; id: string | null; error: string | null; seconds: number; position: number }
+interface Busy { what: "assess" | "tips" | "interview" | "feed"; label: string; jobId: string; cvId: string; queued: number; seconds: number }
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** Every CV in your list, checked against this job. Runs in the background wait in line; the list refreshes while they do. */
 function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: string; hasCriteria: boolean; unsaved: boolean; readyToAssess: () => Promise<boolean> }) {
   const { go } = useNav();
   const [list, setList] = useState<Candidate[] | null>(null);
-  const [label, setLabel] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [work, setWork] = useState<Work[]>([]);
+  const [busy, setBusy] = useState<Busy | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState("");
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [localBusy, setLocalBusy] = useState<LocalBusy | null>(null);
-  const [others, setOthers] = useState<OtherCv[]>([]);
-  const [pick, setPick] = useState<string[]>([]);
-  const loadOthers = () => api<{ cvs: OtherCv[] }>("GET", `/api/jobs/${jobId}/other-cvs`).then((r) => setOthers(r.cvs), () => {});
-  useEffect(() => { void loadOthers(); }, [jobId]);
-  const addOther = async () => {
-    const id = pick[0]; if (!id) return;
-    setBusy("copy"); setError("");
-    try { await api("POST", `/api/jobs/${jobId}/candidates/from`, { candidateId: id }); setPick([]); await Promise.all([load(), loadOthers()]); jobsChanged(); notify("CV added to this job"); }
-    catch (err) { setError(errorText(err)); } finally { setBusy(""); }
-  };
-  const load = () => api<{ candidates: Candidate[]; localBusy: LocalBusy | null }>("GET", `/api/jobs/${jobId}/candidates?limit=100`).then((r) => {
-    setList(r.candidates); setLocalBusy(r.localBusy);
-    // back on the page while a local assessment of one of these CVs runs: show it and wait for it again
-    if (r.localBusy && r.localBusy.jobId === jobId) void follow(r.localBusy.candidateId, r.localBusy.seconds);
-  }, (e) => setError(errorText(e)));
-  useEffect(() => { void load(); }, [jobId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [starting, setStarting] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seen = useRef(new Set<string>());
 
-  const upload = async (e: FormEvent) => {
-    e.preventDefault(); if (!file) return;
-    setBusy("upload"); setError("");
+  const load = async () => {
     try {
-      await uploadCv(jobId, file, label.trim() || file.name.replace(/\.[^.]+$/, ""));
-      setLabel(""); setFile(null); if (fileInput.current) fileInput.current.value = "";
-      await load(); jobsChanged(); notify("CV uploaded");
-    } catch (err) { setError(errorText(err)); } finally { setBusy(""); }
+      const r = await api<{ candidates: Candidate[]; work: Work[]; busy: Busy | null }>("GET", `/api/jobs/${jobId}/candidates`);
+      setList(r.candidates); setWork(r.work); setBusy(r.busy);
+      for (const w of r.work) if (w.kind === "assess" && w.status === "failed" && w.error && !seen.current.has(`${w.cvId}:${w.error}`)) { seen.current.add(`${w.cvId}:${w.error}`); setError(w.error); }
+      if (timer.current) clearTimeout(timer.current);
+      if (r.work.some((w) => w.status === "queued" || w.status === "running")) timer.current = setTimeout(() => void load(), 4000);
+    } catch (e) { setError(errorText(e)); }
   };
-  const [waited, setWaited] = useState(0);
-  const following = useRef("");
-  /** A local model (Ollama) works in the background: ask every few seconds until it's done. */
-  const follow = async (candidateId: string, seconds = 0) => {
-    if (following.current === candidateId) return;
-    following.current = candidateId; setBusy(candidateId); setWaited(seconds);
-    try {
-      for (;;) {
-        await new Promise((ok) => setTimeout(ok, 4000));
-        if (following.current !== candidateId) return; // left the page
-        const st = await api<{ status: string; id: string | null; error: string | null; seconds?: number }>("GET", `/api/candidates/${candidateId}/assess-status`);
-        setWaited(st.seconds ?? 0);
-        if (st.status === "done" && st.id) { following.current = ""; return go(`assessment/${st.id}`); }
-        if (st.status !== "running") { following.current = ""; setError(st.error || "The assessment stopped. Try again."); setBusy(""); setLocalBusy(null); return; }
-      }
-    } catch (err) { following.current = ""; setError(errorText(err)); setBusy(""); }
-  };
-  useEffect(() => () => { following.current = ""; }, []);
+  useEffect(() => { void load(); return () => { if (timer.current) clearTimeout(timer.current); }; }, [jobId]);
+
   const assess = async (c: Candidate) => {
     setError("");
     if (!(await readyToAssess())) return;
-    setBusy(c.id); setWaited(0);
+    setStarting(c.id);
     try {
-      const r = await api<{ id?: string; pending?: boolean }>("POST", `/api/candidates/${c.id}/assess`);
+      const r = await api<{ id?: string; pending?: boolean }>("POST", `/api/jobs/${jobId}/candidates/${c.id}/assess`);
       if (r.id) return go(`assessment/${r.id}`);
-      setLocalBusy({ candidateId: c.id, jobId, label: c.label, seconds: 0 });
-      await follow(c.id);
-    } catch (err) { setError(errorText(err)); setBusy(""); }
+      await load();
+    } catch (err) { setError(errorText(err)); } finally { setStarting(""); }
   };
-  const elsewhere = localBusy && localBusy.jobId !== jobId ? localBusy : null;
+  const assessAll = async (onlyNew: boolean) => {
+    setError("");
+    if (!(await readyToAssess())) return;
+    setStarting("all");
+    try {
+      const r = await api<{ queued: number }>("POST", `/api/jobs/${jobId}/assess-all`, { onlyNew });
+      notify(r.queued ? `${r.queued} CV${r.queued === 1 ? "" : "s"} added to the queue. Results appear here one by one.` : "Nothing to add: those CVs are already checked or waiting.");
+      await load();
+    } catch (err) { setError(errorText(err)); } finally { setStarting(""); }
+  };
+  const stateOf = (cvId: string) => work.find((w) => w.kind === "assess" && w.cvId === cvId && (w.status === "queued" || w.status === "running"));
+  const notChecked = list?.filter((c) => !c.latest).length ?? 0;
 
-  return <Section title="CVs" description="PDF (with selectable text), Word .docx or .txt, up to 16 MB. Scanned images can't be read.">
-    <form className="flex flex-col gap-2 lg:flex-row" onSubmit={upload}>
-      <Input ref={fileInput} type="file" className="lg:w-80" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" onChange={(e) => setFile(e.target.files?.[0] ?? null)} aria-label="CV file" />
-      <Input placeholder="Name for this CV, e.g. My CV 2026 (defaults to the file name)" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} aria-label="CV name" />
-      <Button type="submit" className="shrink-0" disabled={!file || busy !== ""}>{busy === "upload" ? <Loader2 className="animate-spin" /> : <Upload />}{busy === "upload" ? "Reading CV…" : "Upload CV"}</Button>
-    </form>
-    {others.length > 0 && <div className="mt-2 flex flex-col gap-2 lg:flex-row lg:items-center">
-      <span className="shrink-0 text-sm text-muted-foreground lg:w-80">Or add a CV from another job:</span>
-      <SearchSelect className="flex-1" options={others.map((o) => ({ value: o.id, label: `${o.label} · ${o.jobTitle}`, hint: o.fileName }))} value={pick} onChange={setPick}
-        placeholder="Choose a CV…" searchPlaceholder="Find a CV by name or job…" />
-      <Button type="button" variant="outline" className="shrink-0" disabled={!pick[0] || busy !== ""} onClick={() => void addOther()}>
-        {busy === "copy" ? <Loader2 className="animate-spin" /> : <Plus />}Add to this job</Button>
-    </div>}
-    <div className="mt-3 flex flex-col gap-3">
-      {elsewhere && <Notice>The local model is assessing “{elsewhere.label}” for another job (running {Math.floor(elsewhere.seconds / 60)} min). New assessments can start when it's done.</Notice>}
-      {busy && busy !== "upload" && list?.some((c) => c.id === busy) && <Notice>Assessing with the local model. This takes several minutes on a CPU; you can leave this page, and the result opens here when you come back after it's done.</Notice>}
+  return <Section title="Your CVs against this job" description={<>Every CV in <a href="#cvs" className="underline" onClick={(e) => { e.preventDefault(); go("cvs"); }}>Your CVs</a> is checked against this job's saved criteria.</>}
+    action={list && list.length > 0 ? <div className="flex flex-wrap gap-2">
+      {notChecked > 0 && notChecked < list.length && <Button size="sm" variant="outline" disabled={starting !== ""} onClick={() => void assessAll(true)}><Sparkles />Assess the {notChecked} not checked</Button>}
+      <Button size="sm" disabled={starting !== ""} onClick={() => void assessAll(false)}>{starting === "all" ? <Loader2 className="animate-spin" /> : <Sparkles />}Assess all CVs</Button>
+    </div> : undefined}>
+    <div className="flex flex-col gap-3">
+      {busy && busy.what === "feed" && <Notice>The job feed is using the AI right now. Your assessments wait until it has finished the posting it's on.</Notice>}
+      {busy && busy.what !== "feed" && <Notice>The AI is working on {busy.what === "assess" ? "assessing" : busy.what === "tips" ? "CV tips for" : "interview preparation for"} “{busy.label}”{busy.jobId !== jobId ? " for another job" : ""} ({clock(busy.seconds)}){busy.queued ? `, ${busy.queued} more waiting` : ""}. With a local model on a CPU each one takes several minutes; you can leave this page.</Notice>}
       {unsaved && <Notice tone="warn">You have unsaved changes to this job. Assess saves them first.</Notice>}
       {!hasCriteria && !unsaved && <Notice tone="warn">This job has no criteria yet. Add them above (or use Upload requirements / Suggest criteria and add the ones you want), then Save job.</Notice>}
       <ErrorText msg={error} />
       {list === null ? <Loading />
-        : !list.length ? <EmptyState icon={FileText} title="No CVs yet">Upload a CV above; it's read on your Umbrel and only sent to the AI when you press Assess.</EmptyState>
+        : !list.length ? <EmptyState icon={FileText} title="No CVs yet" action={<Button onClick={() => go("cvs")}><Upload />Upload a CV</Button>}>Upload your CV once on the CVs page; every job is checked against it.</EmptyState>
         : <div className={tableBox}><Table>
-          <TableHeader className={tableHead}><TableRow><TableHead>CV</TableHead><TableHead>Match</TableHead><TableHead>Uploaded</TableHead><TableHead /></TableRow></TableHeader>
-          <TableBody>{list.map((c) => <TableRow key={c.id}>
+          <TableHeader className={tableHead}><TableRow><TableHead>CV</TableHead><TableHead>Match</TableHead><TableHead /></TableRow></TableHeader>
+          <TableBody>{list.map((c) => { const st = stateOf(c.id); return <TableRow key={c.id}>
             <TableCell><div className="font-medium">{c.label}</div><div className="text-xs text-muted-foreground">{c.fileName}</div></TableCell>
             <TableCell>{c.latest
               ? <a href={`#assessment/${c.latest.id}`} onClick={(e) => { e.preventDefault(); go(`assessment/${c.latest!.id}`); }} className="flex items-center gap-2 hover:underline">
-                <ScoreBadge score={c.latest.aiScore} /><span className="text-xs text-muted-foreground">confidence {c.latest.aiConfidence}% ({c.latest.confidenceLabel}){c.latest.flagCount ? ` · ${c.latest.flagCount} flag${c.latest.flagCount === 1 ? "" : "s"}` : ""}</span></a>
-              : <span className="text-muted-foreground">Not assessed</span>}</TableCell>
-            <TableCell className="text-muted-foreground">{dayLabel(c.createdAt)}</TableCell>
+                <ScoreBadge score={c.latest.aiScore} /><span className="text-xs text-muted-foreground">confidence {c.latest.aiConfidence}% ({c.latest.confidenceLabel}) · {dayLabel(c.latest.createdAt)}</span></a>
+              : <span className="text-muted-foreground">Not checked yet</span>}</TableCell>
             <TableCell><div className="flex items-center justify-end gap-1">
-              <Button size="sm" variant="outline" disabled={busy !== "" || !!elsewhere} onClick={() => void assess(c)}>
-                {busy === c.id ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy === c.id ? (waited > 0 ? `Assessing… ${Math.floor(waited / 60)}:${String(waited % 60).padStart(2, "0")}` : "Assessing…") : c.latest ? "Re-assess" : "Assess"}</Button>
-              <Button size="sm" variant="outline" onClick={() => go(`improve/${c.id}`)} title="Keyword check, CV tips and interview preparation"><Lightbulb />Improve</Button>
-              <ConfirmButton confirmText="Delete?" onConfirm={async () => {
-                try { await api("DELETE", `/api/candidates/${c.id}`); await load(); jobsChanged(); notify("CV deleted"); } catch (err) { notify(errorText(err), true); }
-              }}>Delete</ConfirmButton>
+              <Button size="sm" variant="outline" disabled={!!st || starting !== ""} onClick={() => void assess(c)}>
+                {st || starting === c.id ? <Loader2 className="animate-spin" /> : <Sparkles />}
+                {st ? (st.status === "running" ? `Assessing… ${clock(st.seconds)}` : `Waiting (${st.position})`) : c.latest ? "Re-assess" : "Assess"}</Button>
+              <Button size="sm" variant="outline" onClick={() => go(`improve/${jobId}/${c.id}`)} title="Keyword check, CV tips and interview preparation"><Lightbulb />Improve</Button>
             </div></TableCell>
-          </TableRow>)}</TableBody>
+          </TableRow>; })}</TableBody>
         </Table></div>}
     </div>
   </Section>;

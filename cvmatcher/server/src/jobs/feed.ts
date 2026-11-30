@@ -1,6 +1,6 @@
 /**
  * The job feed: fetch new postings from the enabled job sites, then score the most promising ones
- * against every CV with the AI. Only matches with a score and a confidence of 75 or more are shown.
+ * against every CV with the AI. Matches from your minimum score and confidence (default 75 and 50) are shown.
  * Spending is capped: a daily limit of AI calls, and a posting is never scored twice for the same CV.
  */
 import crypto from "node:crypto";
@@ -13,7 +13,7 @@ import { matchPosting } from "./match.js";
 import { COUNTRY_NAMES, fetchArbeitnow, fetchFantastic, fetchRemotive, inCountries, type CountryCode, type JobFetch, type Posting } from "./sources.js";
 
 export const MIN_SCORE = 75;
-export const MIN_CONFIDENCE = 75;
+export const MIN_CONFIDENCE = 50;
 export const SOURCES = ["fantastic", "arbeitnow", "remotive"] as const;
 export type SourceName = (typeof SOURCES)[number];
 
@@ -30,6 +30,9 @@ export interface JobSettings {
   fantasticMaxJobs: number;
   fantasticBoards: boolean;
   fantasticKeySet: boolean;
+  /** shown in Matches from this score and AI confidence */
+  minScore: number;
+  minConfidence: number;
 }
 export interface RunSummary {
   at: number; finishedAt: number | null; terms: string[]; fetched: number; newPostings: number; scored: number; shown: number;
@@ -51,6 +54,8 @@ export function readJobSettings(db: DB): JobSettings {
     fantasticMaxJobs: Number(getSetting(db, "fantastic_max_jobs")?.value ?? 100),
     fantasticBoards: getSetting(db, "fantastic_boards")?.value === "1",
     fantasticKeySet: !!getSetting(db, "fantastic_key"),
+    minScore: Number(getSetting(db, "job_min_score")?.value ?? MIN_SCORE),
+    minConfidence: Number(getSetting(db, "job_min_confidence")?.value ?? MIN_CONFIDENCE),
   };
 }
 export function saveJobSettings(db: DB, s: Omit<JobSettings, "fantasticKeySet">): void {
@@ -64,6 +69,8 @@ export function saveJobSettings(db: DB, s: Omit<JobSettings, "fantasticKeySet">)
     setSetting(db, "job_auto", s.auto ? "1" : "0");
     setSetting(db, "fantastic_max_jobs", String(s.fantasticMaxJobs));
     setSetting(db, "fantastic_boards", s.fantasticBoards ? "1" : "0");
+    setSetting(db, "job_min_score", String(s.minScore));
+    setSetting(db, "job_min_confidence", String(s.minConfidence));
     // Adzuna and Jooble were removed in 1.6: forget their settings and saved keys
     for (const old of ["adzuna_app_id", "adzuna_app_key", "jooble_key", "job_country"]) deleteSetting(db, old);
   });
@@ -99,6 +106,26 @@ export function overlap(cvWords: Set<string>, text: string): number {
 
 let running = false;
 export const isRunning = () => running;
+/** While your own assessments or CV help wait for the AI, the feed pauses between postings. */
+let yieldTo: () => boolean = () => false;
+export const setFeedYield = (fn: () => boolean) => { yieldTo = fn; };
+const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+/** Search words a posting fits: all words of the search term are in its title or description. */
+export function termsFor(terms: string[], title: string, description: string): string[] {
+  const have = words(`${title} ${description}`);
+  const lowerTitle = title.toLowerCase();
+  return terms.filter((t) => {
+    const need = [...words(t)];
+    return need.length ? need.every((w) => have.has(w)) : lowerTitle.includes(t.trim().toLowerCase());
+  });
+}
+/** Your search words, or the titles of your jobs when you haven't set any. */
+export function searchTerms(db: DB): string[] {
+  const own = readJobSettings(db).keywords.split(",").map((k) => k.trim()).filter(Boolean);
+  const terms = own.length ? own : (db.prepare("SELECT title FROM jobs ORDER BY updated_at DESC LIMIT 5").all() as { title: string }[]).map((r) => r.title);
+  return [...new Set(terms.map((t) => t.slice(0, 80)))].slice(0, 5);
+}
 
 export interface FeedDeps { settingsKey: Buffer; aiFactory: AiFactory; fetcher: JobFetch; now?: () => number }
 
@@ -109,10 +136,8 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
   const s = readJobSettings(db);
   const summary: RunSummary = { at: now(), finishedAt: null, terms: [], fetched: 0, newPostings: 0, scored: 0, shown: 0, budgetLeft: 0, errors: [] };
   try {
-    const own = s.keywords.split(",").map((k) => k.trim()).filter(Boolean);
-    const fromJobs = (db.prepare("SELECT DISTINCT j.title FROM jobs j JOIN candidates c ON c.job_id = j.id ORDER BY j.updated_at DESC LIMIT 5").all() as { title: string }[]).map((r) => r.title);
-    summary.terms = [...new Set([...own, ...fromJobs].map((t) => t.slice(0, 80)))].slice(0, 5);
-    if (!summary.terms.length) throw new HttpError(400, "no_terms", "Add search words in the job feed settings, or upload CVs to a job first.");
+    summary.terms = searchTerms(db);
+    if (!summary.terms.length) throw new HttpError(400, "no_terms", "Add search words in the job feed settings, or add a job first.");
 
     // 1. fetch
     const found: Posting[] = [];
@@ -173,6 +198,7 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
       const best = rows.map((r) => ({ r, o: overlap(cvWords, `${r.title} ${r.description}`) })).filter((x) => x.o > 0).sort((a, b) => b.o - a.o).slice(0, s.perCv);
       for (const { r } of best) {
         if (!budget()) break outer;
+        for (let waited = 0; yieldTo() && waited < 6 * 3600e3; waited += 5000) await pause(5000);
         ai ??= deps.aiFactory(db);
         const posting: Posting = { source: r.source, externalId: r.external_id, title: r.title, company: r.company, location: r.location, url: r.url, description: r.description, postedAt: r.posted_at };
         try {
@@ -181,7 +207,7 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
           if (m.postingSuspicious) { flag.run(r.id); continue; }
           save.run(cv.id, r.id, m.result.score, m.result.confidence, JSON.stringify(m.result), ai.model, now());
           summary.scored++;
-          if (m.result.score >= MIN_SCORE && m.result.confidence >= MIN_CONFIDENCE) summary.shown++;
+          if (m.result.score >= s.minScore && m.result.confidence >= s.minConfidence) summary.shown++;
         } catch (e) {
           used++;
           summary.errors.push(e instanceof HttpError ? e.message : "The AI could not score a posting.");
@@ -192,7 +218,7 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
       }
     }
     summary.budgetLeft = budget();
-    if (!cvs.length) summary.errors.push("There are no CVs yet. Upload a CV to a job to get matches.");
+    if (!cvs.length) summary.errors.push("There are no CVs yet. Upload your CV on the CVs page to get matches.");
   } catch (e) {
     summary.errors.push(e instanceof HttpError ? e.message : "The job feed failed.");
     if (!(e instanceof HttpError)) logError("job_feed_failed", e);
@@ -206,20 +232,23 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
   return summary;
 }
 
-/** Matches worth showing, per CV (a posting can appear under several CVs). */
+/** Matches worth showing, per CV (a posting can appear under several CVs), with the search words each fits. */
 export function feedGroups(db: DB) {
-  const rows = db.prepare(`SELECT m.candidate_id, m.score, m.confidence, m.result_json, m.created_at, p.id AS posting_id, p.source, p.title, p.company, p.location, p.url, p.posted_at,
-      c.label, c.original_name AS file_name, j.title AS job_title
-    FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id JOIN candidates c ON c.id = m.candidate_id JOIN jobs j ON j.id = c.job_id
-    WHERE m.score >= ? AND m.confidence >= ? AND p.suspicious = 0 ORDER BY c.created_at DESC, m.score DESC, m.confidence DESC`).all(MIN_SCORE, MIN_CONFIDENCE) as Record<string, unknown>[];
-  const groups = new Map<string, { candidate: { id: string; label: string; fileName: string; jobTitle: string }; matches: unknown[] }>();
+  const s = readJobSettings(db);
+  const terms = searchTerms(db);
+  const rows = db.prepare(`SELECT m.candidate_id, m.score, m.confidence, m.result_json, m.created_at, p.id AS posting_id, p.source, p.title, p.company, p.location, p.url, p.posted_at, p.description,
+      c.label, c.original_name AS file_name
+    FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id JOIN candidates c ON c.id = m.candidate_id
+    WHERE m.score >= ? AND m.confidence >= ? AND p.suspicious = 0 ORDER BY c.created_at DESC, m.score DESC, m.confidence DESC`).all(s.minScore, s.minConfidence) as Record<string, unknown>[];
+  const groups = new Map<string, { candidate: { id: string; label: string; fileName: string }; matches: unknown[] }>();
   for (const r of rows) {
     const key = String(r.candidate_id);
-    if (!groups.has(key)) groups.set(key, { candidate: { id: key, label: String(r.label), fileName: String(r.file_name ?? ""), jobTitle: String(r.job_title) }, matches: [] });
+    if (!groups.has(key)) groups.set(key, { candidate: { id: key, label: String(r.label), fileName: String(r.file_name ?? "") }, matches: [] });
     const result = json<{ summary?: string; concerns?: string[]; criteria?: { text: string; ratingLabel: string; rating: number; mustHave: boolean; evidence: { quote: string; verified: boolean }[] }[] }>(String(r.result_json), {});
     groups.get(key)!.matches.push({
       postingId: r.posting_id, source: r.source, title: r.title, company: r.company, location: r.location, url: r.url, postedAt: r.posted_at,
       score: r.score, confidence: r.confidence, scoredAt: r.created_at, summary: result.summary ?? "", concerns: result.concerns ?? [],
+      terms: termsFor(terms, String(r.title), String(r.description ?? "")),
       requirements: (result.criteria ?? []).map((c) => ({ text: c.text, rating: c.rating, ratingLabel: c.ratingLabel, mustHave: c.mustHave, quotes: c.evidence.filter((e) => e.verified).map((e) => e.quote) })),
     });
   }
@@ -228,18 +257,21 @@ export function feedGroups(db: DB) {
 
 /** Every posting fetched in the last 14 days (newest first), with how each CV scored on it. */
 export function recentPostings(db: DB, now = Date.now()) {
-  const posts = db.prepare(`SELECT id, source, title, company, location, url, posted_at, fetched_at FROM job_postings
+  const s = readJobSettings(db);
+  const terms = searchTerms(db);
+  const posts = db.prepare(`SELECT id, source, title, company, location, url, posted_at, fetched_at, description FROM job_postings
     WHERE suspicious = 0 AND fetched_at >= ? ORDER BY COALESCE(posted_at, fetched_at) DESC LIMIT 200`).all(now - 14 * 86400e3) as Record<string, unknown>[];
   const scores = db.prepare(`SELECT m.posting_id, m.score, m.confidence, c.id AS candidate_id, c.label FROM posting_matches m JOIN candidates c ON c.id = m.candidate_id`).all() as Record<string, unknown>[];
   const byPosting = new Map<string, { candidateId: string; label: string; score: number; confidence: number; shown: boolean }[]>();
   for (const r of scores) {
     const list = byPosting.get(String(r.posting_id)) ?? [];
     const score = Number(r.score), confidence = Number(r.confidence);
-    list.push({ candidateId: String(r.candidate_id), label: String(r.label), score, confidence, shown: score >= MIN_SCORE && confidence >= MIN_CONFIDENCE });
+    list.push({ candidateId: String(r.candidate_id), label: String(r.label), score, confidence, shown: score >= s.minScore && confidence >= s.minConfidence });
     byPosting.set(String(r.posting_id), list);
   }
   return posts.map((p) => ({
     postingId: p.id, source: p.source, title: p.title, company: p.company, location: p.location, url: p.url, postedAt: p.posted_at, fetchedAt: p.fetched_at,
+    terms: termsFor(terms, String(p.title), String(p.description ?? "")),
     scores: (byPosting.get(String(p.id)) ?? []).sort((a, b) => b.score - a.score),
   }));
 }
@@ -248,7 +280,7 @@ export function recentPostings(db: DB, now = Date.now()) {
 export function scheduleJobFeed(getDb: () => DB | undefined, deps: FeedDeps): NodeJS.Timeout {
   const tick = () => {
     const db = getDb();
-    if (!db || running || !readJobSettings(db).auto) return;
+    if (!db || running || yieldTo() || !readJobSettings(db).auto) return;
     const last = lastRun(db);
     if (last && Date.now() - last.at < 23 * 3600e3) return;
     runFeed(db, deps).catch((e) => logError("job_feed_failed", e));

@@ -8,7 +8,8 @@ import { requirementLines } from "../cv/requirements.js";
 import { cvTips, interviewPrep, keywordCheck } from "../ai/improve.js";
 import { newId } from "../security/crypto.js";
 import { HttpError, badRequest, ctx, notFound } from "../security/http.js";
-import { logSecurityEvent } from "../security/log.js";
+import { logError, logSecurityEvent } from "../security/log.js";
+import { isRunning as isFeedRunning, setFeedYield } from "../jobs/feed.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { requireRecentAuth } from "../security/auth.js";
 import { cleanFileName, detectCvType, removeUpload, storeUpload, uploadPath, MAX_UPLOAD_BYTES } from "../security/uploads.js";
@@ -38,7 +39,6 @@ interface JobRow {
 }
 interface CandidateRow {
   id: string;
-  job_id: string;
   label: string;
   original_name: string;
   stored_name: string;
@@ -108,8 +108,8 @@ function assessmentSummary(a: AssessmentRow | undefined) {
   };
 }
 
-function latestAssessment(db: DB, candidateId: string): AssessmentRow | undefined {
-  return db.prepare("SELECT * FROM assessments WHERE candidate_id = ? ORDER BY created_at DESC LIMIT 1").get(candidateId) as AssessmentRow | undefined;
+function latestAssessment(db: DB, candidateId: string, jobId: string): AssessmentRow | undefined {
+  return db.prepare("SELECT * FROM assessments WHERE candidate_id = ? AND job_id = ? ORDER BY created_at DESC LIMIT 1").get(candidateId, jobId) as AssessmentRow | undefined;
 }
 
 function decodeHeader(v: string | undefined, max: number): string {
@@ -119,16 +119,6 @@ function decodeHeader(v: string | undefined, max: number): string {
   } catch {
     throw badRequest("A request header was not valid.");
   }
-}
-
-/** Stored CV file names for a job's candidates, or for candidates older than a cutoff. */
-export function candidateFiles(db: DB, scope: { jobId: string } | { olderThan: number }): string[] {
-  const rows = (
-    "jobId" in scope
-      ? db.prepare("SELECT stored_name FROM candidates WHERE job_id = ?").all(scope.jobId)
-      : db.prepare("SELECT stored_name FROM candidates WHERE created_at < ?").all(scope.olderThan)
-  ) as { stored_name: string }[];
-  return rows.map((r) => r.stored_name);
 }
 
 export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiFactory): Router {
@@ -145,7 +135,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
       .prepare(
         `SELECT j.id, j.title, j.updated_at,
           (SELECT COUNT(*) FROM criteria c WHERE c.job_id = j.id) AS criteria_count,
-          (SELECT COUNT(*) FROM candidates c WHERE c.job_id = j.id) AS candidate_count
+          (SELECT COUNT(DISTINCT a.candidate_id) FROM assessments a WHERE a.job_id = j.id) AS candidate_count
          FROM jobs j ORDER BY j.updated_at DESC LIMIT ? OFFSET ?`,
       )
       .all(limit, offset) as { id: string; title: string; updated_at: number; criteria_count: number; candidate_count: number }[];
@@ -188,15 +178,9 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   r.delete("/jobs/:jobId", (req, res) => {
     const db = getDb();
     const job = getJob(db, idParam(req, "jobId"));
-    // Rows first (in a transaction), then files: a crash leaves at worst an orphan file, never a row without its file.
-    const files = tx(db, () => {
-      const names = candidateFiles(db, { jobId: job.id });
-      db.prepare("DELETE FROM jobs WHERE id = ?").run(job.id);
-      return names;
-    });
-    for (const f of files) removeUpload(dataDir, f);
-    const count = files.length;
-    logSecurityEvent(db, "delete", ctx(req, res), { what: "job", jobId: job.id, candidates: count });
+    // its criteria, assessments and CV help go with it; the CVs themselves stay in your library
+    db.prepare("DELETE FROM jobs WHERE id = ?").run(job.id);
+    logSecurityEvent(db, "delete", ctx(req, res), { what: "job", jobId: job.id });
     res.json({ ok: true });
   });
 
@@ -208,50 +192,36 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     res.json({ suggestions, note: "AI suggestions. Review and edit them before saving.", jobId: job.id });
   });
 
-  // ---- Candidates
+  // ---- Your CVs: one library, every job is checked against every CV
 
-  // Background assessments with a local model (Ollama), by candidate id. Kept in memory: the page
-  // asks for their state, also after you leave and come back.
-  const localRuns = new Map<string, { status: "running" | "done" | "failed"; id?: string; error?: string; startedAt: number; label: string; jobId: string }>();
-  // CV tips and interview preparation with a local model, by `${candidateId}:${kind}`.
-  const helpRuns = new Map<string, { status: "running" | "done" | "failed"; error?: string; startedAt: number; label: string; jobId: string }>();
-  const runningLocal = () => {
-    for (const [candidateId, run] of localRuns) if (run.status === "running") return { candidateId, jobId: run.jobId, label: run.label, seconds: Math.round((Date.now() - run.startedAt) / 1000) };
-    for (const [key, run] of helpRuns) if (run.status === "running") return { candidateId: key.split(":")[0]!, jobId: run.jobId, label: run.label, seconds: Math.round((Date.now() - run.startedAt) / 1000) };
-    return null;
-  };
+  const CV_HEADER_HINT = "Give the CV a name of 1-120 characters (e.g. My CV 2026).";
 
-  r.get("/jobs/:jobId/candidates", (req, res) => {
+  r.get("/candidates", (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
-    const { limit, offset } = pagination(req);
-    const rows = db
-      .prepare("SELECT id, label, original_name, file_type, created_at FROM candidates WHERE job_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?")
-      .all(job.id, limit, offset) as { id: string; label: string; original_name: string; file_type: string; created_at: number }[];
-    const total = (db.prepare("SELECT COUNT(*) AS n FROM candidates WHERE job_id = ?").get(job.id) as { n: number }).n;
+    const rows = db.prepare("SELECT id, label, original_name, file_type, text_truncated, created_at FROM candidates ORDER BY created_at DESC LIMIT 200").all() as
+      { id: string; label: string; original_name: string; file_type: string; text_truncated: number; created_at: number }[];
+    const best = db.prepare(`SELECT a.ai_score, a.job_id, j.title FROM assessments a JOIN jobs j ON j.id = a.job_id
+      WHERE a.candidate_id = ? AND a.created_at = (SELECT MAX(b.created_at) FROM assessments b WHERE b.candidate_id = a.candidate_id AND b.job_id = a.job_id)
+      ORDER BY a.ai_score DESC`);
     res.json({
-      total,
-      localBusy: runningLocal(),
-      candidates: rows.map((c) => ({
-        id: c.id,
-        label: c.label,
-        fileName: c.original_name,
-        fileType: c.file_type,
-        createdAt: c.created_at,
-        latest: assessmentSummary(latestAssessment(db, c.id)),
-      })),
+      cvs: rows.map((c) => {
+        const scores = best.all(c.id) as { ai_score: number; job_id: string; title: string }[];
+        return {
+          id: c.id, label: c.label, fileName: c.original_name, fileType: c.file_type, truncated: c.text_truncated === 1, createdAt: c.created_at,
+          jobsAssessed: scores.length, best: scores[0] ? { score: scores[0].ai_score, jobId: scores[0].job_id, jobTitle: scores[0].title } : null,
+        };
+      }),
     });
   });
 
-  r.post("/jobs/:jobId/candidates", uploadLimit, async (req, res) => {
+  r.post("/candidates", uploadLimit, async (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
     if (!Buffer.isBuffer(req.body)) throw new HttpError(415, "unsupported_type", "Send the CV file as application/octet-stream.");
     const buf = req.body as Buffer;
     if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) throw new HttpError(413, "too_large", "The upload is empty or too large.");
     const originalName = cleanFileName(decodeHeader(req.get("x-file-name"), 300));
     const label = decodeHeader(req.get("x-candidate-label"), 300).trim();
-    if (label.length < 1 || label.length > 120) throw badRequest("Give the candidate a label of 1-120 characters (a name or reference).");
+    if (label.length < 1 || label.length > 120) throw badRequest(CV_HEADER_HINT);
     let type;
     try {
       type = detectCvType(buf);
@@ -260,12 +230,14 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
       throw err;
     }
     const { text, truncated } = await extractCvText(buf, type);
+    const same = db.prepare("SELECT label FROM candidates WHERE cv_text = ?").get(text) as { label: string } | undefined;
+    if (same) throw new HttpError(409, "conflict", `This CV is already in your list as "${same.label}".`);
     const stored = storeUpload(dataDir, buf);
     const id = newId();
     try {
       db.prepare(
-        "INSERT INTO candidates (id, job_id, label, original_name, stored_name, file_type, file_size, cv_text, text_truncated, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      ).run(id, job.id, label, originalName, stored, type, buf.length, text, truncated ? 1 : 0, Date.now());
+        "INSERT INTO candidates (id, label, original_name, stored_name, file_type, file_size, cv_text, text_truncated, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).run(id, label, originalName, stored, type, buf.length, text, truncated ? 1 : 0, Date.now());
     } catch (err) {
       removeUpload(dataDir, stored);
       throw err;
@@ -273,41 +245,29 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     res.status(201).json({ id, fileType: type, textChars: text.length, truncated });
   });
 
-  // CVs already uploaded to other jobs, to add them to this one without uploading again.
-  r.get("/jobs/:jobId/other-cvs", (req, res) => {
+  r.patch("/candidates/:candidateId", (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
-    const here = new Set((db.prepare("SELECT cv_text FROM candidates WHERE job_id = ?").all(job.id) as { cv_text: string }[]).map((c) => c.cv_text));
-    const rows = db.prepare(`SELECT c.id, c.label, c.original_name, c.created_at, c.cv_text, j.title AS job_title FROM candidates c JOIN jobs j ON j.id = c.job_id
-      WHERE c.job_id <> ? ORDER BY c.created_at DESC LIMIT 500`).all(job.id) as { id: string; label: string; original_name: string; created_at: number; cv_text: string; job_title: string }[];
-    const seen = new Set<string>();
-    const cvs = rows.filter((r) => !here.has(r.cv_text) && !seen.has(r.cv_text) && seen.add(r.cv_text))
-      .map((r) => ({ id: r.id, label: r.label, fileName: r.original_name, jobTitle: r.job_title, createdAt: r.created_at }));
-    res.json({ cvs });
+    const c = getCandidate(db, idParam(req, "candidateId"));
+    const { label } = parseBody(z.object({ label: z.string().trim().min(1).max(120) }).strict(), req.body);
+    db.prepare("UPDATE candidates SET label = ? WHERE id = ?").run(label, c.id);
+    res.json({ ok: true });
   });
 
-  // Adds a CV from another job: its own copy of the file, so deleting one never affects the other.
-  // The original upload date is kept, so automatic deletion of old CVs still counts from the upload.
-  r.post("/jobs/:jobId/candidates/from", uploadLimit, (req, res) => {
+  /** Every CV with its latest assessment for this job. */
+  r.get("/jobs/:jobId/candidates", (req, res) => {
     const db = getDb();
     const job = getJob(db, idParam(req, "jobId"));
-    const { candidateId } = parseBody(z.object({ candidateId: z.string().regex(/^[0-9a-f-]{8,64}$/) }).strict(), req.body);
-    const src = getCandidate(db, candidateId);
-    if (src.job_id === job.id) throw badRequest("This CV is already in this job.");
-    const exists = db.prepare("SELECT 1 FROM candidates WHERE job_id = ? AND cv_text = ?").get(job.id, src.cv_text);
-    if (exists) throw new HttpError(409, "conflict", "This CV is already in this job.");
-    const stored = storeUpload(dataDir, fs.readFileSync(uploadPath(dataDir, src.stored_name)));
-    const id = newId();
-    try {
-      db.prepare(
-        "INSERT INTO candidates (id, job_id, label, original_name, stored_name, file_type, file_size, cv_text, text_truncated, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      ).run(id, job.id, src.label, src.original_name, stored, src.file_type, src.file_size, src.cv_text, src.text_truncated, src.created_at);
-    } catch (err) {
-      removeUpload(dataDir, stored);
-      throw err;
-    }
-    logSecurityEvent(db, "cv_copied", ctx(req, res), { candidateId: id, fromCandidateId: src.id, jobId: job.id });
-    res.status(201).json({ id });
+    const rows = db.prepare("SELECT id, label, original_name, file_type, created_at FROM candidates ORDER BY created_at DESC LIMIT 200").all() as
+      { id: string; label: string; original_name: string; file_type: string; created_at: number }[];
+    res.json({
+      total: rows.length,
+      candidates: rows.map((c) => ({
+        id: c.id, label: c.label, fileName: c.original_name, fileType: c.file_type, createdAt: c.created_at,
+        latest: assessmentSummary(latestAssessment(db, c.id, job.id)),
+      })),
+      work: workFor(job.id),
+      busy: busyNow(),
+    });
   });
 
   // A job description or requirements list as a file: its text fills the posting, its bullet points
@@ -335,7 +295,6 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const assessments = (db.prepare("SELECT * FROM assessments WHERE candidate_id = ? ORDER BY created_at DESC LIMIT 50").all(c.id) as unknown as AssessmentRow[]).map(assessmentSummary);
     res.json({
       id: c.id,
-      jobId: c.job_id,
       label: c.label,
       fileName: c.original_name,
       fileType: c.file_type,
@@ -372,45 +331,112 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     res.json({ ok: true });
   });
 
-  // ---- Assessments
+  // ---- Assessments, CV tips and interview preparation: the work queue
 
-  // A local model (Ollama on the server's CPU) can need minutes: longer than browsers and proxies wait
-  // for one request. Those assessments run in the background, one at a time, and the page asks
-  // GET /candidates/:id/assess-status until it's done.
-  const assess = async (db: DB, ai: ReturnType<AiFactory>, c: ReturnType<typeof getCandidate>, log: ReturnType<typeof ctx>) => {
-    const criteria = getCriteria(db, c.job_id);
+  // Assessing one CV with a cloud model answers right away. Everything else (a local model, which can
+  // need minutes on a CPU, and "assess all CVs") runs in the background, one item at a time, and the
+  // page asks GET /jobs/:id/candidates for its state, also after you leave and come back.
+  type WorkKind = "assess" | "tips" | "interview";
+  interface Work { kind: WorkKind; jobId: string; cvId: string; label: string; status: "queued" | "running" | "done" | "failed"; id?: string; error?: string; queuedAt: number; startedAt?: number; finishedAt?: number }
+  const work = new Map<string, Work>();
+  const queue: string[] = [];
+  let working = false;
+  const keyOf = (kind: WorkKind, jobId: string, cvId: string) => `${kind}:${jobId}:${cvId}`;
+  const workFor = (jobId: string) =>
+    [...work.values()].filter((w) => w.jobId === jobId).map((w) => ({
+      kind: w.kind, cvId: w.cvId, status: w.status, id: w.id ?? null, error: w.error ?? null,
+      seconds: w.startedAt ? Math.round(((w.finishedAt ?? Date.now()) - w.startedAt) / 1000) : 0,
+      position: w.status === "queued" ? queue.indexOf(keyOf(w.kind, w.jobId, w.cvId)) + 1 : 0,
+    }));
+  /** What the AI works on now, for the "busy" notice: queue or job feed. */
+  const busyNow = () => {
+    const running = [...work.values()].find((w) => w.status === "running");
+    if (running) return { what: running.kind, label: running.label, jobId: running.jobId, cvId: running.cvId, queued: queue.length, seconds: Math.round((Date.now() - (running.startedAt ?? Date.now())) / 1000) };
+    if (isFeedRunning()) return { what: "feed" as const, label: "", jobId: "", cvId: "", queued: queue.length, seconds: 0 };
+    return null;
+  };
+  setFeedYield(() => working || queue.length > 0);
+
+  const assess = async (db: DB, ai: ReturnType<AiFactory>, c: CandidateRow, jobId: string, log: ReturnType<typeof ctx>) => {
+    const criteria = getCriteria(db, jobId);
+    if (!criteria.length) throw badRequest("This job has no saved criteria yet.");
     const result = await runAssessment(ai, criteria, c.cv_text, c.text_truncated === 1);
     const id = newId();
     db.prepare(
       `INSERT INTO assessments (id, candidate_id, job_id, created_at, model, criteria_snapshot, result_json, ai_score, ai_confidence, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ai_draft')`,
-    ).run(id, c.id, c.job_id, Date.now(), ai.model, JSON.stringify(criteria), JSON.stringify(result), result.score, result.confidence);
-    logSecurityEvent(db, "ai_assessment", log, { assessmentId: id, candidateId: c.id, model: ai.model, criteria: criteria.length, score: result.score, ...result.diagnostics });
+    ).run(id, c.id, jobId, Date.now(), ai.model, JSON.stringify(criteria), JSON.stringify(result), result.score, result.confidence);
+    logSecurityEvent(db, "ai_assessment", log, { assessmentId: id, candidateId: c.id, jobId, model: ai.model, criteria: criteria.length, score: result.score, ...result.diagnostics });
     if (result.confidenceBreakdown.injectionCap) logSecurityEvent(db, "ai_injection_suspected", log, { assessmentId: id, candidateId: c.id });
     return id;
   };
 
-  r.post("/candidates/:candidateId/assess", aiLimit, async (req, res) => {
+  const runNext = async (log: ReturnType<typeof ctx>) => {
+    if (working) return;
+    working = true;
+    try {
+      for (let key = queue.shift(); key; key = queue.shift()) {
+        const w = work.get(key);
+        if (!w || w.status !== "queued") continue;
+        w.status = "running"; w.startedAt = Date.now();
+        try {
+          const db = getDb();
+          const c = getCandidate(db, w.cvId);
+          const ai = aiFactory(db);
+          if (w.kind === "assess") w.id = await assess(db, ai, c, w.jobId, log);
+          else await makeHelp(db, ai, c, w.jobId, w.kind, log);
+          w.status = "done";
+        } catch (e) {
+          w.status = "failed";
+          w.error = e instanceof HttpError ? e.message : "The AI could not finish. Please try again.";
+          if (!(e instanceof HttpError)) logError("work_failed", e);
+        } finally {
+          w.finishedAt = Date.now();
+        }
+      }
+    } finally {
+      working = false;
+      // forget finished items after an hour
+      for (const [k, w] of work) if (w.finishedAt && Date.now() - w.finishedAt > 3600e3) work.delete(k);
+    }
+  };
+  /** Adds work to the queue (unless it's already waiting or running) and starts the queue. */
+  const enqueue = (kind: WorkKind, jobId: string, c: CandidateRow, log: ReturnType<typeof ctx>): boolean => {
+    const key = keyOf(kind, jobId, c.id);
+    const cur = work.get(key);
+    if (cur && (cur.status === "queued" || cur.status === "running")) return false;
+    if (queue.length >= 200) throw new HttpError(429, "queue_full", "There is already a lot of work waiting. Try again later.");
+    work.set(key, { kind, jobId, cvId: c.id, label: c.label, status: "queued", queuedAt: Date.now() });
+    queue.push(key);
+    void runNext(log);
+    return true;
+  };
+
+  r.post("/jobs/:jobId/candidates/:candidateId/assess", aiLimit, async (req, res) => {
     const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
     const c = getCandidate(db, idParam(req, "candidateId"));
+    if (!getCriteria(db, job.id).length) throw badRequest("This job has no saved criteria yet.");
     const ai = aiFactory(db);
-    if (!ai.local) return res.status(201).json({ id: await assess(db, ai, c, ctx(req, res)) });
-    const busy = runningLocal();
-    if (busy) throw new HttpError(409, "conflict", busy.candidateId === c.id ? "This CV is already being assessed. The result opens when it's done." : `The local model is still busy with "${busy.label}". Try again when it's done.`);
-    const run: { status: "running" | "done" | "failed"; id?: string; error?: string; startedAt: number; label: string; jobId: string } = { status: "running", startedAt: Date.now(), label: c.label, jobId: c.job_id };
-    localRuns.set(c.id, run);
-    const log = ctx(req, res);
-    assess(db, ai, c, log).then(
-      (id) => { run.status = "done"; run.id = id; },
-      (e) => { run.status = "failed"; run.error = e instanceof HttpError ? e.message : "The assessment failed."; },
-    );
+    if (!ai.local && !working && !queue.length) return res.status(201).json({ id: await assess(db, ai, c, job.id, ctx(req, res)) });
+    enqueue("assess", job.id, c, ctx(req, res));
     res.status(202).json({ pending: true });
   });
 
-  r.get("/candidates/:candidateId/assess-status", (req, res) => {
-    const c = getCandidate(getDb(), idParam(req, "candidateId"));
-    const run = localRuns.get(c.id);
-    res.json(run ? { status: run.status, id: run.id ?? null, error: run.error ?? null, seconds: Math.round((Date.now() - run.startedAt) / 1000) } : { status: "none" });
+  /** Checks every CV against this job, one after another in the background. */
+  r.post("/jobs/:jobId/assess-all", aiLimit, (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    if (!getCriteria(db, job.id).length) throw badRequest("This job has no saved criteria yet.");
+    const { onlyNew } = parseBody(z.object({ onlyNew: z.boolean().default(false) }).strict(), req.body ?? {});
+    const cvs = db.prepare("SELECT * FROM candidates ORDER BY created_at DESC LIMIT 200").all() as unknown as CandidateRow[];
+    const log = ctx(req, res);
+    let queued = 0;
+    for (const c of cvs) {
+      if (onlyNew && latestAssessment(db, c.id, job.id)) continue;
+      if (enqueue("assess", job.id, c, log)) queued++;
+    }
+    res.status(202).json({ queued });
   });
 
   r.get("/assessments/:assessmentId", (req, res) => {
@@ -446,7 +472,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     res.json({ ok: true, score: next.score });
   });
 
-  // ---- Improve: keyword check (no AI), CV tips and interview preparation (AI), for your own CV
+  // ---- Improve: keyword check (no AI), CV tips and interview preparation (AI), for your own CV and one job
 
   const KINDS = ["tips", "interview"] as const;
   type Kind = (typeof KINDS)[number];
@@ -455,70 +481,61 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     return v as Kind;
   };
   /** Requirements the latest assessment didn't find clearly in the CV (rating below 3). */
-  const weakIds = (db: DB, candidateId: string): string[] => {
-    const a = latestAssessment(db, candidateId);
+  const weakIds = (db: DB, candidateId: string, jobId: string): string[] => {
+    const a = latestAssessment(db, candidateId, jobId);
     if (!a) return [];
     const result = JSON.parse(a.result_json) as AssessmentResult;
     return result.criteria.filter((c) => c.rating < 3).map((c) => c.id);
   };
-  const insights = (db: DB, candidateId: string) => {
-    const rows = db.prepare("SELECT kind, created_at, model, result_json FROM cv_insights WHERE candidate_id = ?").all(candidateId) as { kind: Kind; created_at: number; model: string; result_json: string }[];
+  const insights = (db: DB, candidateId: string, jobId: string) => {
+    const rows = db.prepare("SELECT kind, created_at, model, result_json FROM cv_insights WHERE candidate_id = ? AND job_id = ?").all(candidateId, jobId) as { kind: Kind; created_at: number; model: string; result_json: string }[];
     const out: Record<string, unknown> = { tips: null, interview: null };
     for (const row of rows) out[row.kind] = { createdAt: row.created_at, model: row.model, result: JSON.parse(row.result_json) };
     return out;
   };
-  const makeHelp = async (db: DB, ai: ReturnType<AiFactory>, c: CandidateRow, kind: Kind, log: ReturnType<typeof ctx>) => {
-    const job = getJob(db, c.job_id);
+  async function makeHelp(db: DB, ai: ReturnType<AiFactory>, c: CandidateRow, jobId: string, kind: Kind, log: ReturnType<typeof ctx>) {
+    const job = getJob(db, jobId);
     const criteria = getCriteria(db, job.id);
-    const weak = weakIds(db, c.id);
+    const weak = weakIds(db, c.id, job.id);
     const result = kind === "tips" ? await cvTips(ai, criteria, job.posting_text, c.cv_text, weak) : await interviewPrep(ai, criteria, job.posting_text, c.cv_text, weak);
     db.prepare(
-      `INSERT INTO cv_insights (candidate_id, kind, created_at, model, result_json) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (candidate_id, kind) DO UPDATE SET created_at = excluded.created_at, model = excluded.model, result_json = excluded.result_json`,
-    ).run(c.id, kind, Date.now(), ai.model, JSON.stringify(result));
-    logSecurityEvent(db, "cv_help", log, { candidateId: c.id, kind, model: ai.model });
-  };
+      `INSERT INTO cv_insights (candidate_id, job_id, kind, created_at, model, result_json) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (candidate_id, job_id, kind) DO UPDATE SET created_at = excluded.created_at, model = excluded.model, result_json = excluded.result_json`,
+    ).run(c.id, job.id, kind, Date.now(), ai.model, JSON.stringify(result));
+    logSecurityEvent(db, "cv_help", log, { candidateId: c.id, jobId: job.id, kind, model: ai.model });
+  }
 
-  r.get("/candidates/:candidateId/improve", (req, res) => {
+  r.get("/jobs/:jobId/candidates/:candidateId/improve", (req, res) => {
     const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
     const c = getCandidate(db, idParam(req, "candidateId"));
-    const job = getJob(db, c.job_id);
     const criteria = getCriteria(db, job.id);
-    const latest = latestAssessment(db, c.id);
+    const mine = workFor(job.id).filter((w) => w.cvId === c.id);
     const status: Record<string, unknown> = {};
-    for (const k of KINDS) {
-      const run = helpRuns.get(`${c.id}:${k}`);
-      status[k] = run ? { status: run.status, error: run.error ?? null, seconds: Math.round((Date.now() - run.startedAt) / 1000) } : { status: "none" };
-    }
+    for (const k of KINDS) status[k] = mine.find((w) => w.kind === k) ?? { status: "none" };
     res.json({
       candidate: { id: c.id, label: c.label, fileName: c.original_name },
       job: { id: job.id, title: job.title },
       keywords: keywordCheck(job.posting_text, criteria, c.cv_text),
-      latest: assessmentSummary(latest),
-      insights: insights(db, c.id),
+      latest: assessmentSummary(latestAssessment(db, c.id, job.id)),
+      insights: insights(db, c.id, job.id),
       status,
-      localBusy: runningLocal(),
+      busy: busyNow(),
     });
   });
 
-  r.post("/candidates/:candidateId/improve/:kind", aiLimit, async (req, res) => {
+  r.post("/jobs/:jobId/candidates/:candidateId/improve/:kind", aiLimit, async (req, res) => {
     const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
     const c = getCandidate(db, idParam(req, "candidateId"));
     const kind = kindParam(req.params.kind);
     const ai = aiFactory(db);
     const log = ctx(req, res);
-    if (!ai.local) {
-      await makeHelp(db, ai, c, kind, log);
+    if (!ai.local && !working && !queue.length) {
+      await makeHelp(db, ai, c, job.id, kind, log);
       return res.status(201).json({ ok: true });
     }
-    const busy = runningLocal();
-    if (busy) throw new HttpError(409, "conflict", `The local model is still busy with "${busy.label}". Try again when it's done.`);
-    const run: { status: "running" | "done" | "failed"; error?: string; startedAt: number; label: string; jobId: string } = { status: "running", startedAt: Date.now(), label: c.label, jobId: c.job_id };
-    helpRuns.set(`${c.id}:${kind}`, run);
-    makeHelp(db, ai, c, kind, log).then(
-      () => { run.status = "done"; },
-      (e) => { run.status = "failed"; run.error = e instanceof HttpError ? e.message : "The AI could not finish. Please try again."; },
-    );
+    enqueue(kind, job.id, c, log);
     res.status(202).json({ pending: true });
   });
 
