@@ -1,10 +1,11 @@
-/** Jobs sidebar (next to the rail, like MyFinances' accounts sidebar): your number of CVs on top, then
- *  every job with how many CVs were checked against it. Opens as a drawer on a phone. */
+/** Selected jobs sidebar (next to the rail, like MyFinances' accounts sidebar): your number of CVs on top,
+ *  then every selected job with your best CV's score (coloured) and where it came from. Opens as a drawer on a phone. */
 import { BriefcaseBusiness, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useNav } from "@/lib/router";
 import { cn } from "@/lib/utils";
+import { ScoreBadge } from "@/components/cv";
 
 export interface JobItem {
   id: string; title: string; updatedAt: number; criteriaCount: number; candidateCount: number; source: string; company: string; location: string; url: string; fromFeed: boolean;
@@ -40,8 +41,8 @@ export function JobsSidebar({ onNavigate }: { onNavigate?: () => void }) {
           className={cn("flex items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-secondary/60", view === "job" && id === j.id && "bg-secondary/60")}>
           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,#1570ef_12%,transparent)] text-[#1570ef]"><BriefcaseBusiness className="size-4" /></span>
           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{j.title}</span>
-            <span className="block truncate text-xs text-muted-foreground">{j.criteriaCount} criteria</span></span>
-          <span className="text-sm font-medium tabular-nums" title="CVs checked against this job">{j.candidateCount}</span>
+            <span className="block truncate text-xs text-muted-foreground">{j.fromFeed ? "From the job feed" : "Added by you"}</span></span>
+          {j.best ? <ScoreBadge score={j.best.score} className="shrink-0" /> : <span className="shrink-0 text-xs text-muted-foreground" title="No CV checked against this job yet">–</span>}
         </button>)}
         {!jobs.length && <p className="px-2 text-sm text-muted-foreground">None yet. Add a job from the job feed, or one you found yourself.</p>}
       </div>

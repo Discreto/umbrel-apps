@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0 (2026-11-30)
+
+- Desktop layout: html/body/#root pinned to the window height with overflow hidden (≥ 64rem), so only
+  the content area scrolls, also where svh is computed shorter than the window.
+- Sidebar: best CV score badge and origin (job feed / added by you) per selected job.
+- Job feed: Matches tab removed; All postings sortable by best CV score (kept in localStorage).
+
 ## 1.10.0 (2026-11-30)
 
 - POST /api/jobs/from-posting {postingId}: creates a selected job from a job feed posting (text,

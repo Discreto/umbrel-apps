@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.11.0", date: "2026-11-30", title: "One scrollbar, and the job feed sorted by CV score",
+    summary: "The menu stays still with a single scrollbar, the side panel shows each selected job's score, and the job feed lists all postings, sortable by the best CV match.",
+    items: [
+      "One scrollbar: on a computer only the content scrolls; the menu and side panel stay where they are.",
+      "Side panel: each selected job shows your best CV's score in colour and whether you added it yourself or from the job feed.",
+      "Job feed: the Matches tab is gone. All postings can be ordered by the best CV match score, and the order is remembered.",
+    ],
+  },
+  {
     version: "1.10.0", date: "2026-11-30", title: "Move job feed jobs to Selected jobs",
     summary: "Other opportunities is now Selected jobs: add any posting from the job feed to it, also ones that aren't a match, and see them as cards like the overview.",
     items: [

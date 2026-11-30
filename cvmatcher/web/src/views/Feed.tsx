@@ -1,13 +1,12 @@
-/** Job feed: postings from job sites that match one of your CVs from your minimum score and
- *  confidence, listed per CV (a posting can show up under several CVs), filterable by search word. */
-import { BookmarkCheck, BookmarkPlus, ChevronDown, ExternalLink, Loader2, Radar, RefreshCw, Settings2 } from "lucide-react";
+/** Job feed: every posting fetched from the job sites with how each CV scored on it, filterable by search
+ *  word and sortable by the best CV score; any posting can be moved to your selected jobs. */
+import { BookmarkCheck, BookmarkPlus, Loader2, Radar, RefreshCw, Settings2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Rating, ScoreBadge } from "@/components/cv";
+import { ScoreBadge } from "@/components/cv";
 import { api, errorText } from "@/lib/api";
 import { dayLabel } from "@/lib/format";
 import { useNav } from "@/lib/router";
@@ -15,12 +14,11 @@ import { notify } from "@/lib/toast";
 import { jobsChanged } from "@/components/jobs-sidebar";
 
 export interface JobSettings { sources: Record<"fantastic" | "arbeitnow" | "remotive", boolean>; keywords: string; location: string; countries: string[]; dailyBudget: number; perCv: number; auto: boolean; fantasticMaxJobs: number; fantasticBoards: boolean; fantasticKeySet: boolean; minScore: number; minConfidence: number }
-interface Match { postingId: string; source: string; title: string; company: string; location: string; url: string; postedAt: number | null; score: number; confidence: number; summary: string; concerns: string[]; terms: string[]; selectedJobId: string | null; requirements: { text: string; rating: number; ratingLabel: string; mustHave: boolean; quotes: string[] }[] }
 interface FeedData {
   ai: { provider: "anthropic" | "ollama"; model: string } | null;
   settings: JobSettings; running: boolean; aiUsedToday: number; terms: string[];
   lastRun: { at: number; finishedAt: number | null; terms: string[]; fetched: number; newPostings: number; scored: number; shown: number; budgetLeft: number; errors: string[] } | null;
-  groups: { candidate: { id: string; label: string; fileName: string }; matches: Match[] }[];
+  groups: unknown[];
   postings: { postingId: string; source: string; title: string; company: string; location: string; url: string; postedAt: number | null; fetchedAt: number; terms: string[]; selectedJobId: string | null;
     scores: { candidateId: string; label: string; score: number; confidence: number; shown: boolean }[] }[];
 }
@@ -46,7 +44,8 @@ export default function Feed() {
   const { go } = useNav();
   const [data, setData] = useState<FeedData | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"matches" | "all">("matches");
+  const [sort, setSort] = useState<"newest" | "score">(() => { try { return localStorage.getItem("cvmatcher.feedSort") === "score" ? "score" : "newest"; } catch { return "newest"; } });
+  const sortBy = (v: "newest" | "score") => { setSort(v); try { localStorage.setItem("cvmatcher.feedSort", v); } catch { /* not kept */ } };
   const [term, setTerm] = useState("");
   const load = useCallback(async () => { try { setData(await api<FeedData>("GET", "/api/jobfeed")); setError(""); } catch (e) { setError(errorText(e)); } }, []);
   useEffect(() => { void load(); }, [load]);
@@ -61,12 +60,13 @@ export default function Feed() {
   const sources = Object.entries(data.settings.sources).filter(([, on]) => on).map(([k]) => SOURCE_NAMES[k]).join(", ") || "none";
   const { minScore, minConfidence } = data.settings;
   const fits = (terms: string[]) => !term || terms.includes(term);
-  const groups = data.groups.map((g) => ({ ...g, matches: g.matches.filter((m) => fits(m.terms)) })).filter((g) => g.matches.length);
+  const best = (p: FeedData["postings"][number]) => (p.scores.length ? Math.max(...p.scores.map((x) => x.score)) : -1);
   const postings = data.postings.filter((p) => fits(p.terms));
-  const total = groups.reduce((a, g) => a + g.matches.length, 0);
+  if (sort === "score") postings.sort((a, b) => best(b) - best(a) || (b.postedAt ?? b.fetchedAt) - (a.postedAt ?? a.fetchedAt));
+  const scored = postings.filter((p) => p.scores.length);
 
   return <>
-    <PageHeader title="Job feed" description={`New postings from job sites that match one of your CVs with a score of ${minScore} or more and ${minConfidence}% AI confidence or more (change both in Settings → Job feed).`}
+    <PageHeader title="Job feed" description="Postings from the job sites, with how well each of your CVs fits. Add the ones you like to your selected jobs."
       action={<>
         <Button variant="outline" onClick={() => go("settings")}><Settings2 />Feed settings</Button>
         <Button onClick={() => void run()} disabled={data.running}>{data.running ? <Loader2 className="animate-spin" /> : <RefreshCw />}{data.running ? "Looking…" : "Look for new jobs"}</Button>
@@ -79,69 +79,32 @@ export default function Feed() {
         At most {data.settings.dailyBudget} AI check{data.settings.dailyBudget === 1 ? "" : "s"} a day ({data.aiUsedToday} used today).</Notice>
       {l && l.errors.length > 0 && <Notice tone="warn" title="Last run">{l.errors.join(" ")}</Notice>}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Matches" value={total} hint={`across ${groups.length} CV${groups.length === 1 ? "" : "s"}${term ? ` for “${term}”` : ""}`} />
+        <Stat label="Postings" value={postings.length} hint={`${scored.length} scored against your CVs${term ? ` for “${term}”` : ""}`} />
         <Stat label="Last run" value={l?.finishedAt ? dayLabel(l.finishedAt) : data.running ? "Running" : "Never"} valueClass="text-xl @[250px]/card:text-xl"
           hint={l ? `${l.newPostings} new postings, ${l.scored} scored` : "Press Look for new jobs"} />
         <Stat label="Sources" value={sources} valueClass="text-base leading-snug @[250px]/card:text-base" hint={l?.terms.length ? `Searching: ${l.terms.join(", ")}` : data.settings.auto ? "Checked every day" : "Checked when you ask"} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <div className="segmented" role="tablist">
-          <button type="button" aria-pressed={tab === "matches"} onClick={() => setTab("matches")}>Matches ({total})</button>
-          <button type="button" aria-pressed={tab === "all"} onClick={() => setTab("all")}>All postings ({postings.length})</button>
-        </div>
+        <NativeSelect value={sort} onChange={(e) => sortBy(e.target.value === "score" ? "score" : "newest")} aria-label="Order postings">
+          <NativeSelectOption value="newest">Newest first</NativeSelectOption>
+          <NativeSelectOption value="score">Best CV match first</NativeSelectOption>
+        </NativeSelect>
         {data.terms.length > 0 && <NativeSelect value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Filter by search word">
           <NativeSelectOption value="">All search words</NativeSelectOption>
           {data.terms.map((t) => <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>)}
         </NativeSelect>}
       </div>
-      {tab === "all" && <AllPostings data={data} postings={postings} onChange={load} />}
-      {tab === "matches" && !groups.length && <Section title={term ? `No matches for “${term}”` : "No matches yet"}><EmptyState icon={Radar} title={term ? "Try another search word, or All search words" : l ? `Nothing reached ${minScore}+ with ${minConfidence}%+ confidence yet` : "Look for jobs that fit your CVs"}
-        action={<Button onClick={() => void run()} disabled={data.running}><RefreshCw />Look for new jobs</Button>}>
-        Searches use the search words in the feed settings (or your jobs' titles when there are none). Only fits from your minimum score and confidence show up here; see every posting, and why it isn't a match, under All postings.</EmptyState></Section>}
-      {tab === "matches" && groups.map((g) => <Section key={g.candidate.id} title={g.candidate.label} description={`${g.candidate.fileName ? `${g.candidate.fileName} · ` : ""}${g.matches.length} match${g.matches.length === 1 ? "" : "es"}`}>
-        <div className="flex flex-col gap-3">{g.matches.map((m) => <MatchRow key={m.postingId} m={m} onChange={load} />)}</div>
-      </Section>)}
+      <AllPostings data={data} postings={postings} onChange={load} onRun={run} />
     </div>
   </>;
 }
 
-function MatchRow({ m, onChange }: { m: Match; onChange: () => Promise<void> }) {
-  const url = safeUrl(m.url);
-  return <Collapsible className="group/m rounded-lg border">
-    <div className="flex flex-wrap items-start gap-3 p-3">
-      <ScoreBadge score={m.score} className="mt-0.5 text-base" />
-      <div className="min-w-0 flex-1">
-        <div className="font-medium">{m.title}</div>
-        <div className="text-sm text-muted-foreground">{[m.company, m.location].filter(Boolean).join(" · ")}</div>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <Badge variant="secondary">{SOURCE_NAMES[m.source] ?? m.source}</Badge><span>confidence {m.confidence}%</span>{m.postedAt && <span>· posted {dayLabel(m.postedAt)}</span>}
-          {m.terms.map((t) => <Badge key={t} variant="outline">{t}</Badge>)}
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-1">
-        <SelectButton postingId={m.postingId} selectedJobId={m.selectedJobId} onDone={onChange} />
-        {url && <Button size="sm" variant="outline" asChild><a href={url} target="_blank" rel="noopener noreferrer">Open posting<ExternalLink /></a></Button>}
-        <CollapsibleTrigger asChild><Button size="sm" variant="ghost">Why<ChevronDown className="transition-transform group-data-[state=open]/m:rotate-180" /></Button></CollapsibleTrigger>
-      </div>
-    </div>
-    <CollapsibleContent className="border-t px-3 py-3 text-sm">
-      {m.summary && <p className="mb-3 text-muted-foreground">{m.summary}</p>}
-      <ul className="flex flex-col gap-2">{m.requirements.map((r, i) => <li key={i}>
-        <div className="flex flex-wrap items-center gap-2"><Rating value={r.rating} /><span className="font-medium">{r.text}</span>{r.mustHave && <Badge variant="outline">Must-have</Badge>}<span className="text-xs text-muted-foreground">{r.ratingLabel}</span></div>
-        {r.quotes.map((q, k) => <div key={k} className="mt-1 ml-[3.25rem] text-xs text-muted-foreground">“{q}”</div>)}
-      </li>)}</ul>
-      {m.concerns.length > 0 && <div className="mt-3"><div className="text-xs font-medium">Things to check</div><ul className="ml-4 list-disc text-xs text-muted-foreground">{m.concerns.map((c, i) => <li key={i}>{c}</li>)}</ul></div>}
-      <p className="mt-3 text-xs text-muted-foreground">AI draft, with every quote checked against the CV. Check the posting yourself before applying.</p>
-    </CollapsibleContent>
-  </Collapsible>;
-}
-
 /** Every posting from the last 14 days, with each CV's score, or why it wasn't scored. */
-function AllPostings({ data, postings, onChange }: { data: FeedData; postings: FeedData["postings"]; onChange: () => Promise<void> }) {
+function AllPostings({ data, postings, onChange, onRun }: { data: FeedData; postings: FeedData["postings"]; onChange: () => Promise<void>; onRun: () => Promise<void> }) {
   const { minScore, minConfidence } = data.settings;
-  if (!postings.length) return <Section title="All postings"><EmptyState icon={Radar} title="No postings here">Press Look for new jobs, or pick another search word. If nothing comes in, check the job sites and keys in the feed settings.</EmptyState></Section>;
+  if (!postings.length) return <Section title="All postings"><EmptyState icon={Radar} title="No postings here" action={<Button onClick={() => void onRun()} disabled={data.running}><RefreshCw />Look for new jobs</Button>}>Press Look for new jobs, or pick another search word. Searches use the search words in the feed settings (or your selected jobs' titles when there are none).</EmptyState></Section>;
   const why = (sc: { score: number; confidence: number }) => sc.score < minScore ? `score below ${minScore}` : `AI confidence below ${minConfidence}%`;
-  return <Section title="All postings" description={`Everything fetched in the last 14 days. Only the most promising postings per CV are scored by the AI (up to ${data.settings.perCv} per CV per run, ${data.settings.dailyBudget} a day); a match needs ${minScore}+ and ${minConfidence}%+ confidence.`}>
+  return <Section title="All postings" description={`Everything fetched in the last 14 days. Only the most promising postings per CV are scored by the AI (up to ${data.settings.perCv} per CV per run, ${data.settings.dailyBudget} a day); "match" means ${minScore}+ with ${minConfidence}%+ AI confidence (your top 10 on the CVs overview uses the same rule).`}>
     <div className="flex flex-col divide-y rounded-lg border">{postings.map((p) => { const url = safeUrl(p.url); return <div key={p.postingId} className="flex flex-wrap items-start gap-3 px-3 py-2.5">
       <div className="min-w-0 flex-1">
         <div className="font-medium">{url ? <a href={url} target="_blank" rel="noopener noreferrer" className="hover:underline">{p.title}</a> : p.title}</div>
@@ -149,8 +112,8 @@ function AllPostings({ data, postings, onChange }: { data: FeedData; postings: F
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><Badge variant="secondary">{SOURCE_NAMES[p.source] ?? p.source}</Badge>{p.postedAt ? <span>posted {dayLabel(p.postedAt)}</span> : <span>found {dayLabel(p.fetchedAt)}</span>}</div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs">{p.scores.length
-        ? p.scores.map((sc) => <span key={sc.candidateId} className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5" title={`${sc.label}: score ${sc.score}, confidence ${sc.confidence}%${sc.shown ? "" : ` (not in Matches: ${why(sc)})`}`}>
-          <span className="max-w-32 truncate">{sc.label}</span><ScoreBadge score={sc.score} className="min-w-0 px-1.5 text-xs" /><span className="text-muted-foreground">{sc.confidence}%</span>{sc.shown ? <Badge className="bg-positive/10 text-positive">match</Badge> : <span className="text-muted-foreground">· {why(sc)}</span>}</span>)
+        ? p.scores.map((sc) => <span key={sc.candidateId} className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5" title={`${sc.label}: score ${sc.score}, AI confidence ${sc.confidence}%${sc.shown ? "" : ` (below your minimum: ${why(sc)})`}`}>
+          <span className="max-w-32 truncate">{sc.label}</span><ScoreBadge score={sc.score} className="min-w-0 px-1.5 text-xs" /><span className="text-muted-foreground">{sc.confidence}%</span>{sc.shown && <Badge className="bg-positive/10 text-positive">match</Badge>}</span>)
         : <span className="text-muted-foreground">Not scored (not among the best fits for a CV)</span>}
         <SelectButton postingId={p.postingId} selectedJobId={p.selectedJobId} onDone={onChange} /></div>
     </div>; })}</div>
