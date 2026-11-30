@@ -51,7 +51,10 @@ const txByName = async () => Object.fromEntries((await json("/transactions?limit
 describe("migrations", () => {
   it("are idempotent and record what ran", () => {
     expect(runMigrations(db, migrations)).toEqual([]);
-    expect(db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag)).toEqual(["0000_init", "0001_dutch_tax_module", "0002_auth_and_security_log", "0003_subscription_cycles_and_reminders", "0004_mortgage_renegotiation", "0005_subscription_links", "0006_auth_username", "0007_trip_excluded"]);
+    const tags = db.all<{ tag: string }>(sql`SELECT tag FROM __migrations`).map((r) => r.tag);
+    expect(tags).toEqual(JSON.parse(readFileSync(join(MIG, "meta/_journal.json"), "utf8")).entries.map((e: { tag: string }) => e.tag));
+    expect(tags[0]).toBe("0000_init");
+    expect(tags).toContain("0007_trip_excluded");
   });
   it("store every amount as INTEGER", () => {
     const cols = (t: string) => db.all<{ name: string; type: string }>(sql.raw(`PRAGMA table_info(${t})`));

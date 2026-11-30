@@ -59,8 +59,8 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
 
   /** The carrier's own website icon, by key from the fixed list only (no domain from the request). */
   r.get("/carrier-logo/:key", logoLimit, async (req, res) => {
-    const key = String(req.params.key);
-    const domain = /^[a-z0-9]{1,20}$/.test(key) ? carrierDomain(key) : null;
+    const key = String(req.params.key).slice(0, 20);
+    const domain = carrierDomain(key); // exact match against the fixed list; anything else is null
     if (!domain) throw notFound();
     const found = carrierLogo ? await carrierLogo(domain) : null;
     if (!found) throw notFound();
