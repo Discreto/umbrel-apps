@@ -1,0 +1,23 @@
+/** Release notes shown in What's new (newest first). Keep CHANGELOG.md in step. */
+export interface Release { version: string; date: string; title: string; summary: string; items: string[] }
+
+export const RELEASES: Release[] = [
+  {
+    version: "0.1.0", date: "2026-11-30", title: "All your apps in one place",
+    summary: "A tile for each of your apps that opens its own address, so they work from anywhere, also when Umbrel's own links don't.",
+    items: [
+      "Add your apps with one click (MyFinances, StreamScout, CV Matcher, MyParcels), or any other address.",
+      "Rename, reorder and remove tiles.",
+      "Open it at its own address (e.g. apps.yourdomain.com) from your phone or any computer.",
+    ],
+  },
+];
+
+export const LATEST = RELEASES[0]!;
+const SEEN_KEY = "myparcels-seen-release";
+export function hasUnseenRelease(): boolean {
+  try { return localStorage.getItem(SEEN_KEY) !== LATEST.version; } catch { return false; }
+}
+export function markReleasesSeen() {
+  try { localStorage.setItem(SEEN_KEY, LATEST.version); } catch { /* private mode */ }
+}

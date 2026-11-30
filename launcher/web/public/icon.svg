@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Launcher icon, same recipe as the other apps: 256 square, 56 corner radius, diagonal gradient
+       (violet for Launcher), a simple white glyph with stepped opacity, one amber accent. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#6d28d9"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#g)"/>
+  <rect x="52" y="52" width="66" height="66" rx="16" fill="#fff" opacity=".95"/>
+  <rect x="138" y="52" width="66" height="66" rx="16" fill="#fff" opacity=".75"/>
+  <rect x="52" y="138" width="66" height="66" rx="16" fill="#fff" opacity=".55"/>
+  <circle cx="171" cy="171" r="36" fill="#fbbf24"/>
+  <path d="M158 171 H184 M174 160 L185 171 L174 182" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

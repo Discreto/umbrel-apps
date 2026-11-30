@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = "app/web";
-const TARGETS = ["cvmatcher/web", "streamscout/web", "myparcels/web"];
+const TARGETS = ["cvmatcher/web", "streamscout/web", "myparcels/web", "launcher/web"];
 // Folders are copied whole (files that exist only in a copy are removed); files one by one.
 const KIT = [
   "src/components/ui",

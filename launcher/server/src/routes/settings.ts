@@ -1,0 +1,58 @@
+import { Router } from "express";
+import { z } from "zod";
+import { tx, type DB } from "../db.js";
+import { ctx, HttpError } from "../security/http.js";
+import { logSecurityEvent } from "../security/log.js";
+import { rateLimit } from "../security/ratelimit.js";
+import { requireRecentAuth } from "../security/auth.js";
+import { pagination, parseBody } from "../validation.js";
+import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
+
+export function settingsRouter(getDb: () => DB): Router {
+  const r = Router();
+
+  // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
+  r.get("/settings/public-address", (_req, res) => {
+    res.json(readPublicAddress(getDb()));
+  });
+  r.put("/settings/public-address", requireRecentAuth, (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ url: z.string().max(300), redirect: z.boolean() }).strict(), req.body);
+    const url = cleanPublicAddress(b.url);
+    if (url === null) throw new HttpError(400, "bad_request", "Enter an https address like https://app.example.com (no path).");
+    savePublicAddress(db, url, b.redirect);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["public_address", "public_address_redirect"], redirect: !!url && b.redirect });
+    res.json(readPublicAddress(db));
+  });
+
+  r.get("/security/events", (req, res) => {
+    const { limit, offset } = pagination(req);
+    const rows = getDb()
+      .prepare("SELECT ts, event, ip, request_id, detail FROM security_events ORDER BY id DESC LIMIT ? OFFSET ?")
+      .all(limit, offset) as { ts: number; event: string; ip: string; request_id: string; detail: string }[];
+    res.json({ events: rows.map((e) => ({ ts: e.ts, event: e.event, ip: e.ip, requestId: e.request_id, detail: JSON.parse(e.detail) })) });
+  });
+
+  // Everything the app holds (your tiles), as JSON (personal data portability).
+  r.get("/export/all", rateLimit("export-all", 5, 10 * 60_000), requireRecentAuth, (req, res) => {
+    const db = getDb();
+    const data = {
+      exportedAt: new Date().toISOString(),
+      links: db.prepare("SELECT id, name, url, note, icon, position, created_at FROM links ORDER BY position").all(),
+    };
+    logSecurityEvent(db, "export", ctx(req, res), { what: "all" });
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="launcher-export.json"');
+    res.send(JSON.stringify(data, null, 2));
+  });
+
+  r.post("/data/delete-all", requireRecentAuth, (req, res) => {
+    const db = getDb();
+    parseBody(z.object({ confirm: z.literal("DELETE") }).strict(), req.body);
+    tx(db, () => { db.exec("DELETE FROM links;"); });
+    logSecurityEvent(db, "delete_all", ctx(req, res));
+    res.json({ ok: true });
+  });
+
+  return r;
+}
