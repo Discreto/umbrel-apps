@@ -19,6 +19,22 @@ through Cloudflare (no loops); `?local` in the address stays local. New apps mus
 For the tunnel itself, switch off "Require Umbrel login" for the app in Umbrel (the app has its own
 account): Umbrel's login lives on port 2000, which the tunnel doesn't publish.
 
+## Every new app: published through the tunnel
+
+The Cloudflare tunnel "UmbrelOS Amsterdam" publishes the apps on `pinheiroferreira.com`. When a new app is
+first installed, publish it with
+
+```sh
+NODE_USE_ENV_PROXY=1 node scripts/tunnel-route.mjs <name> <umbrel port> --dry-run   # look first
+NODE_USE_ENV_PROXY=1 node scripts/tunnel-route.mjs <name> <umbrel port>
+```
+
+It adds `https://<name>.pinheiroferreira.com -> http://<Umbrel IP>:<port>` to the tunnel (before the catch-all)
+and the proxied CNAME, keeps every other route and record, and refuses to overwrite a different existing one.
+The Cloudflare API token (Cloudflare Tunnel: Edit, Account Settings: Read, Zone: Read, DNS: Edit for the zone)
+is a network secret of the Claude Code environment: never in the repo or an environment variable. Then set the
+app's Settings → Public address, and switch off "Require Umbrel login" for it in Umbrel.
+
 ## One look for every app: the shared UI kit
 
 MyFinances is the lead design. Its app frame and building blocks are the **shared UI kit**, and the other apps use exact copies:
