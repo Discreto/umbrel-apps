@@ -26,7 +26,7 @@ The Taxes section is built from `dutch-tax/` as a module inside MyFinances and i
 | U-03 Pinned multi-arch images | Open | CI builds amd64+arm64 and prints `tag@sha256:…`; paste it into the compose file (or run `scripts/pin-images.sh <version>`). No `latest`, no `build:` in the package |
 | U-04 Bind mounts under data/ | Done | `${APP_DATA_DIR}/data:/data`, directory mount only |
 | U-05 app_proxy, Umbrel auth on | Done | No `PROXY_AUTH_ADD`, no whitelist |
-| U-06 Own authentication | Done | Argon2id password, sessions, recovery codes; every `/api` route except `health`, `auth/status`, `setup`, `login`, `recover` needs a session |
+| U-06 Own authentication | Done | Argon2id password, sessions, recovery codes; every `/api` route except `health`, `auth/status`, `setup`, `login`, `recover`, `owner-reset/start|finish` needs a session |
 | U-07 No host privileges | Done | No socket, privileged, host network, devices or capabilities |
 | U-08 Non-root | Partly | `user: "1000:1000"`, umask 077. Writing after first start and restart not yet verified in a container |
 | U-09 derive_entropy secrets | Done | `exports.sh` → `SECRET_KEY` (64 hex); outside Umbrel `data/secret.key` (0600) |
@@ -76,7 +76,7 @@ The Taxes section is built from `dutch-tax/` as a module inside MyFinances and i
 | A07-4 Brute force | Done | Progressive lockout per IP and for the account, generic messages |
 | A07-5 2FA / passkeys | Open | Not built (SHOULD). Umbrel's own 2FA protects the route when Umbrel login is on |
 | A07-6 API tokens | N/A | No companion clients |
-| A07-7 Recovery without email | Done | 10 single-use recovery codes, regenerable in Settings |
+| A07-7 Recovery without email | Done | 10 single-use recovery codes, regenerable in Settings; owner reset by creating a named folder in the data folder (Umbrel Files) when the codes are lost too |
 | A08-1 Integrity of downloads | N/A | Nothing downloaded is executed (logos are images, checked by magic bytes) |
 | A08-2 Webhooks | N/A | None |
 | A08-3 Client-held state | Done | Opaque session token only; no JWTs |

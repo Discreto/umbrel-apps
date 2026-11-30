@@ -2,7 +2,7 @@
  * The app's own login in the browser (CLAUDE.md U-06, A07): first-run account creation with
  * recovery codes, sign-in, recovery, and a password prompt before destructive actions (A06-4).
  */
-import { KeyRound, Loader2, LockKeyhole, ShieldCheck } from "lucide-react";
+import { Copy, FolderPlus, KeyRound, Loader2, LockKeyhole, ShieldCheck } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AuthShell, PasswordField, RecoveryCodes, ReauthDialog, TextField } from "@/components/kit/auth";
 import { ErrorText } from "@/components/kit/blocks";
@@ -44,8 +44,56 @@ function Setup({ onDone }: { onDone: () => void }) {
   </Shell>;
 }
 
+/** Lost the password and the recovery codes: prove you own the server by creating a folder in the app's data. */
+function OwnerReset({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+  const [start, setStart] = useState<{ folder: string; ticket: string; expiresInMinutes: number } | null>(null);
+  const [pw, setPw] = useState(""), [pw2, setPw2] = useState("");
+  const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ username: string; recoveryCodes: string[] } | null>(null);
+  const begin = async () => {
+    setErr(""); setBusy(true);
+    try { setStart(await api("/auth/owner-reset/start", { method: "POST" })); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  if (done) return <Shell title="Password changed" subtitle={`Your username is "${done.username}". Every other device is signed out. Save these new recovery codes: the old ones no longer work.`}>
+    <RecoveryCodes codes={done.recoveryCodes} onDone={onDone} doneLabel="Open MyFinances" />
+  </Shell>;
+  if (!start) return <Shell title="Reset as the server's owner" subtitle="Lost your password and your recovery codes? You can still get in, by showing you control the Umbrel this app runs on.">
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground">MyFinances gives you a folder name. You create that folder in MyFinances' data folder with Umbrel's Files app, then choose a new password here. Your finances stay as they are.</p>
+      <Err msg={err} />
+      <Button type="button" disabled={busy} onClick={begin}>{busy ? <Loader2 className="animate-spin" /> : <FolderPlus />}Start</Button>
+      <Button type="button" variant="ghost" onClick={onBack}>Back to sign in</Button>
+    </div>
+  </Shell>;
+  return <Shell title="Create this folder" subtitle={`Do this within ${start.expiresInMinutes} minutes, and keep this page open.`}>
+    <form className="owner-reset flex flex-col gap-4" onSubmit={async (e) => {
+      e.preventDefault(); setErr("");
+      if (pw !== pw2) return setErr("The two passwords don't match.");
+      setBusy(true);
+      try { setDone(await api("/auth/owner-reset/finish", { method: "POST", json: { ticket: start.ticket, newPassword: pw } })); }
+      catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    }}>
+      <div className="flex items-center gap-2 rounded-md border bg-muted/40 p-3">
+        <code className="flex-1 select-all font-mono text-base">{start.folder}</code>
+        <Button type="button" variant="ghost" size="sm" onClick={() => navigator.clipboard?.writeText(start.folder).catch(() => {})}><Copy />Copy</Button>
+      </div>
+      <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+        <li>On your Umbrel, open <b>Files</b>.</li>
+        <li>Go to <b>Apps</b> → <b>umbrel-apps-myfinances</b> → <b>data</b> (the folder with <span className="font-mono">finances.db</span>).</li>
+        <li>Make a new folder with exactly the name above.</li>
+        <li>Come back here and choose your new password.</li>
+      </ol>
+      <PasswordField label="New password" name="new-password" value={pw} onChange={setPw} autoComplete="new-password" />
+      <PasswordField label="New password again" name="confirm-password" value={pw2} onChange={setPw2} autoComplete="new-password" />
+      <Err msg={err} />
+      <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}I made the folder: set new password</Button>
+      <Button type="button" variant="ghost" onClick={onBack}>Back to sign in</Button>
+    </form>
+  </Shell>;
+}
+
 function Login({ onDone, needsUsername }: { onDone: () => void; needsUsername: boolean }) {
-  const [mode, setMode] = useState<"login" | "recover">("login");
+  const [mode, setMode] = useState<"login" | "recover" | "owner">("login");
   const [username, setUsername] = useState("");
   const [pw, setPw] = useState(""), [code, setCode] = useState(""), [pw2, setPw2] = useState("");
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
@@ -60,6 +108,7 @@ function Login({ onDone, needsUsername }: { onDone: () => void; needsUsername: b
       onDone();
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
+  if (mode === "owner") return <OwnerReset onDone={onDone} onBack={() => { setMode("login"); setErr(""); }} />;
   if (mode === "recover") return <Shell title="Reset your password" subtitle="Use one of the recovery codes you saved when you created your account. Each code works once.">
     <form className="recover flex flex-col gap-4" onSubmit={submit}>
       {!needsUsername && <TextField label="Username" name="username" value={username} onChange={setUsername} autoComplete="username" autoFocus />}
@@ -68,6 +117,7 @@ function Login({ onDone, needsUsername }: { onDone: () => void; needsUsername: b
       <PasswordField label="New password again" name="confirm-password" value={pw2} onChange={setPw2} autoComplete="new-password" />
       <Err msg={err} />
       <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Set new password</Button>
+      <Button type="button" variant="ghost" onClick={() => { setMode("owner"); setErr(""); setPw(""); setPw2(""); }}>Lost your recovery codes too?</Button>
       <Button type="button" variant="ghost" onClick={() => { setMode("login"); setErr(""); }}>Back to sign in</Button>
     </form>
   </Shell>;

@@ -5,6 +5,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.14.0", date: "2026-11-30", title: "Get back in without your recovery codes",
+    summary: "Lost your password and your recovery codes? Reset the password by creating a folder with Umbrel's Files app: only the server's owner can do that.",
+    items: [
+      "Sign-in → Forgot your password? → Lost your recovery codes too?",
+      "MyFinances shows a folder name; create it in Files → Apps → umbrel-apps-myfinances → data, then choose a new password.",
+      "Every device is signed out, you get 10 new recovery codes (the old ones stop working), and your finances stay as they are.",
+    ],
+  },
+  {
     version: "0.13.0", date: "2026-11-30", title: "Sign in with a username, like your other apps",
     summary: "MyFinances now signs in with a username and password, the same as StreamScout, CV Matcher and MyParcels.",
     items: [

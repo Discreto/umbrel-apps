@@ -8,6 +8,10 @@
  *   all sessions dropped on password change or recovery.
  * - Brute force: per-IP rate limit plus progressive lockout per IP and for the account, generic errors.
  * - Re-authentication: destructive actions need the password again within 5 minutes (A06-4).
+ * - Owner reset (A07-7, no email): when the password AND the recovery codes are lost, the app names a
+ *   random folder ("reset-xxxxxxxx") that must be created in its data folder (Umbrel: Files → Apps). Only
+ *   someone who controls the server can do that. The browser that asked holds a 256-bit ticket for it;
+ *   the reset then sets a new password, signs every device out and issues new recovery codes.
  */
 import { and, desc, eq, isNull, lt, ne } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
@@ -28,13 +32,19 @@ export const REAUTH_MS = 5 * 60 * 1000;
 const RECOVERY_CODES = 10;
 
 /** Routes reachable without a session. Everything else under /api needs one (deny by default, A01-1). */
-const PUBLIC = new Set(["GET /api/health", "GET /api/auth/status", "POST /api/auth/setup", "POST /api/auth/login", "POST /api/auth/recover"]);
+const PUBLIC = new Set(["GET /api/health", "GET /api/auth/status", "POST /api/auth/setup", "POST /api/auth/login", "POST /api/auth/recover", "POST /api/auth/owner-reset/start", "POST /api/auth/owner-reset/finish"]);
+export const OWNER_RESET_MS = 30 * 60 * 1000;
 
 export type Session = typeof S.authSessions.$inferSelect;
 export type AuthVars = { session?: Session; requestId: string };
 
 /** onCookie: optional hook told the session cookie (used only by the browser preview, which has no cookie jar). */
-export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (cookie: string) => void) {
+/** Checks for (and removes) a folder in the app's data folder; given by the Node entry point. */
+export interface OwnerFolder { exists(name: string): boolean; remove(name: string): void }
+
+/** ownerFolder: for the owner reset; without it that reset is off (e.g. the browser preview). */
+export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (cookie: string) => void, ownerFolder?: OwnerFolder) {
+  const ownerResets = new Map<string, { folder: string; expires: number }>(); // sha256(ticket) -> challenge
   const authLimiter = new RateLimiter(20, 15 * 60_000);   // sign-in, setup, recovery attempts per IP
   const ipLockout = new Lockout();
   const accountLockout = new Lockout(10);                  // the single account, from any IP
@@ -192,6 +202,48 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
     const left = db.select({ id: S.authRecoveryCodes.id }).from(S.authRecoveryCodes).where(isNull(S.authRecoveryCodes.usedAt)).all().length;
     event(c, "password_reset_with_recovery_code", { codesLeft: left });
     return c.json({ ok: true, codesLeft: left });
+  });
+
+  /** Owner reset, step 1: a random folder name to create in the data folder, and a ticket for this browser. */
+  routes.post("/owner-reset/start", async (c) => {
+    const stop = throttled(c); if (stop) return stop;
+    if (!ownerFolder) return c.json({ detail: "This reset isn't available here." }, 404);
+    if (!hasAccount()) return c.json({ detail: "There's no account yet. Create one instead." }, 409);
+    const t = now();
+    for (const [k, v] of ownerResets) if (v.expires < t) ownerResets.delete(k);
+    while (ownerResets.size >= 10) ownerResets.delete(ownerResets.keys().next().value!);
+    const letters = "abcdefghjkmnpqrstuvwxyz23456789"; // no look-alikes (0/o, 1/l/i)
+    const folder = "reset-" + Array.from(randomBytes(8), (b) => letters[b % letters.length]).join("");
+    const ticket = randomToken();
+    ownerResets.set(await sha256Hex(ticket), { folder, expires: t + OWNER_RESET_MS });
+    event(c, "owner_reset_started");
+    return c.json({ folder, ticket, expiresInMinutes: OWNER_RESET_MS / 60_000 });
+  });
+
+  /** Owner reset, step 2: the folder exists → new password, every device signed out, new recovery codes. */
+  routes.post("/owner-reset/finish", async (c) => {
+    const stop = throttled(c); if (stop) return stop;
+    const body = await passwordFrom(c) as { ticket?: unknown; newPassword?: unknown };
+    const key = typeof body.ticket === "string" && body.ticket.length <= 100 ? await sha256Hex(body.ticket) : "";
+    const pending = key ? ownerResets.get(key) : undefined;
+    if (!ownerFolder || !pending || pending.expires < now() || !hasAccount()) {
+      failed(c, "owner_reset");
+      return c.json({ detail: "This reset has expired or isn't valid. Start again." }, 401);
+    }
+    // the name comes from the server, never from the request: no path input
+    if (!ownerFolder.exists(pending.folder)) return c.json({ detail: `The folder "${pending.folder}" isn't in MyFinances' data folder yet. Create it, then try again.` }, 409);
+    const problem = passwordProblem(body.newPassword);
+    if (problem) return c.json({ detail: problem }, 400);
+    ownerResets.delete(key);
+    const user = db.select().from(S.authUser).get()!;
+    db.update(S.authUser).set({ passwordHash: await hashPassword(body.newPassword as string), passwordChangedAt: new Date(now()).toISOString() }).where(eq(S.authUser.id, 1)).run();
+    dropAllSessions();
+    const codes = await newRecoveryCodes();
+    succeeded(c);
+    await startSession(c);
+    ownerFolder.remove(pending.folder);
+    event(c, "password_reset_by_owner", {}, "warn");
+    return c.json({ ok: true, username: user.username ?? "", recoveryCodes: codes });
   });
 
   // everything below needs a session (the middleware runs first)

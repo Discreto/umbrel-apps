@@ -167,6 +167,66 @@ describe("password change and recovery (A07-7)", () => {
   });
 });
 
+describe("owner reset: lost password and recovery codes (A07-7)", () => {
+  const folders = new Set<string>(), removed: string[] = [];
+  const ownerApp = () => {
+    folders.clear(); removed.length = 0;
+    app = createApp({ db, today: () => "2026-11-15", now: () => clock, ownerFolder: { exists: (n) => folders.has(n), remove: (n) => { removed.push(n); folders.delete(n); } } });
+  };
+  type Start = { folder: string; ticket: string; expiresInMinutes: number };
+
+  it("is off without a data folder (e.g. the preview): 404", async () => {
+    await setup();
+    expect((await post("/auth/owner-reset/start", {})).status).toBe(404);
+  });
+  it("needs the folder: new password, every device signed out, new codes, username shown", async () => {
+    ownerApp();
+    const { cookie, body: first } = await setup();
+    const s = await (await post("/auth/owner-reset/start", {})).json() as Start;
+    expect(s.folder).toMatch(/^reset-[a-z0-9]{8}$/);
+    expect(s.ticket.length).toBeGreaterThanOrEqual(43);
+    // folder not created yet → 409, nothing changed
+    expect((await post("/auth/owner-reset/finish", { ticket: s.ticket, newPassword: "owner new passphrase" })).status).toBe(409);
+    expect((await call("/settings", { cookie })).status).toBe(200);
+    folders.add(s.folder);
+    expect((await post("/auth/owner-reset/finish", { ticket: s.ticket, newPassword: "short" })).status).toBe(400);
+    const r = await post("/auth/owner-reset/finish", { ticket: s.ticket, newPassword: "owner new passphrase" });
+    expect(r.status).toBe(200);
+    const out = await r.json() as { username: string; recoveryCodes: string[] };
+    expect(out.username).toBe(USER);
+    expect(out.recoveryCodes).toHaveLength(10);
+    expect(removed).toEqual([s.folder]);
+    expect((await call("/settings", { cookie })).status).toBe(401);            // old session gone
+    expect((await call("/settings", { cookie: cookieOf(r) })).status).toBe(200); // this browser signed in
+    expect((await post("/auth/login", { username: USER, password: PASSWORD })).status).toBe(401);
+    expect((await post("/auth/login", { username: USER, password: "owner new passphrase" })).status).toBe(200);
+    expect((await post("/auth/recover", { username: USER, code: first.recoveryCodes[1], newPassword: "yet another phrase" })).status).toBe(401); // old codes void
+    expect(logs.some((l) => l.includes("password_reset_by_owner"))).toBe(true);
+    expect(logs.join("\n")).not.toContain(s.ticket);
+  });
+  it("a ticket works once, expires after 30 minutes, and a wrong ticket is refused even with a folder", async () => {
+    ownerApp();
+    await setup();
+    const a = await (await post("/auth/owner-reset/start", {})).json() as Start;
+    folders.add(a.folder);
+    expect((await post("/auth/owner-reset/finish", { ticket: "x".repeat(43), newPassword: "owner new passphrase" })).status).toBe(401);
+    expect((await post("/auth/owner-reset/finish", { ticket: a.ticket, newPassword: "owner new passphrase" })).status).toBe(200);
+    expect((await post("/auth/owner-reset/finish", { ticket: a.ticket, newPassword: "owner other phrase" })).status).toBe(401);
+    const b = await (await post("/auth/owner-reset/start", {})).json() as Start;
+    folders.add(b.folder);
+    clock += 31 * 60_000;
+    expect((await post("/auth/owner-reset/finish", { ticket: b.ticket, newPassword: "owner other phrase" })).status).toBe(401);
+  });
+  it("there's nothing to reset before the account exists; start is rate-limited", async () => {
+    ownerApp();
+    expect((await post("/auth/owner-reset/start", {})).status).toBe(409);
+    await setup();
+    let last = 200;
+    for (let i = 0; i < 25; i++) last = (await post("/auth/owner-reset/start", {})).status;
+    expect(last).toBe(429);
+  });
+});
+
 describe("CSRF (A01-5)", () => {
   it("refuses state changes from other sites or without origin information", async () => {
     const { cookie } = await setup();

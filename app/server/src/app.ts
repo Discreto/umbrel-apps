@@ -18,7 +18,7 @@ import type { DB } from "./db/types";
 import { seed } from "./db/seed";
 import { bodyLimit } from "hono/body-limit";
 import { taxRouter } from "./tax";
-import { createAuth } from "./security/auth";
+import { createAuth, type OwnerFolder } from "./security/auth";
 import { randomBytes } from "./security/crypto";
 import { clientIp, csrfGuard, securityHeaders } from "./security/http";
 import { log } from "./security/log";
@@ -39,6 +39,8 @@ export interface AppOptions {
   now?: () => number;
   /** Browser preview only: told the session cookie, since a page can't read Set-Cookie. */
   onSessionCookie?: (cookie: string) => void;
+  /** For the owner reset: a folder created in the data folder proves control of the server. */
+  ownerFolder?: OwnerFolder;
 }
 
 class HttpError extends Error { constructor(public status: 400 | 404 | 409 | 413, message: string) { super(message); } }
@@ -55,9 +57,9 @@ const reqCents = (v: unknown, field: string): number => { const c = optCents(v, 
 /** Text input, capped at 500 characters (A05-4). */
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v.slice(0, 500) : fallback);
 
-export function createApp({ db, today = () => new Date().toISOString().slice(0, 10), fetchLogo, taxCanExtract = true, secretKey = randomBytes(32), now = Date.now, onSessionCookie }: AppOptions) {
+export function createApp({ db, today = () => new Date().toISOString().slice(0, 10), fetchLogo, taxCanExtract = true, secretKey = randomBytes(32), now = Date.now, onSessionCookie, ownerFolder }: AppOptions) {
   const app = new Hono().basePath("/api");
-  const auth = createAuth(db, now, onSessionCookie);
+  const auth = createAuth(db, now, onSessionCookie, ownerFolder);
 
   // Global error handler (A10-2): generic message to the browser, details only in the log.
   app.onError((err, c) => {

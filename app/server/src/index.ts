@@ -4,7 +4,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { publicAddressRedirect } from "./security/public-address";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Hono } from "hono";
 import { createApp } from "./app";
@@ -61,7 +61,11 @@ root.use("*", publicAddressRedirect(() => {
   const rows = Object.fromEntries(db.select().from(schema.settings).all().filter((r) => r.key.startsWith("public_address")).map((r) => [r.key, r.value]));
   return { url: rows.public_address ?? "", redirect: rows.public_address_redirect === "1" };
 }));
-root.route("/", createApp({ db, fetchLogo: makeLogoFetcher(DATA_DIR), secretKey }));
+root.route("/", createApp({ db, fetchLogo: makeLogoFetcher(DATA_DIR), secretKey, ownerFolder: {
+  // names are made by the server ("reset-" + 8 letters/digits), never taken from a request
+  exists: (name) => /^reset-[a-z0-9]{8}$/.test(name) && (() => { try { return statSync(join(DATA_DIR, name)).isDirectory(); } catch { return false; } })(),
+  remove: (name) => { if (/^reset-[a-z0-9]{8}$/.test(name)) try { rmdirSync(join(DATA_DIR, name)); } catch { /* not empty: harmless, can be deleted in Files */ } },
+} }));
 root.use("/*", serveStatic({ root: STATIC_DIR }));
 root.get("*", serveStatic({ path: join(STATIC_DIR, "index.html") })); // single-page app
 const server = serve({ fetch: root.fetch, port: PORT, hostname: "0.0.0.0" }, (i) => log("info", "listening", { port: i.port, dataDir: DATA_DIR }));
