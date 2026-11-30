@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.4.0", date: "2026-11-30", title: "Carrier logos",
+    summary: "Each package shows its carrier's logo: PostNL, DHL, DPD, UPS, GLS and about 25 more.",
+    items: [
+      "The logo is the carrier's own website icon, downloaded once by your Umbrel and kept there.",
+      "Carriers without a known logo show their initials.",
+      "Logos appear on your packages, on a package's page and in the archive.",
+    ],
+  },
+  {
     version: "0.3.0", date: "2026-11-30", title: "Track with pkge.net",
     summary: "MyParcels now works with pkge.net (free plan: 50 packages a month), next to 17TRACK. Pick your service in Settings.",
     items: [

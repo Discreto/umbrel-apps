@@ -108,7 +108,7 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function startApp(opts: { withKey?: boolean } = {}): Promise<TestApp> {
+export async function startApp(opts: { withKey?: boolean; carrierLogo?: (domain: string) => Promise<{ bytes: Uint8Array; type: string } | null> } = {}): Promise<TestApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "myparcels-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
@@ -123,6 +123,7 @@ export async function startApp(opts: { withKey?: boolean } = {}): Promise<TestAp
     trackBases: BASES,
     trustProxy: 0,
     trackFetch: fetcher,
+    carrierLogo: opts.carrierLogo,
   });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));

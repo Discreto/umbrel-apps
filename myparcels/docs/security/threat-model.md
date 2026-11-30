@@ -44,6 +44,17 @@ the postcode you entered (`zip`, `destinationCountry=NL`). The key is AES-256-GC
 tested with a free request before saving; saving, removing or switching service needs re-authentication.
 pkge.net's own error codes (900-910) are handled as answers, not outages.
 
+## 3c. Carrier logos (0.4)
+
+Entry point `GET /api/carrier-logo/:key`, behind the session like every /api route, rate-limited (300/min).
+The key must match `^[a-z0-9]{1,20}$` and be in the fixed CARRIERS list, which maps it to a carrier website
+(postnl.nl, dhl.com, …): no user-supplied domain or URL reaches the fetcher, so SSRF needs a compromised
+carrier site. The fetcher still applies MyFinances' checks (public host names only; every DNS answer checked
+against private, loopback, link-local, CGNAT, metadata ranges and pinned; redirects followed by hand, ≤3,
+each re-checked; 6 s; 300-400 KB caps). Only PNG/JPEG/ICO pass (magic bytes), never SVG; served with the
+type from the bytes and `nosniff`. Files are written as `DATA_DIR/logos/<domain>.<ext>` (0600) with a
+path-traversal guard; a `.none` marker stops repeated fetches for a carrier without an icon.
+
 ## 4. Logging
 
 Security events (sign-in, settings, package added/received, automatic checks, deletes, exports) with time, IP and

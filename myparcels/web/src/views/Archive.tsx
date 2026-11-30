@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ConfirmButton, EmptyState, ErrorText, Loading, PageHeader, Section, tableBox, tableHead } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { Parcel } from "@/components/parcel";
+import { CarrierLogo, type Parcel } from "@/components/parcel";
 import { api, errorText } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { useNav } from "@/lib/router";
@@ -27,7 +27,7 @@ export default function Archive() {
           <TableBody>{list.map((p) => <TableRow key={p.id}>
             <TableCell><a href={`#parcel/${p.id}`} onClick={(e) => { e.preventDefault(); go(`parcel/${p.id}`); }} className="font-medium hover:underline">{p.name}</a>
               <div className="text-xs text-muted-foreground">{[p.shop, p.number].filter(Boolean).join(" · ")}</div></TableCell>
-            <TableCell className="text-muted-foreground">{p.carrier || "–"}</TableCell>
+            <TableCell className="text-muted-foreground"><span className="inline-flex items-center gap-2"><CarrierLogo carrier={p.carrier} logo={p.logo} className="size-7" />{p.carrier || "–"}</span></TableCell>
             <TableCell className="text-muted-foreground">{p.receivedAt ? fmtDate(p.receivedAt) : ""}</TableCell>
             <TableCell><div className="flex items-center justify-end gap-1">
               <Button size="sm" variant="ghost" onClick={async () => { try { await api("POST", `/api/parcels/${p.id}/restore`); notify("Back in your packages"); await load(); } catch (e) { notify(errorText(e), true); } }}><ArchiveRestore />Restore</Button>

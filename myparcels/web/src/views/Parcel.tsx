@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ConfirmButton, ErrorText, Field, Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { StatusChip, eta, statusLabel, when, type Parcel } from "@/components/parcel";
+import { CarrierLogo, StatusChip, eta, statusLabel, when, type Parcel } from "@/components/parcel";
 import { api, errorText } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { fmtDate } from "@/lib/format";
@@ -34,7 +34,7 @@ export default function ParcelView({ id }: { id: string }) {
   const expected = eta(p.etaFrom, p.etaTo);
 
   return <>
-    <PageHeader title={p.name} description={<span className="inline-flex flex-wrap items-center gap-2">{[p.shop, p.carrier].filter(Boolean).join(" · ")}
+    <PageHeader title={p.name} description={<span className="inline-flex flex-wrap items-center gap-2"><CarrierLogo carrier={p.carrier} logo={p.logo} className="size-7" />{[p.shop, p.carrier].filter(Boolean).join(" · ")}
       <button type="button" className="inline-flex items-center gap-1 font-mono text-xs hover:text-foreground" title="Copy tracking number"
         onClick={() => void navigator.clipboard?.writeText(p.number).then(() => notify("Tracking number copied"), () => {})}>{p.number}<Copy className="size-3" /></button></span>}
       action={p.receivedAt

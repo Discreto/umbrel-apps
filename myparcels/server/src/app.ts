@@ -19,6 +19,8 @@ export interface AppOptions {
   webDir?: string;
   /** 17TRACK client transport; tests pass a fake. */
   trackFetch?: TrackFetch;
+  /** Carrier logo by key (track/logos.ts); without it the app shows initials. */
+  carrierLogo?: (key: string) => Promise<{ bytes: Uint8Array; type: string } | null>;
 }
 
 /**
@@ -46,7 +48,7 @@ export function createApp(opts: AppOptions): Express {
   });
 
   app.use("/api/auth", authRouter(getDb));
-  app.use("/api", parcelsRouter(getDb, opts.tracker));
+  app.use("/api", parcelsRouter(getDb, opts.tracker, opts.carrierLogo));
   app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.trackBases, opts.trackFetch));
   app.use("/api", () => {
     throw notFound();

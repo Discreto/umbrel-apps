@@ -1,8 +1,10 @@
 /** MyParcels building blocks: status names and colours, the status chip, dates, and the package type. */
+import { useState } from "react";
+import { Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface Parcel {
-  id: string; number: string; name: string; shop: string; postcode: string; carrier: string; status: string; subStatus: string;
+  id: string; number: string; name: string; shop: string; postcode: string; carrier: string; logo: string; status: string; subStatus: string;
   group: "today" | "problem" | "waiting" | "transit" | "delivered" | "archived";
   latest: { at: number | null; text: string; place: string } | null;
   etaFrom: number | null; etaTo: number | null; eventCount: number; error: string;
@@ -36,6 +38,17 @@ export const statusEdge = (s: string) => EDGE[statusTone(s)]!;
 
 export function StatusChip({ status, className }: { status: string; className?: string }) {
   return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", TONE[statusTone(status)], className)}>{statusLabel(status)}</span>;
+}
+
+/** The carrier's logo (its own website icon, fetched once by the Umbrel); initials or a box when there's none. */
+export function CarrierLogo({ carrier, logo, className }: { carrier: string; logo: string; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  const box = cn("inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-white", className);
+  if (logo && !failed) return <span className={box} title={carrier}>
+    <img src={`/api/carrier-logo/${encodeURIComponent(logo)}`} alt="" loading="lazy" className="size-[70%] object-contain" onError={() => setFailed(true)} /></span>;
+  const initials = carrier.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+  return <span className={cn(box, "bg-muted text-xs font-semibold text-muted-foreground")} title={carrier || "Carrier not known yet"}>
+    {initials || <Package className="size-4" />}</span>;
 }
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();

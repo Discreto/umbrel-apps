@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (2026-11-30)
+
+- Carrier logos: GET /api/carrier-logo/:key (session required) serves the carrier's own website icon,
+  fetched once by the server and cached in DATA_DIR/logos. The key comes from a fixed list of ~30 carriers
+  (track/logos.ts); the request never carries a domain. Fetcher copied from MyFinances (SSRF-safe: public
+  hosts only, DNS answers checked and pinned, redirects re-checked, 6 s, size caps, PNG/JPEG/ICO by magic
+  bytes, no SVG). Packages carry a `logo` key; the UI falls back to initials.
+
 ## 0.3.0 (2026-11-30)
 
 - pkge.net as a tracking service (default when its key is set): POST /packages?courierId=-1 (carrier detection;

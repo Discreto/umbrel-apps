@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { EmptyState, ErrorText, Field, FormGrid, FormPanel, Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { StatusChip, eta, statusEdge, when, type Parcel } from "@/components/parcel";
+import { CarrierLogo, StatusChip, eta, statusEdge, when, type Parcel } from "@/components/parcel";
 import { api, errorText } from "@/lib/api";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
@@ -51,7 +51,8 @@ function ParcelCard({ p, onReceived }: { p: Parcel; onReceived: (p: Parcel) => v
   const expected = eta(p.etaFrom, p.etaTo);
   return <div className={cn("flex flex-col overflow-hidden rounded-xl border border-t-4 bg-card", statusEdge(p.status))}>
     <button type="button" className="flex flex-1 flex-col gap-2 px-4 pt-4 pb-3 text-left hover:bg-secondary/30" onClick={() => go(`parcel/${p.id}`)}>
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-3">
+        <CarrierLogo carrier={p.carrier} logo={p.logo} />
         <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{p.name}</span>
           <span className="block truncate text-xs text-muted-foreground">{[p.shop, p.carrier].filter(Boolean).join(" · ") || "Carrier not known yet"}</span></span>
         <StatusChip status={p.status} />

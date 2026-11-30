@@ -13,6 +13,7 @@ import { rateLimit } from "../security/ratelimit.js";
 import type { TrackerFactory } from "../settings.js";
 import { cleanNumber, cleanPostcode, guessCarrier } from "../track/carriers.js";
 import { isRefreshing, refreshParcels, type ParcelRow } from "../track/refresh.js";
+import { carrierDomain, carrierLogoKey } from "../track/logos.js";
 import type { TrackEvent } from "../track/seventeen.js";
 import { idParam, parseBody } from "../validation.js";
 
@@ -42,17 +43,30 @@ function view(p: ParcelRow, now = Date.now()) {
   let events: TrackEvent[] = [];
   try { events = JSON.parse(p.events_json) as TrackEvent[]; } catch { /* shown as no events */ }
   const hint = guessCarrier(p.number);
+  const carrier = p.carrier_name || hint.name;
   return {
     id: p.id, number: p.number, name: p.name, shop: p.shop, postcode: p.postcode,
-    carrier: p.carrier_name || hint.name, status: p.status, subStatus: p.sub_status, group: groupOf(p, now),
+    carrier, logo: carrierLogoKey(carrier), status: p.status, subStatus: p.sub_status, group: groupOf(p, now),
     latest: p.last_event_text || p.last_event_place ? { at: p.last_event_at, text: p.last_event_text, place: p.last_event_place } : null,
     etaFrom: p.eta_from, etaTo: p.eta_to, eventCount: events.length, error: p.last_error,
     createdAt: p.created_at, checkedAt: p.checked_at, deliveredAt: p.delivered_at, receivedAt: p.received_at,
   };
 }
 
-export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory): Router {
+export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierLogo?: (domain: string) => Promise<{ bytes: Uint8Array; type: string } | null>): Router {
   const r = Router();
+  const logoLimit = rateLimit("carrier-logo", 300, 60_000);
+
+  /** The carrier's own website icon, by key from the fixed list only (no domain from the request). */
+  r.get("/carrier-logo/:key", logoLimit, async (req, res) => {
+    const key = String(req.params.key);
+    const domain = /^[a-z0-9]{1,20}$/.test(key) ? carrierDomain(key) : null;
+    if (!domain) throw notFound();
+    const found = carrierLogo ? await carrierLogo(domain) : null;
+    if (!found) throw notFound();
+    res.set("Cache-Control", "private, max-age=604800");
+    res.type(found.type).send(Buffer.from(found.bytes));
+  });
   const addLimit = rateLimit("parcel-add", 60, 60 * 60_000);
   const checkLimit = rateLimit("parcel-check", 30, 60 * 60_000);
   const get = (db: DB, id: string) => {

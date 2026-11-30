@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
+import { makeLogoFetcher } from "./track/logos.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
 import { scheduleRefresh } from "./track/refresh.js";
 import { logError, logInfo } from "./security/log.js";
@@ -44,7 +45,7 @@ async function boot(attempt = 1): Promise<void> {
     const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
     const tracker = defaultTrackerFactory(encryption, { track: config.TRACK_API_BASE, pkge: config.PKGE_API_BASE });
-    handler = createApp({ db, settingsKey: encryption, tracker, trackBases: { track: config.TRACK_API_BASE, pkge: config.PKGE_API_BASE }, trustProxy: config.TRUST_PROXY, webDir });
+    handler = createApp({ db, settingsKey: encryption, carrierLogo: makeLogoFetcher(config.DATA_DIR), tracker, trackBases: { track: config.TRACK_API_BASE, pkge: config.PKGE_API_BASE }, trustProxy: config.TRUST_PROXY, webDir });
     scheduleRefresh(() => db, tracker);
     logInfo("ready");
   } catch (err) {
