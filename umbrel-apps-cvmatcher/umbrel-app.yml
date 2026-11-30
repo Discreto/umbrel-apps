@@ -18,6 +18,8 @@ description: >-
 
   - A score from 0 to 100, calculated by the app from the requirement ratings and your weights, and your own rating where the AI got it wrong
 
+  - An overview of your CVs and your 10 best matches, and each CV readable in a pop-up
+
   - Improve: a keyword check, CV tips based only on what your CV says, and interview preparation
 
   - A job feed that finds postings matching your CVs (fantastic.jobs, Arbeitnow, Remotive), filterable by search word

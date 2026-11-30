@@ -144,6 +144,26 @@ describe("screening flow", () => {
     expect((await client.get(`/api/jobs/${jobId}/candidates`)).data.total).toBe(0);
   });
 
+  it("overview: each CV with its best match and the top matches; the CV text to read in the app", async () => {
+    const jobId = await jobWithCriteria();
+    const up = await client.upload(fixture("cv-example.txt"), "cv.txt", "My CV");
+    let o = (await client.get("/api/overview")).data;
+    expect(o.cvs).toEqual([expect.objectContaining({ id: up.data.id, label: "My CV", language: "English", jobsChecked: 0, feedMatches: 0, best: null })]);
+    expect(o.top).toEqual([]);
+    app.ai.respond = (call) => honestAnswer(call);
+    const run = await client.post(`/api/jobs/${jobId}/candidates/${up.data.id}/assess`);
+    o = (await client.get("/api/overview")).data;
+    expect(o.top).toHaveLength(1);
+    expect(o.top[0]).toMatchObject({ kind: "job", id: run.data.id, jobId, title: "Senior Backend Developer", cvId: up.data.id, cvLabel: "My CV", total: 2 });
+    expect(o.top[0].met + o.top[0].partly + o.top[0].weak + o.top[0].none).toBe(2);
+    expect(o.cvs[0]).toMatchObject({ jobsChecked: 1, best: expect.objectContaining({ id: run.data.id }) });
+    const t = await client.get(`/api/candidates/${up.data.id}/text`);
+    expect(t.status).toBe(200);
+    expect(t.data.text).toContain("PostgreSQL databases");
+    expect((await client.get("/api/candidates/00000000-0000-0000-0000-000000000000/text")).status).toBe(404);
+    expect((await client.get("/api/candidates/..%2F..%2Fetc/text")).status).toBeGreaterThanOrEqual(400);
+  });
+
   it("runs an assessment and keeps it as a draft you can adjust", async () => {
     const jobId = await jobWithCriteria();
     const up = await client.upload(fixture("cv-example.txt"), "cv.txt");

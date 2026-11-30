@@ -17,7 +17,8 @@ export function parse(hash: string): Route {
   if ((a === "assessment" || a === "assessments") && id) return { view: "assessment", id, id2: "" };
   if (a === "improve" && id && id2) return { view: "improve", id, id2 };
   if (a === "settings" || a === "whatsnew" || a === "feed" || a === "cvs") return { view: a, id: "", id2: "" };
-  return { view: "jobs", id: "", id2: "" };
+  if (a === "jobs") return { view: "jobs", id: "", id2: "" };
+  return { view: "cvs", id: "", id2: "" };
 }
 
 export function Router({ children }: { children: ReactNode }) {

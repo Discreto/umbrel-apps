@@ -17,8 +17,8 @@ import Job from "./views/Job";
 import Jobs from "./views/Jobs";
 import Settings from "./views/Settings";
 
-const NAV: NavEntry[] = [{ id: "jobs", label: "Jobs", icon: BriefcaseBusiness }, { id: "cvs", label: "CVs", icon: FileText }, { id: "feed", label: "Job feed", icon: Radar }];
-const TITLES: Record<string, string> = { jobs: "Jobs", job: "Job", assessment: "Assessment", improve: "Improve", cvs: "Your CVs", feed: "Job feed", settings: "Settings", whatsnew: "What's new" };
+const NAV: NavEntry[] = [{ id: "cvs", label: "CVs", icon: FileText }, { id: "feed", label: "Job feed", icon: Radar }, { id: "jobs", label: "Other opportunities", icon: BriefcaseBusiness }];
+const TITLES: Record<string, string> = { jobs: "Other opportunities", job: "Opportunity", assessment: "Assessment", improve: "Improve", cvs: "Your CVs", feed: "Job feed", settings: "Settings", whatsnew: "What's new" };
 const SCREENS: Record<View, (p: { id: string; id2: string }) => React.JSX.Element | null> = { jobs: Jobs, job: Job, assessment: Assessment, improve: Improve, cvs: Cvs, feed: Feed, settings: Settings, whatsnew: WhatsNewPage };
 
 function Shell() {
@@ -28,7 +28,7 @@ function Shell() {
   const Screen = SCREENS[view];
   return <AppShell nav={NAV} view={view} go={go} titles={TITLES} crumbs={view === "job" || view === "assessment" || view === "improve" ? crumbs ?? [] : undefined}
     activeNav={view === "job" || view === "assessment" || view === "improve" ? "jobs" : undefined} onSignOut={() => void signOut()}
-    sidebar={{ label: "Jobs", render: (close) => <JobsSidebar onNavigate={close} /> }}
+    sidebar={{ label: "Other opportunities", render: (close) => <JobsSidebar onNavigate={close} /> }}
     banner={view === "settings" || view === "whatsnew" || view === "feed" || view === "cvs" ? undefined : <Notice className="mb-6">AI scores and tips are suggestions based only on what your CV says. Check them before you use them.</Notice>}>
     <Screen key={`${view}-${id}-${id2}-${nonce}`} id={id} id2={id2} />
   </AppShell>;

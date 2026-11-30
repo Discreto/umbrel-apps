@@ -4,7 +4,7 @@ Self-hosted help for **your own CV**, on Umbrel (or any Docker host). Add the jo
 
 ## How it works
 
-1. **Upload your CVs** once on the CVs page (PDF with selectable text, Word .docx or .txt, up to 16 MB).
+1. **Upload your CVs** once on the CVs page; its Overview shows each CV with its best match and your 10 best matches (PDF with selectable text, Word .docx or .txt, up to 16 MB).
 2. **Add a job** you found yourself. Paste the posting and set the requirements: one checkable requirement each, with a weight from 1 to 5 and an optional *must-have* flag. "Suggest criteria" drafts them from the posting, or upload a requirements file. You edit them before saving.
 3. **Assess** one CV, or press "Assess all CVs": every CV is checked against the job, one after another in the background. The AI rates each requirement from 0 to 4 and must quote the CV. The app then:
    - checks every quote against the CV text (exact, near-exact or a matching sentence for local models; anything else is discarded and shown struck through);

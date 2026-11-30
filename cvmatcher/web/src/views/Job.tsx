@@ -1,5 +1,5 @@
 /** One job: title, posting and weighted criteria (with AI suggestions), then its CVs and their drafts. */
-import { ArrowDown, ArrowUp, FileText, Lightbulb, Loader2, Plus, Save, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, FileText, Lightbulb, Loader2, Plus, Save, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckRow, ConfirmButton, EmptyState, ErrorText, Field, Loading, Notice, PageHeader, Section, tableBox, tableHead } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { ScoreBadge } from "@/components/cv";
+import { CvDialog } from "@/components/cv-view";
 import { SearchSelect } from "@/components/kit/multi-select";
 import { jobsChanged } from "@/components/jobs-sidebar";
 import { api, errorText, uploadCv, uploadRequirements } from "@/lib/api";
@@ -33,7 +34,7 @@ export default function Job({ id }: { id: string }) {
   const reqFile = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState("");
   useEffect(() => { api<JobData>("GET", `/api/jobs/${id}`).then((j) => { setJob(j); setSavedTitle(j.title); }, (e) => setError(errorText(e))); }, [id]);
-  useCrumbs([{ label: savedTitle || "Job" }], [savedTitle]);
+  useCrumbs([{ label: "Other opportunities", onClick: () => go("jobs") }, { label: savedTitle || "Opportunity" }], [savedTitle]);
 
   if (error && !job) return <Notice tone="error">{error}</Notice>;
   if (!job) return <Loading />;
@@ -87,9 +88,9 @@ export default function Job({ id }: { id: string }) {
   return <>
     <PageHeader title={savedTitle} description="A job you found yourself: its criteria, and how each of your CVs meets them."
       action={<>
-        <ConfirmButton size="default" confirmText="Delete job and its results?" onConfirm={async () => {
-          try { await api("DELETE", `/api/jobs/${job.id}`); jobsChanged(); notify("Job deleted. Your CVs are kept."); go("jobs"); } catch (err) { notify(errorText(err), true); }
-        }}><Trash2 />Delete job</ConfirmButton>
+        <ConfirmButton size="default" confirmText="Delete this opportunity and its results?" onConfirm={async () => {
+          try { await api("DELETE", `/api/jobs/${job.id}`); jobsChanged(); notify("Opportunity deleted. Your CVs are kept."); go("jobs"); } catch (err) { notify(errorText(err), true); }
+        }}><Trash2 />Delete</ConfirmButton>
       </>} />
     <div className="flex flex-col gap-4">
       <form onSubmit={save} className="flex flex-col gap-4">
@@ -162,6 +163,7 @@ function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: str
   const [starting, setStarting] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seen = useRef(new Set<string>());
+  const [viewing, setViewing] = useState("");
 
   const load = async () => {
     try {
@@ -197,12 +199,13 @@ function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: str
   const stateOf = (cvId: string) => work.find((w) => w.kind === "assess" && w.cvId === cvId && (w.status === "queued" || w.status === "running"));
   const notChecked = list?.filter((c) => !c.latest).length ?? 0;
 
-  return <Section title="Your CVs against this job" description={<>Every CV in <a href="#cvs" className="underline" onClick={(e) => { e.preventDefault(); go("cvs"); }}>Your CVs</a> is checked against this job's saved criteria.</>}
+  return <Section title="Your CVs against this opportunity" description={<>Every CV in <a href="#cvs" className="underline" onClick={(e) => { e.preventDefault(); go("cvs"); }}>Your CVs</a> is checked against this job's saved criteria.</>}
     action={list && list.length > 0 ? <div className="flex flex-wrap gap-2">
       {notChecked > 0 && notChecked < list.length && <Button size="sm" variant="outline" disabled={starting !== ""} onClick={() => void assessAll(true)}><Sparkles />Assess the {notChecked} not checked</Button>}
       <Button size="sm" disabled={starting !== ""} onClick={() => void assessAll(false)}>{starting === "all" ? <Loader2 className="animate-spin" /> : <Sparkles />}Assess all CVs</Button>
     </div> : undefined}>
     <div className="flex flex-col gap-3">
+      {viewing && <CvDialog cvId={viewing} onClose={() => setViewing("")} />}
       {busy && busy.what === "feed" && <Notice>The job feed is using the AI right now. Your assessments wait until it has finished the posting it's on.</Notice>}
       {busy && busy.what !== "feed" && <Notice>The AI is working on {busy.what === "assess" ? "assessing" : busy.what === "tips" ? "CV tips for" : "interview preparation for"} “{busy.label}”{busy.jobId !== jobId ? " for another job" : ""} ({clock(busy.seconds)}){busy.queued ? `, ${busy.queued} more waiting` : ""}. With a local model on a CPU each one takes several minutes; you can leave this page.</Notice>}
       {unsaved && <Notice tone="warn">You have unsaved changes to this job. Assess saves them first.</Notice>}
@@ -222,6 +225,7 @@ function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: str
               <Button size="sm" variant="outline" disabled={!!st || starting !== ""} onClick={() => void assess(c)}>
                 {st || starting === c.id ? <Loader2 className="animate-spin" /> : <Sparkles />}
                 {st ? (st.status === "running" ? `Assessing… ${clock(st.seconds)}` : `Waiting (${st.position})`) : c.latest ? "Re-assess" : "Assess"}</Button>
+              <Button size="sm" variant="ghost" onClick={() => setViewing(c.id)}><Eye />View CV</Button>
               <Button size="sm" variant="outline" onClick={() => go(`improve/${jobId}/${c.id}`)} title="Keyword check, CV tips and interview preparation"><Lightbulb />Improve</Button>
             </div></TableCell>
           </TableRow>; })}</TableBody>

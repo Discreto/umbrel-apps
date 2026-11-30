@@ -79,6 +79,12 @@ The app is for checking and improving your own CV. Old assessments may still car
 - **Abuse cases:** queue flooding (DoS on a Pi-class CPU); the same CV uploaded many times; a migration that loses or orphans data; a deleted job taking CVs with it.
 - **Mitigations:** the AI rate limit applies to every start; the queue holds at most 200 items, runs one at a time, and never adds an item that is already waiting; duplicate CV text is refused (409). Migration 4 runs in one transaction with foreign keys off only for the rebuild, checks `PRAGMA foreign_key_check` before committing and rolls back otherwise (tested with copies, assessments, CV help and matches). Orphan files are removed only at start-up and only for our own `<hex>.bin` names. Deleting a job keeps your CVs; deleting a CV removes its results everywhere.
 
+## 5c. Overview and CV pop-up (1.9)
+
+- **Entry points:** `GET /api/overview`, `GET /api/candidates/:id/text`. Both behind app auth; ids via `idParam`.
+- **Abuse cases:** a crafted CV or posting running script in the page; XSS through AI summaries.
+- **Mitigations:** CV text, titles and summaries are rendered as React text (no HTML); posting links only open when they are https; the original file is never shown inline (download with `Content-Security-Policy: sandbox`).
+
 ## 6. Export and delete
 
 - **Entry points:** `/api/export/all`, `/api/data/delete-all`, `DELETE /api/candidates/:id`.

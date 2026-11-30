@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.9.0", date: "2026-11-30", title: "Overview of your CVs and best matches",
+    summary: "CVs come first, with an overview of every CV and your 10 best matches. Read a CV in a pop-up, and Jobs is now called Other opportunities.",
+    items: [
+      "Overview: a card per CV with its best match, and your top 10 matches over the job feed and your other opportunities: score ring, requirements met, partly met and missing, AI confidence.",
+      "View CV: read a CV's text in a pop-up, from the overview, the CV list or an opportunity.",
+      "New menu order: CVs, Job feed, Other opportunities (the jobs you found yourself).",
+      "Each CV shows its language and length.",
+    ],
+  },
+  {
     version: "1.8.0", date: "2026-11-30", title: "One CV list, every job checked against all your CVs",
     summary: "Upload each CV once on the new CVs page. Jobs you add are checked against all of them, and the job feed can be filtered by search word.",
     items: [

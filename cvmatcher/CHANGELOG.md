@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.0 (2026-11-30)
+
+- GET /api/overview (CVs with best match, language, words; top 10 over latest own-opportunity
+  assessments and job feed matches above the thresholds) and GET /api/candidates/:id/text for the
+  in-app CV pop-up (text rendered as text; the file stays a download).
+- CVs page with Overview / Manage CVs tabs; menu order CVs, Job feed, Other opportunities.
+
 ## 1.8.0 (2026-11-30)
 
 - CV library: candidates no longer belong to a job (migration 4 rebuilds candidates and cv_insights

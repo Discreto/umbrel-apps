@@ -1,4 +1,4 @@
-/** Home: all jobs, a form to start a new one, and a reminder when the AI isn't set up yet. */
+/** Other opportunities: jobs you found yourself, a form to add one, and a reminder when the AI isn't set up yet. */
 import { BriefcaseBusiness, ChevronRight, KeyRound, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { EmptyState, ErrorText, Loading, Notice, PageHeader, Section, Stat, tableBox, tableHead } from "@/components/kit/blocks";
@@ -31,25 +31,25 @@ export default function Jobs() {
   const cvs = jobs?.reduce((a, j) => a + j.candidateCount, 0) ?? 0;
 
   return <>
-    <PageHeader title="Jobs" description="Jobs you found yourself (not through the job feed). Paste the posting or upload its requirements; every CV in Your CVs is checked against it, with quotes from the CV." />
+    <PageHeader title="Other opportunities" description="Jobs you found yourself, not through the job feed. Paste the posting or upload its requirements; every CV in Your CVs is checked against it, with quotes from the CV." />
     <div className="flex flex-col gap-4">
       {!aiReady && <Notice tone="warn" title="AI isn't set up yet" action={<Button size="sm" variant="outline" onClick={() => go("settings")}><KeyRound />Set up AI</Button>}>
-        Choose an AI provider in Settings to run assessments: an Anthropic API key, or a local model with Ollama. You can add jobs and CVs already.</Notice>}
+        Choose an AI provider in Settings to run assessments: an Anthropic API key, or a local model with Ollama. You can add opportunities and CVs already.</Notice>}
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Jobs" value={total} hint="each with its own requirements" />
-        <Stat label="CV checks" value={cvs} hint="CVs checked across all jobs" />
+        <Stat label="CV checks" value={cvs} hint="CVs checked across all opportunities" />
         <Stat label="Criteria" value={jobs?.reduce((a, j) => a + j.criteriaCount, 0) ?? 0} hint="that CVs are checked against" />
       </div>
-      <Section title="New job" description="Start with the title; paste the posting and set the criteria on the next screen.">
+      <Section title="New opportunity" description="Start with the title; paste the posting and set the criteria on the next screen.">
         <form className="flex flex-col gap-2 sm:flex-row" onSubmit={create}>
           <Input placeholder="e.g. Senior Backend Developer" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} aria-label="Job title" />
-          <Button type="submit" className="shrink-0"><Plus />Create job</Button>
+          <Button type="submit" className="shrink-0"><Plus />Add opportunity</Button>
         </form>
         <ErrorText msg={error} />
       </Section>
-      <Section title="All jobs" description={total ? `${total} job${total === 1 ? "" : "s"}, most recently changed first.` : undefined}>
+      <Section title="All opportunities" description={total ? `${total} opportunit${total === 1 ? "y" : "ies"}, most recently changed first.` : undefined}>
         {jobs === null ? <Loading />
-          : !jobs.length ? <EmptyState icon={BriefcaseBusiness} title="No jobs yet">Add one above, paste the job posting and set the criteria your CVs are checked against.</EmptyState>
+          : !jobs.length ? <EmptyState icon={BriefcaseBusiness} title="No opportunities yet">Add one above, paste the job posting and set the criteria your CVs are checked against.</EmptyState>
           : <div className={tableBox}><Table>
             <TableHeader className={tableHead}><TableRow><TableHead>Job</TableHead><TableHead className="text-right">Criteria</TableHead><TableHead className="text-right">CVs checked</TableHead><TableHead>Updated</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>{jobs.map((j) => <TableRow key={j.id} className="cursor-pointer" onClick={() => go(`job/${j.id}`)}>

@@ -6,6 +6,8 @@ import { adjustRatings, runAssessment, suggestCriteria, type AssessmentResult, t
 import { extractCvText, extractText } from "../cv/extract.js";
 import { requirementLines } from "../cv/requirements.js";
 import { cvTips, interviewPrep, keywordCheck } from "../ai/improve.js";
+import { cvLanguage } from "../cv/language.js";
+import { readJobSettings } from "../jobs/feed.js";
 import { newId } from "../security/crypto.js";
 import { HttpError, badRequest, ctx, notFound } from "../security/http.js";
 import { logError, logSecurityEvent } from "../security/log.js";
@@ -251,6 +253,53 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const { label } = parseBody(z.object({ label: z.string().trim().min(1).max(120) }).strict(), req.body);
     db.prepare("UPDATE candidates SET label = ? WHERE id = ?").run(label, c.id);
     res.json({ ok: true });
+  });
+
+  /** Overview: every CV with its best match, and the 10 best matches over your own opportunities and the job feed. */
+  r.get("/overview", (_req, res) => {
+    const db = getDb();
+    const fs_ = readJobSettings(db);
+    type Res = { summary?: string; criteria?: { rating: number }[] };
+    const counts = (r: Res) => {
+      const c = r.criteria ?? [];
+      return { met: c.filter((x) => x.rating >= 3).length, partly: c.filter((x) => x.rating === 2).length, weak: c.filter((x) => x.rating === 1).length, none: c.filter((x) => x.rating === 0).length, total: c.length };
+    };
+    const parse = (t: string): Res => { try { return JSON.parse(t) as Res; } catch { return {}; } };
+    const own = db.prepare(`SELECT a.id, a.candidate_id, a.job_id, a.ai_score, a.ai_confidence, a.result_json, a.created_at, j.title
+      FROM assessments a JOIN jobs j ON j.id = a.job_id
+      WHERE a.created_at = (SELECT MAX(b.created_at) FROM assessments b WHERE b.candidate_id = a.candidate_id AND b.job_id = a.job_id)`).all() as
+      { id: string; candidate_id: string; job_id: string; ai_score: number; ai_confidence: number; result_json: string; created_at: number; title: string }[];
+    const feed = db.prepare(`SELECT m.candidate_id, m.score, m.confidence, m.result_json, m.created_at, p.id AS posting_id, p.title, p.company, p.location, p.url, p.source
+      FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id WHERE p.suspicious = 0 AND m.score >= ? AND m.confidence >= ?`).all(fs_.minScore, fs_.minConfidence) as
+      { candidate_id: string; score: number; confidence: number; result_json: string; created_at: number; posting_id: string; title: string; company: string; location: string; url: string; source: string }[];
+    const cvs = db.prepare("SELECT id, label, original_name, file_type, cv_text, created_at FROM candidates ORDER BY created_at DESC LIMIT 200").all() as
+      { id: string; label: string; original_name: string; file_type: string; cv_text: string; created_at: number }[];
+    const label = new Map(cvs.map((c) => [c.id, c.label]));
+    const matches = [
+      ...own.map((a) => { const r = parse(a.result_json); return { kind: "job" as const, id: a.id, jobId: a.job_id, title: a.title, company: "", location: "", url: "", source: "", cvId: a.candidate_id, score: a.ai_score, confidence: a.ai_confidence, summary: r.summary ?? "", at: a.created_at, ...counts(r) }; }),
+      ...feed.map((m) => { const r = parse(m.result_json); return { kind: "feed" as const, id: m.posting_id, jobId: "", title: m.title, company: m.company, location: m.location, url: m.url, source: m.source, cvId: m.candidate_id, score: m.score, confidence: m.confidence, summary: r.summary ?? "", at: m.created_at, ...counts(r) }; }),
+    ].filter((m) => label.has(m.cvId)).map((m) => ({ ...m, cvLabel: label.get(m.cvId)! }))
+      .sort((a, b) => b.score - a.score || b.confidence - a.confidence || b.at - a.at);
+    res.json({
+      cvs: cvs.map((c) => {
+        const mine = matches.filter((m) => m.cvId === c.id);
+        let words = 0, inWord = false;
+        for (const ch of c.cv_text) { const space = ch.trim() === ""; if (!space && !inWord) words++; inWord = !space; }
+        return {
+          id: c.id, label: c.label, fileName: c.original_name, fileType: c.file_type, createdAt: c.created_at, language: cvLanguage(c.cv_text), words,
+          jobsChecked: mine.filter((m) => m.kind === "job").length, feedMatches: mine.filter((m) => m.kind === "feed").length,
+          best: mine[0] ?? null,
+        };
+      }),
+      top: matches.slice(0, 10),
+      minScore: fs_.minScore, minConfidence: fs_.minConfidence,
+    });
+  });
+
+  /** The CV's text, to read in the app (the file itself is only ever a download). */
+  r.get("/candidates/:candidateId/text", (req, res) => {
+    const c = getCandidate(getDb(), idParam(req, "candidateId"));
+    res.json({ id: c.id, label: c.label, fileName: c.original_name, text: c.cv_text, truncated: c.text_truncated === 1 });
   });
 
   /** Every CV with its latest assessment for this job. */
