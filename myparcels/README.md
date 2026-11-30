@@ -1,7 +1,7 @@
 # MyParcels
 
 Self-hosted package tracking for Umbrel (or any Docker host). Add a tracking number and MyParcels follows the
-package for you, with PostNL, DHL and thousands of other carriers through [17TRACK](https://www.17track.net).
+package for you, with PostNL, DHL and many other carriers through [pkge.net](https://business.pkge.net) (free plan: 50 packages a month) or [17TRACK](https://www.17track.net).
 
 ## How it works
 

@@ -5,50 +5,66 @@ import { ctx, HttpError } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { requireRecentAuth } from "../security/auth.js";
-import { readSettings, removeTrackKey, saveChecking, saveTrackKey } from "../settings.js";
-import { SeventeenTrack, type TrackFetch } from "../track/seventeen.js";
+import { activeProvider, makeTracker, PROVIDERS, readSettings, removeKey, saveChecking, saveKey, setProvider, type Provider } from "../settings.js";
+import { defaultTrackerFactory } from "../settings.js";
+import type { TrackFetch } from "../track/seventeen.js";
 import { pagination, parseBody } from "../validation.js";
 import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 
-// 17TRACK keys: letters and digits (their dashboard shows one long token)
-const keyField = z.string().trim().regex(/^[A-Za-z0-9_-]{16,200}$/, "That doesn't look like a 17TRACK API key.");
+// tracking-service keys: letters, digits, dash, underscore (both services show one long token)
+const keyField = z.string().trim().regex(/^[A-Za-z0-9_-]{16,200}$/, "That doesn't look like an API key (letters and digits).");
+const providerParam = (v: unknown): Provider => {
+  if (typeof v !== "string" || !(PROVIDERS as readonly string[]).includes(v)) throw new HttpError(404, "not_found", "Not found.");
+  return v as Provider;
+};
 
-export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBase: string, fetcher?: TrackFetch): Router {
+export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases: { track: string; pkge: string } | string, fetcher?: TrackFetch): Router {
   const r = Router();
   const testLimit = rateLimit("track-test", 10, 60 * 60_000);
+  const bases = typeof trackBases === "string" ? { track: trackBases, pkge: "https://api.pkge.net/v1" } : trackBases;
 
   r.get("/settings", (_req, res) => {
     res.json(readSettings(getDb()));
   });
 
-  r.put("/settings/track-key", requireRecentAuth, (req, res) => {
+  /** Which tracking service to use. Packages on the way are added to the new one at the next check. */
+  r.put("/settings/provider", requireRecentAuth, (req, res) => {
     const db = getDb();
-    const { key } = parseBody(z.object({ key: keyField }).strict(), req.body);
-    saveTrackKey(db, settingsKey, key);
-    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["track_api_key"] });
+    const { provider } = parseBody(z.object({ provider: z.enum(PROVIDERS) }).strict(), req.body);
+    const before = activeProvider(db);
+    setProvider(db, provider);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["track_provider"], provider, changed: before !== provider });
     res.json({ ok: true, ...readSettings(db) });
   });
 
-  r.delete("/settings/track-key", requireRecentAuth, (req, res) => {
+  r.put("/settings/keys/:provider", requireRecentAuth, (req, res) => {
     const db = getDb();
-    removeTrackKey(db);
-    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["track_api_key_removed"] });
+    const provider = providerParam(req.params.provider);
+    const { key } = parseBody(z.object({ key: keyField }).strict(), req.body);
+    saveKey(db, settingsKey, provider, key);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [`${provider}_api_key`] });
     res.json({ ok: true, ...readSettings(db) });
   });
 
-  /** Checks a key before saving it, by asking 17TRACK for the quota (costs nothing). */
-  r.post("/settings/track-key/test", testLimit, async (req, res) => {
+  r.delete("/settings/keys/:provider", requireRecentAuth, (req, res) => {
+    const db = getDb();
+    const provider = providerParam(req.params.provider);
+    removeKey(db, provider);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [`${provider}_api_key_removed`] });
+    res.json({ ok: true, ...readSettings(db) });
+  });
+
+  /** Checks a key before saving it, with a request that uses none of your quota. */
+  r.post("/settings/keys/:provider/test", testLimit, async (req, res) => {
+    const provider = providerParam(req.params.provider);
     const { key } = parseBody(z.object({ key: keyField }).strict(), req.body);
-    const quota = await new SeventeenTrack(key, trackBase, fetcher).quota();
-    res.json({ ok: true, quota });
+    res.json({ ok: true, quota: await makeTracker(provider, key, bases, fetcher).quota() });
   });
 
   r.get("/settings/track-quota", testLimit, async (_req, res) => {
     const db = getDb();
-    const s = readSettings(db);
-    if (!s.trackKeySet) return res.json({ quota: null });
-    const { defaultTrackerFactory } = await import("../settings.js");
-    res.json({ quota: await defaultTrackerFactory(settingsKey, trackBase, fetcher)(db).quota() });
+    if (!readSettings(db).trackKeySet) return res.json({ quota: null });
+    res.json({ quota: await defaultTrackerFactory(settingsKey, bases, fetcher)(db).quota() });
   });
 
   r.put("/settings/checking", (req, res) => {

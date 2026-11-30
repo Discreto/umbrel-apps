@@ -43,8 +43,8 @@ async function boot(attempt = 1): Promise<void> {
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
     const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
-    const tracker = defaultTrackerFactory(encryption, config.TRACK_API_BASE);
-    handler = createApp({ db, settingsKey: encryption, tracker, trackBase: config.TRACK_API_BASE, trustProxy: config.TRUST_PROXY, webDir });
+    const tracker = defaultTrackerFactory(encryption, { track: config.TRACK_API_BASE, pkge: config.PKGE_API_BASE });
+    handler = createApp({ db, settingsKey: encryption, tracker, trackBases: { track: config.TRACK_API_BASE, pkge: config.PKGE_API_BASE }, trustProxy: config.TRUST_PROXY, webDir });
     scheduleRefresh(() => db, tracker);
     logInfo("ready");
   } catch (err) {

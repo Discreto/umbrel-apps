@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 (2026-11-30)
+
+- pkge.net as a tracking service (default when its key is set): POST /packages?courierId=-1 (carrier detection;
+  PostNL postcode as form field zip + destinationCountry NL), POST /packages/update + GET /packages per check
+  (903/909 = not now), DELETE /packages on received/delete, GET /couriers/enabled to test a key (no quota).
+  Status map 0-2 waiting, 3/9 in transit, 4 pickup, 5 delivered, 6 failed, 7 problem, 8 announced. Codes
+  900/904/905 explained; 401 key refused; 429 rate limit; 5xx outage; 404 re-adds the package.
+- Settings: PUT /api/settings/provider, PUT|DELETE /api/settings/keys/:provider, POST .../test (pkge, 17track);
+  switching resets registration of packages on the way.
+
 ## 0.2.1 (2026-11-30)
 
 - Setup: displayName optional (defaults to the username); the form asks only username + password.

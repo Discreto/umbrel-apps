@@ -14,7 +14,7 @@ export interface AppOptions {
   db: DB;
   settingsKey: Buffer;
   tracker: TrackerFactory;
-  trackBase: string;
+  trackBases: { track: string; pkge: string } | string;
   trustProxy: number;
   webDir?: string;
   /** 17TRACK client transport; tests pass a fake. */
@@ -47,7 +47,7 @@ export function createApp(opts: AppOptions): Express {
 
   app.use("/api/auth", authRouter(getDb));
   app.use("/api", parcelsRouter(getDb, opts.tracker));
-  app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.trackBase, opts.trackFetch));
+  app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.trackBases, opts.trackFetch));
   app.use("/api", () => {
     throw notFound();
   });

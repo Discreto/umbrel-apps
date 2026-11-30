@@ -27,9 +27,10 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["POST", `/api/parcels/${ID}/restore`],
   ["POST", "/api/parcels-check-all"],
   ["GET", "/api/settings"],
-  ["PUT", "/api/settings/track-key"],
-  ["DELETE", "/api/settings/track-key"],
-  ["POST", "/api/settings/track-key/test"],
+  ["PUT", "/api/settings/provider"],
+  ["PUT", "/api/settings/keys/pkge"],
+  ["DELETE", "/api/settings/keys/pkge"],
+  ["POST", "/api/settings/keys/pkge/test"],
   ["GET", "/api/settings/track-quota"],
   ["PUT", "/api/settings/checking"],
   ["GET", "/api/settings/public-address"],
@@ -245,7 +246,8 @@ describe("account and sessions", () => {
       ["GET", "/api/export/all", undefined],
       ["POST", "/api/data/delete-all", { confirm: "DELETE" }],
       ["POST", "/api/auth/recovery-codes", {}],
-      ["PUT", "/api/settings/track-key", { key: "a".repeat(32) }],
+      ["PUT", "/api/settings/keys/pkge", { key: "a".repeat(32) }],
+      ["PUT", "/api/settings/provider", { provider: "pkge" }],
     ] as const) {
       const r = await client.req(m, u, body ? { json: body } : {});
       expect(r.status, u).toBe(401);
@@ -324,7 +326,7 @@ describe("data at rest", () => {
   it("stores the 17TRACK key encrypted, never in plain text", async () => {
     const { client } = await setUp(app);
     const key = "TESTKEY" + "x".repeat(40);
-    expect((await client.put("/api/settings/track-key", { key })).status).toBe(200);
+    expect((await client.put("/api/settings/keys/17track", { key })).status).toBe(200);
     const row = app.db.prepare("SELECT value, encrypted FROM settings WHERE key = 'track_api_key'").get() as { value: string; encrypted: number };
     expect(row.encrypted).toBe(1);
     expect(row.value).not.toContain("TESTKEY");

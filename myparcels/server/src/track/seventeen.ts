@@ -5,10 +5,10 @@
  */
 import { HttpError } from "../security/http.js";
 
-export type TrackFetch = (url: string, init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal }) => Promise<{ status: number; text: string }>;
+export type TrackFetch = (url: string, init: { method: "GET" | "POST" | "DELETE"; headers: Record<string, string>; body: string; signal: AbortSignal }) => Promise<{ status: number; text: string }>;
 
 export const defaultTrackFetch: TrackFetch = async (url, init) => {
-  const res = await fetch(url, { ...init, redirect: "error" });
+  const res = await fetch(url, { ...init, body: init.body || undefined, redirect: "error" });
   const reader = res.body?.getReader();
   let text = "", size = 0;
   if (reader) {
@@ -41,6 +41,13 @@ export interface TrackInfo {
   events: TrackEvent[];
 }
 export interface Rejected { number: string; message: string; code: number }
+/** What every tracking service offers MyParcels (17TRACK, pkge.net). */
+export interface Tracker {
+  register(items: { number: string; carrier?: number | null; param?: string }[]): Promise<{ accepted: { number: string; carrier: number | null }[]; rejected: Rejected[] }>;
+  trackInfo(items: { number: string; carrier?: number | null }[]): Promise<{ infos: TrackInfo[]; rejected: Rejected[] }>;
+  stop(items: { number: string; carrier?: number | null }[]): Promise<void>;
+  quota(): Promise<{ total: number | null; used: number | null; remaining: number | null; carriers?: number }>;
+}
 
 const str = (v: unknown, max = 500) => (typeof v === "string" ? v.slice(0, max) : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -79,7 +86,7 @@ export function parseTrackInfo(item: unknown): TrackInfo | null {
   };
 }
 
-export class SeventeenTrack {
+export class SeventeenTrack implements Tracker {
   constructor(private key: string, private base: string, private fetcher: TrackFetch = defaultTrackFetch) {}
 
   private async call(path: string, body: unknown): Promise<Record<string, unknown>> {

@@ -9,10 +9,10 @@ version: "0.2.1"
 tagline: Follow all your packages in one place
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
-  Tracking updates come from 17TRACK: make a free account at 17track.net, create an API key and add it in MyParcels → Settings. Only tracking numbers (and the postcode you enter for PostNL) are sent to 17TRACK.
+  Tracking updates come from pkge.net (free plan: 50 packages a month) or 17TRACK: make an account, copy its API key and add it in MyParcels → Settings → Tracking service. Only tracking numbers (and the postcode you enter for PostNL) are sent to it.
 
 
-  Add a tracking number and MyParcels follows the package for you, with PostNL, DHL and thousands of other carriers.
+  Add a tracking number and MyParcels follows the package for you, with PostNL, DHL and many other carriers.
 
 
   - Packages grouped by what needs your attention: delivered, arriving today, needs attention, on the way and waiting for the first scan

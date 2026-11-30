@@ -19,6 +19,7 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   // Host of the tracking API. Fixed allowlist; not user-supplied (no SSRF surface).
   TRACK_API_BASE: z.enum(["https://api.17track.net"]).default("https://api.17track.net"),
+  PKGE_API_BASE: z.enum(["https://api.pkge.net/v1"]).default("https://api.pkge.net/v1"),
 });
 
 export type Config = z.infer<typeof schema>;
@@ -31,6 +32,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     SECRET_KEY: env.SECRET_KEY || undefined,
     TRUST_PROXY: env.TRUST_PROXY || undefined,
     TRACK_API_BASE: env.TRACK_API_BASE || undefined,
+    PKGE_API_BASE: env.PKGE_API_BASE || undefined,
   });
   if (!parsed.success) {
     const problems = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);

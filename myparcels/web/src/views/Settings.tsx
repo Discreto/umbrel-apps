@@ -1,4 +1,4 @@
-/** Settings: the 17TRACK connection, how often packages are checked, security (same layout as MyFinances) and your data. */
+/** Settings: the tracking service (pkge.net or 17TRACK), how often packages are checked, security (same layout as MyFinances) and your data. */
 import { Download, KeyRound, LogOut, MonitorSmartphone, RefreshCw, ShieldCheck, Trash2, Truck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
@@ -13,8 +13,9 @@ import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
 import { PublicAddressSettings } from "@/components/public-address";
 
-interface SettingsData { trackKeySet: boolean; trackKeyHint: string | null; checkEveryHours: number; autoCheck: boolean }
-interface Quota { total: number | null; used: number | null; remaining: number | null }
+type Provider = "pkge" | "17track";
+interface SettingsData { provider: Provider; keys: Record<Provider, { set: boolean; hint: string | null }>; trackKeySet: boolean; checkEveryHours: number; autoCheck: boolean }
+interface Quota { total: number | null; used: number | null; remaining: number | null; carriers?: number }
 interface SessionRow { current: boolean; createdAt: number; lastSeenAt: number; ip: string; userAgent: string }
 interface EventRow { ts: number; event: string; ip: string; requestId: string }
 
@@ -45,34 +46,53 @@ export default function Settings() {
   </>;
 }
 
+const SERVICES: Record<Provider, { name: string; how: React.ReactNode }> = {
+  pkge: { name: "pkge.net", how: <>Free plan: 50 packages a month (letting pkge.net recognise the carrier costs 1/5 extra, so about 41). Make an account at business.pkge.net, open Developers and copy your API key.</> },
+  "17track": { name: "17TRACK", how: <>Make a developer account at api.17track.net (separate from the normal 17track.net account) and copy the key from its settings.</> },
+};
+
 function TrackSettings({ s, reload }: { s: SettingsData; reload: () => Promise<void> }) {
+  const [provider, setProvider] = useState<Provider>(s.provider);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [quota, setQuota] = useState<Quota | null>(null);
-  useEffect(() => { if (s.trackKeySet) api<{ quota: Quota | null }>("GET", "/api/settings/track-quota").then((r) => setQuota(r.quota), () => {}); }, [s.trackKeySet]);
+  const k = s.keys[provider];
+  useEffect(() => { setKey(""); setError(""); setQuota(null); }, [provider]);
+  useEffect(() => { if (s.trackKeySet) api<{ quota: Quota | null }>("GET", "/api/settings/track-quota").then((r) => setQuota(r.quota), () => {}); }, [s.trackKeySet, s.provider]);
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError("");
     try {
-      const t = await api<{ quota: Quota }>("POST", "/api/settings/track-key/test", { key });
-      await api("PUT", "/api/settings/track-key", { key });
-      setKey(""); setQuota(t.quota); notify("Key checked and saved"); await reload();
+      if (key.trim()) {
+        const t = await api<{ quota: Quota }>("POST", `/api/settings/keys/${provider}/test`, { key });
+        await api("PUT", `/api/settings/keys/${provider}`, { key });
+        setQuota(t.quota); setKey("");
+      }
+      if (provider !== s.provider) await api("PUT", "/api/settings/provider", { provider });
+      notify(key.trim() ? `Key checked and saved; ${SERVICES[provider].name} is in use` : `${SERVICES[provider].name} is in use`); await reload();
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   };
-  return <Section title={<><Truck className="size-4" />17TRACK</>}
-    description={<>Tracking updates come from 17TRACK, which covers PostNL, DHL and thousands of other carriers. Make a free account at 17track.net, open the API page and copy your key. Only tracking numbers (and the postcode you enter for PostNL) are sent to 17TRACK. The key is stored encrypted.</>}>
+  return <Section title={<><Truck className="size-4" />Tracking service</>}
+    description="Where tracking updates come from. Only tracking numbers (and the postcode you enter for PostNL) are sent to it. Keys are stored encrypted.">
     <form className="flex flex-col gap-4" onSubmit={save}>
-      {s.trackKeySet && <p className="text-sm">Connected with key <span className="font-mono">{s.trackKeyHint}</span>{quota && quota.total !== null ? <> · {quota.used ?? 0} of {quota.total} tracking numbers used this plan period ({quota.remaining ?? "?"} left)</> : null}.</p>}
+      <div className="segmented self-start" role="tablist">
+        {(["pkge", "17track"] as Provider[]).map((p) => <button key={p} type="button" aria-pressed={provider === p} onClick={() => setProvider(p)}>
+          {SERVICES[p].name}{s.provider === p ? " · in use" : ""}</button>)}
+      </div>
+      <p className="text-sm text-muted-foreground">{SERVICES[provider].how}</p>
+      {k.set && <p className="text-sm">Key saved <span className="font-mono">{k.hint}</span>
+        {s.provider === provider && quota ? quota.total !== null ? <> · {quota.used ?? 0} of {quota.total} used ({quota.remaining ?? "?"} left)</> : quota.carriers ? <> · connected ({quota.carriers} carriers enabled)</> : <> · connected</> : null}.</p>}
       <FormGrid>
-        <Field label={s.trackKeySet ? "Replace API key" : "API key"}><Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} maxLength={200} placeholder="Paste your 17TRACK key" /></Field>
+        <Field label={k.set ? `Replace ${SERVICES[provider].name} key (empty keeps it)` : `${SERVICES[provider].name} API key`}><Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} maxLength={200} placeholder="Paste your API key" /></Field>
       </FormGrid>
       <ErrorText msg={error} />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || key.trim().length < 16}>{busy ? "Checking…" : "Check and save"}</Button>
-        {s.trackKeySet && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={async () => {
-          try { await api("DELETE", "/api/settings/track-key"); notify("Key removed"); await reload(); } catch (err) { setError(errorText(err)); }
+        <Button type="submit" disabled={busy || (!key.trim() && (provider === s.provider || !k.set))}>{busy ? "Checking…" : key.trim() ? "Check and save" : `Use ${SERVICES[provider].name}`}</Button>
+        {k.set && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={async () => {
+          try { await api("DELETE", `/api/settings/keys/${provider}`); notify("Key removed"); await reload(); } catch (err) { setError(errorText(err)); }
         }}>Remove key</Button>}
       </div>
+      {provider !== s.provider && k.set && <p className="text-xs text-muted-foreground">Switching adds your packages on the way to {SERVICES[provider].name} at the next check (each counts towards its plan).</p>}
     </form>
   </Section>;
 }

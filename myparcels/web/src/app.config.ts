@@ -10,5 +10,5 @@ export const APP = {
   name: "MyParcels",
   icon: iconUrl,
   /** Shown under the sign-in card. */
-  footnote: "Your packages stay on your Umbrel. Only tracking numbers are sent to 17TRACK.",
+  footnote: "Your packages stay on your Umbrel. Only tracking numbers are sent to your tracking service.",
 };

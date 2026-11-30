@@ -98,8 +98,8 @@ export default function Parcels() {
       </>} />
     {adding && <AddParcel onClose={() => setAdding(false)} onAdded={() => void load()} />}
     <div className="flex flex-col gap-4">
-      {!keySet && <Notice tone="warn" title="Connect 17TRACK first" action={<Button size="sm" variant="outline" onClick={() => go("settings")}><KeyRound />Add API key</Button>}>
-        MyParcels gets tracking updates from 17TRACK. Make a free account at 17track.net, create an API key and add it in Settings. You can add packages already.</Notice>}
+      {!keySet && <Notice tone="warn" title="Connect a tracking service first" action={<Button size="sm" variant="outline" onClick={() => go("settings")}><KeyRound />Add API key</Button>}>
+        MyParcels gets tracking updates from pkge.net (or 17TRACK). Make a free account, copy its API key and add it in Settings → Tracking service. You can add packages already.</Notice>}
       <ErrorText msg={error} />
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="On the way" value={(list?.length ?? 0) - count("delivered")} hint={count("problem") ? `${count("problem")} need${count("problem") === 1 ? "s" : ""} attention` : "everything looks fine"} />

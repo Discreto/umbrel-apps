@@ -36,6 +36,14 @@ without inline scripts, nosniff, same-origin referrer, frame-ancestors 'self'. E
 - **Key:** checked before saving (quota read), stored AES-256-GCM with an HKDF subkey of the app secret, only
   `…last4` is ever shown, removing or replacing it needs re-authentication and is logged.
 
+## 3b. pkge.net (0.3)
+
+Same rules as 17TRACK: outbound only to the fixed host `https://api.pkge.net/v1` (config enum, no SSRF), TLS on,
+redirects refused, 20 s timeout, 4 MB answer cap, field-by-field parsing. Sent: tracking numbers and, for PostNL,
+the postcode you entered (`zip`, `destinationCountry=NL`). The key is AES-256-GCM encrypted, shown as `…last4`,
+tested with a free request before saving; saving, removing or switching service needs re-authentication.
+pkge.net's own error codes (900-910) are handled as answers, not outages.
+
 ## 4. Logging
 
 Security events (sign-in, settings, package added/received, automatic checks, deletes, exports) with time, IP and

@@ -3,7 +3,7 @@ import { cleanNumber, cleanPostcode, guessCarrier } from "../server/src/track/ca
 import { parseTrackInfo } from "../server/src/track/seventeen.js";
 import { refreshParcels } from "../server/src/track/refresh.js";
 import { defaultTrackerFactory } from "../server/src/settings.js";
-import { setUp, startApp, TRACK_BASE, type Client, type TestApp } from "./helpers.js";
+import { BASES, setUp, startApp, type Client, type TestApp } from "./helpers.js";
 
 const iso = (d: Date) => d.toISOString();
 const hoursAgo = (h: number) => iso(new Date(Date.now() - h * 3600e3));
@@ -113,27 +113,27 @@ describe("packages", () => {
     expect((await client.post(`/api/parcels/${b.data.parcel.id}/check`, {})).status).toBe(502);
   });
 
-  it("without a 17TRACK key the package is saved and the app says what to do", async () => {
+  it("without a key the package is saved and the app asks for a pkge.net key (the default service)", async () => {
     const other = await startApp({ withKey: false });
     try {
       const { client: c } = await setUp(other);
       const r = await c.post("/api/parcels", { number: "3SGGGG7777777", name: "Plant" });
       expect(r.status).toBe(201);
-      expect(r.data.warning).toMatch(/17TRACK API key in Settings/);
+      expect(r.data.warning).toMatch(/pkge.net API key in Settings/);
       expect(other.track.calls).toHaveLength(0);
       expect((await c.get("/api/settings")).data.trackKeySet).toBe(false);
     } finally { await other.close(); }
   });
 
   it("checks a key before saving it, and the background check only asks for packages that are due", async () => {
-    const t = await client.post("/api/settings/track-key/test", { key: "anotherfake17token_00000" });
+    const t = await client.post("/api/settings/keys/17track/test", { key: "anotherfake17token_00000" });
     expect(t.data.quota).toEqual({ total: 200, used: 0, remaining: 200 });
     app.track.status = 401;
-    expect((await client.post("/api/settings/track-key/test", { key: "anotherfake17token_00000" })).status).toBe(409);
+    expect((await client.post("/api/settings/keys/17track/test", { key: "anotherfake17token_00000" })).status).toBe(409);
     app.track.status = 200;
     app.track.tracking.set("3SHHHH8888888", { status: "InTransit", events: [{ time: hoursAgo(1), text: "Moving" }] });
     await client.post("/api/parcels", { number: "3SHHHH8888888", name: "Chair" });
-    const tracker = defaultTrackerFactory(app.settingsKey, TRACK_BASE, app.track.fetch);
+    const tracker = defaultTrackerFactory(app.settingsKey, BASES, app.track.fetch);
     const before = app.track.calls.length;
     expect(await refreshParcels(app.db, tracker)).toEqual({ updated: 0, errors: [] }); // checked a moment ago: not due
     expect(app.track.calls.length).toBe(before);

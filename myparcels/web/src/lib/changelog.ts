@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.3.0", date: "2026-11-30", title: "Track with pkge.net",
+    summary: "MyParcels now works with pkge.net (free plan: 50 packages a month), next to 17TRACK. Pick your service in Settings.",
+    items: [
+      "Settings → Tracking service: choose pkge.net or 17TRACK and paste its API key; it's checked before it's saved.",
+      "pkge.net recognises the carrier (PostNL, DHL and many more) and uses your postcode for PostNL.",
+      "Clear messages when the carrier can't be recognised or the plan's monthly limit is reached.",
+      "\"I received it\" also removes the package from pkge.net.",
+    ],
+  },
+  {
     version: "0.2.1", date: "2026-11-30", title: "Simpler account creation",
     summary: "Creating the account asks only for a username and password, the same as your other apps.",
     items: ["The \"Your name\" field is gone."],

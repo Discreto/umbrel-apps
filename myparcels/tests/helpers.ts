@@ -11,6 +11,45 @@ import type { TrackFetch } from "../server/src/track/seventeen.js";
 
 export const PASSWORD = "plum tractor violet harbour";
 export const TRACK_BASE = "https://api.17track.net";
+export const PKGE_BASE = "https://api.pkge.net/v1";
+export const BASES = { track: TRACK_BASE, pkge: PKGE_BASE };
+
+/** A fake pkge.net, following its documentation: { code, payload } answers, packages by tracking number. */
+export class FakePkge {
+  calls: { method: string; path: string; query: Record<string, string>; form: Record<string, string>; key: string }[] = [];
+  added = new Map<string, { courierId: number; form: Record<string, string> }>();
+  /** what GET /packages returns per number (a pkge.net Package object without track_number) */
+  packages = new Map<string, Record<string, unknown>>();
+  undetectable = new Set<string>();
+  limitReached = false;
+  status = 200;
+  fetch: TrackFetch = async (url, init) => {
+    const u = new URL(url);
+    const path = u.pathname.replace("/v1", "");
+    const query = Object.fromEntries(u.searchParams);
+    const form = init.body ? Object.fromEntries(new URLSearchParams(init.body)) : {};
+    this.calls.push({ method: init.method, path, query, form, key: init.headers["X-Api-Key"]! });
+    const send = (code: number, payload: unknown, http = code >= 900 ? 400 : code) => ({ status: http, text: JSON.stringify({ code, payload }) });
+    if (this.status !== 200) return send(this.status, "error", this.status);
+    const n = query.trackNumber ?? "";
+    if (path === "/couriers/enabled") return send(200, [{ id: 1, name: "PostNL", slug: "postnl", extra_fields: [] }, { id: 2, name: "DHL", slug: "dhl", extra_fields: [] }]);
+    if (path === "/packages" && init.method === "POST") {
+      if (this.limitReached) return send(905, "You've reached your plan's limit for adding packages for the billing period");
+      if (this.undetectable.has(n)) return send(904, "Failed to automatically identify the delivery service");
+      if (this.added.has(n)) return send(902, "Package with the specified tracking number has already been added");
+      this.added.set(n, { courierId: Number(query.courierId), form });
+      return send(200, { track_number: n, status: -1, last_status: "Receiving status...", checkpoints: [{ id: "", date: "2026-11-30T10:00:00+01:00", title: "Tracking has started", location: "Your package may not have been sent yet" }], courier_id: null });
+    }
+    if (path === "/packages/update") return this.added.has(n) ? send(200, "95e4adc3") : send(404, "not found");
+    if (path === "/packages" && init.method === "GET") {
+      if (!this.added.has(n)) return send(404, "not found");
+      return send(200, { track_number: n, ...(this.packages.get(n) ?? { status: 0, last_status: "Receiving status...", checkpoints: [] }) });
+    }
+    if (path === "/packages" && init.method === "DELETE") { const had = this.added.delete(n); return had ? send(200, true) : send(404, "not found"); }
+    return send(404, "not found");
+  };
+}
+
 
 /** A fake 17TRACK: remembers registered numbers and answers with the tracking you set per number. */
 export class FakeTrack {
@@ -64,6 +103,7 @@ export interface TestApp {
   db: DB;
   dataDir: string;
   track: FakeTrack;
+  pkge: FakePkge;
   settingsKey: Buffer;
   close(): Promise<void>;
 }
@@ -73,14 +113,16 @@ export async function startApp(opts: { withKey?: boolean } = {}): Promise<TestAp
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
   const track = new FakeTrack();
+  const pkge = new FakePkge();
+  const fetcher: TrackFetch = (url, init) => (url.startsWith(PKGE_BASE) ? pkge.fetch(url, init) : track.fetch(url, init));
   if (opts.withKey !== false) saveTrackKey(db, settingsKey, "fake17token_000000000000");
   const app = createApp({
     db,
     settingsKey,
-    tracker: defaultTrackerFactory(settingsKey, TRACK_BASE, track.fetch),
-    trackBase: TRACK_BASE,
+    tracker: defaultTrackerFactory(settingsKey, BASES, fetcher),
+    trackBases: BASES,
     trustProxy: 0,
-    trackFetch: track.fetch,
+    trackFetch: fetcher,
   });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
@@ -91,6 +133,7 @@ export async function startApp(opts: { withKey?: boolean } = {}): Promise<TestAp
     db,
     dataDir,
     track,
+    pkge,
     settingsKey,
     async close() {
       await new Promise<void>((r) => server.close(() => r()));

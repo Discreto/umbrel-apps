@@ -64,7 +64,11 @@ export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { id
           const p = batch.find((b) => b.number === info.number);
           if (p) { apply(db, p, info, now); updated++; }
         }
-        for (const x of r.rejected) db.prepare("UPDATE parcels SET last_error = ?, checked_at = ? WHERE number = ? AND received_at IS NULL").run(x.message.slice(0, 200) || "No tracking yet.", now, x.number);
+        for (const x of r.rejected) {
+          // the service forgot the package (404): add it again at the next check
+          if (x.code === 404) db.prepare("UPDATE parcels SET registered = 0, last_error = ?, checked_at = NULL WHERE number = ? AND received_at IS NULL").run(x.message.slice(0, 200), x.number);
+          else db.prepare("UPDATE parcels SET last_error = ?, checked_at = ? WHERE number = ? AND received_at IS NULL").run(x.message.slice(0, 200) || "No tracking yet.", now, x.number);
+        }
       });
     }
   } catch (e) {
