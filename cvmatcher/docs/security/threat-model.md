@@ -85,6 +85,12 @@ The app is for checking and improving your own CV. Old assessments may still car
 - **Abuse cases:** a crafted CV or posting running script in the page; XSS through AI summaries.
 - **Mitigations:** CV text, titles and summaries are rendered as React text (no HTML); posting links only open when they are https; the original file is never shown inline (download with `Content-Security-Policy: sandbox`).
 
+## 5d. Selected jobs from the job feed (1.10)
+
+- **Entry points:** `POST /api/jobs/from-posting` (behind app auth and CSRF; `postingId` must be 32 hex characters, else 400).
+- **Abuse cases:** text aimed at the AI in a posting becoming a job; duplicates; a crafted link.
+- **Mitigations:** postings flagged as suspicious are refused (404); the posting text is stored as data and only ever sent to the AI between untrusted-data tags; a unique index allows one selected job per posting; links are only shown when they are https and open with `noopener`. Logged as `job_selected`.
+
 ## 6. Export and delete
 
 - **Entry points:** `/api/export/all`, `/api/data/delete-all`, `DELETE /api/candidates/:id`.

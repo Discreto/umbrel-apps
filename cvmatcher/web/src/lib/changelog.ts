@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.10.0", date: "2026-11-30", title: "Move job feed jobs to Selected jobs",
+    summary: "Other opportunities is now Selected jobs: add any posting from the job feed to it, also ones that aren't a match, and see them as cards like the overview.",
+    items: [
+      "Job feed: \"Add to selected jobs\" on every posting, under Matches and All postings. Its text and requirements come along, and the best CV's score too, so nothing needs to run again.",
+      "Selected jobs: each job as a card with your best CV, requirements met, AI confidence and where it came from.",
+      "A selected job shows its company, location and a link to the posting.",
+      "Menu labels are centred and fit their space.",
+    ],
+  },
+  {
     version: "1.9.0", date: "2026-11-30", title: "Overview of your CVs and best matches",
     summary: "CVs come first, with an overview of every CV and your 10 best matches. Read a CV in a pop-up, and Jobs is now called Other opportunities.",
     items: [

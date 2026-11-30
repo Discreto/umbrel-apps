@@ -1,5 +1,5 @@
 /** One job: title, posting and weighted criteria (with AI suggestions), then its CVs and their drafts. */
-import { ArrowDown, ArrowUp, Eye, FileText, Lightbulb, Loader2, Plus, Save, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, Eye, FileText, Lightbulb, Loader2, Plus, Save, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckRow, ConfirmButton, EmptyState, ErrorText, Field, Loading, Notice, PageHeader, Section, tableBox, tableHead } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 
 interface Criterion { id?: string; text: string; weight: number; mustHave: boolean }
-interface JobData { id: string; title: string; postingText: string; criteria: Criterion[] }
+interface JobData { id: string; title: string; postingText: string; criteria: Criterion[]; source?: string; company?: string; location?: string; url?: string; fromFeed?: boolean }
 interface Latest { id: string; createdAt: number; aiScore: number; aiConfidence: number; confidenceLabel: string; flagCount: number }
 interface Candidate { id: string; label: string; fileName: string; createdAt: number; latest: Latest | null }
 
@@ -34,7 +34,7 @@ export default function Job({ id }: { id: string }) {
   const reqFile = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState("");
   useEffect(() => { api<JobData>("GET", `/api/jobs/${id}`).then((j) => { setJob(j); setSavedTitle(j.title); }, (e) => setError(errorText(e))); }, [id]);
-  useCrumbs([{ label: "Other opportunities", onClick: () => go("jobs") }, { label: savedTitle || "Opportunity" }], [savedTitle]);
+  useCrumbs([{ label: "Selected jobs", onClick: () => go("jobs") }, { label: savedTitle || "Selected job" }], [savedTitle]);
 
   if (error && !job) return <Notice tone="error">{error}</Notice>;
   if (!job) return <Loading />;
@@ -86,11 +86,12 @@ export default function Job({ id }: { id: string }) {
   };
 
   return <>
-    <PageHeader title={savedTitle} description="A job you found yourself: its criteria, and how each of your CVs meets them."
+    <PageHeader title={savedTitle} description={<>{[job.company, job.location].filter(Boolean).join(" · ") || "A job you added yourself"}{job.fromFeed ? " · from the job feed" : ""}. Its criteria, and how each of your CVs meets them.
+        {job.url && job.url.startsWith("https://") && <> <a href={job.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">Open posting<ExternalLink className="size-3.5" /></a></>}</>}
       action={<>
-        <ConfirmButton size="default" confirmText="Delete this opportunity and its results?" onConfirm={async () => {
-          try { await api("DELETE", `/api/jobs/${job.id}`); jobsChanged(); notify("Opportunity deleted. Your CVs are kept."); go("jobs"); } catch (err) { notify(errorText(err), true); }
-        }}><Trash2 />Delete</ConfirmButton>
+        <ConfirmButton size="default" confirmText="Remove this job and its results?" onConfirm={async () => {
+          try { await api("DELETE", `/api/jobs/${job.id}`); jobsChanged(); notify("Job removed. Your CVs are kept."); go("jobs"); } catch (err) { notify(errorText(err), true); }
+        }}><Trash2 />Remove</ConfirmButton>
       </>} />
     <div className="flex flex-col gap-4">
       <form onSubmit={save} className="flex flex-col gap-4">
@@ -199,7 +200,7 @@ function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: str
   const stateOf = (cvId: string) => work.find((w) => w.kind === "assess" && w.cvId === cvId && (w.status === "queued" || w.status === "running"));
   const notChecked = list?.filter((c) => !c.latest).length ?? 0;
 
-  return <Section title="Your CVs against this opportunity" description={<>Every CV in <a href="#cvs" className="underline" onClick={(e) => { e.preventDefault(); go("cvs"); }}>Your CVs</a> is checked against this job's saved criteria.</>}
+  return <Section title="Your CVs against this job" description={<>Every CV in <a href="#cvs" className="underline" onClick={(e) => { e.preventDefault(); go("cvs"); }}>Your CVs</a> is checked against this job's saved criteria.</>}
     action={list && list.length > 0 ? <div className="flex flex-wrap gap-2">
       {notChecked > 0 && notChecked < list.length && <Button size="sm" variant="outline" disabled={starting !== ""} onClick={() => void assessAll(true)}><Sparkles />Assess the {notChecked} not checked</Button>}
       <Button size="sm" disabled={starting !== ""} onClick={() => void assessAll(false)}>{starting === "all" ? <Loader2 className="animate-spin" /> : <Sparkles />}Assess all CVs</Button>

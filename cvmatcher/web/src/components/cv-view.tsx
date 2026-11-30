@@ -39,6 +39,10 @@ export function RequirementBar({ met, partly, weak, none, total }: { met: number
   </div>;
 }
 
+/** Card frame with a coloured top edge for the score (none yet: neutral). */
+export const scoreCard = (score: number | null) => cn("flex flex-col overflow-hidden rounded-xl border border-t-4 bg-card",
+  score === null ? "border-t-border" : score >= 70 ? "border-t-positive" : score >= 45 ? "border-t-amber-400" : "border-t-negative");
+
 /** Small figure with a caption, for the stats row at the bottom of a card. */
 export function MiniStat({ value, label }: { value: ReactNode; label: string }) {
   return <div className="flex min-w-0 flex-1 flex-col items-center px-2 text-center">

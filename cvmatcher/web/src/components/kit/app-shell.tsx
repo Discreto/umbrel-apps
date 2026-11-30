@@ -48,7 +48,7 @@ function NavItem({ entry, active, onClick }: { entry: NavEntry; active: boolean;
         <Icon className="size-[18px]" />
       </div>
     </div>
-    <div className="flex grow justify-center lg:pl-2"><p className={cn("text-[11px] font-medium tracking-tight", active ? "text-foreground" : "text-muted-foreground")}>{label}</p></div>
+    <div className="flex grow justify-center lg:pl-2"><p className={cn("text-center text-[11px] leading-tight font-medium tracking-tight", active ? "text-foreground" : "text-muted-foreground")}>{label}</p></div>
   </a>;
 }
 

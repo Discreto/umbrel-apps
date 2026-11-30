@@ -51,7 +51,7 @@ export default function Assessment({ id }: { id: string }) {
   const [error, setError] = useState("");
   const load = () => api<Detail>("GET", `/api/assessments/${id}`).then(setA, (e) => setError(errorText(e)));
   useEffect(() => { void load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useCrumbs(a ? [{ label: "Other opportunities", onClick: () => go("jobs") }, { label: a.job.title, onClick: () => go(`job/${a.job.id}`) }, { label: a.candidate.label }] : [{ label: "Assessment" }], [a?.id]);
+  useCrumbs(a ? [{ label: "Selected jobs", onClick: () => go("jobs") }, { label: a.job.title, onClick: () => go(`job/${a.job.id}`) }, { label: a.candidate.label }] : [{ label: "Assessment" }], [a?.id]);
 
   if (error && !a) return <Notice tone="error">{error}</Notice>;
   if (!a) return <Loading />;

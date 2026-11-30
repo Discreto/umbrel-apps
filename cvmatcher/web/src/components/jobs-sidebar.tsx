@@ -6,7 +6,10 @@ import { api } from "@/lib/api";
 import { useNav } from "@/lib/router";
 import { cn } from "@/lib/utils";
 
-export interface JobItem { id: string; title: string; updatedAt: number; criteriaCount: number; candidateCount: number }
+export interface JobItem {
+  id: string; title: string; updatedAt: number; criteriaCount: number; candidateCount: number; source: string; company: string; location: string; url: string; fromFeed: boolean;
+  best: { assessmentId: string; cvId: string; cvLabel: string; score: number; confidence: number; summary: string; met: number; partly: number; weak: number; none: number; total: number } | null;
+}
 
 /** Lists of jobs change from several screens; they fire this event and the sidebar reloads. */
 export const jobsChanged = () => window.dispatchEvent(new Event("jobs-changed"));
@@ -29,9 +32,9 @@ export function JobsSidebar({ onNavigate }: { onNavigate?: () => void }) {
       <button onClick={open("cvs")} className="text-left"><div className="text-sm text-muted-foreground">Your CVs</div>
       <div className="text-2xl font-medium tabular-nums">{cvs}</div></button>
     </div>
-    <button onClick={open("jobs")} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground"><Plus className="size-4" />New opportunity</button>
+    <button onClick={open("jobs")} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground"><Plus className="size-4" />Add a job</button>
     <div className="flex flex-col">
-      <div className="flex items-center gap-1.5 px-2 py-1.5 text-sm font-medium text-muted-foreground">Other opportunities<span className="ml-auto tabular-nums">{total}</span></div>
+      <div className="flex items-center gap-1.5 px-2 py-1.5 text-sm font-medium text-muted-foreground">Selected jobs<span className="ml-auto tabular-nums">{total}</span></div>
       <div className="mt-1 flex flex-col">
         {jobs.map((j) => <button key={j.id} onClick={open(`job/${j.id}`)} aria-current={view === "job" && id === j.id ? "page" : undefined}
           className={cn("flex items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-secondary/60", view === "job" && id === j.id && "bg-secondary/60")}>
@@ -40,7 +43,7 @@ export function JobsSidebar({ onNavigate }: { onNavigate?: () => void }) {
             <span className="block truncate text-xs text-muted-foreground">{j.criteriaCount} criteria</span></span>
           <span className="text-sm font-medium tabular-nums" title="CVs checked against this job">{j.candidateCount}</span>
         </button>)}
-        {!jobs.length && <p className="px-2 text-sm text-muted-foreground">None yet. Add a job you found yourself; it is checked against all your CVs.</p>}
+        {!jobs.length && <p className="px-2 text-sm text-muted-foreground">None yet. Add a job from the job feed, or one you found yourself.</p>}
       </div>
     </div>
   </div>;

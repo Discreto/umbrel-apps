@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.10.0 (2026-11-30)
+
+- POST /api/jobs/from-posting {postingId}: creates a selected job from a job feed posting (text,
+  requirements of the best match as criteria, that match copied as the first assessment when the
+  criteria line up); once per posting (unique index, migration 5 adds posting_id, source, company,
+  location, url to jobs). GET /api/jobs returns each job's best CV for the cards.
+- Overview no longer lists a feed match twice once its posting is a selected job.
+- "Other opportunities" renamed "Selected jobs"; rail labels centred (shared UI kit).
+
 ## 1.9.0 (2026-11-30)
 
 - GET /api/overview (CVs with best match, language, words; top 10 over latest own-opportunity

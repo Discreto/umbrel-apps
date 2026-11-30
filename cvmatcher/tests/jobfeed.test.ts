@@ -136,6 +136,46 @@ describe("job feed", () => {
     expect((await client.put("/api/jobfeed/settings", { ...strip(s), minConfidence: 101 })).status).toBe(400);
   });
 
+  it("moves a posting to the selected jobs with its requirements and the best CV's score, once", async () => {
+    await addCv("Senior Backend Developer", "Sam");
+    const feed = await runAndWait();
+    const strong = feed.postings.find((p: any) => p.title === "Senior Backend Engineer");
+    expect(strong.selectedJobId).toBeNull();
+    const r = await client.post("/api/jobs/from-posting", { postingId: strong.postingId });
+    expect(r.status).toBe(201);
+    const job = (await client.get(`/api/jobs/${r.data.id}`)).data;
+    expect(job).toMatchObject({ title: "Senior Backend Engineer", fromFeed: true, source: "remotive", url: "https://remotive.com/job/1" });
+    expect(job.criteria.length).toBeGreaterThan(0);
+    expect(job.postingText).toContain("TypeScript");
+    // the CV's job feed score is its first assessment for the job, with the job's criteria
+    const list = (await client.get(`/api/jobs/${r.data.id}/candidates`)).data.candidates;
+    expect(list[0].latest.aiScore).toBe(feed.groups[0].matches.find((m: any) => m.postingId === strong.postingId).score);
+    const a = (await client.get(`/api/assessments/${list[0].latest.id}`)).data;
+    expect(a.result.criteria.map((c: any) => c.id).sort()).toEqual(job.criteria.map((c: any) => c.id).sort());
+    // cards on the selected jobs page
+    const jobs = (await client.get("/api/jobs")).data.jobs;
+    expect(jobs[0]).toMatchObject({ id: r.data.id, fromFeed: true, best: expect.objectContaining({ cvLabel: "Sam", total: job.criteria.length }) });
+    // only once; the feed links to it; the overview doesn't show it twice
+    expect((await client.post("/api/jobs/from-posting", { postingId: strong.postingId })).data).toEqual({ id: r.data.id, existed: true });
+    const after = (await client.get("/api/jobfeed")).data;
+    expect(after.postings.find((p: any) => p.postingId === strong.postingId).selectedJobId).toBe(r.data.id);
+    const top = (await client.get("/api/overview")).data.top;
+    expect(top.filter((m: any) => m.title === "Senior Backend Engineer")).toHaveLength(1);
+    expect(top.find((m: any) => m.title === "Senior Backend Engineer").kind).toBe("job");
+    // a posting nobody scored comes without criteria; bad and unknown ids are refused
+    const unscored = after.postings.find((p: any) => !p.scores.length && !p.selectedJobId);
+    if (unscored) {
+      const u = await client.post("/api/jobs/from-posting", { postingId: unscored.postingId });
+      expect(u.status).toBe(201);
+      expect((await client.get(`/api/jobs/${u.data.id}`)).data.criteria).toEqual([]);
+    }
+    expect((await client.post("/api/jobs/from-posting", { postingId: "nope" })).status).toBe(400);
+    expect((await client.post("/api/jobs/from-posting", { postingId: "0".repeat(32) })).status).toBe(404);
+    // removing the selected job keeps the posting in the feed, ready to add again
+    expect((await client.del(`/api/jobs/${r.data.id}`)).status).toBe(200);
+    expect((await client.get("/api/jobfeed")).data.postings.find((p: any) => p.postingId === strong.postingId).selectedJobId).toBeNull();
+  });
+
   it("never stores javascript: links, skips postings aimed at the AI and the unrelated ones", async () => {
     await addCv("Senior Backend Developer", "Sam");
     await runAndWait();

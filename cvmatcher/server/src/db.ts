@@ -205,7 +205,20 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       DROP TABLE cv_map;
     `,
   },
+  {
+    // 1.10: jobs you select from the job feed remember where they came from
+    version: 5,
+    sql: `
+      ALTER TABLE jobs ADD COLUMN posting_id TEXT;
+      ALTER TABLE jobs ADD COLUMN source TEXT NOT NULL DEFAULT '';
+      ALTER TABLE jobs ADD COLUMN company TEXT NOT NULL DEFAULT '';
+      ALTER TABLE jobs ADD COLUMN location TEXT NOT NULL DEFAULT '';
+      ALTER TABLE jobs ADD COLUMN url TEXT NOT NULL DEFAULT '';
+      CREATE UNIQUE INDEX jobs_posting ON jobs(posting_id) WHERE posting_id IS NOT NULL;
+    `,
+  },
 ];
+
 export function openDatabase(dataDir: string): DB {
   const db = new DatabaseSync(path.join(dataDir, "cv-matcher.sqlite"));
   db.exec("PRAGMA journal_mode = WAL;");

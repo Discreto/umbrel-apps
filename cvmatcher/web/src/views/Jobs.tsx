@@ -1,16 +1,44 @@
-/** Other opportunities: jobs you found yourself, a form to add one, and a reminder when the AI isn't set up yet. */
-import { BriefcaseBusiness, ChevronRight, KeyRound, Plus } from "lucide-react";
+/** Selected jobs: jobs you moved here from the job feed or added yourself, as cards with the best CV for
+ *  each (like the overview), a form to add one, and a reminder when the AI isn't set up yet. */
+import { BriefcaseBusiness, ExternalLink, KeyRound, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { EmptyState, ErrorText, Loading, Notice, PageHeader, Section, Stat, tableBox, tableHead } from "@/components/kit/blocks";
+import { EmptyState, ErrorText, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { MiniStat, RequirementBar, ScoreRing, scoreCard } from "@/components/cv-view";
 import { jobsChanged, type JobItem } from "@/components/jobs-sidebar";
 import { api, errorText } from "@/lib/api";
 import { dayLabel } from "@/lib/format";
 import { useNav } from "@/lib/router";
+import { SOURCE_NAMES } from "./Feed";
 
-const PAGE = 50;
+const PAGE = 48;
+const safeUrl = (u: string) => { try { return new URL(u).protocol === "https:" ? u : undefined; } catch { return undefined; } };
+
+function JobCard({ j }: { j: JobItem }) {
+  const { go } = useNav();
+  const b = j.best, url = safeUrl(j.url);
+  return <div className={scoreCard(b?.score ?? null)}>
+    <div className="flex flex-col items-center gap-2 px-4 pt-5 pb-4 text-center">
+      <ScoreRing score={b?.score ?? null} label={b ? "best CV" : "not checked"} />
+      <button type="button" className="line-clamp-2 text-lg font-semibold hover:underline" onClick={() => go(`job/${j.id}`)}>{j.title}</button>
+      <div className="text-xs text-muted-foreground">{b ? `${b.met} of ${b.total} requirements met · ${b.cvLabel}` : j.criteriaCount ? `${j.criteriaCount} criteria, no CV checked yet` : "No criteria yet"}</div>
+    </div>
+    <div className="flex flex-1 flex-col gap-3 border-t px-4 py-4 text-sm">
+      <div className="text-xs text-muted-foreground">{[j.company, j.location].filter(Boolean).join(" · ") || "Added by you"}</div>
+      {b?.summary ? <p className="line-clamp-5 leading-relaxed">{b.summary}</p>
+        : <p className="text-muted-foreground">{j.criteriaCount ? "Open it and press Assess all CVs to see how your CVs meet it." : "Open it to add the criteria your CVs are checked against."}</p>}
+      {b && <RequirementBar {...b} />}
+      {url && <div className="mt-auto pt-1"><Button size="sm" variant="outline" className="w-full" asChild><a href={url} target="_blank" rel="noopener noreferrer">Open posting<ExternalLink /></a></Button></div>}
+    </div>
+    <div className="flex divide-x border-t py-3">
+      <MiniStat value={b ? `${b.confidence}%` : "–"} label="AI confidence" />
+      <MiniStat value={j.candidateCount} label="CVs checked" />
+      <MiniStat value={j.fromFeed ? SOURCE_NAMES[j.source] ?? (j.source || "Job feed") : "You"} label={j.fromFeed ? "from the job feed" : `added ${dayLabel(j.updatedAt)}`} />
+    </div>
+    <div className="px-4 pb-4"><Button className="w-full" variant="secondary" onClick={() => go(b ? `assessment/${b.assessmentId}` : `job/${j.id}`)}>{b ? "View details" : "Open"}</Button></div>
+  </div>;
+}
 
 export default function Jobs() {
   const { go } = useNav();
@@ -28,43 +56,29 @@ export default function Jobs() {
     try { const r = await api<{ id: string }>("POST", "/api/jobs", { title }); jobsChanged(); go(`job/${r.id}`); }
     catch (err) { setError(errorText(err)); }
   };
-  const cvs = jobs?.reduce((a, j) => a + j.candidateCount, 0) ?? 0;
 
   return <>
-    <PageHeader title="Other opportunities" description="Jobs you found yourself, not through the job feed. Paste the posting or upload its requirements; every CV in Your CVs is checked against it, with quotes from the CV." />
+    <PageHeader title="Selected jobs" description="Jobs you moved here from the job feed, or found yourself. Every CV in Your CVs is checked against each, with quotes from the CV."
+      action={<Button variant="outline" onClick={() => go("feed")}>Go to the job feed</Button>} />
     <div className="flex flex-col gap-4">
       {!aiReady && <Notice tone="warn" title="AI isn't set up yet" action={<Button size="sm" variant="outline" onClick={() => go("settings")}><KeyRound />Set up AI</Button>}>
-        Choose an AI provider in Settings to run assessments: an Anthropic API key, or a local model with Ollama. You can add opportunities and CVs already.</Notice>}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Jobs" value={total} hint="each with its own requirements" />
-        <Stat label="CV checks" value={cvs} hint="CVs checked across all opportunities" />
-        <Stat label="Criteria" value={jobs?.reduce((a, j) => a + j.criteriaCount, 0) ?? 0} hint="that CVs are checked against" />
-      </div>
-      <Section title="New opportunity" description="Start with the title; paste the posting and set the criteria on the next screen.">
-        <form className="flex flex-col gap-2 sm:flex-row" onSubmit={create}>
-          <Input placeholder="e.g. Senior Backend Developer" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} aria-label="Job title" />
-          <Button type="submit" className="shrink-0"><Plus />Add opportunity</Button>
-        </form>
-        <ErrorText msg={error} />
-      </Section>
-      <Section title="All opportunities" description={total ? `${total} opportunit${total === 1 ? "y" : "ies"}, most recently changed first.` : undefined}>
+        Choose an AI provider in Settings to run assessments: an Anthropic API key, or a local model with Ollama. You can add jobs and CVs already.</Notice>}
+      <Section title={total ? `${total} selected job${total === 1 ? "" : "s"}` : "Selected jobs"} description="Most recently changed first. Each card shows your best CV for that job.">
         {jobs === null ? <Loading />
-          : !jobs.length ? <EmptyState icon={BriefcaseBusiness} title="No opportunities yet">Add one above, paste the job posting and set the criteria your CVs are checked against.</EmptyState>
-          : <div className={tableBox}><Table>
-            <TableHeader className={tableHead}><TableRow><TableHead>Job</TableHead><TableHead className="text-right">Criteria</TableHead><TableHead className="text-right">CVs checked</TableHead><TableHead>Updated</TableHead><TableHead /></TableRow></TableHeader>
-            <TableBody>{jobs.map((j) => <TableRow key={j.id} className="cursor-pointer" onClick={() => go(`job/${j.id}`)}>
-              <TableCell className="font-medium"><a href={`#job/${j.id}`} onClick={(e) => { e.preventDefault(); go(`job/${j.id}`); }}>{j.title}</a></TableCell>
-              <TableCell className="text-right tabular-nums">{j.criteriaCount}</TableCell>
-              <TableCell className="text-right tabular-nums">{j.candidateCount}</TableCell>
-              <TableCell className="text-muted-foreground">{dayLabel(j.updatedAt)}</TableCell>
-              <TableCell className="w-8 text-right"><ChevronRight className="inline size-4 text-muted-foreground" /></TableCell>
-            </TableRow>)}</TableBody>
-          </Table></div>}
+          : !jobs.length ? <EmptyState icon={BriefcaseBusiness} title="No selected jobs yet" action={<Button onClick={() => go("feed")}>Go to the job feed</Button>}>Press "Add to selected jobs" on a posting in the job feed, or add a job you found yourself below.</EmptyState>
+          : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{jobs.map((j) => <JobCard key={j.id} j={j} />)}</div>}
         {total > PAGE && <div className="mt-4 flex items-center justify-end gap-2 text-sm">
           <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous</Button>
           <span className="text-muted-foreground">{offset + 1}–{Math.min(offset + PAGE, total)} of {total}</span>
           <Button variant="outline" size="sm" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>Next</Button>
         </div>}
+      </Section>
+      <Section title="Add a job you found yourself" description="Start with the title; paste the posting and set the criteria on the next screen.">
+        <form className="flex flex-col gap-2 sm:flex-row" onSubmit={create}>
+          <Input placeholder="e.g. Senior Backend Developer" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} aria-label="Job title" />
+          <Button type="submit" className="shrink-0"><Plus />Add job</Button>
+        </form>
+        <ErrorText msg={error} />
       </Section>
     </div>
   </>;

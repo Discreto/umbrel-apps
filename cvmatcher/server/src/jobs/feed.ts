@@ -237,7 +237,7 @@ export function feedGroups(db: DB) {
   const s = readJobSettings(db);
   const terms = searchTerms(db);
   const rows = db.prepare(`SELECT m.candidate_id, m.score, m.confidence, m.result_json, m.created_at, p.id AS posting_id, p.source, p.title, p.company, p.location, p.url, p.posted_at, p.description,
-      c.label, c.original_name AS file_name
+      c.label, c.original_name AS file_name, (SELECT j.id FROM jobs j WHERE j.posting_id = p.id) AS selected_job_id
     FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id JOIN candidates c ON c.id = m.candidate_id
     WHERE m.score >= ? AND m.confidence >= ? AND p.suspicious = 0 ORDER BY c.created_at DESC, m.score DESC, m.confidence DESC`).all(s.minScore, s.minConfidence) as Record<string, unknown>[];
   const groups = new Map<string, { candidate: { id: string; label: string; fileName: string }; matches: unknown[] }>();
@@ -249,6 +249,7 @@ export function feedGroups(db: DB) {
       postingId: r.posting_id, source: r.source, title: r.title, company: r.company, location: r.location, url: r.url, postedAt: r.posted_at,
       score: r.score, confidence: r.confidence, scoredAt: r.created_at, summary: result.summary ?? "", concerns: result.concerns ?? [],
       terms: termsFor(terms, String(r.title), String(r.description ?? "")),
+      selectedJobId: r.selected_job_id ?? null,
       requirements: (result.criteria ?? []).map((c) => ({ text: c.text, rating: c.rating, ratingLabel: c.ratingLabel, mustHave: c.mustHave, quotes: c.evidence.filter((e) => e.verified).map((e) => e.quote) })),
     });
   }
@@ -259,7 +260,7 @@ export function feedGroups(db: DB) {
 export function recentPostings(db: DB, now = Date.now()) {
   const s = readJobSettings(db);
   const terms = searchTerms(db);
-  const posts = db.prepare(`SELECT id, source, title, company, location, url, posted_at, fetched_at, description FROM job_postings
+  const posts = db.prepare(`SELECT id, source, title, company, location, url, posted_at, fetched_at, description, (SELECT j.id FROM jobs j WHERE j.posting_id = job_postings.id) AS selected_job_id FROM job_postings
     WHERE suspicious = 0 AND fetched_at >= ? ORDER BY COALESCE(posted_at, fetched_at) DESC LIMIT 200`).all(now - 14 * 86400e3) as Record<string, unknown>[];
   const scores = db.prepare(`SELECT m.posting_id, m.score, m.confidence, c.id AS candidate_id, c.label FROM posting_matches m JOIN candidates c ON c.id = m.candidate_id`).all() as Record<string, unknown>[];
   const byPosting = new Map<string, { candidateId: string; label: string; score: number; confidence: number; shown: boolean }[]>();
@@ -272,6 +273,7 @@ export function recentPostings(db: DB, now = Date.now()) {
   return posts.map((p) => ({
     postingId: p.id, source: p.source, title: p.title, company: p.company, location: p.location, url: p.url, postedAt: p.posted_at, fetchedAt: p.fetched_at,
     terms: termsFor(terms, String(p.title), String(p.description ?? "")),
+    selectedJobId: p.selected_job_id ?? null,
     scores: (byPosting.get(String(p.id)) ?? []).sort((a, b) => b.score - a.score),
   }));
 }

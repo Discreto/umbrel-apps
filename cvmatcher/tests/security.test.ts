@@ -29,6 +29,7 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["POST", `/api/jobs/${ID}/requirements-file`],
   ["GET", "/api/candidates"],
   ["GET", "/api/overview"],
+  ["POST", "/api/jobs/from-posting"],
   ["GET", `/api/candidates/${ID}/text`],
   ["POST", "/api/candidates"],
   ["PATCH", `/api/candidates/${ID}`],

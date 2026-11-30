@@ -4,6 +4,11 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.7.1", date: "2026-11-30", title: "Tidier menu labels",
+    summary: "Menu labels that need two lines are now centred under their icon.",
+    items: ["Menu labels are centred, also when a label is long enough to take two lines."],
+  },
+  {
     version: "2.7.0", date: "2026-11-29", title: "New in cinemas, on Home",
     summary: "The top of Home shows the movies that came out in cinemas in your country in the last six weeks.",
     items: [

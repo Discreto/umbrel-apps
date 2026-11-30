@@ -58,10 +58,10 @@ describe("migration to one CV list (v4)", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cvm-mig-"));
     const db = new DatabaseSync(path.join(dir, "t.sqlite"));
     db.exec("PRAGMA foreign_keys = ON;");
-    // build the 1.7 schema (versions 1-3) by stopping the migration list there
-    db.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL); INSERT INTO schema_migrations VALUES (4, 0);");
+    // build the 1.7 schema (versions 1-3) by marking the later ones as done for now
+    db.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL); INSERT INTO schema_migrations VALUES (4, 0), (5, 0);");
     migrate(db);
-    db.exec("DELETE FROM schema_migrations WHERE version = 4;");
+    db.exec("DELETE FROM schema_migrations WHERE version IN (4, 5);");
     const now = 1_700_000_000_000;
     db.exec(`INSERT INTO jobs VALUES ('j1', 'Backend', '', ${now}, ${now}), ('j2', 'Platform', '', ${now}, ${now});`);
     const cand = db.prepare("INSERT INTO candidates VALUES (?, ?, ?, 'cv.txt', ?, 'txt', 10, ?, 0, ?)");

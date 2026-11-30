@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.1 — 2026-11-30
+
+- Shared UI kit: rail labels centred with a tight line height (two-line labels).
+
 ## 2.7.0 — 2026-11-29
 
 - Home: "New in cinemas" strip. GET /api/cinema: TMDB /discover/movie with region = home country,

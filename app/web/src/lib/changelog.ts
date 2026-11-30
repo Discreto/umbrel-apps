@@ -5,6 +5,11 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.11.1", date: "2026-11-30", title: "Tidier menu labels",
+    summary: "Menu labels that need two lines are now centred under their icon.",
+    items: ["Menu labels are centred, also when a label is long enough to take two lines."],
+  },
+  {
     version: "0.11.0", date: "2026-11-29", title: "Your month at a glance, and transfers counted once",
     summary: "A new Month tab shows what you spent, how it compares with the month before and where it went; money between your own accounts no longer counts as spending.",
     items: [

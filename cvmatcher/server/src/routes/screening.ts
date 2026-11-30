@@ -36,6 +36,11 @@ interface JobRow {
   id: string;
   title: string;
   posting_text: string;
+  posting_id: string | null;
+  source: string;
+  company: string;
+  location: string;
+  url: string;
   created_at: number;
   updated_at: number;
 }
@@ -114,6 +119,14 @@ function latestAssessment(db: DB, candidateId: string, jobId: string): Assessmen
   return db.prepare("SELECT * FROM assessments WHERE candidate_id = ? AND job_id = ? ORDER BY created_at DESC LIMIT 1").get(candidateId, jobId) as AssessmentRow | undefined;
 }
 
+/** Requirements met (3-4), partly (2), weak (1) and without evidence (0) in a stored result, and its summary. */
+function resultCounts(json: string) {
+  let r: { summary?: string; criteria?: { rating: number }[] } = {};
+  try { r = JSON.parse(json) as typeof r; } catch { /* a broken row shows as empty */ }
+  const c = r.criteria ?? [];
+  return { summary: r.summary ?? "", met: c.filter((x) => x.rating >= 3).length, partly: c.filter((x) => x.rating === 2).length, weak: c.filter((x) => x.rating === 1).length, none: c.filter((x) => x.rating === 0).length, total: c.length };
+}
+
 function decodeHeader(v: string | undefined, max: number): string {
   if (!v) return "";
   try {
@@ -135,17 +148,65 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const { limit, offset } = pagination(req);
     const rows = db
       .prepare(
-        `SELECT j.id, j.title, j.updated_at,
+        `SELECT j.id, j.title, j.updated_at, j.source, j.company, j.location, j.url, j.posting_id,
           (SELECT COUNT(*) FROM criteria c WHERE c.job_id = j.id) AS criteria_count,
           (SELECT COUNT(DISTINCT a.candidate_id) FROM assessments a WHERE a.job_id = j.id) AS candidate_count
          FROM jobs j ORDER BY j.updated_at DESC LIMIT ? OFFSET ?`,
       )
-      .all(limit, offset) as { id: string; title: string; updated_at: number; criteria_count: number; candidate_count: number }[];
+      .all(limit, offset) as { id: string; title: string; updated_at: number; source: string; company: string; location: string; url: string; posting_id: string | null; criteria_count: number; candidate_count: number }[];
     const total = (db.prepare("SELECT COUNT(*) AS n FROM jobs").get() as { n: number }).n;
+    // the best CV for each job: highest score among each CV's latest assessment
+    const best = db.prepare(`SELECT a.id, a.candidate_id, a.ai_score, a.ai_confidence, a.result_json, c.label FROM assessments a JOIN candidates c ON c.id = a.candidate_id
+      WHERE a.job_id = ? AND a.created_at = (SELECT MAX(b.created_at) FROM assessments b WHERE b.candidate_id = a.candidate_id AND b.job_id = a.job_id)
+      ORDER BY a.ai_score DESC, a.ai_confidence DESC LIMIT 1`);
     res.json({
       total,
-      jobs: rows.map((j) => ({ id: j.id, title: j.title, updatedAt: j.updated_at, criteriaCount: j.criteria_count, candidateCount: j.candidate_count })),
+      jobs: rows.map((j) => {
+        const b = best.get(j.id) as { id: string; candidate_id: string; ai_score: number; ai_confidence: number; result_json: string; label: string } | undefined;
+        return {
+          id: j.id, title: j.title, updatedAt: j.updated_at, criteriaCount: j.criteria_count, candidateCount: j.candidate_count,
+          source: j.source, company: j.company, location: j.location, url: j.url, fromFeed: !!j.posting_id,
+          best: b ? { assessmentId: b.id, cvId: b.candidate_id, cvLabel: b.label, score: b.ai_score, confidence: b.ai_confidence, ...resultCounts(b.result_json) } : null,
+        };
+      }),
     });
+  });
+
+  /** Moves a job feed posting to your selected jobs: its text, its requirements as criteria and the best CV's score come along. */
+  r.post("/jobs/from-posting", (req, res) => {
+    const db = getDb();
+    const { postingId } = parseBody(z.object({ postingId: z.string().regex(/^[0-9a-f]{32}$/) }).strict(), req.body);
+    const p = db.prepare("SELECT * FROM job_postings WHERE id = ? AND suspicious = 0").get(postingId) as
+      { id: string; source: string; title: string; company: string; location: string; url: string; description: string } | undefined;
+    if (!p) throw notFound();
+    const existing = db.prepare("SELECT id FROM jobs WHERE posting_id = ?").get(p.id) as { id: string } | undefined;
+    if (existing) return res.json({ id: existing.id, existed: true });
+    const match = db.prepare("SELECT candidate_id, score, confidence, result_json, model, created_at FROM posting_matches WHERE posting_id = ? ORDER BY score DESC, confidence DESC LIMIT 1").get(p.id) as
+      { candidate_id: string; score: number; confidence: number; result_json: string; model: string; created_at: number } | undefined;
+    const result = match ? (JSON.parse(match.result_json) as AssessmentResult) : null;
+    const criteria = (result?.criteria ?? []).map((c) => ({ text: c.text.trim().slice(0, 300), weight: Math.min(5, Math.max(1, Math.round(c.weight))), mustHave: !!c.mustHave }))
+      .filter((c) => c.text.length >= 3).slice(0, 30);
+    const id = newId();
+    const now = Date.now();
+    const posting = `${p.title}\n${[p.company, p.location].filter(Boolean).join(" · ")}\n\n${p.description}`.slice(0, 30_000);
+    tx(db, () => {
+      db.prepare("INSERT INTO jobs (id, title, posting_text, created_at, updated_at, posting_id, source, company, location, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(id, p.title.slice(0, 200), posting, now, now, p.id, p.source, p.company.slice(0, 200), p.location.slice(0, 200), p.url);
+      const ids = criteria.map((c, i) => {
+        const cid = newId();
+        db.prepare("INSERT INTO criteria (id, job_id, position, text, weight, must_have) VALUES (?, ?, ?, ?, ?, ?)").run(cid, id, i, c.text, c.weight, c.mustHave ? 1 : 0);
+        return cid;
+      });
+      // the best CV's job feed score becomes its first assessment for this job (same requirements, so nothing needs to run again)
+      if (match && result && criteria.length === result.criteria.length) {
+        const remapped: AssessmentResult = { ...result, criteria: result.criteria.map((c, i) => ({ ...c, id: ids[i]! })) };
+        const snapshot = criteria.map((c, i) => ({ id: ids[i]!, ...c }));
+        db.prepare(`INSERT INTO assessments (id, candidate_id, job_id, created_at, model, criteria_snapshot, result_json, ai_score, ai_confidence, status)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ai_draft')`).run(newId(), match.candidate_id, id, match.created_at, match.model, JSON.stringify(snapshot), JSON.stringify(remapped), match.score, match.confidence);
+      }
+    });
+    logSecurityEvent(db, "job_selected", ctx(req, res), { jobId: id, postingId: p.id, criteria: criteria.length });
+    res.status(201).json({ id, existed: false });
   });
 
   r.post("/jobs", (req, res) => {
@@ -160,7 +221,8 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   r.get("/jobs/:jobId", (req, res) => {
     const db = getDb();
     const job = getJob(db, idParam(req, "jobId"));
-    res.json({ id: job.id, title: job.title, postingText: job.posting_text, createdAt: job.created_at, updatedAt: job.updated_at, criteria: getCriteria(db, job.id) });
+    res.json({ id: job.id, title: job.title, postingText: job.posting_text, createdAt: job.created_at, updatedAt: job.updated_at, criteria: getCriteria(db, job.id),
+      source: job.source, company: job.company, location: job.location, url: job.url, fromFeed: !!job.posting_id });
   });
 
   r.put("/jobs/:jobId", (req, res) => {
@@ -265,18 +327,19 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
       return { met: c.filter((x) => x.rating >= 3).length, partly: c.filter((x) => x.rating === 2).length, weak: c.filter((x) => x.rating === 1).length, none: c.filter((x) => x.rating === 0).length, total: c.length };
     };
     const parse = (t: string): Res => { try { return JSON.parse(t) as Res; } catch { return {}; } };
-    const own = db.prepare(`SELECT a.id, a.candidate_id, a.job_id, a.ai_score, a.ai_confidence, a.result_json, a.created_at, j.title
+    const own = db.prepare(`SELECT a.id, a.candidate_id, a.job_id, a.ai_score, a.ai_confidence, a.result_json, a.created_at, j.title, j.company, j.location, j.url, j.source
       FROM assessments a JOIN jobs j ON j.id = a.job_id
       WHERE a.created_at = (SELECT MAX(b.created_at) FROM assessments b WHERE b.candidate_id = a.candidate_id AND b.job_id = a.job_id)`).all() as
-      { id: string; candidate_id: string; job_id: string; ai_score: number; ai_confidence: number; result_json: string; created_at: number; title: string }[];
+      { id: string; candidate_id: string; job_id: string; ai_score: number; ai_confidence: number; result_json: string; created_at: number; title: string; company: string; location: string; url: string; source: string }[];
     const feed = db.prepare(`SELECT m.candidate_id, m.score, m.confidence, m.result_json, m.created_at, p.id AS posting_id, p.title, p.company, p.location, p.url, p.source
-      FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id WHERE p.suspicious = 0 AND m.score >= ? AND m.confidence >= ?`).all(fs_.minScore, fs_.minConfidence) as
+      FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id
+      WHERE p.suspicious = 0 AND m.score >= ? AND m.confidence >= ? AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.posting_id = p.id)`).all(fs_.minScore, fs_.minConfidence) as
       { candidate_id: string; score: number; confidence: number; result_json: string; created_at: number; posting_id: string; title: string; company: string; location: string; url: string; source: string }[];
     const cvs = db.prepare("SELECT id, label, original_name, file_type, cv_text, created_at FROM candidates ORDER BY created_at DESC LIMIT 200").all() as
       { id: string; label: string; original_name: string; file_type: string; cv_text: string; created_at: number }[];
     const label = new Map(cvs.map((c) => [c.id, c.label]));
     const matches = [
-      ...own.map((a) => { const r = parse(a.result_json); return { kind: "job" as const, id: a.id, jobId: a.job_id, title: a.title, company: "", location: "", url: "", source: "", cvId: a.candidate_id, score: a.ai_score, confidence: a.ai_confidence, summary: r.summary ?? "", at: a.created_at, ...counts(r) }; }),
+      ...own.map((a) => { const r = parse(a.result_json); return { kind: "job" as const, id: a.id, jobId: a.job_id, title: a.title, company: a.company, location: a.location, url: a.url, source: a.source, cvId: a.candidate_id, score: a.ai_score, confidence: a.ai_confidence, summary: r.summary ?? "", at: a.created_at, ...counts(r) }; }),
       ...feed.map((m) => { const r = parse(m.result_json); return { kind: "feed" as const, id: m.posting_id, jobId: "", title: m.title, company: m.company, location: m.location, url: m.url, source: m.source, cvId: m.candidate_id, score: m.score, confidence: m.confidence, summary: r.summary ?? "", at: m.created_at, ...counts(r) }; }),
     ].filter((m) => label.has(m.cvId)).map((m) => ({ ...m, cvLabel: label.get(m.cvId)! }))
       .sort((a, b) => b.score - a.score || b.confidence - a.confidence || b.at - a.at);
