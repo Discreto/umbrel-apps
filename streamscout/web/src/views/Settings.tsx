@@ -16,6 +16,7 @@ import { useAuth } from "@/lib/auth";
 import { COUNTRIES, countryName, countryOptions, flag, fmtDate } from "@/lib/countries";
 import { useData } from "@/lib/data";
 import { notify } from "@/lib/toast";
+import { PublicAddressSettings } from "@/components/public-address";
 
 interface ProviderInfo { name: string; logo: string | null; channel: boolean; regions: number }
 
@@ -25,6 +26,7 @@ export default function Settings() {
     <div className="flex flex-col gap-4">
       <Preferences />
       <Recommendations />
+      {!TEST_PAGE && <PublicAddressSettings />}
       {!TEST_PAGE && <SecuritySettings />}
       {!TEST_PAGE && <YourData />}
     </div>

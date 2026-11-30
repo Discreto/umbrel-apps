@@ -4,6 +4,7 @@ import express, { type Express } from "express";
 import type { DB } from "./db.js";
 import { authRouter, loadSession, requireSession } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
+import { publicAddressRedirect } from "./security/public-address.js";
 import { parcelsRouter } from "./routes/parcels.js";
 import { settingsRouter } from "./routes/settings.js";
 import type { TrackerFactory } from "./settings.js";
@@ -32,6 +33,8 @@ export function createApp(opts: AppOptions): Express {
 
   app.use(requestId);
   app.use(securityHeaders);
+  // opened through Umbrel's local link while a public address (tunnel) is set: go there [see public-address.ts]
+  app.use(publicAddressRedirect(getDb));
   app.use(csrfGuard(getDb));
   app.use(loadSession(getDb));
   app.use(requireSession(getDb));

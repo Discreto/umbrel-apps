@@ -1,6 +1,7 @@
 /** Umbrel / Docker entry point: SQLite in DATA_DIR, migrations, then the API plus the built web app on one port. */
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { publicAddressRedirect } from "./security/public-address";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -55,6 +56,11 @@ seed(db);
 
 const root = new Hono();
 root.use("*", securityHeaders());
+// opened through Umbrel's local link while a public address (tunnel) is set: go there [see public-address.ts]
+root.use("*", publicAddressRedirect(() => {
+  const rows = Object.fromEntries(db.select().from(schema.settings).all().filter((r) => r.key.startsWith("public_address")).map((r) => [r.key, r.value]));
+  return { url: rows.public_address ?? "", redirect: rows.public_address_redirect === "1" };
+}));
 root.route("/", createApp({ db, fetchLogo: makeLogoFetcher(DATA_DIR), secretKey }));
 root.use("/*", serveStatic({ root: STATIC_DIR }));
 root.get("*", serveStatic({ path: join(STATIC_DIR, "index.html") })); // single-page app

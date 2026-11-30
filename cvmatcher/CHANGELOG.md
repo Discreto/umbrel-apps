@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.12.0 (2026-11-30)
+
+- Public address setting (GET/PUT /api/settings/public-address, PUT needs a recent password): page
+  navigations (GET/HEAD, Sec-Fetch-Mode navigate or Accept text/html, not /api or /health) through
+  another host are redirected (302) to the owner's https origin with the same path. Never when the
+  request came through Cloudflare (cf-ray, cf-connecting-ip, CDN-Loop), already on that host, or with
+  ?local. Target only from the setting (no open redirect); "//" paths become "/".
+
 ## 1.11.0 (2026-11-30)
 
 - Desktop layout: html/body/#root pinned to the window height with overflow hidden (≥ 64rem), so only

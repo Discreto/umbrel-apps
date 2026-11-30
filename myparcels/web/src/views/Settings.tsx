@@ -11,6 +11,7 @@ import { api, download, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
+import { PublicAddressSettings } from "@/components/public-address";
 
 interface SettingsData { trackKeySet: boolean; trackKeyHint: string | null; checkEveryHours: number; autoCheck: boolean }
 interface Quota { total: number | null; used: number | null; remaining: number | null }
@@ -37,6 +38,7 @@ export default function Settings() {
     <div className="flex flex-col gap-4">
       {s && <TrackSettings s={s} reload={load} />}
       {s && <CheckingSettings s={s} reload={load} />}
+      <PublicAddressSettings />
       <SecuritySettings />
       <YourData />
     </div>

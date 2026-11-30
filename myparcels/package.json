@@ -1,6 +1,6 @@
 {
   "name": "myparcels",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Self-hosted package tracking for Umbrel: follow your parcels (PostNL, DHL and more via 17TRACK) in one place.",
   "type": "module",

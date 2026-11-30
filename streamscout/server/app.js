@@ -11,6 +11,7 @@ const makeRateLimiter = require("./security/ratelimit").makeRateLimiter;
 const stripControl = require("./text").stripControl;
 const SCHEMA = require("./settings").SCHEMA;
 const vpnCatalog = require("./vpns").catalog;
+const { cleanPublicAddress, makePublicAddress } = require("./security/public-address");
 
 const { HttpError } = H;
 const BODY_LIMIT = 1024 * 1024; // 1 MB: the app has no uploads
@@ -46,6 +47,8 @@ const ID_RE = /^\d{1,10}$/;
 
 function createApp({ config, logger, auth, settings, core, images, recs, state }) {
   const staticFiles = loadStatic(WEB_DIR);
+  let paFor = null, pa = null;
+  const publicAddress = () => { if (!state.db) return null; if (paFor !== state.db) { pa = makePublicAddress(state.db); paFor = state.db; } return pa; };
   const limits = {
     setup: makeRateLimiter({ windowMs: 15 * 60_000, max: 10 }),
     search: makeRateLimiter({ windowMs: 60_000, max: 30 }),
@@ -97,6 +100,18 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
       json(res, 200, { events: rows.slice(0, limitN).map((r) => ({ id: r.id, ts: r.ts, event: r.event, ip: r.ip, requestId: r.request_id, detail: safeParse(r.detail) })), page, hasMore: rows.length > limitN });
     }],
     ["GET", "/api/settings", (req, res) => json(res, 200, settings.publicView())],
+    // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
+    ["GET", "/api/settings/public-address", (req, res) => json(res, 200, publicAddress().read())],
+    ["PUT", "/api/settings/public-address", (req, res) => {
+      auth.requireRecentReauth(req.session);
+      const b = req.body;
+      if (!b || typeof b.url !== "string" || typeof b.redirect !== "boolean" || Object.keys(b).some((k) => k !== "url" && k !== "redirect")) throw new HttpError(400, "Send url (text) and redirect (true or false).");
+      const url = cleanPublicAddress(b.url);
+      if (url === null) throw new HttpError(400, "Enter an https address like https://app.example.com (no path).");
+      const out = publicAddress().save(url, b.redirect);
+      logger.security("settings_change", { ip: req.ip, requestId: req.id, userId: req.session.userId, detail: { settingKeys: ["public_address", "public_address_redirect"], redirect: out.redirect } });
+      json(res, 200, out);
+    }],
     ["POST", "/api/settings", async (req, res) => {
       limit("settings", req.session.id, req);
       // New keys are tried against their service first, so a wrong key is caught right away.
@@ -195,6 +210,9 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
     // 2. securityHeaders
     H.securityHeaders(req, res);
     try {
+      // opened through Umbrel's local link while a public address (tunnel) is set: go there
+      const to = publicAddress()?.target(req) ?? null;
+      if (to) { res.writeHead(302, { Location: to, "Cache-Control": "no-store" }); return res.end(); }
       if (req.pathname === "/health") {
         if (req.method !== "GET") throw new HttpError(405, "Method not allowed.");
         return json(res, state.degraded ? 503 : 200, { ok: !state.degraded });

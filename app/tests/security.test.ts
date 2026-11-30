@@ -9,6 +9,7 @@ import { readFileSync, readdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cleanPublicAddress, redirectTarget } from "../server/src/security/public-address";
 import { createApp } from "../server/src/app";
 import { orderedMigrations, runMigrations } from "../server/src/db/migrate";
 import * as schema from "../server/src/db/schema";
@@ -53,7 +54,7 @@ async function setup(password = PASSWORD) {
 describe("authentication: deny by default (A01-1, U-06)", () => {
   it("every data route answers 401 without a session; health is public and says nothing else", async () => {
     await setup();
-    for (const path of ["/insights/tax", "/transactions", "/summary", "/settings", "/export/all.json", "/export/transactions.csv", "/tax/state", "/auth/events", "/mortgage", "/logo/ah.nl"])
+    for (const path of ["/insights/tax", "/transactions", "/summary", "/settings", "/settings/public-address", "/export/all.json", "/export/transactions.csv", "/tax/state", "/auth/events", "/mortgage", "/logo/ah.nl"])
       expect((await call(path)).status, path).toBe(401);
     expect((await post("/rules/apply", {})).status).toBe(401);
     const health = await call("/health");
@@ -319,3 +320,42 @@ describe("found by semgrep", () => {
     expect(rules.find((r) => !r.builtin).pattern).toBe("\\(a\\+\\)\\+\\$");
   });
 });
+
+describe("public address (tunnel): local page opens go there, nothing else does", () => {
+  const req = (path: string, headers: Record<string, string> = {}, method = "GET") => {
+    const h: Record<string, string> = { host: "192.168.178.56:8742", "sec-fetch-mode": "navigate", accept: "text/html", ...headers };
+    return { method, path, header: (n: string) => h[n.toLowerCase()] ?? "" };
+  };
+  const pa = { url: "https://myfinances.example.com", redirect: true };
+  it("accepts only a plain https address", () => {
+    expect(cleanPublicAddress("https://App.Example.com/")).toBe("https://app.example.com");
+    expect(cleanPublicAddress("")).toBe("");
+    for (const bad of ["http://app.example.com", "https://app.example.com/x", "https://u:p@app.example.com", "https://app.example.com:8443", "https://localhost", "javascript:alert(1)"]) expect(cleanPublicAddress(bad), bad).toBeNull();
+  });
+  it("redirects only page opens that didn't come through Cloudflare", () => {
+    expect(redirectTarget(req("/transactions?m=2026-11"), pa)).toBe("https://myfinances.example.com/transactions?m=2026-11");
+    expect(redirectTarget(req("//evil.example/"), pa)).toBe("https://myfinances.example.com/");
+    expect(redirectTarget(req("/?local"), pa)).toBeNull();
+    expect(redirectTarget(req("/", { "cf-ray": "8abc-AMS" }), pa)).toBeNull();
+    expect(redirectTarget(req("/", { host: "myfinances.example.com" }), pa)).toBeNull();
+    expect(redirectTarget(req("/api/summary", { "sec-fetch-mode": "cors" }), pa)).toBeNull();
+    expect(redirectTarget(req("/", { "sec-fetch-mode": "cors" }), pa)).toBeNull();
+    expect(redirectTarget(req("/health"), pa)).toBeNull();
+    expect(redirectTarget(req("/", {}, "POST"), pa)).toBeNull();
+    expect(redirectTarget(req("/"), { ...pa, redirect: false })).toBeNull();
+  });
+  it("saves the address with a recent password; refuses bad ones", async () => {
+    const { cookie } = await setup();
+    const put = (body: unknown) => call("/settings/public-address", { method: "PUT", cookie, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const ok = await put({ url: "https://myfinances.example.com", redirect: true });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ url: "https://myfinances.example.com", redirect: true });
+    expect((await put({ url: "http://myfinances.example.com", redirect: true })).status).toBe(400);
+    expect((await put({ url: "https://myfinances.example.com", redirect: "yes" })).status).toBe(400);
+    clock += 60 * 60_000; // the password check is old now
+    const r = await put({ url: "https://myfinances.example.com", redirect: true });
+    expect(r.status).toBe(403);
+    expect((await r.json()).reauth).toBe(true);
+  });
+});
+

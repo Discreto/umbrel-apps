@@ -11,6 +11,7 @@ import { requireRecentAuth } from "../security/auth.js";
 import { readSettings, removeApiKey, saveApiKey, saveModel, saveOllama, useAnthropic } from "../settings.js";
 import { checkOllamaUrl, listOllamaModels, OLLAMA_MODEL_RE, pullState, startOllamaPull, SUGGESTED_OLLAMA_MODELS } from "../ai/ollama.js";
 import { pagination, parseBody } from "../validation.js";
+import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 import { safePath } from "../security/uploads.js";
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiBaseUrl: string): Router {
@@ -101,6 +102,20 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     saveOllama(db, url, body.model, body.useGpu ?? false);
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model", "ollama_use_gpu"], provider: "ollama", model: body.model, useGpu: body.useGpu ?? false });
     res.json({ ok: true, ...readSettings(db) });
+  });
+
+  // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
+  r.get("/settings/public-address", (_req, res) => {
+    res.json(readPublicAddress(getDb()));
+  });
+  r.put("/settings/public-address", requireRecentAuth, (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ url: z.string().max(300), redirect: z.boolean() }).strict(), req.body);
+    const url = cleanPublicAddress(b.url);
+    if (url === null) throw new HttpError(400, "bad_request", "Enter an https address like https://app.example.com (no path).");
+    savePublicAddress(db, url, b.redirect);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["public_address", "public_address_redirect"], redirect: !!url && b.redirect });
+    res.json(readPublicAddress(db));
   });
 
   r.get("/security/events", (req, res) => {

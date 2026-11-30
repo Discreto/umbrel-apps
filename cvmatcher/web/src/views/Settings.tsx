@@ -16,6 +16,7 @@ import { api, download, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
+import { PublicAddressSettings } from "@/components/public-address";
 
 interface SettingsData { provider: "anthropic" | "ollama"; ollamaUrl: string; ollamaModel: string | null; ollamaUseGpu: boolean; aiKeySet: boolean; aiKeyHint: string | null; model: string; allowedModels: string[];
   suggestedOllamaModels: { name: string; size: string; note: string }[] }
@@ -42,6 +43,7 @@ export default function Settings() {
     <div className="flex flex-col gap-4">
       {s && <AiSettings s={s} reload={load} />}
       <JobFeedSettings />
+      <PublicAddressSettings />
       <SecuritySettings />
       <YourData />
     </div>

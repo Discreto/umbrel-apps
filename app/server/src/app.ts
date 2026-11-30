@@ -13,6 +13,7 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import * as S from "./db/schema";
+import { cleanPublicAddress } from "./security/public-address";
 import type { DB } from "./db/types";
 import { seed } from "./db/seed";
 import { bodyLimit } from "hono/body-limit";
@@ -641,6 +642,20 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     return c.json({ ok: true });
   });
 
+  // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
+  const publicAddress = () => { const s = getSettings(); return { url: s.public_address ?? "", redirect: s.public_address_redirect === "1" }; };
+  app.get("/settings/public-address", (c) => c.json(publicAddress()));
+  app.put("/settings/public-address", auth.requireRecentAuth, async (c) => {
+    const b = await body(c);
+    if (typeof b.url !== "string" || typeof b.redirect !== "boolean" || Object.keys(b).some((k) => k !== "url" && k !== "redirect")) throw bad("Send url (text) and redirect (true or false).");
+    const url = cleanPublicAddress(b.url);
+    if (url === null) throw bad("Enter an https address like https://app.example.com (no path).");
+    const set = (key: string, value: string) => db.insert(S.settings).values({ key, value }).onConflictDoUpdate({ target: S.settings.key, set: { value } }).run();
+    set("public_address", url);
+    set("public_address_redirect", url && b.redirect ? "1" : "0");
+    auth.event(c, "settings_changed", { settingKeys: ["public_address", "public_address_redirect"], redirect: !!url && b.redirect });
+    return c.json(publicAddress());
+  });
   app.get("/settings", (c) => c.json({ ...getSettings(), mortgage_extra_limit_bp: String(extraLimitBp()), transaction_count: allTx().length }));
   app.put("/settings", async (c) => {
     const b = await body(c);

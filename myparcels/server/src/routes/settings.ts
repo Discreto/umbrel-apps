@@ -1,13 +1,14 @@
 import { Router } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
-import { ctx } from "../security/http.js";
+import { ctx, HttpError } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { requireRecentAuth } from "../security/auth.js";
 import { readSettings, removeTrackKey, saveChecking, saveTrackKey } from "../settings.js";
 import { SeventeenTrack, type TrackFetch } from "../track/seventeen.js";
 import { pagination, parseBody } from "../validation.js";
+import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 
 // 17TRACK keys: letters and digits (their dashboard shows one long token)
 const keyField = z.string().trim().regex(/^[A-Za-z0-9_-]{16,200}$/, "That doesn't look like a 17TRACK API key.");
@@ -56,6 +57,20 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBase: 
     saveChecking(db, b.checkEveryHours, b.autoCheck);
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["check_every_hours", "auto_check"], hours: b.checkEveryHours, auto: b.autoCheck });
     res.json({ ok: true, ...readSettings(db) });
+  });
+
+  // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
+  r.get("/settings/public-address", (_req, res) => {
+    res.json(readPublicAddress(getDb()));
+  });
+  r.put("/settings/public-address", requireRecentAuth, (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ url: z.string().max(300), redirect: z.boolean() }).strict(), req.body);
+    const url = cleanPublicAddress(b.url);
+    if (url === null) throw new HttpError(400, "bad_request", "Enter an https address like https://app.example.com (no path).");
+    savePublicAddress(db, url, b.redirect);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["public_address", "public_address_redirect"], redirect: !!url && b.redirect });
+    res.json(readPublicAddress(db));
   });
 
   r.get("/security/events", (req, res) => {

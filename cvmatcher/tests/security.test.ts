@@ -50,6 +50,8 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["PUT", "/api/settings/ai/ollama"],
   ["GET", `/api/jobs/${ID}/candidates/${ID}/improve`],
   ["POST", `/api/jobs/${ID}/candidates/${ID}/improve/tips`],
+  ["GET", "/api/settings/public-address"],
+  ["PUT", "/api/settings/public-address"],
   ["GET", "/api/security/events"],
   ["GET", "/api/export/all"],
   ["POST", "/api/data/delete-all"],

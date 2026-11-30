@@ -41,7 +41,7 @@ test("every private route returns 401 without a session", async () => {
   const { routes: table } = require("../server/app");
   void table;
   const privateRoutes = [
-    ["GET", "/api/me"], ["GET", "/api/settings"], ["POST", "/api/settings"], ["GET", "/api/sessions"],
+    ["GET", "/api/me"], ["GET", "/api/settings"], ["POST", "/api/settings"], ["GET", "/api/settings/public-address"], ["PUT", "/api/settings/public-address"], ["GET", "/api/sessions"],
     ["POST", "/api/sessions/revoke-others"], ["DELETE", "/api/sessions/1"], ["GET", "/api/security/events"],
     ["POST", "/api/auth/logout"], ["POST", "/api/auth/reauth"], ["POST", "/api/auth/password"], ["POST", "/api/auth/recovery-codes"],
     ["POST", "/api/data/delete-all"], ["GET", "/api/search?q=matlock"], ["GET", "/api/providers"], ["GET", "/api/title/tv/1"], ["GET", "/api/img?u=https://image.tmdb.org/x.png"],

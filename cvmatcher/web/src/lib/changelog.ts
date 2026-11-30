@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.12.0", date: "2026-11-30", title: "Open the app through your own address",
+    summary: "Settings → Public address: enter the address you publish the app at (for example a Cloudflare tunnel) and opening the app from Umbrel takes you there.",
+    items: [
+      "Settings → Public address: enter your https address, e.g. https://app.yourdomain.com.",
+      "With the option on, opening the app from Umbrel or another local link goes to that address.",
+      "If the tunnel is ever down, add ?local to the local address to stay on your network.",
+    ],
+  },
+  {
     version: "1.11.0", date: "2026-11-30", title: "One scrollbar, and the job feed sorted by CV score",
     summary: "The menu stays still with a single scrollbar, the side panel shows each selected job's score, and the job feed lists all postings, sortable by the best CV match.",
     items: [

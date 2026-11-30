@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge, ConfirmButton, Field, FormGrid, Icon, PageHeader, Section } from "@/components/finance";
 import { RemoveExampleButton, ShowExampleButton } from "@/components/example";
 import { SecuritySettings } from "@/components/security-settings";
+import { PublicAddressSettings } from "@/components/public-address";
 import { api } from "@/lib/api";
 import { CATEGORY_ICONS } from "@/lib/assets";
 import { useData, type CategoryWithCount } from "@/lib/data";
@@ -71,6 +72,7 @@ export default function Settings() {
           }}>Save</Button></div>
         </Section>
 
+        <PublicAddressSettings />
         <SecuritySettings />
 
         <Section title="Your accounts" action={<Button size="sm" variant="outline" onClick={async () => {

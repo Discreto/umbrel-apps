@@ -32,6 +32,8 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["POST", "/api/settings/track-key/test"],
   ["GET", "/api/settings/track-quota"],
   ["PUT", "/api/settings/checking"],
+  ["GET", "/api/settings/public-address"],
+  ["PUT", "/api/settings/public-address"],
   ["GET", "/api/security/events"],
   ["GET", "/api/export/all"],
   ["POST", "/api/data/delete-all"],

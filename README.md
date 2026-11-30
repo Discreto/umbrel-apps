@@ -9,6 +9,16 @@ This repository is your own **Umbrel Community App Store** (`umbrel-app-store.ym
 | **CV Matcher**: check your own CV against jobs, with quotes as evidence, plus a job feed | `cvmatcher/` | `umbrel-apps-cvmatcher/` | 3877 |
 | **MyParcels**: follow your packages (PostNL, DHL and more via 17TRACK) | `myparcels/` | `umbrel-apps-myparcels/` | 3961 |
 
+## Every app: a Public address setting
+
+Each app has **Settings → Public address**: the https address it's published at (a Cloudflare tunnel,
+e.g. `https://myparcels.pinheiroferreira.com`). With the option on, opening the app from Umbrel's local
+link redirects to that address. Page opens only; never API calls or `/health`; never requests that came
+through Cloudflare (no loops); `?local` in the address stays local. New apps must include it
+(`security/public-address` on the server, `components/public-address.tsx` in the web app, with tests).
+For the tunnel itself, switch off "Require Umbrel login" for the app in Umbrel (the app has its own
+account): Umbrel's login lives on port 2000, which the tunnel doesn't publish.
+
 ## One look for every app: the shared UI kit
 
 MyFinances is the lead design. Its app frame and building blocks are the **shared UI kit**, and the other apps use exact copies:
