@@ -6,6 +6,7 @@ import { EmptyState, ErrorText, Field, FormGrid, FormPanel, Loading, PageHeader,
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, errorText } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +17,9 @@ const STORE = [
   { icon: "streamscout", name: "StreamScout", sub: "streamscout", note: "Where series and movies stream" },
   { icon: "cvmatcher", name: "CV Matcher", sub: "cvmatcher", note: "Your CVs against jobs" },
   { icon: "myparcels", name: "MyParcels", sub: "myparcels", note: "Your packages on their way" },
+  { icon: "mycollections", name: "MyCollections", sub: "mycollections", note: "Pins, lanyards and other collections" },
+  { icon: "mypictures", name: "MyPictures", sub: "mypictures", note: "Your photos by month and tag" },
+  { icon: "myflights", name: "MyFlights", sub: "myflights", note: "Your flights, delays and gates" },
 ];
 const parentDomain = () => { const parts = location.hostname.split("."); return parts.length >= 3 && !/^\d+$/.test(parts.at(-1)!) ? parts.slice(1).join(".") : ""; };
 const safe = (u: string) => { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.toString() : undefined; } catch { return undefined; } };
@@ -64,7 +68,7 @@ export default function Apps() {
   const missing = domain && links ? STORE.filter((s) => !links.some((l) => host(l.url) === `${s.sub}.${domain}`)) : [];
   const addStore = async () => {
     try {
-      for (const s of missing) await api("POST", "/api/links", { name: s.name, url: `https://${s.sub}.${domain}`, note: s.note, icon: s.icon });
+      for (const s of missing) await api("POST", "/api/links", { name: s.name, url: `https://${s.sub}.${domain}`, note: t(s.note), icon: s.icon });
       notify(`${missing.length} app${missing.length === 1 ? "" : "s"} added`); await load();
     } catch (e) { notify(errorText(e), true); await load(); }
   };
@@ -85,7 +89,7 @@ export default function Apps() {
     <div className="flex flex-col gap-4">
       <ErrorText msg={error} />
       {missing.length > 0 && <Section title={<><Sparkles className="size-4" />Add your umbrel-apps</>} description={`Adds ${missing.map((m) => m.name).join(", ")} at ${missing.map((m) => `${m.sub}.${domain}`).join(", ")}. Each must be published through your tunnel at that address.`}>
-        <Button onClick={() => void addStore()}><Plus />Add {missing.length === STORE.length ? "all four" : missing.length === 1 ? missing[0]!.name : `these ${missing.length}`}</Button>
+        <Button onClick={() => void addStore()}><Plus />{missing.length === 1 ? t("Add {x}", { x: missing[0]!.name }) : missing.length === STORE.length ? t("Add all {n}", { n: missing.length }) : t("Add these {n}", { n: missing.length })}</Button>
       </Section>}
       {links === null ? <Loading />
         : !links.length ? <Section title="No tiles yet"><EmptyState icon={LayoutGrid} title="Add your first app" action={<Button onClick={() => setForm("new")}><Plus />Add a tile</Button>}>Add an app's address and it shows up here as a tile.</EmptyState></Section>

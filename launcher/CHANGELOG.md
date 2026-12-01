@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-12-01)
+
+- MyCollections, MyPictures and MyFlights can be added with one click, with their own icons.
+- The tiles of the store's apps get their description in the language you use.
+- Dialog titles keep their icon on the same line; dates use Portuguese month names in Portuguese.
+
 ## 0.2.0 (2026-12-01)
 
 - Portuguese dictionary; kit: i18n, collapsible panel, one scrollbar.

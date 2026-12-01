@@ -30,6 +30,11 @@ describe("tiles", () => {
     expect((await client.get("/api/links")).data.links).toHaveLength(1);
   });
 
+  it("knows the icons of the new store apps", async () => {
+    for (const icon of ["mycollections", "mypictures", "myflights"])
+      expect((await client.post("/api/links", { name: icon, url: `https://${icon}.example.com`, icon })).status).toBe(201);
+  });
+
   it("exports and deletes everything", async () => {
     await client.post("/api/links", { name: "Files", url: "https://files.example.com" });
     const ex = await client.get("/api/export/all");

@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.3.0", date: "2026-12-01", title: "Three new apps",
+    summary: "MyCollections, MyPictures and MyFlights join the one-click list.",
+    items: [
+      "MyCollections, MyPictures and MyFlights can be added with one click, with their own icons.",
+      "The tiles of the store's apps get their description in the language you use.",
+      "Dialog titles keep their icon on the same line; dates use Portuguese month names in Portuguese.",
+    ],
+  },
+  {
     version: "0.2.0", date: "2026-12-01", title: "Portuguese",
     summary: "Launcher now speaks Portuguese (Portugal) as well as English.",
     items: [
@@ -22,7 +31,7 @@ export const RELEASES: Release[] = [
 ];
 
 export const LATEST = RELEASES[0]!;
-const SEEN_KEY = "myparcels-seen-release";
+const SEEN_KEY = "launcher-seen-release";
 export function hasUnseenRelease(): boolean {
   try { return localStorage.getItem(SEEN_KEY) !== LATEST.version; } catch { return false; }
 }

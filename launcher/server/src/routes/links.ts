@@ -20,7 +20,7 @@ export function cleanLink(raw: string): string | null {
   if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username || u.password || !u.hostname) return null;
   return u.toString();
 }
-const ICONS = ["", "myfinances", "streamscout", "cvmatcher", "myparcels"] as const;
+const ICONS = ["", "myfinances", "streamscout", "cvmatcher", "myparcels", "mycollections", "mypictures", "myflights"] as const;
 const linkInput = z.object({ name: text(60).pipe(z.string().min(1, "Give the tile a name.")), url: z.string().max(500), note: text(120).default(""), icon: z.enum(ICONS).default("") }).strict();
 const linkUpdate = linkInput.partial().strict();
 
