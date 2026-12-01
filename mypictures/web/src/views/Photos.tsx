@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { api, errorText } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { plural, t } from "@/lib/i18n";
-import { fileUrl, listPhotos, photosChanged, uploadPhoto, type Photo, type TagCount } from "@/lib/photos";
+import { IMAGE_TYPES, fileUrl, listPhotos, photosChanged, uploadPhoto, type Photo, type TagCount } from "@/lib/photos";
 import { tagPath, useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 
@@ -33,7 +33,7 @@ export default function Photos({ id }: { id: string }) {
   useEffect(() => { window.addEventListener("photos-changed", load); return () => window.removeEventListener("photos-changed", load); }, [load]);
 
   const addFiles = async (files: FileList | null) => {
-    const list = [...(files ?? [])].filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type));
+    const list = [...(files ?? [])].filter((f) => IMAGE_TYPES.has(f.type));
     if (file.current) file.current.value = "";
     if (!list.length) { if (files?.length) notify(t("Only JPEG, PNG and WebP photos can be added."), true); return; }
     let failed = 0;

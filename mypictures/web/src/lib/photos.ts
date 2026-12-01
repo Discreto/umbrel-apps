@@ -12,6 +12,8 @@ export interface Link {
   revoked: boolean; expired: boolean; views: number; photos: string[]; count: number;
 }
 
+/** The image types the app keeps (checked again on the server by their bytes). */
+export const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 export const fileUrl = (id: string, size: "thumb" | "full" = "thumb") => `/api/photos/${encodeURIComponent(id)}/file${size === "thumb" ? "?size=thumb" : ""}`;
 export const when = (p: Pick<Photo, "takenAt" | "uploadedAt">) => p.takenAt ?? p.uploadedAt;
 export const photosChanged = () => window.dispatchEvent(new Event("photos-changed"));
@@ -81,7 +83,7 @@ async function thumbnail(file: File): Promise<{ blob: Blob; width: number; heigh
 
 /** Uploads the original file as it is, then its thumbnail. */
 export async function uploadPhoto(file: File, tags: string[]): Promise<string> {
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Only JPEG, PNG and WebP photos can be added.");
+  if (!IMAGE_TYPES.has(file.type)) throw new Error("Only JPEG, PNG and WebP photos can be added.");
   if (file.size > 40 * 1024 * 1024) throw new Error("This photo is larger than 40 MB.");
   const [taken, thumb] = await Promise.all([exifDate(file).catch(() => null), thumbnail(file)]);
   const headers: Record<string, string> = {
