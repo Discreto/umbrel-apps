@@ -6,7 +6,8 @@ import { nextCheck, refreshDue } from "../server/src/flights/refresh.js";
 import type { FlightRow } from "../server/src/flights/store.js";
 import { Client, fakeFlights, fakeNotify, flightCalls, flightState, notes, resetFakes, setUp, startApp, type TestApp } from "./helpers.js";
 
-const KEY = "abcdefghij0123456789KEYKEY";
+/** A made-up key, built at run time so no key-like text is committed. */
+const KEY = "t".repeat(22) + "TEST";
 let app: TestApp;
 beforeEach(async () => { resetFakes(); app = await startApp(); });
 afterEach(async () => { await app.close(); });
@@ -59,7 +60,7 @@ describe("adding flights", () => {
     expect(add.data.flight.seat).toBe("12A");
     const settings = await client.get("/api/settings/flights");
     expect(JSON.stringify(settings.data)).not.toContain(KEY);
-    expect(settings.data.keyHint).toBe("…YKEY");
+    expect(settings.data.keyHint).toBe("…TEST");
     expect(settings.data.callsThisMonth).toBe(2);
     const stored = app.db.prepare("SELECT value FROM settings WHERE key = 'rapidapi_key'").get() as { value: string };
     expect(stored.value).not.toContain(KEY);

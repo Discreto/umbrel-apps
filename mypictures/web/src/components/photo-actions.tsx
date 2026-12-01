@@ -63,11 +63,14 @@ export function LinkDialog({ ids, onClose }: { ids: string[]; onClose: () => voi
   const [f, setF] = useState({ title: "", expiresDays: 30, password: "", allowDownload: false });
   const [url, setUrl] = useState(""), [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [base, setBase] = useState("");
+  // the Public address (Settings) is the one people outside your home can open; otherwise this one
+  useEffect(() => { api<{ url: string }>("GET", "/api/settings/public-address").then((r) => setBase(r.url), () => setBase("")); }, []);
   const make = async () => {
     setBusy(true); setError("");
     try {
       const r = await api<{ token: string }>("POST", "/api/links", { ids, title: f.title.trim(), expiresDays: f.expiresDays, allowDownload: f.allowDownload, ...(f.password ? { password: f.password } : {}) });
-      setUrl(`${location.origin}${location.pathname}#s/${r.token}`);
+      setUrl(`${base ? base.replace(/\/+$/, "") + "/" : location.origin + location.pathname}#s/${r.token}`);
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); } catch { setCopied(false); } };
@@ -78,7 +81,7 @@ export function LinkDialog({ ids, onClose }: { ids: string[]; onClose: () => voi
     {url ? <div className="flex flex-col gap-2">
       <div className="flex gap-2"><Input readOnly value={url} onFocus={(e) => e.currentTarget.select()} translate="no" />
         <Button variant="secondary" onClick={() => void copy()}>{copied ? <Check /> : <Copy />}{copied ? t("Copied") : t("Copy")}</Button></div>
-      <p className="text-xs text-muted-foreground">{t("The link works where this app can be opened. For people outside your home, set the Public address in Settings and open the app through it.")}</p>
+      <p className="text-xs text-muted-foreground">{base ? t("The link uses your Public address, so it opens from anywhere.") : t("The link works where this app can be opened. For people outside your home, set the Public address in Settings and open the app through it.")}</p>
     </div> : <>
       <FormGrid>
         <Field label={t("Title")} className="sm:col-span-2"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} maxLength={120} placeholder={t("e.g. Summer in Porto")} /></Field>

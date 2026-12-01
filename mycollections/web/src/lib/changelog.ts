@@ -4,9 +4,8 @@ export interface Release { version: string; date: string; title: string; summary
 export const RELEASES: Release[] = [
   {
     version: "0.1.1", date: "2026-12-01", title: "Small fixes",
-    summary: "Tidier dialogs and Portuguese texts.",
+    summary: "Portuguese texts and dates.",
     items: [
-      "Dialog titles keep their icon on the same line.",
       "Dates in Settings and the activity log use Portuguese month names when Portuguese is chosen.",
       "A missing Portuguese text in Settings → Security is translated.",
     ],

@@ -74,6 +74,7 @@ export const PT: Record<string, string> = {
   "Copied": "Copiada",
   "Copy": "Copiar",
   "The link works where this app can be opened. For people outside your home, set the Public address in Settings and open the app through it.": "A ligação funciona onde esta app puder ser aberta. Para pessoas fora de casa, defina o Endereço público nas Definições e abra a app através dele.",
+  "The link uses your Public address, so it opens from anywhere.": "A ligação usa o seu Endereço público, por isso abre em qualquer lado.",
   "Title": "Título",
   "e.g. Summer in Porto": "p. ex. Verão no Porto",
   "Expires after": "Expira ao fim de",

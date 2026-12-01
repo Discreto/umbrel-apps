@@ -6,6 +6,7 @@ export const RELEASES: Release[] = [
     version: "0.1.1", date: "2026-12-01", title: "Small fixes",
     summary: "Tidier dialogs, breadcrumb and Portuguese texts.",
     items: [
+      "Share links use your Public address when one is set, so they open from anywhere.",
       "Dialog titles keep their icon on the same line.",
       "The breadcrumb of a tag no longer repeats “Photos”.",
       "Dates in Settings and the activity log use Portuguese month names when Portuguese is chosen.",

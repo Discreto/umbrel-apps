@@ -2,6 +2,7 @@
 
 ## 0.1.1 (2026-12-01)
 
+- Share links use your Public address when one is set, so they open from anywhere.
 - Dialog titles keep their icon on the same line.
 - The breadcrumb of a tag no longer repeats “Photos”.
 - Dates in Settings and the activity log use Portuguese month names when Portuguese is chosen.
