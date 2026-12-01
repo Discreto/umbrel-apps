@@ -6,6 +6,7 @@ import { authRouter, loadSession, requireSession } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { photosRouter } from "./routes/photos.js";
+import { foldersRouter } from "./routes/folders.js";
 import { linksRouter, publicLinksRouter } from "./routes/links.js";
 import { usersRouter } from "./routes/users.js";
 import { settingsRouter } from "./routes/settings.js";
@@ -46,6 +47,7 @@ export function createApp(opts: AppOptions): Express {
 
   app.use("/api/auth", authRouter(getDb));
   app.use("/api", publicLinksRouter(getDb, opts.dataDir, opts.settingsKey));
+  app.use("/api", foldersRouter(getDb));
   app.use("/api", photosRouter(getDb, opts.dataDir, opts.maxVideoBytes));
   app.use("/api", linksRouter(getDb));
   app.use("/api", usersRouter(getDb, opts.dataDir));

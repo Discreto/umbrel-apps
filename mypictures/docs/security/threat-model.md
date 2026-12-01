@@ -52,3 +52,13 @@ Several people can use one install; each person's photos are private to them unl
     browser making a thumbnail from the local file before upload).
   - Disk full: a failed write is reported (507) and the upload can be cancelled; nothing half-written is
     listed as a video.
+
+## Folders (0.3.0)
+
+- **Entry points:** `GET/POST /api/folders`, `PATCH/DELETE /api/folders/:id`, `POST /api/photos/move`, and
+  `?folder=` on `GET /api/photos`; uploads take an `x-folder` value. All behind session + CSRF.
+- **Abuse cases and mitigations:** every folder id is checked to be the caller's (404 and `permission_denied`
+  otherwise), also for uploads (an unknown or foreign folder means "no folder") and moves; names are plain
+  text (no `/ \ < >`, 80 characters), unique per level; no cycles (a folder can't move into itself or below
+  itself); at most 6 levels and 2,000 folders per person; deleting a folder moves its contents up instead of
+  deleting anything. The tags-to-folders migration only reads each owner's own tags.

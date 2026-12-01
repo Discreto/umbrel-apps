@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-12-01)
+
+- Folders instead of tags: folders and subfolders (up to 6 levels), each photo or video in one folder. Upload straight into a folder, or select items and choose Move.
+- Your tags became folders (years excepted); a photo that had several tags went to the first one alphabetically.
+- Filter by year with the chips above the photos. Folders are in the side panel and under Folders; deleting a folder never deletes photos: what was in it moves up a level.
+
 ## 0.2.0 (2026-12-01)
 
 - Videos: MP4, MOV and WebM up to 2 GB, uploaded in pieces (also through a Cloudflare tunnel), with a thumbnail, the length on the tile and a player that can seek; in share links too.

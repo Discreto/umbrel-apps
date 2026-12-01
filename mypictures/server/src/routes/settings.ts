@@ -44,8 +44,8 @@ export function settingsRouter(getDb: () => DB, dataDir: string): Router {
     const me = String(res.locals.userId);
     const data = {
       exportedAt: new Date().toISOString(),
-      photos: db.prepare("SELECT id, mime, size, width, height, taken_at, uploaded_at, original_name, caption FROM photos WHERE owner_id = ? ORDER BY uploaded_at").all(me),
-      tags: db.prepare("SELECT t.photo_id, t.tag FROM photo_tags t JOIN photos p ON p.id = t.photo_id WHERE p.owner_id = ?").all(me),
+      photos: db.prepare("SELECT id, mime, size, width, height, taken_at, uploaded_at, original_name, caption, kind, duration, folder_id FROM photos WHERE owner_id = ? ORDER BY uploaded_at").all(me),
+      folders: db.prepare("SELECT id, parent_id, name, created_at FROM folders WHERE owner_id = ? ORDER BY name").all(me),
       links: db.prepare("SELECT id, title, allow_download, expires_at, created_at, revoked_at, views FROM share_links WHERE owner_id = ?").all(me),
       note: "Photos themselves are in the app's data folder (photos/) on your Umbrel, included in Umbrel backups.",
     };
@@ -60,7 +60,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string): Router {
     parseBody(z.object({ confirm: z.literal("DELETE") }).strict(), req.body);
     const me = String(res.locals.userId);
     const names = (db.prepare("SELECT stored_name, thumb_name FROM photos WHERE owner_id = ?").all(me) as { stored_name: string; thumb_name: string | null }[]).flatMap((x) => [x.stored_name, x.thumb_name]);
-    tx(db, () => { db.prepare("DELETE FROM photos WHERE owner_id = ?").run(me); db.prepare("DELETE FROM share_links WHERE owner_id = ?").run(me); });
+    tx(db, () => { db.prepare("DELETE FROM photos WHERE owner_id = ?").run(me); db.prepare("DELETE FROM share_links WHERE owner_id = ?").run(me); db.prepare("DELETE FROM folders WHERE owner_id = ?").run(me); });
     for (const n of names) if (n && /^[0-9a-f]{32}\.bin$/.test(n)) { try { fs.unlinkSync(path.join(dataDir, "photos", n)); } catch { /* already gone */ } }
     logSecurityEvent(db, "delete_all", ctx(req, res));
     res.json({ ok: true });

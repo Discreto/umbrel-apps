@@ -1,0 +1,103 @@
+/**
+ * Folders: each person's own, nested (up to 6 levels), each photo or video in one folder or none.
+ * Behind the session and CSRF middleware. Someone else's folder is "not found" [A01-2].
+ * Deleting a folder never deletes photos: its photos and subfolders move up to where the folder was.
+ */
+import { Router, type Request, type Response } from "express";
+import { z } from "zod";
+import { tx, type DB } from "../db.js";
+import { newId } from "../security/crypto.js";
+import { ctx, HttpError, notFound } from "../security/http.js";
+import { logSecurityEvent } from "../security/log.js";
+import { idParam, parseBody } from "../validation.js";
+
+const MAX_FOLDERS = 2000, MAX_DEPTH = 6;
+const nameSchema = z.string().trim().min(1, "Give the folder a name.").max(80).regex(/^[^<>\u0000-\u001f/\\]+$/, "Folder names can't hold / \\ < or >.");
+interface FolderRow { id: string; owner_id: string; parent_id: string | null; name: string; created_at: number }
+
+export function foldersRouter(getDb: () => DB): Router {
+  const r = Router();
+  const me = (res: Response) => String(res.locals.userId);
+  const mine = (db: DB, req: Request, res: Response, id: string) => {
+    const f = db.prepare("SELECT * FROM folders WHERE id = ?").get(id) as FolderRow | undefined;
+    if (!f) throw notFound();
+    if (f.owner_id !== me(res)) { logSecurityEvent(db, "permission_denied", ctx(req, res), { what: "folder", folderId: id }); throw notFound(); }
+    return f;
+  };
+  /** The chain of ids from a folder up to the top. */
+  const ancestry = (db: DB, id: string | null) => {
+    const out: string[] = [];
+    for (let cur = id; cur && out.length <= MAX_DEPTH + 1; ) { out.push(cur); cur = (db.prepare("SELECT parent_id FROM folders WHERE id = ?").get(cur) as { parent_id: string | null } | undefined)?.parent_id ?? null; }
+    return out;
+  };
+  const taken = (db: DB, owner: string, parent: string | null, name: string, except = "") =>
+    !!db.prepare("SELECT 1 FROM folders WHERE owner_id = ? AND parent_id IS ? AND name = ? COLLATE NOCASE AND id <> ?").get(owner, parent, name, except);
+
+  /** All your folders with how many items each holds directly, its subfolder count and up to 4 cover ids. */
+  r.get("/folders", (_req, res) => {
+    const db = getDb();
+    const rows = db.prepare("SELECT * FROM folders WHERE owner_id = ? ORDER BY name COLLATE NOCASE").all(me(res)) as unknown as FolderRow[];
+    const counts = new Map((db.prepare("SELECT folder_id, COUNT(*) AS n FROM photos WHERE owner_id = ? AND folder_id IS NOT NULL GROUP BY folder_id").all(me(res)) as { folder_id: string; n: number }[]).map((x) => [x.folder_id, x.n]));
+    // a folder holding only subfolders shows pictures from them
+    const covers = (id: string, depth = 0): string[] => {
+      const own = (db.prepare("SELECT id FROM photos WHERE folder_id = ? ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 4").all(id) as { id: string }[]).map((x) => x.id);
+      if (own.length >= 4 || depth >= MAX_DEPTH) return own;
+      for (const c of rows.filter((x) => x.parent_id === id)) { own.push(...covers(c.id, depth + 1)); if (own.length >= 4) break; }
+      return own.slice(0, 4);
+    };
+    const loose = (db.prepare("SELECT COUNT(*) AS n FROM photos WHERE owner_id = ? AND folder_id IS NULL").get(me(res)) as { n: number }).n;
+    res.json({
+      folders: rows.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, subfolders: rows.filter((x) => x.parent_id === f.id).length, covers: covers(f.id) })),
+      notInFolder: loose,
+    });
+  });
+
+  r.post("/folders", (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ name: nameSchema, parentId: z.string().max(64).nullable().default(null) }).strict(), req.body);
+    if (b.parentId) { mine(db, req, res, b.parentId); if (ancestry(db, b.parentId).length >= MAX_DEPTH) throw new HttpError(400, "too_deep", "Folders can go 6 levels deep."); }
+    if ((db.prepare("SELECT COUNT(*) AS n FROM folders WHERE owner_id = ?").get(me(res)) as { n: number }).n >= MAX_FOLDERS) throw new HttpError(409, "too_many", "That's the most folders you can have.");
+    if (taken(db, me(res), b.parentId, b.name)) throw new HttpError(409, "exists", "There's already a folder with that name here.");
+    const id = newId();
+    db.prepare("INSERT INTO folders (id, owner_id, parent_id, name, created_at) VALUES (?, ?, ?, ?, ?)").run(id, me(res), b.parentId, b.name, Date.now());
+    res.status(201).json({ id });
+  });
+
+  /** Rename, or move into another of your folders (or to the top: null), never into itself or below itself. */
+  r.patch("/folders/:id", (req, res) => {
+    const db = getDb();
+    const f = mine(db, req, res, idParam(req, "id"));
+    const b = parseBody(z.object({ name: nameSchema.optional(), parentId: z.string().max(64).nullable().optional() }).strict(), req.body);
+    const parent = b.parentId === undefined ? f.parent_id : b.parentId;
+    if (parent) {
+      mine(db, req, res, parent);
+      if (ancestry(db, parent).includes(f.id)) throw new HttpError(400, "bad_request", "A folder can't go inside itself.");
+      const depthBelow = (id: string): number => 1 + Math.max(0, ...(db.prepare("SELECT id FROM folders WHERE parent_id = ?").all(id) as { id: string }[]).map((c) => depthBelow(c.id)));
+      if (ancestry(db, parent).length + depthBelow(f.id) > MAX_DEPTH) throw new HttpError(400, "too_deep", "Folders can go 6 levels deep.");
+    }
+    const name = b.name ?? f.name;
+    if (taken(db, me(res), parent, name, f.id)) throw new HttpError(409, "exists", "There's already a folder with that name here.");
+    db.prepare("UPDATE folders SET name = ?, parent_id = ? WHERE id = ?").run(name, parent, f.id);
+    res.json({ ok: true });
+  });
+
+  /** Removes the folder only: what was in it moves up a level. */
+  r.delete("/folders/:id", (req, res) => {
+    const db = getDb();
+    const f = mine(db, req, res, idParam(req, "id"));
+    tx(db, () => {
+      for (const c of db.prepare("SELECT id, name FROM folders WHERE parent_id = ?").all(f.id) as { id: string; name: string }[]) {
+        // keep names unique where they land
+        let name = c.name;
+        for (let n = 2; taken(db, f.owner_id, f.parent_id, name, c.id); n++) name = `${c.name} (${n})`;
+        db.prepare("UPDATE folders SET parent_id = ?, name = ? WHERE id = ?").run(f.parent_id, name, c.id);
+      }
+      db.prepare("UPDATE photos SET folder_id = ? WHERE folder_id = ?").run(f.parent_id, f.id);
+      db.prepare("DELETE FROM folders WHERE id = ?").run(f.id);
+    });
+    logSecurityEvent(db, "delete", ctx(req, res), { what: "folder", folderId: f.id });
+    res.json({ ok: true });
+  });
+
+  return r;
+}

@@ -1,0 +1,116 @@
+/** Folder pieces: the card (cover of its latest items), the side-panel tree, the folder picker and the name dialog. */
+import { ChevronRight, Folder as FolderIcon, FolderInput, Images, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ErrorText, Field, FormPanel } from "@/components/kit/blocks";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { api, errorText } from "@/lib/api";
+import { plural, t } from "@/lib/i18n";
+import { fileUrl, listFolders, photosChanged, type Folder } from "@/lib/photos";
+import { folderPath, useNav } from "@/lib/router";
+import { cn } from "@/lib/utils";
+
+/** Folders, kept fresh when photos or folders change anywhere. */
+export function useFolders() {
+  const [data, setData] = useState<{ folders: Folder[]; notInFolder: number } | null>(null);
+  useEffect(() => {
+    const load = () => listFolders().then(setData, () => setData({ folders: [], notInFolder: 0 }));
+    void load();
+    window.addEventListener("photos-changed", load);
+    return () => window.removeEventListener("photos-changed", load);
+  }, []);
+  return data;
+}
+
+const countText = (f: Pick<Folder, "count" | "subfolders">) =>
+  [f.subfolders ? plural(f.subfolders, "{n} folder", "{n} folders") : "", f.count || !f.subfolders ? plural(f.count, "{n} item", "{n} items") : ""].filter(Boolean).join(" · ");
+
+export function FolderCard({ f, onOpen }: { f: Pick<Folder, "name" | "count" | "subfolders" | "covers">; onOpen: () => void }) {
+  const covers = f.covers.slice(0, 4);
+  return <button type="button" onClick={onOpen} className="flex flex-col overflow-hidden rounded-xl bg-card text-left shadow-border-xs transition-shadow hover:shadow-md">
+    <div className={cn("grid aspect-[4/3] gap-0.5 bg-muted", covers.length > 1 && "grid-cols-2", covers.length > 2 && "grid-rows-2")}>
+      {covers.length ? covers.map((c, i) => <img key={c} src={fileUrl(c)} alt="" loading="lazy" className={cn("size-full object-cover", covers.length === 3 && i === 0 && "row-span-2")} />)
+        : <span className="flex items-center justify-center text-muted-foreground"><FolderIcon className="size-10" /></span>}
+    </div>
+    <div className="flex flex-col px-3 py-2.5">
+      <span className="truncate text-sm font-medium" translate="no">{f.name}</span>
+      <span className="truncate text-xs text-muted-foreground">{countText(f)}</span>
+    </div>
+  </button>;
+}
+
+/** The tree in the side panel: All, Not in a folder, then your folders (open the ones on the way to where you are). */
+export function FoldersPanel({ onNavigate }: { onNavigate: () => void }) {
+  const { go, view, id } = useNav();
+  const data = useFolders();
+  const folders = data?.folders ?? [];
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    // unfold the way to the folder you're in
+    if (view !== "folder" || !id) return;
+    const next = new Set(open);
+    for (let cur = folders.find((f) => f.id === id); cur?.parentId; cur = folders.find((f) => f.id === cur!.parentId)) next.add(cur.parentId);
+    setOpen(next);
+  }, [view, id, folders.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = folders.reduce((a, f) => a + f.count, 0) + (data?.notInFolder ?? 0);
+  const row = (label: React.ReactNode, active: boolean, onClick: () => void, count?: number, depth = 0, toggle?: React.ReactNode) =>
+    <div className={cn("flex items-center rounded-md hover:bg-accent", active && "bg-accent font-medium")} style={{ paddingLeft: depth * 14 }}>
+      <span className="flex w-6 shrink-0 justify-center">{toggle}</span>
+      <button type="button" onClick={() => { onClick(); onNavigate(); }} className="flex min-w-0 flex-1 items-center justify-between gap-2 py-1.5 pr-2.5 text-left text-sm">
+        <span className="truncate">{label}</span>{count !== undefined && <span className="text-muted-foreground tabular-nums">{count}</span>}
+      </button>
+    </div>;
+  const branch = (parent: string | null, depth: number): React.ReactNode => folders.filter((f) => f.parentId === parent).map((f) => {
+    const kids = folders.some((x) => x.parentId === f.id), isOpen = open.has(f.id);
+    return <div key={f.id}>
+      {row(<span translate="no">{f.name}</span>, view === "folder" && id === f.id, () => go(folderPath(f.id)), f.count, depth,
+        kids && <button type="button" aria-label={isOpen ? t("Close") : t("Open")} onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}
+          className="rounded p-0.5 text-muted-foreground hover:text-foreground"><ChevronRight className={cn("size-3.5 transition-transform", isOpen && "rotate-90")} /></button>)}
+      {kids && isOpen && branch(f.id, depth + 1)}
+    </div>;
+  });
+  return <div className="flex flex-col gap-4">
+    <div><div className="text-sm text-muted-foreground">{t("Your gallery")}</div>
+      <div className="text-2xl font-medium tabular-nums">{data ? plural(total, "{n} item", "{n} items") : "…"}</div></div>
+    <div className="flex flex-col gap-0.5">
+      {row(<span className="flex items-center gap-2"><Images className="size-4" />{t("All photos and videos")}</span>, view === "photos", () => go("photos"), total)}
+      {(data?.notInFolder ?? 0) > 0 && row(<span className="flex items-center gap-2"><FolderInput className="size-4" />{t("Not in a folder")}</span>, view === "folder" && id === "none", () => go(folderPath(null)), data?.notInFolder)}
+    </div>
+    {folders.length > 0 && <div className="flex flex-col gap-0.5"><div className="px-2.5 pb-1 text-xs font-medium text-muted-foreground uppercase">{t("Folders")}</div>{branch(null, 0)}</div>}
+  </div>;
+}
+
+/** Pick a folder (or "not in a folder"); folders listed as an indented tree. */
+export function FolderPicker({ folders, value, onChange, exclude }: { folders: Folder[]; value: string | null; onChange: (id: string | null) => void; exclude?: string }) {
+  const items: { f: Folder; depth: number }[] = [];
+  const walk = (parent: string | null, depth: number) => { for (const f of folders.filter((x) => x.parentId === parent && x.id !== exclude)) { items.push({ f, depth }); walk(f.id, depth + 1); } };
+  walk(null, 0);
+  const opt = (id: string | null, label: React.ReactNode, depth = 0) => <button key={id ?? "none"} type="button" onClick={() => onChange(id)} aria-pressed={value === id}
+    className={cn("flex w-full items-center gap-2 rounded-md py-1.5 pr-2 text-left text-sm hover:bg-accent", value === id && "bg-primary text-primary-foreground hover:bg-primary")} style={{ paddingLeft: 8 + depth * 16 }}>
+    <FolderIcon className="size-4 shrink-0 opacity-70" /><span className="truncate">{label}</span></button>;
+  return <div className="flex max-h-72 flex-col overflow-y-auto rounded-lg border p-1">
+    {opt(null, t("Not in a folder"))}
+    {items.map(({ f, depth }) => opt(f.id, <span translate="no">{f.name}</span>, depth))}
+  </div>;
+}
+
+/** New folder (inside `parentId`) or rename `folder`. */
+export function FolderNameDialog({ parentId = null, folder, onClose, onDone }: { parentId?: string | null; folder?: Folder; onClose: () => void; onDone: (id: string) => void }) {
+  const [name, setName] = useState(folder?.name ?? "");
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const save = async () => {
+    setBusy(true); setError("");
+    try {
+      if (folder) { await api("PATCH", `/api/folders/${encodeURIComponent(folder.id)}`, { name: name.trim() }); onDone(folder.id); }
+      else onDone((await api<{ id: string }>("POST", "/api/folders", { name: name.trim(), parentId })).id);
+      photosChanged(); onClose();
+    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  };
+  return <FormPanel title={folder ? t("Rename folder") : t("New folder")} onClose={onClose}
+    footer={<><Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button><Button disabled={busy || !name.trim()} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}{folder ? t("Save") : t("Create")}</Button></>}>
+    <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <Field label={t("Name")}><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus placeholder={t("e.g. Summer 2025")} /></Field>
+    </form>
+    <ErrorText msg={error} />
+  </FormPanel>;
+}

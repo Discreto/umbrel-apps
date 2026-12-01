@@ -1,5 +1,5 @@
-/** What you can do with selected photos: tag, share with people, make a link. */
-import { Check, Copy, Link2, Loader2, Tag, Users } from "lucide-react";
+/** What you can do with selected photos and videos: move to a folder, share with people, make a link. */
+import { Check, Copy, FolderInput, FolderPlus, Link2, Loader2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ErrorText, Field, FormGrid, FormPanel } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -8,26 +8,26 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { api, errorText } from "@/lib/api";
 import { plural, t } from "@/lib/i18n";
-import { listPeople, photosChanged, splitTags, type Person } from "@/lib/photos";
+import { listPeople, photosChanged, type Person } from "@/lib/photos";
+import { FolderNameDialog, FolderPicker, useFolders } from "@/components/folder-bits";
 import { notify } from "@/lib/toast";
 
-export function TagDialog({ ids, onClose, onDone }: { ids: string[]; onClose: () => void; onDone: () => void }) {
-  const [add, setAdd] = useState(""), [remove, setRemove] = useState("");
+export function MoveDialog({ ids, current, onClose, onDone }: { ids: string[]; current: string | null; onClose: () => void; onDone: () => void }) {
+  const data = useFolders();
+  const [target, setTarget] = useState<string | null>(current);
+  const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const save = async () => {
+  const move = async () => {
     setBusy(true); setError("");
-    try {
-      await api("POST", "/api/photos/tags", { ids, add: splitTags(add), remove: splitTags(remove) });
-      notify(t("Tags saved")); photosChanged(); onDone(); onClose();
-    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    try { await api("POST", "/api/photos/move", { ids, folderId: target }); notify(t("Moved")); photosChanged(); onDone(); onClose(); }
+    catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
-  return <FormPanel title={<><Tag className="size-4" />{plural(ids.length, "Tag {n} photo", "Tag {n} photos")}</>} onClose={onClose}
-    description={t("Separate tags with commas. The year is added automatically.")}
-    footer={<><Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button><Button disabled={busy || (!add.trim() && !remove.trim())} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}{t("Save")}</Button></>}>
-    <FormGrid className="sm:grid-cols-1 lg:grid-cols-1">
-      <Field label={t("Add tags")}><Input value={add} onChange={(e) => setAdd(e.target.value)} placeholder={t("e.g. Holiday, Porto")} maxLength={900} autoFocus /></Field>
-      <Field label={t("Remove tags")}><Input value={remove} onChange={(e) => setRemove(e.target.value)} maxLength={900} /></Field>
-    </FormGrid>
+  return <FormPanel title={<><FolderInput className="size-4" />{plural(ids.length, "Move {n} item", "Move {n} items")}</>} onClose={onClose}
+    description={t("Each photo or video is in one folder. Choose where these go.")}
+    footer={<><Button variant="ghost" onClick={() => setCreating(true)}><FolderPlus />{t("New folder")}</Button><span className="flex-1" />
+      <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button><Button disabled={busy || !data} onClick={() => void move()}>{busy && <Loader2 className="animate-spin" />}{t("Move here")}</Button></>}>
+    {data ? <FolderPicker folders={data.folders} value={target} onChange={setTarget} /> : <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />}
+    {creating && <FolderNameDialog parentId={target} onClose={() => setCreating(false)} onDone={(id) => setTarget(id)} />}
     <ErrorText msg={error} />
   </FormPanel>;
 }

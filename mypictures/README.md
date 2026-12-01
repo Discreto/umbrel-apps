@@ -8,8 +8,10 @@ Your photos and videos on your own Umbrel: upload them from the browser, find th
   (iPhone HEVC videos play in Safari; other browsers may only offer the download.)
 - **Upload** many photos at once (JPEG, PNG, WebP; up to 40 MB each). Originals are kept unchanged; the
   browser makes a small thumbnail and reads the date taken from the camera (EXIF), or the file date.
-- **Photos by month**, newest first. Every photo gets its **year as a tag** automatically; add your own tags
-  to many photos at once, and filter by one or more tags (side panel, Tags screen, chips above the grid).
+- **Folders** and subfolders (up to 6 levels), each photo or video in one folder (or none): upload straight
+  into a folder, or select many and Move them. Deleting a folder never deletes photos; its contents move up.
+  (Until 0.3.0 there were tags; they became folders, years excepted.)
+- **Photos by month**, newest first, with a year filter.
 - **Viewer**: full size with previous/next (arrow keys), caption, tags, who it's shared with, download.
 - **People**: the account made at setup is the admin and adds or removes people (Settings → People). Each
   person has their own photos; others only see what is **shared with them**, view-only (Shared screen).

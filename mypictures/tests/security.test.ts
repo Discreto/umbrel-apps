@@ -23,10 +23,13 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["GET", `/api/photos/${ID}/file`],
   ["PATCH", `/api/photos/${ID}`],
   ["POST", `/api/photos/${ID}/thumb`],
-  ["POST", "/api/photos/tags"],
+  ["POST", "/api/photos/move"],
   ["POST", "/api/photos/delete"],
   ["POST", "/api/photos/share"],
-  ["GET", "/api/tags"],
+  ["GET", "/api/folders"],
+  ["POST", "/api/folders"],
+  ["PATCH", `/api/folders/${ID}`],
+  ["DELETE", `/api/folders/${ID}`],
   ["POST", "/api/videos"],
   ["PUT", `/api/videos/${ID}?offset=0`],
   ["POST", `/api/videos/${ID}/finish`],
@@ -81,25 +84,25 @@ describe("CSRF", () => {
   it("refuses a state-changing request from another origin", async () => {
     const { client } = await setUp(app);
     client.origin = "http://evil.example";
-    expect((await client.post("/api/photos/tags", { ids: ["x"] })).status).toBe(403);
+    expect((await client.post("/api/photos/move", { ids: ["x"], folderId: null })).status).toBe(403);
   });
 
   it("refuses a state-changing request without Origin or Sec-Fetch-Site", async () => {
     const { client } = await setUp(app);
     client.origin = null;
-    expect((await client.post("/api/photos/tags", { ids: ["x"] })).status).toBe(403);
+    expect((await client.post("/api/photos/move", { ids: ["x"], folderId: null })).status).toBe(403);
   });
 
   it("refuses cross-site fetch metadata even with a matching Origin", async () => {
     const { client } = await setUp(app);
-    const r = await client.req("POST", "/api/photos/tags", { json: { ids: ["x"] }, headers: { "sec-fetch-site": "cross-site" } });
+    const r = await client.req("POST", "/api/photos/move", { json: { ids: ["x"], folderId: null }, headers: { "sec-fetch-site": "cross-site" } });
     expect(r.status).toBe(403);
   });
 
   it("accepts same-origin fetch metadata", async () => {
     const { client } = await setUp(app);
     client.origin = null;
-    const r = await client.req("POST", "/api/photos/tags", { json: { ids: ["x"] }, headers: { "sec-fetch-site": "same-origin" } });
+    const r = await client.req("POST", "/api/photos/move", { json: { ids: ["x"], folderId: null }, headers: { "sec-fetch-site": "same-origin" } });
     expect(r.status).toBe(404); // got past CSRF: the photo just doesn't exist
   });
 });
@@ -112,11 +115,11 @@ describe("input limits and validation", () => {
 
   it("bad input returns 400", async () => {
     const { client } = await setUp(app);
-    expect((await client.post("/api/photos/tags", { ids: "x" })).status).toBe(400);
-    expect((await client.post("/api/photos/tags", { ids: ["a"], add: ["<b>"] })).status).toBe(400);
-    expect((await client.post("/api/photos/tags", { ids: [] })).status).toBe(400);
-    expect((await client.post("/api/photos/tags", { ids: ["a"], extra: 1 })).status).toBe(400);
-    expect((await client.req("POST", "/api/photos/tags", { body: "{not json", headers: { "content-type": "application/json" } })).status).toBe(400);
+    expect((await client.post("/api/photos/move", { ids: "x", folderId: null })).status).toBe(400);
+    expect((await client.post("/api/folders", { name: "<b>" })).status).toBe(400);
+    expect((await client.post("/api/photos/move", { ids: [], folderId: null })).status).toBe(400);
+    expect((await client.post("/api/photos/move", { ids: ["a"], folderId: null, extra: 1 })).status).toBe(400);
+    expect((await client.req("POST", "/api/photos/move", { body: "{not json", headers: { "content-type": "application/json" } })).status).toBe(400);
   });
 
   it("an unknown or malformed id returns 404", async () => {

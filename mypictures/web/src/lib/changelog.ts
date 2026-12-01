@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.3.0", date: "2026-12-01", title: "Folders",
+    summary: "Organise photos and videos in folders and subfolders instead of tags.",
+    items: [
+      "Folders instead of tags: folders and subfolders (up to 6 levels), each photo or video in one folder. Upload straight into a folder, or select items and choose Move.",
+      "Your tags became folders (years excepted); a photo that had several tags went to the first one alphabetically.",
+      "Filter by year with the chips above the photos. Folders are in the side panel and under Folders; deleting a folder never deletes photos: what was in it moves up a level.",
+    ],
+  },
+  {
     version: "0.2.0", date: "2026-12-01", title: "Videos, and a new name",
     summary: "Add videos next to your photos. MyPictures is now MyGallery.",
     items: [

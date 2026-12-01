@@ -152,13 +152,13 @@ function SecuritySettings({ isAdmin }: { isAdmin: boolean }) {
 function YourData() {
   const [confirm, setConfirm] = useState("");
   return <Section title="Your data" contentClassName="flex flex-col gap-4"
-    description="Export gives you the details of your photos, tags and links as one JSON file. The photos themselves are in the app’s data folder on your Umbrel, included in Umbrel backups.">
+    description="Export gives you the details of your photos, videos, folders and links as one JSON file. The photos themselves are in the app’s data folder on your Umbrel, included in Umbrel backups.">
     <div><Button onClick={() => void download("/api/export/all", "mypictures-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {
       e.preventDefault();
       try { await api("POST", "/api/data/delete-all", { confirm }); setConfirm(""); notify("All your photos were deleted"); } catch (err) { notify(errorText(err), true); }
     }}>
-      <Field label="Type DELETE to remove all your photos, tags and links. This can't be undone." className="w-full sm:w-96"><Input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></Field>
+      <Field label="Type DELETE to remove all your photos, videos, folders and links. This can't be undone." className="w-full sm:w-96"><Input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></Field>
       <Button type="submit" variant="destructive" disabled={confirm !== "DELETE"}><Trash2 />Delete all my photos</Button>
     </form>
   </Section>;

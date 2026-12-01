@@ -1,5 +1,5 @@
-/** Shared photo pieces: the month-grouped grid, the full-size viewer, and the tag chips. */
-import { Check, ChevronLeft, ChevronRight, Download, Film, Play, Tag, X } from "lucide-react";
+/** Shared photo pieces: the month-grouped grid, the full-size viewer, and the year chips. */
+import { Check, ChevronLeft, ChevronRight, Download, Film, Play, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -91,15 +91,10 @@ export function Viewer<P extends GridPhoto>({ photos, start, src, downloadHref, 
   </Dialog>;
 }
 
-/** A tag as a chip; year tags look a little different. */
-export function TagChip({ tag, count, active, onClick, onRemove }: { tag: string; count?: number; active?: boolean; onClick?: () => void; onRemove?: () => void }) {
-  const year = /^\d{4}$/.test(tag);
-  return <span className={cn("inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm whitespace-nowrap",
-    active ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent", onClick && "cursor-pointer")}>
-    <button type="button" className="inline-flex min-w-0 items-center gap-1" onClick={onClick} disabled={!onClick}>
-      {!year && <Tag className="size-3 shrink-0 opacity-60" />}<span className="truncate" translate="no">{tag}</span>
-      {count !== undefined && <span className={cn("tabular-nums", active ? "opacity-80" : "text-muted-foreground")}>{count}</span>}
-    </button>
-    {onRemove && <button type="button" aria-label={t("Remove {x}", { x: tag })} className="-mr-1 rounded-full p-0.5 hover:bg-black/10" onClick={onRemove}><X className="size-3" /></button>}
-  </span>;
+/** A small filter chip (a year), with a count; active when chosen. */
+export function Chip({ label, count, active, onClick }: { label: string; count?: number; active?: boolean; onClick?: () => void }) {
+  return <button type="button" onClick={onClick} aria-pressed={!!active} className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm whitespace-nowrap",
+    active ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent")}>
+    <span>{label}</span>{count !== undefined && <span className={cn("tabular-nums", active ? "opacity-80" : "text-muted-foreground")}>{count}</span>}
+  </button>;
 }

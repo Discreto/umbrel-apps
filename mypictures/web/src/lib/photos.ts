@@ -3,9 +3,10 @@ import { api, request } from "./api";
 
 export interface Photo {
   id: string; mine: boolean; owner: string; takenAt: number | null; uploadedAt: number; width: number | null; height: number | null;
-  caption: string; name: string; tags: string[]; year: string; hasThumb: boolean; kind: "photo" | "video"; duration: number | null;
+  caption: string; name: string; folderId: string | null; year: string; hasThumb: boolean; kind: "photo" | "video"; duration: number | null;
 }
-export interface TagCount { tag: string; count: number }
+export interface YearCount { year: string; count: number }
+export interface Folder { id: string; parentId: string | null; name: string; count: number; subfolders: number; covers: string[] }
 export interface Person { id: string; name: string }
 export interface Link {
   id: string; title: string; password: boolean; allowDownload: boolean; expiresAt: number | null; createdAt: number;
@@ -23,16 +24,22 @@ export const fileUrl = (id: string, size: "thumb" | "full" = "thumb") => `/api/p
 export const when = (p: Pick<Photo, "takenAt" | "uploadedAt">) => p.takenAt ?? p.uploadedAt;
 export const photosChanged = () => window.dispatchEvent(new Event("photos-changed"));
 
-export const listPhotos = (q: { scope?: "mine" | "shared"; tags?: string[] } = {}) => {
-  const s = new URLSearchParams({ scope: q.scope ?? "mine", limit: "500" });
-  if (q.tags?.length) s.set("tags", q.tags.join(","));
-  return api<{ total: number; photos: Photo[]; tags: TagCount[] }>("GET", `/api/photos?${s}`);
+/** Yours (all, one folder, or "none": not in a folder), or shared with you; optionally one year. */
+export const listPhotos = (q: { scope?: "mine" | "shared"; folder?: string; year?: string } = {}) => {
+  const s = new URLSearchParams({ scope: q.scope ?? "mine", limit: "1000" });
+  if (q.folder) s.set("folder", q.folder);
+  if (q.year) s.set("year", q.year);
+  return api<{ total: number; photos: Photo[]; years: YearCount[] }>("GET", `/api/photos?${s}`);
 };
-export const listTags = () => api<{ tags: TagCount[] }>("GET", "/api/tags").then((r) => r.tags);
+export const listFolders = () => api<{ folders: Folder[]; notInFolder: number }>("GET", "/api/folders");
 export const listPeople = () => api<{ people: Person[] }>("GET", "/api/people").then((r) => r.people);
+/** "Trips / Porto": the names from the top down to this folder. */
+export function pathOf(folders: Folder[], id: string | null): Folder[] {
+  const out: Folder[] = [];
+  for (let cur = id ? folders.find((f) => f.id === id) : undefined; cur && out.length < 8; cur = cur.parentId ? folders.find((f) => f.id === cur!.parentId) : undefined) out.unshift(cur);
+  return out;
+}
 
-/** "Holiday, Porto" → ["Holiday", "Porto"] (no "<", ">", at most 40 characters each). */
-export const splitTags = (text: string) => [...new Set(text.split(",").map((t) => t.trim()).filter((t) => t && t.length <= 40 && !/[<>]/.test(t)))].slice(0, 20);
 
 /**
  * DateTimeOriginal from a JPEG's EXIF (APP1), read from the first 128 KB. Only that one field is read;
@@ -87,13 +94,13 @@ async function thumbnail(file: File): Promise<{ blob: Blob; width: number; heigh
 }
 
 /** Uploads the original file as it is, then its thumbnail. */
-export async function uploadPhoto(file: File, tags: string[]): Promise<string> {
+export async function uploadPhoto(file: File, folderId: string | null): Promise<string> {
   if (!IMAGE_TYPES.has(file.type)) throw new Error("Only JPEG, PNG and WebP photos can be added.");
   if (file.size > 40 * 1024 * 1024) throw new Error("This photo is larger than 40 MB.");
   const [taken, thumb] = await Promise.all([exifDate(file).catch(() => null), thumbnail(file)]);
   const headers: Record<string, string> = {
     "content-type": file.type, "x-taken-at": String(taken ?? file.lastModified ?? ""), "x-file-name": encodeURIComponent(file.name.slice(0, 200)),
-    "x-tags": tags.map(encodeURIComponent).join(","),
+    "x-folder": folderId ?? "",
   };
   if (thumb) { headers["x-width"] = String(thumb.width); headers["x-height"] = String(thumb.height); }
   const res = await request("POST", "/api/photos", undefined, { headers, rawBody: file });
@@ -122,7 +129,7 @@ async function videoInfo(file: File): Promise<{ blob: Blob | null; width: number
 }
 
 /** Uploads a video in pieces (so it also works through a Cloudflare tunnel), then its thumbnail. */
-export async function uploadVideo(file: File, tags: string[], onProgress?: (fraction: number) => void): Promise<string> {
+export async function uploadVideo(file: File, folderId: string | null, onProgress?: (fraction: number) => void): Promise<string> {
   if (!VIDEO_TYPES.has(file.type)) throw new Error("Only MP4, MOV and WebM videos can be added.");
   if (file.size > MAX_VIDEO) throw new Error("Videos can be 2 GB at most.");
   const info = await videoInfo(file);
@@ -133,7 +140,7 @@ export async function uploadVideo(file: File, tags: string[], onProgress?: (frac
       onProgress?.(Math.min(1, (o + start.chunk) / file.size));
     }
   } catch (e) { await request("DELETE", `/api/videos/${encodeURIComponent(start.id)}`).catch(() => undefined); throw e; }
-  const meta: Record<string, string> = { "x-taken-at": String(file.lastModified || ""), "x-file-name": encodeURIComponent(file.name.slice(0, 200)), "x-tags": tags.map(encodeURIComponent).join(",") };
+  const meta: Record<string, string> = { "x-taken-at": String(file.lastModified || ""), "x-file-name": encodeURIComponent(file.name.slice(0, 200)), "x-folder": folderId ?? "" };
   if (info) { meta["x-width"] = String(info.width); meta["x-height"] = String(info.height); meta["x-duration"] = String(info.duration); }
   const { id } = await api<{ id: string }>("POST", `/api/videos/${encodeURIComponent(start.id)}/finish`, meta);
   if (info?.blob) await request("POST", `/api/photos/${encodeURIComponent(id)}/thumb`, undefined, { headers: { "content-type": "image/jpeg" }, rawBody: info.blob }).catch(() => undefined);

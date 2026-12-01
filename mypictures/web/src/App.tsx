@@ -1,8 +1,8 @@
-import { Images, Share2, Tags as TagsIcon } from "lucide-react";
+import { Folder, Images, Share2 } from "lucide-react";
 import { LanguageProvider } from "@/lib/i18n";
 import { AppShell, type NavEntry } from "@/components/kit/app-shell";
 import { WhatsNewPage } from "@/components/kit/whats-new";
-import { TagsPanel } from "@/components/tags-panel";
+import { FoldersPanel } from "@/components/folder-bits";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthGate, useAuth } from "./lib/auth";
 import { CrumbsProvider, useCrumbState } from "./lib/crumbs";
@@ -13,21 +13,20 @@ import Photos from "./views/Photos";
 import PublicLink from "./views/PublicLink";
 import Settings from "./views/Settings";
 import Shared from "./views/Shared";
-import Tags from "./views/Tags";
 
-const NAV: NavEntry[] = [{ id: "photos", label: "Photos", icon: Images }, { id: "shared", label: "Shared", icon: Share2 }, { id: "tags", label: "Tags", icon: TagsIcon }];
-const TITLES: Record<string, string> = { photos: "Photos", shared: "Shared", tags: "Tags", settings: "Settings", whatsnew: "What's new" };
-const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { photos: Photos, tag: Photos, shared: Shared, tags: Tags, settings: Settings, whatsnew: WhatsNewPage };
+const NAV: NavEntry[] = [{ id: "photos", label: "Photos", icon: Images }, { id: "folders", label: "Folders", icon: Folder }, { id: "shared", label: "Shared", icon: Share2 }];
+const TITLES: Record<string, string> = { photos: "Photos", folders: "Folders", shared: "Shared", settings: "Settings", whatsnew: "What's new" };
+const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { photos: Photos, folders: Photos, folder: Photos, shared: Shared, settings: Settings, whatsnew: WhatsNewPage };
 
 function Shell() {
   const { view, id, go, nonce } = useNav();
   const { signOut } = useAuth();
   const { crumbs } = useCrumbState();
   const Screen = SCREENS[view];
-  return <AppShell nav={NAV} view={view} go={go} titles={TITLES} crumbs={view === "tag" ? crumbs ?? [] : undefined}
-    activeNav={view === "tag" ? "photos" : undefined} onSignOut={() => void signOut()}
-    sidebar={{ label: "Tags", render: (close) => <TagsPanel onNavigate={close} /> }}>
-    <Screen key={`${view}-${id}-${view === "tag" ? 0 : nonce}`} id={id} />
+  return <AppShell nav={NAV} view={view} go={go} titles={TITLES} crumbs={view === "folder" ? crumbs ?? [] : undefined}
+    activeNav={view === "folder" ? "folders" : undefined} onSignOut={() => void signOut()}
+    sidebar={{ label: "Folders", render: (close) => <FoldersPanel onNavigate={close} /> }}>
+    <Screen key={`${view}-${id}-${nonce}`} id={id} />
   </AppShell>;
 }
 

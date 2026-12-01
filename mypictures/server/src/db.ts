@@ -111,6 +111,33 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       ALTER TABLE photos ADD COLUMN duration REAL;
     `,
   },
+  {
+    // 0.3.0: folders instead of tags. Each photo/video is in one folder (or none); folders can nest.
+    // Existing tags become folders (years excepted): an item goes to the folder of its first tag
+    // alphabetically. The tag table is left in place, unused.
+    version: 3,
+    sql: `
+      CREATE TABLE folders (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        parent_id TEXT REFERENCES folders(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX folders_owner ON folders(owner_id, parent_id);
+      ALTER TABLE photos ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
+      CREATE INDEX photos_folder ON photos(folder_id);
+      INSERT INTO folders (id, owner_id, parent_id, name, created_at)
+        SELECT lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-8' || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6))),
+               owner_id, NULL, tag, strftime('%s', 'now') * 1000
+        FROM (SELECT DISTINCT p.owner_id, t.tag COLLATE NOCASE AS tag FROM photo_tags t JOIN photos p ON p.id = t.photo_id
+              WHERE NOT (length(t.tag) = 4 AND t.tag GLOB '[0-9][0-9][0-9][0-9]') GROUP BY p.owner_id, t.tag COLLATE NOCASE);
+      UPDATE photos SET folder_id = (
+        SELECT f.id FROM photo_tags t JOIN folders f ON f.owner_id = photos.owner_id AND f.name = t.tag COLLATE NOCASE
+        WHERE t.photo_id = photos.id AND NOT (length(t.tag) = 4 AND t.tag GLOB '[0-9][0-9][0-9][0-9]')
+        ORDER BY t.tag COLLATE NOCASE LIMIT 1);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

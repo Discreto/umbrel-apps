@@ -1,5 +1,5 @@
 /**
- * Photos: upload, list (yours or shared with you), filter by tags and year, tag in bulk, caption, delete,
+ * Photos and videos: upload, list (yours or shared with you), by folder and year, move to a folder, caption, delete,
  * and share with other people of this app. Every route is behind the session and CSRF middleware (app.ts).
  * Access is checked per photo [A01-2]: the owner can do everything; someone it was shared with can only see
  * it. A photo neither yours nor shared with you is "not found" (no hint that it exists).
@@ -19,12 +19,10 @@ import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { idParam, parseBody } from "../validation.js";
 
-export const TAG_RE = /^[^<>\u0000-\u001f,]{1,40}$/;
-const tagSchema = z.string().trim().regex(TAG_RE, "Tags: 1-40 characters, no commas or < >.");
 const idsSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).min(1).max(500);
 const MAX_PHOTOS = 200_000;
 
-export interface PhotoRow { id: string; owner_id: string; stored_name: string; thumb_name: string | null; mime: string; size: number; width: number | null; height: number | null; taken_at: number | null; uploaded_at: number; original_name: string; caption: string; kind: string; duration: number | null }
+export interface PhotoRow { id: string; owner_id: string; stored_name: string; thumb_name: string | null; mime: string; size: number; width: number | null; height: number | null; taken_at: number | null; uploaded_at: number; original_name: string; caption: string; kind: string; duration: number | null; folder_id: string | null }
 
 /** The type from the first bytes; anything else is refused [A05-6]. */
 export function imageType(b: Buffer): "image/jpeg" | "image/png" | "image/webp" | null {
@@ -80,8 +78,7 @@ export function sendPhoto(res: Response, store: ReturnType<typeof fileStore>, p:
   res.sendFile(store.file(name), { acceptRanges: true, lastModified: false, etag: false, cacheControl: false, dotfiles: "deny" }, (err) => { if (err && !res.headersSent) res.status(404).end(); });
 }
 
-const tagsOf = (db: DB, id: string) => (db.prepare("SELECT tag FROM photo_tags WHERE photo_id = ? ORDER BY tag").all(id) as { tag: string }[]).map((t) => t.tag);
-/** Automatic tag: the year the photo was taken (or uploaded). */
+/** The year the photo was taken (or uploaded). */
 const yearOf = (p: Pick<PhotoRow, "taken_at" | "uploaded_at">) => String(new Date(p.taken_at ?? p.uploaded_at).getUTCFullYear());
 
 /** Files no photo or video points at (an upload cut off by a restart), older than a day, are removed. */
@@ -119,10 +116,10 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
   };
   const view = (db: DB, p: PhotoRow, userId: string, ownerName: (id: string) => string) => ({
     id: p.id, mine: p.owner_id === userId, owner: ownerName(p.owner_id), takenAt: p.taken_at, uploadedAt: p.uploaded_at, width: p.width, height: p.height,
-    caption: p.caption, name: p.original_name, tags: tagsOf(db, p.id), year: yearOf(p), hasThumb: !!p.thumb_name, kind: p.kind === "video" ? "video" : "photo", duration: p.duration,
+    caption: p.caption, name: p.original_name, year: yearOf(p), folderId: p.owner_id === userId ? p.folder_id : null, hasThumb: !!p.thumb_name, kind: p.kind === "video" ? "video" : "photo", duration: p.duration,
   });
 
-  /** What the browser tells about the file (date taken, size, name, tags), checked and capped. */
+  /** What the browser tells about the file (date taken, size, name, folder), checked and capped. */
   const meta = (get: (k: string) => string | undefined) => {
     const takenRaw = Number(get("x-taken-at"));
     const taken = Number.isFinite(takenRaw) && takenRaw > Date.UTC(1900, 0, 1) && takenRaw < Date.now() + 86400e3 ? Math.round(takenRaw) : null;
@@ -130,17 +127,18 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     const durRaw = Number(get("x-duration"));
     let name = "";
     try { name = decodeURIComponent(get("x-file-name") ?? "").replace(/[<>\u0000-\u001f]/g, "").slice(0, 200); } catch { /* keep empty */ }
-    const tags = String(get("x-tags") ?? "").split(",").map((t) => { try { return decodeURIComponent(t).trim(); } catch { return ""; } }).filter((t) => TAG_RE.test(t)).slice(0, 20);
-    return { taken, width: dim("x-width"), height: dim("x-height"), duration: Number.isFinite(durRaw) && durRaw > 0 && durRaw < 86400 ? Math.round(durRaw * 10) / 10 : null, name, tags };
+    const folder = String(get("x-folder") ?? "");
+    return { taken, width: dim("x-width"), height: dim("x-height"), duration: Number.isFinite(durRaw) && durRaw > 0 && durRaw < 86400 ? Math.round(durRaw * 10) / 10 : null, name, folder };
   };
   const room = (db: DB) => { if ((db.prepare("SELECT COUNT(*) AS n FROM photos").get() as { n: number }).n >= MAX_PHOTOS) throw new HttpError(409, "too_many", "That's the most photos and videos this app keeps."); };
   const insert = (db: DB, res: Response, stored: string, mime: string, size: number, kind: "photo" | "video", m: ReturnType<typeof meta>) => {
     const id = newId(), now = Date.now();
     try {
       tx(db, () => {
-        db.prepare("INSERT INTO photos (id, owner_id, stored_name, mime, size, width, height, taken_at, uploaded_at, original_name, kind, duration) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-          .run(id, me(res), stored, mime, size, m.width, m.height, m.taken, now, m.name, kind, kind === "video" ? m.duration : null);
-        for (const t of new Set([yearOf({ taken_at: m.taken, uploaded_at: now }), ...m.tags])) db.prepare("INSERT OR IGNORE INTO photo_tags (photo_id, tag) VALUES (?, ?)").run(id, t);
+        // only a folder of yours; anything else (or none) leaves it outside folders
+        const folder = m.folder && db.prepare("SELECT id FROM folders WHERE id = ? AND owner_id = ?").get(m.folder, me(res)) ? m.folder : null;
+        db.prepare("INSERT INTO photos (id, owner_id, stored_name, mime, size, width, height, taken_at, uploaded_at, original_name, kind, duration, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(id, me(res), stored, mime, size, m.width, m.height, m.taken, now, m.name, kind, kind === "video" ? m.duration : null, folder);
       });
     } catch (e) { store.remove([stored]); throw e; }
     return id;
@@ -221,37 +219,34 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     res.json({ ok: true });
   });
 
-  /** Yours ("mine") or shared with you ("shared"), newest first, filtered by tags (all of them) and paged. */
+  /**
+   * Yours ("mine") or shared with you ("shared"), newest first, paged. Of yours: one folder ("folder=<id>"),
+   * those in no folder ("folder=none"), or all; and one year ("year=2024"). Also the years there are.
+   */
   r.get("/photos", (req, res) => {
     const db = getDb();
     const userId = me(res);
     const scope = req.query.scope === "shared" ? "shared" : "mine";
-    const want = String(req.query.tags ?? "").split(",").map((t) => t.trim()).filter((t) => TAG_RE.test(t)).slice(0, 10);
-    const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 200)), offset = Math.max(0, Number(req.query.offset) || 0);
-    const base = scope === "mine"
+    const limit = Math.min(1000, Math.max(1, Number(req.query.limit) || 200)), offset = Math.max(0, Number(req.query.offset) || 0);
+    let rows = (scope === "mine"
       ? db.prepare("SELECT * FROM photos WHERE owner_id = ? ORDER BY COALESCE(taken_at, uploaded_at) DESC").all(userId)
-      : db.prepare("SELECT p.* FROM photos p JOIN photo_access a ON a.photo_id = p.id WHERE a.user_id = ? ORDER BY COALESCE(p.taken_at, p.uploaded_at) DESC").all(userId);
-    let rows = base as unknown as PhotoRow[];
-    const tagMap = new Map<string, string[]>();
-    for (const t of db.prepare(scope === "mine" ? "SELECT t.photo_id, t.tag FROM photo_tags t JOIN photos p ON p.id = t.photo_id WHERE p.owner_id = ?"
-      : "SELECT t.photo_id, t.tag FROM photo_tags t JOIN photo_access a ON a.photo_id = t.photo_id WHERE a.user_id = ?").all(userId) as { photo_id: string; tag: string }[])
-      tagMap.set(t.photo_id, [...(tagMap.get(t.photo_id) ?? []), t.tag]);
-    const lower = want.map((w) => w.toLowerCase());
-    if (lower.length) rows = rows.filter((p) => { const have = (tagMap.get(p.id) ?? []).map((x) => x.toLowerCase()); return lower.every((w) => have.includes(w)); });
-    // the tags of what's shown now, to narrow further
-    const counts = new Map<string, number>();
-    for (const p of rows) for (const t of tagMap.get(p.id) ?? []) if (!lower.includes(t.toLowerCase())) counts.set(t, (counts.get(t) ?? 0) + 1);
+      : db.prepare("SELECT p.* FROM photos p JOIN photo_access a ON a.photo_id = p.id WHERE a.user_id = ? ORDER BY COALESCE(p.taken_at, p.uploaded_at) DESC").all(userId)) as unknown as PhotoRow[];
+    const folder = String(req.query.folder ?? "");
+    if (scope === "mine" && folder === "none") rows = rows.filter((p) => !p.folder_id);
+    else if (scope === "mine" && folder) {
+      if (!db.prepare("SELECT 1 FROM folders WHERE id = ? AND owner_id = ?").get(folder, userId)) throw notFound();
+      rows = rows.filter((p) => p.folder_id === folder);
+    }
+    const years = new Map<string, number>();
+    for (const p of rows) years.set(yearOf(p), (years.get(yearOf(p)) ?? 0) + 1);
+    const year = String(req.query.year ?? "");
+    if (/^\d{4}$/.test(year)) rows = rows.filter((p) => yearOf(p) === year);
     const names = new Map((db.prepare("SELECT id, username FROM users").all() as { id: string; username: string }[]).map((u) => [u.id, u.username]));
     res.json({
       total: rows.length,
-      photos: rows.slice(offset, offset + limit).map((p) => ({ ...view(db, p, userId, (id) => names.get(id) ?? ""), tags: (tagMap.get(p.id) ?? []).sort() })),
-      tags: [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 60).map(([tag, count]) => ({ tag, count })),
+      photos: rows.slice(offset, offset + limit).map((p) => view(db, p, userId, (id) => names.get(id) ?? "")),
+      years: [...years.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([y, count]) => ({ year: y, count })),
     });
-  });
-  /** Every tag of yours with how many photos have it. */
-  r.get("/tags", (_req, res) => {
-    const rows = getDb().prepare("SELECT t.tag, COUNT(*) AS n FROM photo_tags t JOIN photos p ON p.id = t.photo_id WHERE p.owner_id = ? GROUP BY t.tag COLLATE NOCASE ORDER BY n DESC LIMIT 1000").all(me(res)) as { tag: string; n: number }[];
-    res.json({ tags: rows.map((x) => ({ tag: x.tag, count: x.n })) });
   });
   r.get("/photos/:id", (req, res) => {
     const db = getDb();
@@ -273,18 +268,14 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     db.prepare("UPDATE photos SET caption = ?, taken_at = ? WHERE id = ?").run(b.caption ?? p.caption, b.takenAt !== undefined ? b.takenAt : p.taken_at, p.id);
     res.json({ ok: true });
   });
-  /** Add and remove tags on many of your photos at once. */
-  r.post("/photos/tags", (req, res) => {
+  /** Move many of your photos and videos into one of your folders (or out of folders: null). */
+  r.post("/photos/move", (req, res) => {
     const db = getDb();
-    const b = parseBody(z.object({ ids: idsSchema, add: z.array(tagSchema).max(20).default([]), remove: z.array(tagSchema).max(20).default([]) }).strict(), req.body);
+    const b = parseBody(z.object({ ids: idsSchema, folderId: z.string().max(64).nullable() }).strict(), req.body);
+    if (b.folderId && !db.prepare("SELECT 1 FROM folders WHERE id = ? AND owner_id = ?").get(b.folderId, me(res))) throw notFound();
     const photos = b.ids.map((id) => owned(req, res, db, id));
-    tx(db, () => {
-      for (const p of photos) {
-        for (const t of b.add) db.prepare("INSERT OR IGNORE INTO photo_tags (photo_id, tag) VALUES (?, ?)").run(p.id, t);
-        for (const t of b.remove) db.prepare("DELETE FROM photo_tags WHERE photo_id = ? AND tag = ?").run(p.id, t);
-      }
-    });
-    res.json({ ok: true, changed: photos.length });
+    tx(db, () => { for (const p of photos) db.prepare("UPDATE photos SET folder_id = ? WHERE id = ?").run(b.folderId, p.id); });
+    res.json({ ok: true, moved: photos.length });
   });
   r.post("/photos/delete", (req, res) => {
     const db = getDb();

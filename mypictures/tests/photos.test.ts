@@ -25,13 +25,14 @@ async function second(admin: Client, name = "bruno") {
 }
 
 describe("uploads", () => {
-  it("stores a JPEG under a random name with mode 0600 and tags it with its year", async () => {
+  it("stores a JPEG under a random name with mode 0600, with its year", async () => {
     const { client } = await setUp(app);
     const r = await upload(client, JPEG, { "x-taken-at": String(Date.UTC(2019, 5, 1)), "x-file-name": encodeURIComponent("beach.jpg"), "x-tags": "Holiday,%3Cb%3E" });
     expect(r.status).toBe(201);
     const list = await client.get("/api/photos");
     expect(list.data.total).toBe(1);
-    expect(list.data.photos[0].tags).toEqual(["2019", "Holiday"]); // "<b>" dropped
+    expect(list.data.photos[0].year).toBe("2019");
+    expect(list.data.years).toEqual([{ year: "2019", count: 1 }]);
     const row = app.db.prepare("SELECT stored_name FROM photos").get() as { stored_name: string };
     expect(row.stored_name).toMatch(/^[0-9a-f]{32}\.bin$/);
     const st = fs.statSync(path.join(app.dataDir, "photos", row.stored_name));
@@ -65,18 +66,84 @@ describe("uploads", () => {
   });
 });
 
-describe("tags", () => {
-  it("adds and removes tags in bulk and filters by all the chosen tags", async () => {
+describe("folders", () => {
+  it("makes nested folders, moves items in and out, and filters by folder and year", async () => {
     const { client } = await setUp(app);
-    const a = (await upload(client, JPEG)).data.id, b = (await upload(client, JPEG)).data.id;
-    expect((await client.post("/api/photos/tags", { ids: [a, b], add: ["Family"] })).status).toBe(200);
-    expect((await client.post("/api/photos/tags", { ids: [a], add: ["Porto"] })).status).toBe(200);
-    expect((await client.get("/api/photos?tags=family")).data.total).toBe(2);
-    expect((await client.get("/api/photos?tags=Family,Porto")).data.total).toBe(1);
-    expect((await client.post("/api/photos/tags", { ids: [a], remove: ["Porto"] })).status).toBe(200);
-    expect((await client.get("/api/photos?tags=Porto")).data.total).toBe(0);
-    const tags = (await client.get("/api/tags")).data.tags;
-    expect(tags.find((t: { tag: string }) => t.tag === "Family").count).toBe(2);
+    const trip = (await client.post("/api/folders", { name: "Trips" })).data.id;
+    const porto = (await client.post("/api/folders", { name: "Porto", parentId: trip })).data.id;
+    expect((await client.post("/api/folders", { name: "porto", parentId: trip })).status).toBe(409); // same name here
+    const a = (await upload(client, JPEG, { "x-folder": porto, "x-taken-at": String(Date.UTC(2024, 1, 1)) })).data.id;
+    const b = (await upload(client, JPEG)).data.id;
+    expect((await client.get(`/api/photos?folder=${porto}`)).data.total).toBe(1);
+    expect((await client.get("/api/photos?folder=none")).data.total).toBe(1);
+    expect((await client.post("/api/photos/move", { ids: [b], folderId: porto })).status).toBe(200);
+    expect((await client.get(`/api/photos?folder=${porto}`)).data.total).toBe(2);
+    expect((await client.get(`/api/photos?folder=${porto}&year=2024`)).data.photos.map((p: { id: string }) => p.id)).toEqual([a]);
+    const f = (await client.get("/api/folders")).data;
+    expect(f.folders.find((x: { id: string }) => x.id === porto)).toMatchObject({ parentId: trip, count: 2 });
+    expect(f.folders.find((x: { id: string }) => x.id === trip).subfolders).toBe(1);
+    expect(f.folders.find((x: { id: string }) => x.id === trip).covers).toHaveLength(2); // from its subfolder
+    expect(f.notInFolder).toBe(0);
+    expect((await client.post("/api/photos/move", { ids: [a], folderId: null })).status).toBe(200);
+    expect((await client.get("/api/photos?folder=none")).data.total).toBe(1);
+  });
+
+  it("won't put a folder inside itself, renames, and deleting keeps the contents one level up", async () => {
+    const { client } = await setUp(app);
+    const top = (await client.post("/api/folders", { name: "Top" })).data.id;
+    const mid = (await client.post("/api/folders", { name: "Mid", parentId: top })).data.id;
+    const low = (await client.post("/api/folders", { name: "Low", parentId: mid })).data.id;
+    expect((await client.req("PATCH", `/api/folders/${top}`, { json: { parentId: low } })).status).toBe(400);
+    expect((await client.req("PATCH", `/api/folders/${top}`, { json: { parentId: top } })).status).toBe(400);
+    expect((await client.req("PATCH", `/api/folders/${mid}`, { json: { name: "Middle" } })).status).toBe(200);
+    const pid = (await upload(client, JPEG, { "x-folder": mid })).data.id;
+    expect((await client.del(`/api/folders/${mid}`)).status).toBe(200);
+    const f = (await client.get("/api/folders")).data.folders;
+    expect(f.find((x: { id: string }) => x.id === low).parentId).toBe(top);
+    expect((await client.get(`/api/photos?folder=${top}`)).data.photos.map((p: { id: string }) => p.id)).toEqual([pid]);
+    expect((await client.get("/api/photos")).data.total).toBe(1); // nothing deleted
+  });
+
+  it("stops at 6 levels", async () => {
+    const { client } = await setUp(app);
+    let parent: string | null = null;
+    for (let i = 0; i < 6; i++) parent = (await client.post("/api/folders", { name: `L${i}`, parentId: parent })).data.id;
+    expect((await client.post("/api/folders", { name: "too deep", parentId: parent })).status).toBe(400);
+  });
+
+  it("someone else's folders are 404, and their uploads can't land in yours", async () => {
+    const { client: admin } = await setUp(app);
+    await admin.post("/api/users", { username: "bruno", password: OTHER_PW });
+    const other = new Client(app.base);
+    await other.post("/api/auth/login", { username: "bruno", password: OTHER_PW });
+    const mine = (await admin.post("/api/folders", { name: "Private" })).data.id;
+    expect((await other.req("PATCH", `/api/folders/${mine}`, { json: { name: "x" } })).status).toBe(404);
+    expect((await other.del(`/api/folders/${mine}`)).status).toBe(404);
+    expect((await other.post("/api/folders", { name: "x", parentId: mine })).status).toBe(404);
+    expect((await other.get(`/api/photos?folder=${mine}`)).status).toBe(404);
+    const theirs = (await upload(other, JPEG, { "x-folder": mine })).data.id;
+    expect((await admin.get(`/api/photos?folder=${mine}`)).data.total).toBe(0);
+    expect((await other.post("/api/photos/move", { ids: [theirs], folderId: mine })).status).toBe(404);
+    expect((await other.get("/api/folders")).data.folders).toEqual([]);
+  });
+
+  it("turns old tags into folders (years excepted), keeping every photo", async () => {
+    const { client } = await setUp(app);
+    const a = (await upload(client, JPEG)).data.id, b = (await upload(client, JPEG)).data.id, c = (await upload(client, JPEG)).data.id;
+    const uid = (app.db.prepare("SELECT id FROM users").get() as { id: string }).id;
+    // as an older version would have left it
+    app.db.exec("DELETE FROM folders; UPDATE photos SET folder_id = NULL; DELETE FROM schema_migrations WHERE version = 3; DROP INDEX photos_folder; ALTER TABLE photos DROP COLUMN folder_id; DROP TABLE folders;");
+    for (const [id, tag] of [[a, "Porto"], [a, "Family"], [b, "porto"], [c, "2024"]]) app.db.prepare("INSERT INTO photo_tags (photo_id, tag) VALUES (?, ?)").run(id, tag);
+    const { migrate } = await import("../server/src/db.js");
+    migrate(app.db);
+    const folders = app.db.prepare("SELECT id, name, owner_id FROM folders ORDER BY name").all() as { id: string; name: string; owner_id: string }[];
+    expect(folders.map((f) => f.name)).toEqual(["Family", "Porto"]);
+    expect(folders.every((f) => f.owner_id === uid && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/.test(f.id))).toBe(true);
+    const where = (id: string) => (app.db.prepare("SELECT folder_id FROM photos WHERE id = ?").get(id) as { folder_id: string | null }).folder_id;
+    expect(where(a)).toBe(folders[0]!.id); // first tag alphabetically: Family
+    expect(where(b)).toBe(folders[1]!.id);
+    expect(where(c)).toBeNull();
+    expect((await client.get("/api/photos")).data.total).toBe(3);
   });
 });
 
@@ -89,14 +156,14 @@ describe("other people's photos", () => {
     expect((await other.get(`/api/photos/${pid}`)).status).toBe(404);
     expect((await other.get(`/api/photos/${pid}/file`)).status).toBe(404);
     expect((await other.get("/api/photos?scope=shared")).data.total).toBe(0);
-    // can't share, tag, caption or delete what isn't theirs
+    // can't share, move, caption or delete what isn't theirs
     expect((await other.post("/api/photos/share", { ids: [pid], people: [otherId], share: true })).status).toBe(404);
 
     expect((await admin.post("/api/photos/share", { ids: [pid], people: [otherId], share: true })).status).toBe(200);
     expect((await other.get(`/api/photos/${pid}/file`)).status).toBe(200);
     expect((await other.get("/api/photos?scope=shared")).data.total).toBe(1);
     expect((await other.get("/api/photos")).data.total).toBe(0); // not in their own photos
-    expect((await other.post("/api/photos/tags", { ids: [pid], add: ["x"] })).status).toBe(404);
+    expect((await other.post("/api/photos/move", { ids: [pid], folderId: null })).status).toBe(404);
     expect((await other.req("PATCH", `/api/photos/${pid}`, { json: { caption: "mine now" } })).status).toBe(404);
     expect((await other.post("/api/photos/delete", { ids: [pid] })).status).toBe(404);
     expect((await other.post("/api/links", { ids: [pid] })).status).toBe(404);
