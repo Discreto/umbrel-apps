@@ -23,7 +23,9 @@ COPY server ./server
 COPY --from=web /src/web/dist ./web/dist
 # The app runs with plain node; npm, npx, corepack and yarn are only needed to build. Removing them
 # drops their bundled packages (e.g. undici, brace-expansion) from the image and its attack surface.
-RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+# Pending Alpine security fixes first: the base image can lag behind them (the image scan blocks on fixable High/Critical).
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
       /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
     && mkdir -p /data && chown 1000:1000 /data
 USER 1000:1000
