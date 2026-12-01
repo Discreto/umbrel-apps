@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ScoreBadge } from "@/components/cv";
 import { CvDialog, MiniStat, RequirementBar, ScoreRing, scoreCard } from "@/components/cv-view";
 import { SOURCE_NAMES } from "./Feed";
+import { SelectedJobs } from "./Jobs";
 import { jobsChanged } from "@/components/jobs-sidebar";
 import { api, errorText, uploadCv } from "@/lib/api";
 import { dayLabel } from "@/lib/format";
@@ -92,6 +93,7 @@ function OverviewTab({ onView, onManage }: { onView: (id: string) => void; onMan
     <Section title="Your CVs" description="Each CV with its best match so far.">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{d.cvs.map((c) => <CvCard key={c.id} cv={c} onView={() => onView(c.id)} />)}</div>
     </Section>
+    <SelectedJobs />
     <Section title="Top 10 matches" description={`The best matches over your selected jobs and the job feed (job feed matches from ${d.minScore} with ${d.minConfidence}%+ confidence).`}>
       {d.top.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{d.top.map((m, i) => <MatchCard key={`${m.kind}-${m.id}-${m.cvId}`} m={m} rank={i + 1} onView={() => onView(m.cvId)} />)}</div>
         : <EmptyState icon={Trophy} title="No matches yet">Look for jobs in the job feed, or check your CVs against a selected job.</EmptyState>}
@@ -142,7 +144,7 @@ export default function Cvs() {
   };
 
   return <>
-    <PageHeader title="Your CVs" description="Upload each CV once. The job feed and every job you select check all your CVs." />
+    <PageHeader title="Home" description="Your CVs, the jobs you selected and your best matches. Upload each CV once: the job feed and every selected job check all of them." />
     {viewing && <CvDialog cvId={viewing} onClose={() => setViewing("")} />}
     <div className="segmented mb-4" role="tablist">
       <button type="button" aria-pressed={tab === "overview"} onClick={() => setTab("overview")}>Overview</button>

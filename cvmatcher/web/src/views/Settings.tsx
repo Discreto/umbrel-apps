@@ -1,5 +1,6 @@
 /** Settings: AI provider, how long CVs are kept, security (same layout as MyFinances) and your data. */
 import { Flag } from "@/components/kit/flag";
+import { regionName } from "@/lib/i18n";
 import { Download, KeyRound, LogOut, MonitorSmartphone, Radar, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
@@ -234,15 +235,15 @@ function JobFeedSettings() {
       <FormGrid>
         <Field label="Search words" hint="Comma-separated, up to 5, e.g. backend developer, platform engineer. The job feed can be filtered by each. Without search words, your jobs' titles are used."><Input value={s.keywords} onChange={(e) => setS({ ...s, keywords: e.target.value })} maxLength={300} /></Field>
         <Field label="Countries that interest you" hint="Searched on fantastic.jobs; postings from Arbeitnow and Remotive are kept when their location fits (remote and worldwide always fit). Up to 6.">
-          <SearchSelect multiple options={COUNTRIES.map(([v, l]) => ({ value: v, label: l, icon: <Flag code={v} name={l} /> }))} value={s.countries} onChange={(v) => setS({ ...s, countries: v.slice(0, 6) })}
-            searchPlaceholder="Find a country…" summary={(v) => (v.length ? COUNTRIES.filter(([c]) => v.includes(c)).map(([, l]) => l).join(", ") : "Pick at least one country")} /></Field>
+          <SearchSelect multiple options={COUNTRIES.map(([v, l]) => ({ value: v, label: regionName(v, l), icon: <Flag code={v} name={regionName(v, l)} /> }))} value={s.countries} onChange={(v) => setS({ ...s, countries: v.slice(0, 6) })}
+            searchPlaceholder="Find a country…" summary={(v) => (v.length ? COUNTRIES.filter(([c]) => v.includes(c)).map(([c, l]) => regionName(c, l)).join(", ") : "Pick at least one country")} /></Field>
         <Field label="City or region (optional)" hint={'Searches fantastic.jobs in this place instead of the countries, e.g. Amsterdam or "North Holland, Netherlands".'}><Input value={s.location} onChange={(e) => setS({ ...s, location: e.target.value })} maxLength={100} placeholder="e.g. Amsterdam" /></Field>
         <Field label="AI calls per day (at most)" hint="One call scores one posting against one CV."><Input type="number" min={0} max={200} value={s.dailyBudget} onChange={(e) => setS({ ...s, dailyBudget: Number(e.target.value) })} /></Field>
         <Field label="Postings scored per CV per run"><Input type="number" min={1} max={20} value={s.perCv} onChange={(e) => setS({ ...s, perCv: Number(e.target.value) })} /></Field>
         <Field label="Show as a match from score" hint="50-100. Postings below it stay under All postings."><Input type="number" min={50} max={100} value={s.minScore} onChange={(e) => setS({ ...s, minScore: Number(e.target.value) })} /></Field>
         <Field label="…and AI confidence from (%)" hint="0-100. How sure the AI is, based on how many of its quotes were found in your CV. Local models are often less sure: 50 is a good start."><Input type="number" min={0} max={100} value={s.minConfidence} onChange={(e) => setS({ ...s, minConfidence: Number(e.target.value) })} /></Field>
       </FormGrid>
-      <CheckRow label="Look for new jobs automatically once a day"><Checkbox checked={s.auto} onCheckedChange={(v) => setS({ ...s, auto: v === true })} /></CheckRow>
+      <CheckRow label="Look for new jobs automatically: fetched once a day, scored a little every hour"><Checkbox checked={s.auto} onCheckedChange={(v) => setS({ ...s, auto: v === true })} /></CheckRow>
       <ErrorText msg={error} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit">Save</Button>

@@ -42,6 +42,16 @@ function JobCard({ j }: { j: JobItem }) {
 
 export default function Jobs() {
   const { go } = useNav();
+  return <>
+    <PageHeader title="Selected jobs" description="Jobs you moved here from the job feed, or found yourself. Every CV in Your CVs is checked against each, with quotes from the CV."
+      action={<Button variant="outline" onClick={() => go("feed")}>Go to the job feed</Button>} />
+    <SelectedJobs />
+  </>;
+}
+
+/** The selected jobs as cards (best CV for each), with a form to add one: on Home. */
+export function SelectedJobs() {
+  const { go } = useNav();
   const [jobs, setJobs] = useState<JobItem[] | null>(null);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -58,8 +68,6 @@ export default function Jobs() {
   };
 
   return <>
-    <PageHeader title="Selected jobs" description="Jobs you moved here from the job feed, or found yourself. Every CV in Your CVs is checked against each, with quotes from the CV."
-      action={<Button variant="outline" onClick={() => go("feed")}>Go to the job feed</Button>} />
     <div className="flex flex-col gap-4">
       {!aiReady && <Notice tone="warn" title="AI isn't set up yet" action={<Button size="sm" variant="outline" onClick={() => go("settings")}><KeyRound />Set up AI</Button>}>
         Choose an AI provider in Settings to run assessments: an Anthropic API key, or a local model with Ollama. You can add jobs and CVs already.</Notice>}

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { withSignal } from "../ai/client.js";
 import { Router } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
@@ -362,7 +363,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   /** The CV's text, to read in the app (the file itself is only ever a download). */
   r.get("/candidates/:candidateId/text", (req, res) => {
     const c = getCandidate(getDb(), idParam(req, "candidateId"));
-    res.json({ id: c.id, label: c.label, fileName: c.original_name, text: c.cv_text, truncated: c.text_truncated === 1 });
+    res.json({ id: c.id, label: c.label, fileName: c.original_name, fileType: c.file_type, text: c.cv_text, truncated: c.text_truncated === 1 });
   });
 
   /** Every CV with its latest assessment for this job. */
@@ -432,6 +433,28 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
       .pipe(res);
   });
 
+  /**
+   * A PDF CV shown as itself, in the browser's own PDF viewer (in the CV pop-up). Only for files that are
+   * really PDFs (checked again by their first bytes); served with nosniff and a CSP that allows being framed
+   * only by this app. Word and text CVs have no PDF: the app offers a print view instead.
+   */
+  r.get("/candidates/:candidateId/view", (req, res) => {
+    const c = getCandidate(getDb(), idParam(req, "candidateId"));
+    if (c.file_type !== "pdf") throw new HttpError(404, "not_found", "This CV isn't a PDF.");
+    const file = uploadPath(dataDir, c.stored_name);
+    let head = Buffer.alloc(0);
+    try { const fd = fs.openSync(file, "r"); head = Buffer.alloc(5); fs.readSync(fd, head, 0, 5, 0); fs.closeSync(fd); } catch { throw new HttpError(404, "not_found", "The CV file is missing."); }
+    if (head.toString("latin1") !== "%PDF-") throw new HttpError(404, "not_found", "This CV isn't a PDF.");
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", "inline; filename=\"cv.pdf\"");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    // only framing is restricted: Chrome won't show a PDF whose own policy forbids its viewer (default-src/sandbox);
+    // the viewer runs isolated from this site, so a PDF can't reach the app or its cookies
+    res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
+    res.setHeader("Cache-Control", "private, no-store");
+    fs.createReadStream(file).on("error", () => res.destroy()).pipe(res);
+  });
+
   r.delete("/candidates/:candidateId", (req, res) => {
     const db = getDb();
     const c = getCandidate(db, idParam(req, "candidateId"));
@@ -449,7 +472,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   // need minutes on a CPU, and "assess all CVs") runs in the background, one item at a time, and the
   // page asks GET /jobs/:id/candidates for its state, also after you leave and come back.
   type WorkKind = "assess" | "tips" | "interview";
-  interface Work { kind: WorkKind; jobId: string; cvId: string; label: string; status: "queued" | "running" | "done" | "failed"; id?: string; error?: string; queuedAt: number; startedAt?: number; finishedAt?: number }
+  interface Work { kind: WorkKind; jobId: string; cvId: string; label: string; status: "queued" | "running" | "done" | "failed" | "stopped"; id?: string; error?: string; queuedAt: number; startedAt?: number; finishedAt?: number; abort?: AbortController }
   const work = new Map<string, Work>();
   const queue: string[] = [];
   let working = false;
@@ -491,19 +514,22 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
         const w = work.get(key);
         if (!w || w.status !== "queued") continue;
         w.status = "running"; w.startedAt = Date.now();
+        w.abort = new AbortController();
         try {
           const db = getDb();
           const c = getCandidate(db, w.cvId);
-          const ai = aiFactory(db);
+          const ai = withSignal(aiFactory(db), w.abort.signal);
           if (w.kind === "assess") w.id = await assess(db, ai, c, w.jobId, log);
           else await makeHelp(db, ai, c, w.jobId, w.kind, log);
           w.status = "done";
         } catch (e) {
+          if (w.abort?.signal.aborted) { w.status = "stopped"; continue; }
           w.status = "failed";
           w.error = e instanceof HttpError ? e.message : "The AI could not finish. Please try again.";
           if (!(e instanceof HttpError)) logError("work_failed", e);
         } finally {
           w.finishedAt = Date.now();
+          w.abort = undefined;
         }
       }
     } finally {
@@ -533,6 +559,35 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     if (!ai.local && !working && !queue.length) return res.status(201).json({ id: await assess(db, ai, c, job.id, ctx(req, res)) });
     enqueue("assess", job.id, c, ctx(req, res));
     res.status(202).json({ pending: true });
+  });
+
+  /** Stop an assessment, CV tips or interview prep: a waiting one is taken off the queue, a running one is abandoned. */
+  r.post("/jobs/:jobId/work/stop", (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    const b = parseBody(z.object({ kind: z.enum(["assess", "tips", "interview"]), cvId: z.string().max(64) }).strict(), req.body);
+    const w = work.get(keyOf(b.kind, job.id, b.cvId));
+    if (!w || (w.status !== "queued" && w.status !== "running")) return void res.json({ stopped: false });
+    if (w.status === "queued") {
+      const i = queue.indexOf(keyOf(b.kind, job.id, b.cvId));
+      if (i >= 0) queue.splice(i, 1);
+      w.status = "stopped"; w.finishedAt = Date.now();
+    } else w.abort?.abort();
+    logSecurityEvent(db, "ai_work_stopped", ctx(req, res), { jobId: job.id, kind: b.kind });
+    res.json({ stopped: true });
+  });
+  /** Stop everything waiting for this job ("assess all CVs"), and the one running now. */
+  r.post("/jobs/:jobId/work/stop-all", (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"));
+    let n = 0;
+    for (const [key, w] of work) {
+      if (w.jobId !== job.id) continue;
+      if (w.status === "queued") { const i = queue.indexOf(key); if (i >= 0) queue.splice(i, 1); w.status = "stopped"; w.finishedAt = Date.now(); n++; }
+      else if (w.status === "running") { w.abort?.abort(); n++; }
+    }
+    if (n) logSecurityEvent(db, "ai_work_stopped", ctx(req, res), { jobId: job.id, count: n });
+    res.json({ stopped: n });
   });
 
   /** Checks every CV against this job, one after another in the background. */

@@ -249,6 +249,29 @@ describe("job feed", () => {
     expect(titles).toContain("Backend Developer"); // Arbeitnow, remote
   });
 
+  it("shows progress while it scores, keeps each match as it's done, and stops on request", async () => {
+    await addCv("Senior Backend Developer", "Sam A");
+    await addCv("Platform Engineer", "Sam B");
+    app.ai.respond = (call) => new Promise((ok) => setTimeout(() => ok(answer(call)), 150));
+    expect((await client.post("/api/jobfeed/run")).status).toBe(202);
+    let seen: { phase: string; done: number; total: number } | null = null;
+    for (let i = 0; i < 200 && !(seen && seen.phase === "scoring" && seen.done >= 1); i++) {
+      seen = (await client.get("/api/jobfeed")).data.progress;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(seen?.total).toBeGreaterThan(1);
+    // a match is visible before the run ends
+    const mid = (await client.get("/api/jobfeed")).data;
+    expect(mid.running).toBe(true);
+    expect(mid.postings.some((p: any) => p.scores.length > 0)).toBe(true);
+    expect((await client.post("/api/jobfeed/stop")).data).toEqual({ stopped: true });
+    let done: any = null;
+    for (let i = 0; i < 200; i++) { const r = (await client.get("/api/jobfeed")).data; if (!r.running) { done = r; break; } await new Promise((ok) => setTimeout(ok, 20)); }
+    expect(done.progress).toBeNull();
+    expect(done.lastRun.errors[0]).toMatch(/^Stopped\./);
+    expect(done.lastRun.scored).toBeLessThan(seen!.total);
+  });
+
   it("needs a session", async () => {
     const { Client } = await import("./helpers.js");
     const anon = new Client(app.base);

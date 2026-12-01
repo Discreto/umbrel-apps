@@ -1,6 +1,7 @@
 /** Job feed: every posting fetched from the job sites with how each CV scored on it, filterable by search
  *  word and sortable by the best CV score; any posting can be moved to your selected jobs. */
-import { BookmarkCheck, BookmarkPlus, Loader2, Radar, RefreshCw, Settings2 } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, Loader2, Radar, RefreshCw, Settings2, Square } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -17,6 +18,7 @@ export interface JobSettings { sources: Record<"fantastic" | "arbeitnow" | "remo
 interface FeedData {
   ai: { provider: "anthropic" | "ollama"; model: string } | null;
   settings: JobSettings; running: boolean; aiUsedToday: number; terms: string[];
+  progress: { phase: "fetching" | "scoring"; done: number; total: number; current: string; startedAt: number; stopping: boolean } | null;
   lastRun: { at: number; finishedAt: number | null; terms: string[]; fetched: number; newPostings: number; scored: number; shown: number; budgetLeft: number; errors: string[] } | null;
   groups: unknown[];
   postings: { postingId: string; source: string; title: string; company: string; location: string; url: string; postedAt: number | null; fetchedAt: number; terms: string[]; selectedJobId: string | null;
@@ -44,9 +46,13 @@ export default function Feed() {
   const { go } = useNav();
   const [data, setData] = useState<FeedData | null>(null);
   const [error, setError] = useState("");
-  const [sort, setSort] = useState<"newest" | "score">(() => { try { return localStorage.getItem("cvmatcher.feedSort") === "score" ? "score" : "newest"; } catch { return "newest"; } });
+  const [sort, setSort] = useState<"newest" | "score">(() => { try { return localStorage.getItem("cvmatcher.feedSort") === "newest" ? "newest" : "score"; } catch { return "score"; } });
   const sortBy = (v: "newest" | "score") => { setSort(v); try { localStorage.setItem("cvmatcher.feedSort", v); } catch { /* not kept */ } };
   const [term, setTerm] = useState("");
+  const [place, setPlace] = useState(() => { try { return localStorage.getItem("cvmatcher.feedPlace") ?? ""; } catch { return ""; } });
+  const placeBy = (v: string) => { setPlace(v); try { localStorage.setItem("cvmatcher.feedPlace", v); } catch { /* not kept */ } };
+  const [stopping, setStopping] = useState(false);
+  const stop = async () => { setStopping(true); try { await api("POST", "/api/jobfeed/stop"); notify("Stopping after the posting being scored now. Matches found so far are kept."); await load(); } catch (e) { notify(errorText(e), true); } finally { setStopping(false); } };
   const load = useCallback(async () => { try { setData(await api<FeedData>("GET", "/api/jobfeed")); setError(""); } catch (e) { setError(errorText(e)); } }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (!data?.running) return; const t = setInterval(() => void load(), 3000); return () => clearInterval(t); }, [data?.running, load]);
@@ -61,7 +67,11 @@ export default function Feed() {
   const { minScore, minConfidence } = data.settings;
   const fits = (terms: string[]) => !term || terms.includes(term);
   const best = (p: FeedData["postings"][number]) => (p.scores.length ? Math.max(...p.scores.map((x) => x.score)) : -1);
-  const postings = data.postings.filter((p) => fits(p.terms));
+  // places to filter on: each posting's country or city (the last part of "City, Region, Country"), and Remote
+  const placeOf = (loc: string) => { const l = loc.trim(); if (!l) return ""; if (/remote/i.test(l)) return "Remote"; const parts = l.split(",").map((x) => x.trim()).filter(Boolean); return parts[parts.length - 1] ?? ""; };
+  const places = [...new Set(data.postings.map((p) => placeOf(p.location)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const pl = places.includes(place) ? place : ""; // a place from an older search that's gone shows everything
+  const postings = data.postings.filter((p) => fits(p.terms) && (!pl || placeOf(p.location) === pl || (pl !== "Remote" && p.location.toLowerCase().includes(pl.toLowerCase()))));
   if (sort === "score") postings.sort((a, b) => best(b) - best(a) || (b.postedAt ?? b.fetchedAt) - (a.postedAt ?? a.fetchedAt));
   const scored = postings.filter((p) => p.scores.length);
 
@@ -69,7 +79,9 @@ export default function Feed() {
     <PageHeader title="Job feed" description="Postings from the job sites, with how well each of your CVs fits. Add the ones you like to your selected jobs."
       action={<>
         <Button variant="outline" onClick={() => go("settings")}><Settings2 />Feed settings</Button>
-        <Button onClick={() => void run()} disabled={data.running}>{data.running ? <Loader2 className="animate-spin" /> : <RefreshCw />}{data.running ? "Looking…" : "Look for new jobs"}</Button>
+        {data.running
+          ? <Button variant="destructive" onClick={() => void stop()} disabled={stopping || !!data.progress?.stopping}><Square />{data.progress?.stopping ? "Stopping…" : "Stop"}</Button>
+          : <Button onClick={() => void run()}><RefreshCw />Look for new jobs</Button>}
       </>} />
     <div className="flex flex-col gap-4">
       <Notice tone={data.ai ? undefined : "warn"}>{data.ai?.provider === "ollama"
@@ -77,7 +89,13 @@ export default function Feed() {
         : data.ai ? <>Each likely fit is scored against the CV by Claude ({data.ai.model}) with your Anthropic key: the CV text (contact details masked) and the posting are sent to Anthropic.</>
         : <>No AI is set up yet: choose Claude or a local model with Ollama in Settings → AI provider to score postings.</>}{" "}
         At most {data.settings.dailyBudget} AI check{data.settings.dailyBudget === 1 ? "" : "s"} a day ({data.aiUsedToday} used today).</Notice>
-      {l && l.errors.length > 0 && <Notice tone="warn" title="Last run">{l.errors.join(" ")}</Notice>}
+      {data.running && data.progress && <Section title={data.progress.phase === "fetching" ? "Fetching new postings…" : `Scoring ${Math.min(data.progress.done + 1, data.progress.total)} of ${data.progress.total}`}
+        description={data.progress.phase === "fetching" ? "Asking the job sites. The AI starts as soon as the postings are in." : "Each match shows below as soon as it's scored; you don't have to wait for the end."}
+        action={<Loader2 className="size-4 animate-spin text-muted-foreground" />} contentClassName="flex flex-col gap-2">
+        <Progress value={data.progress.total ? (data.progress.done / data.progress.total) * 100 : 5} className="h-2" />
+        {data.progress.current && <p className="truncate text-sm text-muted-foreground">Now: <span className="text-foreground">{data.progress.current}</span></p>}
+      </Section>}
+      {l && l.errors.length > 0 && !data.running && <Notice tone="warn" title="Last run">{l.errors.join(" ")}</Notice>}
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Postings" value={postings.length} hint={`${scored.length} scored against your CVs${term ? ` for “${term}”` : ""}`} />
         <Stat label="Last run" value={l?.finishedAt ? dayLabel(l.finishedAt) : data.running ? "Running" : "Never"} valueClass="text-xl @[250px]/card:text-xl"
@@ -89,6 +107,10 @@ export default function Feed() {
           <NativeSelectOption value="newest">Newest first</NativeSelectOption>
           <NativeSelectOption value="score">Best CV match first</NativeSelectOption>
         </NativeSelect>
+        {places.length > 1 && <NativeSelect value={pl} onChange={(e) => placeBy(e.target.value)} aria-label="Filter by location">
+          <NativeSelectOption value="">All locations</NativeSelectOption>
+          {places.map((x) => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
+        </NativeSelect>}
         {data.terms.length > 0 && <NativeSelect value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Filter by search word">
           <NativeSelectOption value="">All search words</NativeSelectOption>
           {data.terms.map((t) => <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>)}

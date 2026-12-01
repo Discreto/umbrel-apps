@@ -9,6 +9,15 @@ export interface ToolCall {
   user: string;
   tool: { name: string; description: string; input_schema: Record<string, unknown> };
   maxTokens: number;
+  /** "Stop": aborts the call (and Ollama stops generating when the connection closes). */
+  signal?: AbortSignal;
+}
+
+/** Thrown when you stop the work: not an error to report. */
+export const stopped = () => new HttpError(409, "stopped", "Stopped.");
+/** Every call this client makes can be stopped with the signal. */
+export function withSignal(ai: AiClient, signal: AbortSignal): AiClient {
+  return { model: ai.model, local: ai.local, callTool: (call) => { if (signal.aborted) throw stopped(); return ai.callTool({ ...call, signal }); } };
 }
 
 /** Anything that can run a forced tool call and return the tool input (unvalidated). */
@@ -44,11 +53,11 @@ export class AnthropicClient implements AiClient {
       tool_choice: { type: "tool", name: call.tool.name },
       messages: [{ role: "user", content: call.user }],
     };
-    let res = await this.post(body);
+    let res = await this.post(body, call.signal);
     if (res.status === 400 && /temperature/i.test(res.text)) {
       // Some models fix sampling settings; retry with the provider default.
       delete body.temperature;
-      res = await this.post(body);
+      res = await this.post(body, call.signal);
     }
     if (res.status === 401 || res.status === 403) {
       throw new HttpError(502, "ai_key_rejected", "The AI provider rejected the API key. Check it in Settings.");
@@ -67,7 +76,7 @@ export class AnthropicClient implements AiClient {
     return block.input;
   }
 
-  private async post(body: Record<string, unknown>): Promise<{ status: number; text: string }> {
+  private async post(body: Record<string, unknown>, stop?: AbortSignal): Promise<{ status: number; text: string }> {
     let res: Response;
     try {
       res = await fetch(`${this.baseUrl}/v1/messages`, {
@@ -79,9 +88,10 @@ export class AnthropicClient implements AiClient {
         },
         body: JSON.stringify(body),
         redirect: "error",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: stop ? AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), stop]) : AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
+      if (stop?.aborted) throw stopped();
       throw new HttpError(503, "ai_unreachable", "The AI provider could not be reached. Check the network and try again.");
     }
     const text = await readCapped(res, MAX_RESPONSE_BYTES);

@@ -9,6 +9,7 @@ import { decrypt, encrypt } from "../security/crypto.js";
 import { HttpError } from "../security/http.js";
 import { logError, logSecurityEvent } from "../security/log.js";
 import type { AiFactory } from "../settings.js";
+import { withSignal } from "../ai/client.js";
 import { matchPosting } from "./match.js";
 import { COUNTRY_NAMES, fetchArbeitnow, fetchFantastic, fetchRemotive, inCountries, type CountryCode, type JobFetch, type Posting } from "./sources.js";
 
@@ -106,6 +107,18 @@ export function overlap(cvWords: Set<string>, text: string): number {
 
 let running = false;
 export const isRunning = () => running;
+/** What the run is doing now, for the page (polled while it runs). */
+export interface FeedProgress { phase: "fetching" | "scoring"; done: number; total: number; current: string; startedAt: number; stopping: boolean }
+let progress: FeedProgress | null = null;
+export const feedProgress = () => progress;
+let stopper: AbortController | null = null;
+/** "Stop": the posting being scored now is abandoned and no further ones are started. Results so far stay. */
+export function stopFeed(): boolean {
+  if (!running || !stopper) return false;
+  if (progress) progress.stopping = true;
+  stopper.abort();
+  return true;
+}
 /** While your own assessments or CV help wait for the AI, the feed pauses between postings. */
 let yieldTo: () => boolean = () => false;
 export const setFeedYield = (fn: () => boolean) => { yieldTo = fn; };
@@ -129,18 +142,31 @@ export function searchTerms(db: DB): string[] {
 
 export interface FeedDeps { settingsKey: Buffer; aiFactory: AiFactory; fetcher: JobFetch; now?: () => number }
 
-export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
+/**
+ * One run: fetch new postings (unless fetch is false), store them, then score the most promising ones per CV
+ * one at a time. Each score is saved the moment it's done, so the page shows matches while the run goes on.
+ * maxScore limits how many postings this run scores (the hourly batches); stopFeed() ends it early.
+ */
+export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; maxScore?: number } = {}): Promise<RunSummary> {
   if (running) throw new HttpError(409, "busy", "The job feed is already running.");
   running = true;
+  const fetchNew = opts.fetch !== false;
   const now = deps.now ?? Date.now;
+  stopper = new AbortController();
+  const stop = stopper.signal;
+  progress = { phase: fetchNew ? "fetching" : "scoring", done: 0, total: 0, current: "", startedAt: now(), stopping: false };
   const s = readJobSettings(db);
-  const summary: RunSummary = { at: now(), finishedAt: null, terms: [], fetched: 0, newPostings: 0, scored: 0, shown: 0, budgetLeft: 0, errors: [] };
+  const previous = lastRun(db);
+  const summary: RunSummary = fetchNew || !previous
+    ? { at: now(), finishedAt: null, terms: [], fetched: 0, newPostings: 0, scored: 0, shown: 0, budgetLeft: 0, errors: [] }
+    : { ...previous, errors: [] }; // an hourly scoring batch adds to the day's run
   try {
     summary.terms = searchTerms(db);
     if (!summary.terms.length) throw new HttpError(400, "no_terms", "Add search words in the job feed settings, or add a job first.");
 
-    // 1. fetch
+    // 1. fetch (skipped by the hourly scoring batches)
     const found: Posting[] = [];
+    if (fetchNew) {
     const attempt = async (label: string, fn: () => Promise<Posting[]>) => { try { found.push(...(await fn())); } catch (e) { summary.errors.push(e instanceof HttpError ? e.message : `${label} failed.`); } };
     if (s.sources.fantastic) {
       const key = sourceKey(db, deps.settingsKey, "fantastic_key");
@@ -169,6 +195,7 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
     if (s.sources.arbeitnow) await attempt("Arbeitnow", async () => (await fetchArbeitnow(deps.fetcher, { keywords: summary.terms })).filter(fits));
     if (s.sources.remotive) for (const t of summary.terms) await attempt("Remotive", async () => (await fetchRemotive(deps.fetcher, { search: t })).filter(fits));
     summary.fetched = found.length;
+    }
 
     // 2. store (new ones inserted, known ones refreshed), and forget postings older than 30 days
     const id = (p: Posting) => crypto.createHash("sha256").update(`${p.source}:${p.externalId}`).digest("hex").slice(0, 32);
@@ -182,7 +209,8 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
       db.prepare("DELETE FROM job_postings WHERE fetched_at < ?").run(now() - 30 * 86400e3);
     });
 
-    // 3. score the best fits per CV, within the daily AI budget
+    if (fetchNew) setSetting(db, "job_last_fetch_at", String(now()));
+    // 3. score the best fits per CV, within the daily AI budget (and this batch's limit)
     let used = aiUsedToday(db, now());
     const budget = () => Math.max(0, s.dailyBudget - used);
     const cvs = db.prepare("SELECT id, cv_text, text_truncated FROM candidates ORDER BY created_at DESC").all() as { id: string; cv_text: string; text_truncated: number }[];
@@ -191,15 +219,23 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
     const save = db.prepare("INSERT OR REPLACE INTO posting_matches (candidate_id, posting_id, score, confidence, result_json, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
     const flag = db.prepare("UPDATE job_postings SET suspicious = 1 WHERE id = ?");
     let ai: ReturnType<AiFactory> | null = null;
-    outer: for (const cv of cvs) {
-      if (!budget()) break;
+    type Row = { id: string; source: Posting["source"]; external_id: string; title: string; company: string; location: string; url: string; description: string; posted_at: number | null };
+    // the work list first (so the page can say "3 of 12"), then one posting at a time
+    const plan: { cv: (typeof cvs)[number]; r: Row }[] = [];
+    for (const cv of cvs) {
       const cvWords = words(cv.cv_text);
-      const rows = open.all(now() - 14 * 86400e3, cv.id) as { id: string; source: Posting["source"]; external_id: string; title: string; company: string; location: string; url: string; description: string; posted_at: number | null }[];
-      const best = rows.map((r) => ({ r, o: overlap(cvWords, `${r.title} ${r.description}`) })).filter((x) => x.o > 0).sort((a, b) => b.o - a.o).slice(0, s.perCv);
-      for (const { r } of best) {
-        if (!budget()) break outer;
+      const rows = open.all(now() - 14 * 86400e3, cv.id) as Row[];
+      for (const x of rows.map((r) => ({ r, o: overlap(cvWords, `${r.title} ${r.description}`) })).filter((x) => x.o > 0).sort((a, b) => b.o - a.o).slice(0, s.perCv)) plan.push({ cv, r: x.r });
+    }
+    const todo = plan.slice(0, Math.min(budget(), opts.maxScore ?? Infinity));
+    progress.phase = "scoring"; progress.total = todo.length;
+    outer: for (const { cv, r } of todo) {
+      {
+        if (!budget() || stop.aborted) break outer;
+        if (progress) progress.current = `${r.title}${r.company ? ` · ${r.company}` : ""}`;
         for (let waited = 0; yieldTo() && waited < 6 * 3600e3; waited += 5000) await pause(5000);
-        ai ??= deps.aiFactory(db);
+        if (stop.aborted) break outer;
+        ai ??= withSignal(deps.aiFactory(db), stop);
         const posting: Posting = { source: r.source, externalId: r.external_id, title: r.title, company: r.company, location: r.location, url: r.url, description: r.description, postedAt: r.posted_at };
         try {
           const m = await matchPosting(ai, cv.cv_text, cv.text_truncated === 1, posting);
@@ -209,11 +245,13 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
           summary.scored++;
           if (m.result.score >= s.minScore && m.result.confidence >= s.minConfidence) summary.shown++;
         } catch (e) {
+          if (stop.aborted) break outer; // stopped: this posting isn't counted and is tried again next time
           used++;
           summary.errors.push(e instanceof HttpError ? e.message : "The AI could not score a posting.");
           if (e instanceof HttpError && ["ai_key_rejected", "ai_not_configured", "ai_unreachable"].includes(e.code)) break outer;
         } finally {
           setSetting(db, "job_ai_used", JSON.stringify({ day: today(now()), count: used }));
+          if (progress) progress.done++;
         }
       }
     }
@@ -224,9 +262,10 @@ export async function runFeed(db: DB, deps: FeedDeps): Promise<RunSummary> {
     if (!(e instanceof HttpError)) logError("job_feed_failed", e);
   } finally {
     summary.finishedAt = now();
+    if (stop.aborted) summary.errors.unshift("Stopped. The matches found so far are kept; the rest is scored next time.");
     summary.errors = [...new Set(summary.errors)].slice(0, 10);
     setSetting(db, "job_last_run", JSON.stringify(summary));
-    running = false;
+    running = false; progress = null; stopper = null;
   }
   logSecurityEvent(db, "job_feed_run", { ip: "system", requestId: "job-feed" }, { fetched: summary.fetched, scored: summary.scored, shown: summary.shown });
   return summary;
@@ -278,14 +317,22 @@ export function recentPostings(db: DB, now = Date.now()) {
   }));
 }
 
-/** Daily run when "check every day" is on. Checks hourly; runs when the last run is over 23 hours old. */
+/**
+ * "Check every day": every hour, new postings are fetched when the last fetch is over 23 hours old;
+ * otherwise a small batch of the postings still waiting is scored (a 24th of the daily AI budget, at
+ * least 2), so the AI never sits on one long run and new matches keep arriving through the day.
+ */
+export const hourlyBatch = (dailyBudget: number) => Math.max(2, Math.ceil(dailyBudget / 24));
 export function scheduleJobFeed(getDb: () => DB | undefined, deps: FeedDeps): NodeJS.Timeout {
   const tick = () => {
     const db = getDb();
-    if (!db || running || yieldTo() || !readJobSettings(db).auto) return;
-    const last = lastRun(db);
-    if (last && Date.now() - last.at < 23 * 3600e3) return;
-    runFeed(db, deps).catch((e) => logError("job_feed_failed", e));
+    if (!db || running || yieldTo()) return;
+    const s = readJobSettings(db);
+    if (!s.auto) return;
+    const lastFetch = Number(getSetting(db, "job_last_fetch_at")?.value ?? lastRun(db)?.at ?? 0);
+    const due = Date.now() - lastFetch >= 23 * 3600e3;
+    if (!due && aiUsedToday(db) >= s.dailyBudget) return;
+    runFeed(db, deps, due ? { maxScore: hourlyBatch(s.dailyBudget) } : { fetch: false, maxScore: hourlyBatch(s.dailyBudget) }).catch((e) => logError("job_feed_failed", e));
   };
   const t = setInterval(tick, 3600e3);
   t.unref();

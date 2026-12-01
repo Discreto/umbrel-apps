@@ -1,6 +1,6 @@
 /** Score ring, the met/partly/missing bar and the CV pop-up (the CV's text, read in the app; the file
  *  itself is only ever a download). */
-import { Download, Loader2 } from "lucide-react";
+import { Download, ExternalLink, Loader2, Printer } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -53,21 +53,38 @@ export function MiniStat({ value, label }: { value: ReactNode; label: string }) 
 
 /** "View CV": the CV's text in a pop-up, with the original file as a download. */
 export function CvDialog({ cvId, onClose }: { cvId: string; onClose: () => void }) {
-  const [cv, setCv] = useState<{ label: string; fileName: string; text: string; truncated: boolean } | null>(null);
+  type Cv = { label: string; fileName: string; fileType: string; text: string; truncated: boolean };
+  const [cv, setCv] = useState<Cv | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { api<{ label: string; fileName: string; text: string; truncated: boolean }>("GET", `/api/candidates/${cvId}/text`).then(setCv, (e) => setError(errorText(e))); }, [cvId]);
+  const [tab, setTab] = useState<"pdf" | "text">("pdf");
+  useEffect(() => { api<Cv>("GET", `/api/candidates/${cvId}/text`).then((c) => { setCv(c); if (c.fileType !== "pdf") setTab("text"); }, (e) => setError(errorText(e))); }, [cvId]);
+  const isPdf = cv?.fileType === "pdf";
   return <Dialog open onOpenChange={(o) => !o && onClose()}>
-    <DialogContent className="flex max-h-[90vh] flex-col gap-4 sm:max-w-3xl">
+    <DialogContent className="flex h-[90vh] max-h-[90vh] flex-col gap-4 sm:max-w-4xl">
       <DialogHeader>
         <DialogTitle>{cv?.label ?? "CV"}</DialogTitle>
-        <DialogDescription>{cv ? <>Text read from {cv.fileName}{cv.truncated ? "; it's long, so only the first part is used" : ""}. Layout and images aren't shown: download the file for the original.</> : "Loading…"}</DialogDescription>
+        <DialogDescription>{!cv ? "Loading…" : isPdf
+          ? (cv.truncated ? "Your PDF as it is. The AI reads its text; it's long, so only the first part is used." : "Your PDF as it is. The AI reads its text, shown under the other tab.")
+          : <>Text read from {cv.fileName}{cv.truncated ? "; it's long, so only the first part is used" : ""}. Print it or save it as a PDF; download the file for the original layout.</>}</DialogDescription>
       </DialogHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border bg-muted/30 p-4">
-        {error ? <p className="text-sm text-negative">{error}</p>
-          : cv ? <p className="text-sm leading-relaxed whitespace-pre-wrap">{cv.text}</p>
-          : <Loader2 className="mx-auto animate-spin text-muted-foreground" />}
+      {isPdf && <div className="segmented self-start" role="group" aria-label="Show">
+        <button type="button" aria-pressed={tab === "pdf"} onClick={() => setTab("pdf")}>PDF</button>
+        <button type="button" aria-pressed={tab === "text"} onClick={() => setTab("text")}>Text the AI reads</button>
+      </div>}
+      <div className="min-h-0 flex-1 overflow-hidden rounded-lg border">
+        {error ? <p className="p-4 text-sm text-negative">{error}</p>
+          : !cv ? <Loader2 className="mx-auto mt-6 animate-spin text-muted-foreground" />
+          : isPdf && tab === "pdf" ? <iframe title={`${cv.label} (PDF)`} src={`/api/candidates/${cvId}/view`} className="size-full bg-white" />
+          : <div className="print-area h-full overflow-y-auto bg-white p-8 text-black dark:bg-white">
+            <h1 className="mb-4 text-xl font-semibold" translate="no">{cv.label}</h1>
+            <p className="text-sm leading-relaxed whitespace-pre-wrap" translate="no">{cv.text}</p>
+          </div>}
       </div>
-      <div className="flex justify-end"><Button variant="outline" asChild><a href={`/api/candidates/${cvId}/file`}><Download />Download original</a></Button></div>
+      <div className="flex flex-wrap justify-end gap-2">
+        {cv && (!isPdf || tab === "text") && <Button variant="outline" onClick={() => window.print()}><Printer />Print or save as PDF</Button>}
+        {isPdf && tab === "pdf" && <Button variant="outline" asChild><a href={`/api/candidates/${cvId}/view`} target="_blank" rel="noopener noreferrer"><ExternalLink />Open in a new tab</a></Button>}
+        <Button variant="outline" asChild><a href={`/api/candidates/${cvId}/file`}><Download />Download original</a></Button>
+      </div>
     </DialogContent>
   </Dialog>;
 }

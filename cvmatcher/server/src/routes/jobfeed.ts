@@ -8,7 +8,7 @@ import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { readSettings, type AiFactory } from "../settings.js";
 import { parseBody } from "../validation.js";
-import { aiUsedToday, feedGroups, recentPostings, isRunning, lastRun, readJobSettings, searchTerms, runFeed, saveJobSettings, saveSourceKey, SOURCES } from "../jobs/feed.js";
+import { aiUsedToday, feedGroups, feedProgress, recentPostings, isRunning, stopFeed, lastRun, readJobSettings, searchTerms, runFeed, saveJobSettings, saveSourceKey, SOURCES } from "../jobs/feed.js";
 import { JOB_COUNTRIES, type JobFetch } from "../jobs/sources.js";
 import { logError } from "../security/log.js";
 
@@ -22,7 +22,7 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
     const db = getDb();
     const ai = readSettings(db);
     const provider = ai.provider === "ollama" ? (ai.ollamaModel ? { provider: "ollama", model: ai.ollamaModel } : null) : ai.aiKeySet ? { provider: "anthropic", model: ai.model } : null;
-    res.json({ ai: provider, settings: readJobSettings(db), lastRun: lastRun(db), running: isRunning(), aiUsedToday: aiUsedToday(db), terms: searchTerms(db), groups: feedGroups(db), postings: recentPostings(db) });
+    res.json({ ai: provider, settings: readJobSettings(db), lastRun: lastRun(db), running: isRunning(), progress: feedProgress(), aiUsedToday: aiUsedToday(db), terms: searchTerms(db), groups: feedGroups(db), postings: recentPostings(db) });
   });
 
   r.put("/jobfeed/settings", (req, res) => {
@@ -60,6 +60,13 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
     if (isRunning()) return void res.status(409).json({ error: "busy", message: "The job feed is already running." });
     runFeed(db, { settingsKey, aiFactory, fetcher }).catch((e) => logError("job_feed_failed", e));
     res.status(202).json({ started: true });
+  });
+
+  /** Stop the run: what's scored so far stays; the rest waits for the next run. */
+  r.post("/jobfeed/stop", (req, res) => {
+    const stopped = stopFeed();
+    if (stopped) logSecurityEvent(getDb(), "job_feed_stopped", ctx(req, res));
+    res.json({ stopped });
   });
 
   return r;

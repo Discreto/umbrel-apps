@@ -1,5 +1,5 @@
 /** Help for your own CV against one job: keyword check (instant, no AI), CV tips and interview preparation (AI). */
-import { Check, Loader2, MessageSquareText, Sparkles, X } from "lucide-react";
+import { Check, Loader2, MessageSquareText, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
 import { Badge } from "@/components/ui/badge";
@@ -67,10 +67,13 @@ export default function Improve({ id: jobId, id2: cvId }: { id: string; id2: str
     const st = d.status[kind];
     const has = !!d.insights[kind];
     const waiting = st.status === "queued" || st.status === "running";
-    return <Button variant="outline" disabled={waiting} onClick={() => void run(kind)}>
+    return <span className="inline-flex gap-1"><Button variant="outline" disabled={waiting} onClick={() => void run(kind)}>
       {waiting ? <Loader2 className="animate-spin" /> : <Sparkles />}
       {st.status === "running" ? `Working…${st.seconds ? ` ${clock(st.seconds)}` : ""}` : st.status === "queued" ? `Waiting in line (${st.position ?? 1})` : has ? again : label}
-    </Button>;
+    </Button>
+    {waiting && <Button variant="ghost" className="text-destructive hover:text-destructive" title="Stop" onClick={async () => {
+      try { await api("POST", `/api/jobs/${d.job.id}/work/stop`, { kind, cvId: d.candidate.id }); notify("Stopped"); await load(); } catch (e) { notify(errorText(e), true); }
+    }}><Square />Stop</Button>}</span>;
   };
 
   return <>

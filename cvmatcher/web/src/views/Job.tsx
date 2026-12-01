@@ -1,5 +1,5 @@
 /** One job: title, posting and weighted criteria (with AI suggestions), then its CVs and their drafts. */
-import { ArrowDown, ArrowUp, ExternalLink, Eye, FileText, Lightbulb, Loader2, Plus, Save, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, Eye, FileText, Lightbulb, Loader2, Plus, Save, Sparkles, Square, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckRow, ConfirmButton, EmptyState, ErrorText, Field, Loading, Notice, PageHeader, Section, tableBox, tableHead } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ export default function Job({ id }: { id: string }) {
   const reqFile = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState("");
   useEffect(() => { api<JobData>("GET", `/api/jobs/${id}`).then((j) => { setJob(j); setSavedTitle(j.title); }, (e) => setError(errorText(e))); }, [id]);
-  useCrumbs([{ label: "Selected jobs", onClick: () => go("jobs") }, { label: savedTitle || "Selected job" }], [savedTitle]);
+  useCrumbs([{ label: "Selected jobs", onClick: () => go("cvs") }, { label: savedTitle || "Selected job" }], [savedTitle]);
 
   if (error && !job) return <Notice tone="error">{error}</Notice>;
   if (!job) return <Loading />;
@@ -90,7 +90,7 @@ export default function Job({ id }: { id: string }) {
         {job.url && job.url.startsWith("https://") && <> <a href={job.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">Open posting<ExternalLink className="size-3.5" /></a></>}</>}
       action={<>
         <ConfirmButton size="default" confirmText="Remove this job and its results?" onConfirm={async () => {
-          try { await api("DELETE", `/api/jobs/${job.id}`); jobsChanged(); notify("Job removed. Your CVs are kept."); go("jobs"); } catch (err) { notify(errorText(err), true); }
+          try { await api("DELETE", `/api/jobs/${job.id}`); jobsChanged(); notify("Job removed. Your CVs are kept."); go("cvs"); } catch (err) { notify(errorText(err), true); }
         }}><Trash2 />Remove</ConfirmButton>
       </>} />
     <div className="flex flex-col gap-4">
@@ -204,6 +204,9 @@ function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: str
     action={list && list.length > 0 ? <div className="flex flex-wrap gap-2">
       {notChecked > 0 && notChecked < list.length && <Button size="sm" variant="outline" disabled={starting !== ""} onClick={() => void assessAll(true)}><Sparkles />Assess the {notChecked} not checked</Button>}
       <Button size="sm" disabled={starting !== ""} onClick={() => void assessAll(false)}>{starting === "all" ? <Loader2 className="animate-spin" /> : <Sparkles />}Assess all CVs</Button>
+      {work.some((w) => w.kind === "assess" && (w.status === "queued" || w.status === "running")) && <Button size="sm" variant="outline" className="text-destructive" onClick={async () => {
+        try { const x = await api<{ stopped: number }>("POST", `/api/jobs/${jobId}/work/stop-all`); notify(x.stopped ? "Stopped" : "Nothing was running"); await load(); } catch (err) { notify(errorText(err), true); }
+      }}><Square />Stop all</Button>}
     </div> : undefined}>
     <div className="flex flex-col gap-3">
       {viewing && <CvDialog cvId={viewing} onClose={() => setViewing("")} />}
@@ -226,6 +229,9 @@ function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: str
               <Button size="sm" variant="outline" disabled={!!st || starting !== ""} onClick={() => void assess(c)}>
                 {st || starting === c.id ? <Loader2 className="animate-spin" /> : <Sparkles />}
                 {st ? (st.status === "running" ? `Assessing… ${clock(st.seconds)}` : `Waiting (${st.position})`) : c.latest ? "Re-assess" : "Assess"}</Button>
+              {st && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" title="Stop this assessment" onClick={async () => {
+                try { await api("POST", `/api/jobs/${jobId}/work/stop`, { kind: "assess", cvId: c.id }); notify("Stopped"); await load(); } catch (err) { notify(errorText(err), true); }
+              }}><Square />Stop</Button>}
               <Button size="sm" variant="ghost" onClick={() => setViewing(c.id)}><Eye />View CV</Button>
               <Button size="sm" variant="outline" onClick={() => go(`improve/${jobId}/${c.id}`)} title="Keyword check, CV tips and interview preparation"><Lightbulb />Improve</Button>
             </div></TableCell>

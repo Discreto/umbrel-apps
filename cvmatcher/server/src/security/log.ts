@@ -30,6 +30,8 @@ export type SecurityEventName =
   | "review_signed_off"
   | "retention_purge"
   | "job_feed_run"
+  | "job_feed_stopped"
+  | "ai_work_stopped"
   | "job_feed_settings";
 
 const SENSITIVE_KEY = /pass|token|cookie|secret|key|auth|session|code|cv|text|label|name|email|phone|iban|amount|body/i;

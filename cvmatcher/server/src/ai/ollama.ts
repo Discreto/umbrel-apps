@@ -1,7 +1,7 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 import { HttpError } from "../security/http.js";
-import type { AiClient, ToolCall } from "./client.js";
+import { stopped, type AiClient, type ToolCall } from "./client.js";
 
 /** Where Ollama runs when installed from the Umbrel App Store (its container on Umbrel's app network). */
 export const DEFAULT_OLLAMA_URL = "http://ollama_ollama_1:11434";
@@ -62,16 +62,17 @@ function blockedAddress(ip: string): boolean {
   return v === "::" || v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") || v.startsWith("ff");
 }
 
-async function request(url: string, init: { method: string; body?: unknown; timeoutMs: number }): Promise<Response> {
+async function request(url: string, init: { method: string; body?: unknown; timeoutMs: number; stop?: AbortSignal }): Promise<Response> {
   try {
     return await fetch(url, {
       method: init.method,
       headers: init.body === undefined ? {} : { "content-type": "application/json" },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       redirect: "error",
-      signal: AbortSignal.timeout(init.timeoutMs),
+      signal: init.stop ? AbortSignal.any([AbortSignal.timeout(init.timeoutMs), init.stop]) : AbortSignal.timeout(init.timeoutMs),
     });
   } catch (e) {
+    if (init.stop?.aborted) throw stopped();
     if ((e as Error).name === "TimeoutError") throw new HttpError(504, "ai_timeout", "The local model took too long to answer. Try a smaller model.");
     throw new HttpError(503, "ai_unreachable", "Ollama isn't answering: it may be stopped. Open your Umbrel, start the Ollama app, then try again. (Also check the address in Settings → AI.)");
   }
@@ -198,6 +199,7 @@ async function readStream(res: Response): Promise<{ content: string; doneReason:
   } catch (e) {
     await reader.cancel().catch(() => {});
     if (e instanceof HttpError) throw e;
+    if ((e as Error).name === "AbortError") throw stopped();
     if ((e as Error).name === "TimeoutError") throw new HttpError(504, "ai_timeout", "The local model took too long to answer. Try a smaller model or fewer criteria.");
     throw new HttpError(503, "ai_unreachable", "The connection to Ollama broke off while the model was answering.");
   }
@@ -226,6 +228,7 @@ export class OllamaClient implements AiClient {
     const res = await request(`${this.baseUrl}/api/chat`, {
       method: "POST",
       timeoutMs: CHAT_TIMEOUT_MS,
+      stop: call.signal,
       body: {
         model: this.model,
         stream: true,
