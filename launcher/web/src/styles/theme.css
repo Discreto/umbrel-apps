@@ -158,3 +158,14 @@
 /* Privacy mode (the eye button): blurs amounts */
 html.privacy-mode .privacy-sensitive { filter: blur(8px); user-select: none; transition: filter 0.2s ease; }
 html:not(.privacy-mode) .privacy-sensitive { transition: filter 0.2s ease; }
+
+/* Desktop: the page itself never scrolls, only the main area and the side panel (one scrollbar each, never
+   two stacked at the window edge). */
+@media (min-width: 64rem) {
+  html, body, #root { height: 100%; overflow: hidden; }
+  #root > div { height: 100%; }
+}
+
+/* No awkward line breaks: headings balance their lines, paragraphs avoid a lonely last word. */
+h1, h2, h3, h4, [data-slot="card-title"], [data-slot="dialog-title"] { text-wrap: balance; }
+p, li, dd, [data-slot="card-description"], [data-slot="dialog-description"] { text-wrap: pretty; }

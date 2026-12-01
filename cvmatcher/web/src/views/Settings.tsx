@@ -1,4 +1,5 @@
 /** Settings: AI provider, how long CVs are kept, security (same layout as MyFinances) and your data. */
+import { Flag } from "@/components/kit/flag";
 import { Download, KeyRound, LogOut, MonitorSmartphone, Radar, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
@@ -233,7 +234,7 @@ function JobFeedSettings() {
       <FormGrid>
         <Field label="Search words" hint="Comma-separated, up to 5, e.g. backend developer, platform engineer. The job feed can be filtered by each. Without search words, your jobs' titles are used."><Input value={s.keywords} onChange={(e) => setS({ ...s, keywords: e.target.value })} maxLength={300} /></Field>
         <Field label="Countries that interest you" hint="Searched on fantastic.jobs; postings from Arbeitnow and Remotive are kept when their location fits (remote and worldwide always fit). Up to 6.">
-          <SearchSelect multiple options={COUNTRIES.map(([v, l]) => ({ value: v, label: l }))} value={s.countries} onChange={(v) => setS({ ...s, countries: v.slice(0, 6) })}
+          <SearchSelect multiple options={COUNTRIES.map(([v, l]) => ({ value: v, label: l, icon: <Flag code={v} name={l} /> }))} value={s.countries} onChange={(v) => setS({ ...s, countries: v.slice(0, 6) })}
             searchPlaceholder="Find a country…" summary={(v) => (v.length ? COUNTRIES.filter(([c]) => v.includes(c)).map(([, l]) => l).join(", ") : "Pick at least one country")} /></Field>
         <Field label="City or region (optional)" hint={'Searches fantastic.jobs in this place instead of the countries, e.g. Amsterdam or "North Holland, Netherlands".'}><Input value={s.location} onChange={(e) => setS({ ...s, location: e.target.value })} maxLength={100} placeholder="e.g. Amsterdam" /></Field>
         <Field label="AI calls per day (at most)" hint="One call scores one posting against one CV."><Input type="number" min={0} max={200} value={s.dailyBudget} onChange={(e) => setS({ ...s, dailyBudget: Number(e.target.value) })} /></Field>

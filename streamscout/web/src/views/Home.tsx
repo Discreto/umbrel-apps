@@ -1,5 +1,6 @@
 /** Home: today's picks, one movie and one series per subscription in your home country, based on your
  *  tastes. New picks every day. Mark a title as watched, not for you, or ask for more like it. */
+import { Flag } from "@/components/kit/flag";
 import { Check, Clapperboard, Eye, Film, Heart, Loader2, RefreshCw, Sparkles, ThumbsDown, Tv } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { RatingBadges, TmdbCredit, type Ratings } from "@/components/stream";
 import { TastesForm } from "@/components/tastes";
 import { api, safeSrc, TEST_PAGE } from "@/lib/api";
-import { countryName, flag } from "@/lib/countries";
+import { countryName } from "@/lib/countries";
 import { useData } from "@/lib/data";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
@@ -48,7 +49,7 @@ function Picks() {
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
   return <>
-    <PageHeader title="For you today" description={<>{today}. A movie and a series on each of your subscriptions, streaming in {flag(settings.homeCountry)} {countryName(settings.homeCountry)}.</>}
+    <PageHeader title="For you today" description={<>{today}. A movie and a series on each of your subscriptions, streaming in <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle"><Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} />{countryName(settings.homeCountry)}</span>.</>}
       action={<Button variant="outline" onClick={() => go("settings")}><Sparkles />Your tastes</Button>} />
     <div className="flex flex-col gap-4">
       {TEST_PAGE && <Notice>Recommendations need a real TMDB key; demo data has none.</Notice>}
@@ -118,7 +119,7 @@ function NewInCinemas() {
   useEffect(() => { api<{ country: string; movies: CinemaMovie[] }>("api/cinema").then(setData, () => setFailed(true)); }, [settings.homeCountry]);
   if (failed || (data && !data.movies.length)) return null;
   const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  return <Section title={<span className="flex items-center gap-2"><Clapperboard className="size-4" />New in cinemas in {flag(settings.homeCountry)} {countryName(settings.homeCountry)}</span>}
+  return <Section title={<span className="flex items-center gap-2"><Clapperboard className="size-4" />New in cinemas in <Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} />{countryName(settings.homeCountry)}</span>}
     description="Released in cinemas in the last six weeks, newest first (release dates from TMDB; check your local cinema for showtimes).">
     {!data ? <Loading text="Looking up cinema releases…" />
       : <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">{data.movies.map((m) => {

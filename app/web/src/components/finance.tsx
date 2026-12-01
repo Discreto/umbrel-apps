@@ -4,7 +4,8 @@ import { Chart, type ChartConfiguration } from "chart.js/auto";
 import { ChevronRight, TrendingDown, TrendingUp, Minus } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { FLAGS, ICONS } from "@/lib/assets";
+import { ICONS } from "@/lib/assets";
+import { Flag as KitFlag } from "@/components/kit/flag";
 import { useData } from "@/lib/data";
 import { money, pct } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
@@ -15,15 +16,12 @@ export function Icon({ name, size = 18, className }: { name: string; size?: numb
     dangerouslySetInnerHTML={{ __html: ICONS[name] || ICONS["tag"] }} />;
 }
 
-const FLAG_SIZE = { "": "h-3.5", small: "h-3", big: "h-6", huge: "h-10" } as const;
-/** Flags are SVG images, so they also show on Windows (which has no flag emoji). */
+const FLAG_SIZE = { "": "md", small: "sm", big: "lg", huge: "xl" } as const;
+/** The shared kit's flag (SVG images, the same in every app), with the country name from this app's list. */
 export function Flag({ code, size = "" }: { code: string | null | undefined; size?: keyof typeof FLAG_SIZE }) {
   const { countryName } = useData();
   if (!code) return null;
-  const svg = FLAGS[code];
-  if (!svg) return <span className="text-xs font-medium text-muted-foreground">{code}</span>;
-  return <img className={cn("inline-block w-auto shrink-0 rounded-[3px] ring-1 ring-border", FLAG_SIZE[size])} alt={code} title={countryName(code)}
-    src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} />;
+  return <KitFlag code={code} name={countryName(code)} size={FLAG_SIZE[size]} />;
 }
 
 /** A category's icon on a soft square of its colour. */

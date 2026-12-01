@@ -1,4 +1,5 @@
-/** Every ISO 3166-1 alpha-2 country and territory, with English names and flag emoji. */
+import { Flag } from "@/components/kit/flag";
+/** Every ISO 3166-1 alpha-2 country and territory, with English names; flags come from the shared kit. */
 import type { Option } from "@/components/kit/multi-select";
 
 export const COUNTRIES = (
@@ -13,9 +14,8 @@ export const COUNTRIES = (
 
 const names = (() => { try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch { return null; } })();
 export const countryName = (c: string) => { try { return names?.of(c) || c; } catch { return c; } };
-export const flag = (c: string) => (/^[A-Z]{2}$/.test(c) ? String.fromCodePoint(...[...c].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65)) : "");
 export const countryOptions = (codes: string[] = COUNTRIES): Option[] => codes
-  .map((c) => ({ value: c, label: countryName(c), icon: <span aria-hidden>{flag(c)}</span>, hint: c }))
+  .map((c) => ({ value: c, label: countryName(c), icon: <Flag code={c} name={countryName(c)} /> }))
   .sort((a, b) => a.label.localeCompare(b.label, "en", { sensitivity: "base" }));
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

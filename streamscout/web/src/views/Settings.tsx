@@ -13,7 +13,7 @@ import { TmdbCredit } from "@/components/stream";
 import { TastesForm } from "@/components/tastes";
 import { api, ApiError, safeSrc, TEST_PAGE } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { COUNTRIES, countryName, countryOptions, flag, fmtDate } from "@/lib/countries";
+import { COUNTRIES, countryName, countryOptions, fmtDate } from "@/lib/countries";
 import { useData } from "@/lib/data";
 import { notify } from "@/lib/toast";
 import { PublicAddressSettings } from "@/components/public-address";
@@ -86,7 +86,7 @@ function Preferences() {
     <Section title="Where you are" description="Your home country is checked first; everything else is a VPN hop away." contentClassName="flex flex-col gap-4">
       <FormGrid className="lg:grid-cols-2">
         <Field label="Home country"><NativeSelect value={home} onChange={(e) => setHome(e.target.value)}>
-          {countries.map((c) => <NativeSelectOption key={c} value={c}>{flag(c)} {countryName(c)}</NativeSelectOption>)}</NativeSelect></Field>
+          {countries.map((c) => <NativeSelectOption key={c} value={c}>{countryName(c)}</NativeSelectOption>)}</NativeSelect></Field>
         <Field label="My VPN" hint={vpnInfo}><NativeSelect value={vpnId} onChange={(e) => setVpnId(e.target.value)}>
           {vpns.vpns.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.name}{x.all ? " · all countries" : ` · ${x.countries.length} countries`}</NativeSelectOption>)}
           {vpns.special.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.name}</NativeSelectOption>)}</NativeSelect></Field>

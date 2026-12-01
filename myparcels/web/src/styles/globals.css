@@ -7,7 +7,3 @@
 /* On a computer-sized screen only the content area scrolls: the page itself never does, so there is one
    scrollbar and the menu stays still. The shell fills the window even where "svh" comes out shorter than
    the visible window (some browsers, zoom levels and touch laptops). */
-@media (min-width: 64rem) {
-  html, body, #root { height: 100%; overflow: hidden; }
-  #root > div { height: 100%; }
-}

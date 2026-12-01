@@ -2,7 +2,7 @@
  *  The app frame: icon rail on a computer (logo, main screens, then What's new, Appearance, Settings
  *  and Sign out at the bottom), an optional sidebar next to it, a sticky breadcrumb bar on top of the
  *  content, and on a phone a top bar plus a tab bar at the bottom. */
-import { LogOut, Monitor, Moon, PanelLeft, Settings as SettingsIcon, Sun, X, type LucideIcon } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, LogOut, Monitor, Moon, PanelLeft, Settings as SettingsIcon, Sun, X, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { APP } from "@/app.config";
 import { Button } from "@/components/ui/button";
@@ -108,9 +108,13 @@ export function AppShell({ nav, view, go, crumbs, titles, activeNav, onSignOut, 
       </aside>
 
       {/* desktop: sidebar */}
-      {sidebar && <div className={cn("hidden shrink-0 overflow-y-auto transition-[width] duration-300 lg:block", open ? "w-[300px] border-r xl:w-[320px]" : "w-0 overflow-hidden")} inert={!open}>
+      {sidebar && <div className={cn("relative hidden shrink-0 overflow-y-auto transition-[width] duration-300 lg:block", open ? "w-[300px] border-r xl:w-[320px]" : "w-0 overflow-hidden")} inert={!open}>
+        <Button variant="ghost" size="icon" className="absolute top-4 right-2 z-10 size-8 text-muted-foreground" title={`Hide ${sidebar.label.toLowerCase()}`} aria-label={`Hide ${sidebar.label.toLowerCase()}`} onClick={toggleSidebar}><ChevronsLeft /></Button>
         <div className="px-4 py-5">{sidebar.render(() => {})}</div>
       </div>}
+      {/* the hidden panel leaves a thin handle to bring it back */}
+      {sidebar && !open && <button type="button" className="panel-handle hidden w-6 shrink-0 items-start justify-center border-r pt-5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex"
+        title={`Show ${sidebar.label.toLowerCase()}`} aria-label={`Show ${sidebar.label.toLowerCase()}`} onClick={toggleSidebar}><ChevronsRight className="size-4" /></button>}
 
       {/* phone: top bar */}
       <header className="relative flex items-center justify-between p-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:hidden">
@@ -134,7 +138,6 @@ export function AppShell({ nav, view, go, crumbs, titles, activeNav, onSignOut, 
       <main id="main" className={cn("view w-full grow px-3 lg:overflow-y-auto lg:px-10 lg:pb-10", nav.length > 1 ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]" : "pb-[calc(2rem+env(safe-area-inset-bottom))]")}>
         <div className="sticky top-0 z-10 -mx-10 mb-6 hidden items-center justify-between gap-2 border-b bg-background px-10 py-4 lg:flex">
           <div className="flex min-w-0 items-center gap-2">
-            {sidebar && <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={`Show or hide ${sidebar.label.toLowerCase()}`} title={`Show or hide ${sidebar.label.toLowerCase()}`} onClick={toggleSidebar}><PanelLeft /></Button>}
             <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
               <a href={`#${home}`} onClick={nav$(home)} className="shrink-0 text-muted-foreground hover:text-foreground">{titles[home] ?? "Home"}</a>
               {trail.map((c, i) => <span key={i} className="flex min-w-0 items-center gap-2"><span className="text-subdued">/</span>

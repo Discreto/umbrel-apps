@@ -1,7 +1,8 @@
 /** "Your setup" sidebar (next to the rail, like MyFinances' accounts sidebar): home country, VPN and
  *  the services you pay for, each one tap away from Settings. Opens as a drawer on a phone. */
+import { Flag } from "@/components/kit/flag";
 import { ChevronRight, Settings2 } from "lucide-react";
-import { countryName, flag } from "@/lib/countries";
+import { countryName } from "@/lib/countries";
 import { useData } from "@/lib/data";
 import { useNav } from "@/lib/router";
 import { initials } from "./stream";
@@ -19,7 +20,7 @@ export function SetupSidebar({ onNavigate }: { onNavigate?: () => void }) {
   return <div className="setup-sidebar flex flex-col gap-4">
     <div className="px-1">
       <div className="text-sm text-muted-foreground">Home country</div>
-      <div className="text-2xl font-medium">{flag(settings.homeCountry)} {countryName(settings.homeCountry)}</div>
+      <div className="flex items-center gap-2 text-2xl font-medium"><Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} size="lg" />{countryName(settings.homeCountry)}</div>
     </div>
     <button onClick={open} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground"><Settings2 className="size-4" />Change your setup</button>
     <div className="flex flex-col gap-3">

@@ -1,8 +1,9 @@
 /** StreamScout building blocks on top of the shared kit: provider logos, country cells, TMDB credit. */
+import { Flag } from "@/components/kit/flag";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { safeHref, safeSrc } from "@/lib/api";
-import { countryName, flag } from "@/lib/countries";
+import { countryName } from "@/lib/countries";
 import { cn } from "@/lib/utils";
 
 export interface Provider { name: string; logo: string | null; link?: string | null; type: string; mine: boolean; english?: { audio: boolean; subs: boolean } | null }
@@ -25,7 +26,7 @@ function Logo({ p }: { p: Provider }) {
 export const Providers = ({ list }: { list: Provider[] }) => <div className="flex flex-col gap-2">{list.map((p) =>
   <div key={p.name + p.type} className="flex flex-wrap items-center gap-2"><Logo p={p} /><EnglishBadges english={p.english} /></div>)}</div>;
 
-export const Country = ({ cc }: { cc: string }) => <span className="inline-flex items-center gap-2 whitespace-nowrap"><span aria-hidden>{flag(cc)}</span>{countryName(cc)}<span className="text-xs text-muted-foreground">{cc}</span></span>;
+export const Country = ({ cc }: { cc: string }) => <span className="inline-flex items-center gap-2 whitespace-nowrap"><Flag code={cc} name={countryName(cc)} />{countryName(cc)}</span>;
 
 export const TmdbCredit = () => <p className="mt-8 text-center text-xs text-muted-foreground">
   This product uses the <a className="underline-offset-4 hover:underline" href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">TMDB</a> API but is not endorsed or certified by TMDB.

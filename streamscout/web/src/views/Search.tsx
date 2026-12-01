@@ -1,5 +1,6 @@
 /** Search: find a series or movie, then every season, home country first, otherwise every country that
  *  streams it, and whether your VPN goes there. Filters sit right above the table. */
+import { Flag } from "@/components/kit/flag";
 import { ChevronRight, Clapperboard, KeyRound, Loader2, Search as SearchIcon, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CheckRow, EmptyState, ErrorText, Field, Loading, Notice, PageHeader, Section, tableBox, tableHead } from "@/components/kit/blocks";
@@ -12,7 +13,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Country, Providers, RatingBadges, TmdbCredit, type Provider, type Ratings } from "@/components/stream";
 import { api, safeSrc, TEST_PAGE } from "@/lib/api";
-import { countryName, dateLabel, flag } from "@/lib/countries";
+import { countryName, dateLabel } from "@/lib/countries";
 import { useData } from "@/lib/data";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -138,7 +139,7 @@ function ReportView({ report: r }: { report: Report }) {
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><Badge variant="secondary">{r.type === "movie" ? "Movie" : "Series"}</Badge>{r.status}{r.nextEpisode && <> · Next: season {r.nextEpisode.season}, {dateLabel(r.nextEpisode.date)}</>}</div>
         {r.cinema && <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge className={r.cinema.status === "now" ? "bg-positive/10 text-positive" : "bg-primary/10 text-primary"}><Clapperboard />{r.cinema.status === "now" ? "In cinemas" : "Coming to cinemas"}</Badge>
-          <span className="text-muted-foreground">{flag(r.cinema.country)} {countryName(r.cinema.country)}, {r.cinema.status === "now" ? "since" : "from"} {dateLabel(r.cinema.date)} (release date from TMDB; check your local cinema for showtimes)</span>
+          <span className="text-muted-foreground"><Flag code={r.cinema.country} name={countryName(r.cinema.country)} className="mr-1.5 align-[-2px]" />{countryName(r.cinema.country)}, {r.cinema.status === "now" ? "since" : "from"} {dateLabel(r.cinema.date)} (release date from TMDB; check your local cinema for showtimes)</span>
         </div>}
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <RatingBadges ratings={r.ratings} />
@@ -149,7 +150,7 @@ function ReportView({ report: r }: { report: Report }) {
     </CardContent></Card>
     {r.warning && <Notice tone="warn">{r.warning}</Notice>}
     {r.extraWarnings && r.extraWarnings.length > 0 && <Notice tone="warn">{r.extraWarnings.join(" ")}</Notice>}
-    <Section title="Where to watch" description={<>Seasons {flag(r.homeCountry)} {countryName(r.homeCountry)} streams show only that. For the others: the countries {vpn ? vpn.name : "a VPN"} can take you to. Your subscriptions are outlined and listed first.</>}>
+    <Section title="Where to watch" description={<>Seasons <Flag code={r.homeCountry} name={countryName(r.homeCountry)} className="mx-0.5 align-[-2px]" /> {countryName(r.homeCountry)} streams show only that. For the others: the countries {vpn ? vpn.name : "a VPN"} can take you to. Your subscriptions are outlined and listed first.</>}>
       <div className="mb-4 flex flex-wrap items-end gap-4">
         <div className="grid flex-1 gap-4 sm:grid-cols-2">
           <Field label="My VPN"><NativeSelect value={settings.vpnProvider} onChange={async (e) => {
@@ -162,7 +163,7 @@ function ReportView({ report: r }: { report: Report }) {
           <Field label="Countries"><NativeSelect value={cc} onChange={(e) => setCountries(e.target.value)}>
             {vpn && <NativeSelectOption value="vpn">Every country {vpn.name} reaches</NativeSelectOption>}
             <NativeSelectOption value="all">All countries{vpn ? ", also without the VPN" : ""}</NativeSelectOption>
-            {choices.map((c) => <NativeSelectOption key={c} value={c}>{flag(c)} {countryName(c)}{vpn && !reach(c) ? ` (not on ${vpn.name})` : ""}</NativeSelectOption>)}
+            {choices.map((c) => <NativeSelectOption key={c} value={c}>{countryName(c)}{vpn && !reach(c) ? ` (not on ${vpn.name})` : ""}</NativeSelectOption>)}
           </NativeSelect></Field>
         </div>
         <CheckRow label="Only my subscriptions" className="pb-2"><Checkbox checked={onlyMine} onCheckedChange={(v) => setOnlyMine(v === true)} /></CheckRow>
