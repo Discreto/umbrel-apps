@@ -1,0 +1,65 @@
+import fs from "node:fs";
+import path from "node:path";
+import express, { type Express } from "express";
+import type { DB } from "./db.js";
+import { authRouter, loadSession, requireSession } from "./security/auth.js";
+import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
+import { publicAddressRedirect } from "./security/public-address.js";
+import { flightsRouter } from "./routes/flights.js";
+import type { FlightFetch } from "./flights/aerodatabox.js";
+import type { NotifyFetch } from "./flights/notify.js";
+import { settingsRouter } from "./routes/settings.js";
+
+export interface AppOptions {
+  db: DB;
+  settingsKey: Buffer;
+  trustProxy: number;
+  webDir?: string;
+  /** Outbound transports (tests pass fakes). */
+  flightFetch?: FlightFetch;
+  notifyFetch?: NotifyFetch;
+}
+
+/**
+ * Middleware order (same as My Finances):
+ * requestId → securityHeaders → csrfGuard → requireSession → bodyLimit → routes → errorHandler
+ */
+export function createApp(opts: AppOptions): Express {
+  const app = express();
+  const getDb = () => opts.db;
+  app.set("trust proxy", opts.trustProxy);
+  app.set("etag", false);
+
+  app.use(requestId);
+  app.use(securityHeaders);
+  // opened through Umbrel's local link while a public address (tunnel) is set: go there [see public-address.ts]
+  app.use(publicAddressRedirect(getDb));
+  app.use(csrfGuard(getDb));
+  app.use(loadSession(getDb));
+  app.use(requireSession(getDb));
+  app.use(bodyLimit);
+
+  // Minimal health: no version, no paths [U-14].
+  app.get("/health", (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.use("/api/auth", authRouter(getDb));
+  app.use("/api", flightsRouter(getDb, opts.settingsKey, opts.flightFetch, opts.notifyFetch));
+  app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.notifyFetch));
+  app.use("/api", () => {
+    throw notFound();
+  });
+
+  if (opts.webDir && fs.existsSync(path.join(opts.webDir, "index.html"))) {
+    const indexHtml = path.join(opts.webDir, "index.html");
+    app.use(express.static(opts.webDir, { index: false, dotfiles: "ignore", fallthrough: true, maxAge: "1h" }));
+    app.get(/^\/(?!api\/).*/, (_req, res) => {
+      res.setHeader("Cache-Control", "no-cache");
+      res.sendFile(indexHtml);
+    });
+  }
+
+  app.use(errorHandler);
+  return app;
+}

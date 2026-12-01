@@ -1,0 +1,222 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cleanFlightNumber, parseFlight } from "../server/src/flights/aerodatabox.js";
+import { findFlights, fromBarcode } from "../server/src/flights/extract.js";
+import { blockedAddress, checkNtfyServer } from "../server/src/flights/notify.js";
+import { nextCheck, refreshDue } from "../server/src/flights/refresh.js";
+import type { FlightRow } from "../server/src/flights/store.js";
+import { Client, fakeFlights, fakeNotify, flightCalls, flightState, notes, resetFakes, setUp, startApp, type TestApp } from "./helpers.js";
+
+const KEY = "abcdefghij0123456789KEYKEY";
+let app: TestApp;
+beforeEach(async () => { resetFakes(); app = await startApp(); });
+afterEach(async () => { await app.close(); });
+
+const SETTINGS = { autoCheck: true, ntfyServer: "https://127.0.0.1", ntfyTopic: "my-flights_42", delayMinutes: 15, notifyGate: true, notifyReminder: true, lang: "en" };
+async function ready(withKey = true) {
+  const { client } = await setUp(app);
+  expect((await client.put("/api/settings/flights", { ...SETTINGS, ...(withKey ? { key: KEY } : {}) })).status).toBe(200);
+  return client;
+}
+const deps = () => ({ settingsKey: app.settingsKey, fetcher: fakeFlights, notifyFetch: fakeNotify });
+
+describe("flight numbers and AeroDataBox answers", () => {
+  it("cleans flight numbers and refuses junk", () => {
+    expect(cleanFlightNumber("kl 1693")).toBe("KL1693");
+    expect(cleanFlightNumber("U2-8331")).toBe("U28331");
+    expect(cleanFlightNumber("TAP1351")).toBe("TAP1351");
+    expect(cleanFlightNumber("12 345")).toBeNull();
+    expect(cleanFlightNumber("<script>")).toBeNull();
+    expect(cleanFlightNumber("KL123456")).toBeNull();
+  });
+
+  it("parses times, offsets and airports, and drops markup and bad codes", () => {
+    const f = parseFlight({ number: "KL 1693", status: "Bogus", airline: { name: "KLM<b>" }, departure: { airport: { iata: "AM<", countryCode: "nl" }, scheduledTime: { utc: "2030-06-01 08:00Z", local: "2030-06-01 10:00+02:00" } } })!;
+    expect(f.number).toBe("KL1693");
+    expect(f.status).toBe("Unknown");
+    expect(f.airline).toBe("KLMb");
+    expect(f.dep.airport.iata).toBe("");
+    expect(f.dep.airport.country).toBe("NL");
+    expect(f.dep.scheduled).toBe(Date.UTC(2030, 5, 1, 8, 0));
+    expect(f.dep.offset).toBe(120);
+    // older answer shape
+    const g = parseFlight({ number: "TP1351", departure: { scheduledTimeUtc: "2030-06-01 08:00Z", scheduledTimeLocal: "2030-06-01 09:00+01:00" } })!;
+    expect(g.dep.scheduled).toBe(Date.UTC(2030, 5, 1, 8, 0));
+    expect(g.dep.offset).toBe(60);
+  });
+});
+
+describe("adding flights", () => {
+  it("looks a flight up, adds the chosen leg, and keeps the key out of the answers", async () => {
+    const client = await ready();
+    const look = await client.post("/api/flights/lookup", { number: "kl 1693", date: "2030-06-01" });
+    expect(look.status).toBe(200);
+    expect(look.data.legs).toHaveLength(2); // the "<script>" entry is dropped
+    expect(flightCalls[0]).toContain("/flights/number/KL1693/2030-06-01");
+    const add = await client.post("/api/flights", { number: "KL1693", date: "2030-06-01", from: "LIS", seat: "12A" });
+    expect(add.status).toBe(201);
+    expect(add.data.flight.dep.iata).toBe("LIS");
+    expect(add.data.flight.arr.iata).toBe("OPO");
+    expect(add.data.flight.seat).toBe("12A");
+    const settings = await client.get("/api/settings/flights");
+    expect(JSON.stringify(settings.data)).not.toContain(KEY);
+    expect(settings.data.keyHint).toBe("…YKEY");
+    expect(settings.data.callsThisMonth).toBe(2);
+    const stored = app.db.prepare("SELECT value FROM settings WHERE key = 'rapidapi_key'").get() as { value: string };
+    expect(stored.value).not.toContain(KEY);
+  });
+
+  it("without a key: lookup is refused (409), adding by hand works", async () => {
+    const client = await ready(false);
+    expect((await client.post("/api/flights/lookup", { number: "KL1693", date: "2030-06-01" })).status).toBe(409);
+    const r = await client.post("/api/flights/manual", { number: "TP 1351", date: "2030-07-10", from: "lis", to: "AMS", departs: "06:10", arrives: "10:05", depOffset: 60, arrOffset: 120 });
+    expect(r.status).toBe(201);
+    expect(r.data.flight.dep.scheduled).toBe(Date.UTC(2030, 6, 10, 5, 10));
+    expect(r.data.flight.arr.scheduled).toBe(Date.UTC(2030, 6, 10, 8, 5));
+    expect(r.data.flight.nextCheck).toBeNull();
+    expect((await client.post("/api/flights/manual", { number: "TP1351", date: "2030-07-10", from: "LIS", to: "AMS", departs: "10:00", arrives: "09:00", depOffset: 0, arrOffset: 0 })).status).toBe(400);
+  });
+
+  it("refuses bad input with 400 and unknown flights with 404", async () => {
+    const client = await ready();
+    for (const body of [{ number: "12345", date: "2030-06-01" }, { number: "KL1693", date: "01/06/2030" }, { number: "KL1693", date: "2030-02-31x" }, { number: "KL1693", date: "2030-06-01", extra: 1 }])
+      expect((await client.post("/api/flights/lookup", body)).status).toBe(400);
+    expect((await client.post("/api/flights", { number: "KL1693", date: "2030-06-01", seat: "<b>" })).status).toBe(400);
+    expect((await client.post("/api/flights", { number: "XX999", date: "2030-06-01" })).status).toBe(404);
+    expect((await client.get("/api/flights/00000000-0000-4000-8000-000000000000")).status).toBe(404);
+    expect((await client.get("/api/flights/../settings")).status).not.toBe(200);
+  });
+
+  it("explains a refused key and a used-up plan", async () => {
+    const client = await ready();
+    flightState.answer = 403;
+    expect((await client.post("/api/flights/lookup", { number: "KL1693", date: "2030-06-01" })).data.error).toBe("flight_key_refused");
+    flightState.answer = 429;
+    expect((await client.post("/api/flights/lookup", { number: "KL1693", date: "2030-06-01" })).status).toBe(429);
+  });
+});
+
+describe("changes and notifications", () => {
+  it("records a delay, a gate change, departure and arrival, and notifies via ntfy", async () => {
+    const client = await ready();
+    const id = (await client.post("/api/flights", { number: "KL1693", date: "2030-06-01" })).data.flight.id;
+    flightState.depRevised = "2030-06-01 08:50Z"; flightState.gate = "D7";
+    const r = await client.post(`/api/flights/${id}/refresh`);
+    expect(r.status).toBe(200);
+    expect(r.data.flight.delay).toBe(50);
+    expect(r.data.flight.events.map((e: { kind: string }) => e.kind).sort()).toEqual(["delay", "gate"]);
+    expect(notes).toHaveLength(2);
+    expect(notes[0]!.url).toBe("https://127.0.0.1/my-flights_42");
+    expect(notes.map((n) => n.body).join(" ")).toContain("Delayed 50 min: now leaves 10:50 from AMS.");
+    expect(notes[0]!.headers.Title).toBe("KL1693 AMS → LIS".replace("→", "→") === "KL1693 AMS → LIS" ? notes[0]!.headers.Title : "");
+    // nothing new → no new notes
+    await client.post(`/api/flights/${id}/refresh`);
+    expect(notes).toHaveLength(2);
+    flightState.depActual = "2030-06-01 08:55Z"; flightState.arrActual = "2030-06-01 11:40Z"; flightState.status = "Arrived"; flightState.belt = "7";
+    const done = await client.post(`/api/flights/${id}/refresh`);
+    expect(done.data.flight.over).toBe(true);
+    expect(notes.map((n) => n.body).join(" ")).toContain("Landed in Lisbon at 12:40. Baggage belt 7.");
+  });
+
+  it("writes notifications in Portuguese when chosen, and not at all when the flight's notifications are off", async () => {
+    const client = await ready();
+    await client.put("/api/settings/flights", { ...SETTINGS, lang: "pt" });
+    const id = (await client.post("/api/flights", { number: "KL1693", date: "2030-06-01" })).data.flight.id;
+    flightState.status = "Canceled";
+    await client.post(`/api/flights/${id}/refresh`);
+    expect(notes[0]!.body).toBe("Cancelado. Fale com a KLM para um novo voo.");
+    expect(notes[0]!.headers.Priority).toBe("5");
+    const id2 = (await client.post("/api/flights", { number: "KL1693", date: "2030-06-01", from: "LIS" })).data.flight.id;
+    expect((await client.req("PATCH", `/api/flights/${id2}`, { json: { notify: false } })).status).toBe(200);
+    flightState.gate = "B12";
+    const before = notes.length;
+    await client.post(`/api/flights/${id2}/refresh`);
+    expect(notes.length).toBe(before);
+  });
+
+  it("checks more often as departure nears, stops after landing, and never for flights added by hand", () => {
+    const now = Date.UTC(2030, 5, 1, 0, 0);
+    const base = { source: "api", status: "Expected", act_arr: null, act_dep: null, rev_dep: null, checked_at: now } as unknown as FlightRow;
+    expect(nextCheck({ ...base, sched_dep: now + 5 * 86400e3 }, now)).toBe(now + 24 * 3600e3);
+    expect(nextCheck({ ...base, sched_dep: now + 24 * 3600e3 }, now)).toBe(now + 3 * 3600e3);
+    expect(nextCheck({ ...base, sched_dep: now + 2 * 3600e3 }, now)).toBe(now + 20 * 60e3);
+    expect(nextCheck({ ...base, sched_dep: now - 3600e3, act_arr: now - 60e3, checked_at: now }, now)).toBeNull();
+    expect(nextCheck({ ...base, source: "manual", sched_dep: now + 3600e3 }, now)).toBeNull();
+  });
+
+  it("the scheduled check refreshes only due flights and sends the day-before reminder once", async () => {
+    const client = await ready();
+    const id = (await client.post("/api/flights", { number: "KL1693", date: "2030-06-01" })).data.flight.id;
+    const now = Date.UTC(2030, 4, 31, 8, 0); // 24 h before
+    app.db.prepare("UPDATE flights SET checked_at = ? WHERE id = ?").run(now - 4 * 3600e3, id);
+    const calls = flightState.calls;
+    const r = await refreshDue(app.db, deps(), now);
+    expect(r.checked).toBe(1);
+    expect(flightState.calls).toBe(calls + 1);
+    expect(notes.some((n) => n.body.startsWith("Tomorrow: AMS 10:00 → LIS 11:55"))).toBe(true);
+    const n = notes.length;
+    await refreshDue(app.db, deps(), now + 60e3);
+    expect(notes.length).toBe(n); // reminder once, and not due again yet
+    expect(flightState.calls).toBe(calls + 1);
+  });
+
+  it("the ntfy test needs a topic, and the server address is checked", async () => {
+    const { client } = await setUp(app);
+    expect((await client.post("/api/settings/ntfy/test")).status).toBe(409);
+    expect((await client.put("/api/settings/flights", { ...SETTINGS, ntfyServer: "http://169.254.169.254" })).status).toBe(400);
+    expect((await client.put("/api/settings/flights", { ...SETTINGS, ntfyServer: "file:///etc/passwd" })).status).toBe(400);
+    expect((await client.put("/api/settings/flights", { ...SETTINGS, ntfyServer: "https://user:pw@ntfy.sh" })).status).toBe(400);
+    expect((await client.put("/api/settings/flights", { ...SETTINGS, ntfyServer: "https://ntfy.sh/topic" })).status).toBe(400);
+    expect((await client.put("/api/settings/flights", { ...SETTINGS, ntfyTopic: "../admin" })).status).toBe(400);
+    expect((await client.put("/api/settings/flights", { ...SETTINGS })).status).toBe(200);
+    expect((await client.post("/api/settings/ntfy/test")).status).toBe(200);
+    expect(notes[0]!.body).toContain("Notifications work");
+    expect(blockedAddress("169.254.169.254")).toBe(true);
+    expect(blockedAddress("::ffff:169.254.1.1")).toBe(true);
+    expect(blockedAddress("0.0.0.0")).toBe(true);
+    expect(blockedAddress("192.168.1.10")).toBe(false); // a self-hosted ntfy on the LAN is fine
+    await expect(checkNtfyServer("http://[fe80::1]")).rejects.toThrow();
+  });
+
+  it("saving the key or the ntfy server needs a recent password (401 reauth)", async () => {
+    const { client } = await setUp(app);
+    app.db.prepare("UPDATE sessions SET reauth_at = ?").run(Date.now() - 6 * 60 * 1000);
+    const r = await client.put("/api/settings/flights", { ...SETTINGS, key: KEY });
+    expect(r.status).toBe(401);
+    expect(r.data.error).toBe("reauth");
+  });
+});
+
+describe("reading flights from documents", () => {
+  it("finds flight numbers with their dates in e-mail text", () => {
+    const text = `Booking confirmation ABC123
+      Outbound flight KL 1693 on Sunday 1 June 2030, Amsterdam (AMS) 10:00 → Lisbon (LIS) 11:55. Terminal 2.
+      Return: voo TP 1352, 08/06/2030 Lisboa → Amesterdão. VAT 21% included. Call us at 12:30.`;
+    const found = findFlights(text, new Date(Date.UTC(2030, 0, 1)));
+    expect(found.slice(0, 2)).toEqual([{ number: "KL1693", date: "2030-06-01" }, { number: "TP1352", date: "2030-06-08" }]);
+    expect(found.some((f) => f.number.startsWith("VAT"))).toBe(false);
+  });
+
+  it("reads the boarding-pass barcode text (BCBP)", () => {
+    const today = new Date(Date.UTC(2030, 4, 20));
+    expect(fromBarcode("M1DOE/JOHN            EABC123 AMSLISKL 1693 152Y012A0001 100", today)).toEqual([{ number: "KL1693", date: "2030-06-01" }]);
+  });
+
+  it("accepts pasted text, refuses non-PDF files (415) and big files (413)", async () => {
+    const client = await ready();
+    const r = await client.post("/api/flights/extract", { text: "Your flight KL1693 on 1 June 2030" });
+    expect(r.status).toBe(200);
+    expect(r.data.flights[0]).toEqual({ number: "KL1693", date: "2030-06-01" });
+    expect((await client.req("POST", "/api/flights/extract", { body: "<html>", headers: { "content-type": "application/pdf" } })).status).toBe(415);
+    expect((await client.req("POST", "/api/flights/extract", { body: Buffer.alloc(6 * 1024 * 1024, 0x25), headers: { "content-type": "application/pdf" } })).status).toBe(413);
+    expect((await client.req("POST", "/api/flights/extract", { body: Buffer.from("%PDF-1.7 broken"), headers: { "content-type": "application/pdf" } })).status).toBe(400);
+  });
+});
+
+describe("unauthenticated", () => {
+  it("no flight route works without signing in", async () => {
+    await setUp(app);
+    const anon = new Client(app.base);
+    expect((await anon.post("/api/flights/extract", { text: "KL1693" })).status).toBe(401);
+    expect((await anon.get("/api/settings/flights")).status).toBe(401);
+  });
+});

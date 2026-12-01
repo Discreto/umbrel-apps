@@ -1,0 +1,160 @@
+import { DatabaseSync } from "node:sqlite";
+import path from "node:path";
+
+export type DB = DatabaseSync;
+
+// Ordered, append-only list. Never edit a released migration; add a new one.
+// Each runs once in its own transaction, so a crash mid-migration rolls back
+// and the next start retries. Users who skip versions just run every pending one.
+const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
+  {
+    version: 1,
+    sql: `
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        display_name TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        failed_in_row INTEGER NOT NULL DEFAULT 0,
+        locked INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        password_changed_at INTEGER NOT NULL
+      );
+      CREATE TABLE sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL,
+        last_seen_at INTEGER NOT NULL,
+        reauth_at INTEGER NOT NULL,
+        ip TEXT NOT NULL,
+        user_agent TEXT NOT NULL
+      );
+      CREATE TABLE recovery_codes (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        code_hash TEXT NOT NULL,
+        used_at INTEGER
+      );
+      CREATE TABLE login_throttle (
+        key TEXT PRIMARY KEY,
+        failures INTEGER NOT NULL,
+        blocked_until INTEGER NOT NULL
+      );
+      CREATE TABLE settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        encrypted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE security_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts INTEGER NOT NULL,
+        event TEXT NOT NULL,
+        ip TEXT NOT NULL,
+        request_id TEXT NOT NULL,
+        user_id TEXT,
+        detail TEXT NOT NULL
+      );
+      CREATE INDEX security_events_ts ON security_events(ts);
+      CREATE TABLE flights (
+        id TEXT PRIMARY KEY,
+        number TEXT NOT NULL,
+        flight_date TEXT NOT NULL,
+        airline TEXT NOT NULL DEFAULT '',
+        airline_iata TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'Unknown',
+        dep_iata TEXT NOT NULL DEFAULT '', dep_name TEXT NOT NULL DEFAULT '', dep_city TEXT NOT NULL DEFAULT '', dep_country TEXT NOT NULL DEFAULT '',
+        dep_lat REAL, dep_lon REAL, dep_offset INTEGER,
+        arr_iata TEXT NOT NULL DEFAULT '', arr_name TEXT NOT NULL DEFAULT '', arr_city TEXT NOT NULL DEFAULT '', arr_country TEXT NOT NULL DEFAULT '',
+        arr_lat REAL, arr_lon REAL, arr_offset INTEGER,
+        sched_dep INTEGER, rev_dep INTEGER, act_dep INTEGER,
+        sched_arr INTEGER, rev_arr INTEGER, act_arr INTEGER,
+        dep_terminal TEXT NOT NULL DEFAULT '', dep_gate TEXT NOT NULL DEFAULT '', dep_checkin TEXT NOT NULL DEFAULT '',
+        arr_terminal TEXT NOT NULL DEFAULT '', arr_gate TEXT NOT NULL DEFAULT '', baggage TEXT NOT NULL DEFAULT '',
+        aircraft TEXT NOT NULL DEFAULT '', distance_km INTEGER,
+        seat TEXT NOT NULL DEFAULT '', booking_ref TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+        notify INTEGER NOT NULL DEFAULT 1,
+        source TEXT NOT NULL DEFAULT 'api',
+        last_error TEXT NOT NULL DEFAULT '',
+        checked_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX flights_dep ON flights(sched_dep);
+      CREATE TABLE flight_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        flight_id TEXT NOT NULL REFERENCES flights(id) ON DELETE CASCADE,
+        at INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        detail TEXT NOT NULL,
+        notified INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX flight_events_flight ON flight_events(flight_id, at);
+    `,
+  },
+];
+
+export function openDatabase(dataDir: string): DB {
+  const db = new DatabaseSync(path.join(dataDir, "myflights.sqlite"));
+  db.exec("PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA synchronous = NORMAL;");
+  db.exec("PRAGMA foreign_keys = ON;");
+  db.exec("PRAGMA busy_timeout = 5000;");
+  migrate(db);
+  return db;
+}
+
+export function migrate(db: DB): void {
+  db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);");
+  const applied = new Set(
+    (db.prepare("SELECT version FROM schema_migrations").all() as { version: number }[]).map((r) => r.version),
+  );
+  for (const m of MIGRATIONS) {
+    if (applied.has(m.version)) continue;
+    // A table rebuild must not cascade-delete child rows: foreign keys are off while it runs (SQLite
+    // can't switch them inside a transaction), and the result is checked before it commits.
+    if (m.rebuild) db.exec("PRAGMA foreign_keys = OFF;");
+    try {
+      tx(db, () => {
+        db.exec(m.sql);
+        if (m.rebuild && db.prepare("PRAGMA foreign_key_check").all().length) throw new Error(`migration ${m.version} left broken references`);
+        db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(m.version, Date.now());
+      });
+    } finally {
+      if (m.rebuild) db.exec("PRAGMA foreign_keys = ON;");
+    }
+  }
+}
+
+/** Run fn inside a transaction; roll back on any error. */
+export function tx<T>(db: DB, fn: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const out = fn();
+    db.exec("COMMIT");
+    return out;
+  } catch (err) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      // Transaction already closed; the original error is what matters.
+    }
+    throw err;
+  }
+}
+
+export function getSetting(db: DB, key: string): { value: string; encrypted: boolean } | undefined {
+  const row = db.prepare("SELECT value, encrypted FROM settings WHERE key = ?").get(key) as
+    | { value: string; encrypted: number }
+    | undefined;
+  return row ? { value: row.value, encrypted: row.encrypted === 1 } : undefined;
+}
+
+export function setSetting(db: DB, key: string, value: string, encrypted = false): void {
+  db.prepare(
+    "INSERT INTO settings (key, value, encrypted) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, encrypted = excluded.encrypted",
+  ).run(key, value, encrypted ? 1 : 0);
+}
+
+export function deleteSetting(db: DB, key: string): void {
+  db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+}
