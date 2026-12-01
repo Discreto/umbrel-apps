@@ -1,0 +1,14 @@
+node_modules/
+server/dist/
+web/dist/
+data/
+*.db
+*.db-wal
+*.db-shm
+secret.key
+.env
+.env.*
+!.env.example
+coverage/
+*.log
+.DS_Store

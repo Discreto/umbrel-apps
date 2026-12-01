@@ -1,0 +1,96 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { createApp } from "../server/src/app.js";
+import { openDatabase, type DB } from "../server/src/db.js";
+import { deriveKey, loadSecretKey } from "../server/src/security/crypto.js";
+export const PASSWORD = "plum tractor violet harbour";
+
+export interface TestApp {
+  base: string;
+  db: DB;
+  dataDir: string;
+  settingsKey: Buffer;
+  close(): Promise<void>;
+}
+
+export async function startApp(): Promise<TestApp> {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mypictures-test-"));
+  const db = openDatabase(dataDir);
+  const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
+  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir });
+  const server: Server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const { port } = server.address() as AddressInfo;
+  return {
+    base: `http://127.0.0.1:${port}`,
+    db,
+    dataDir,
+    settingsKey,
+    async close() {
+      await new Promise<void>((r) => server.close(() => r()));
+      db.close();
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    },
+  };
+}
+
+/** A tiny browser: keeps the session cookie and sends a same-origin Origin header. */
+export class Client {
+  cookie = "";
+  constructor(
+    private base: string,
+    public origin: string | null = base,
+  ) {}
+
+  async req(method: string, url: string, opts: { json?: unknown; body?: Buffer | string; headers?: Record<string, string> } = {}) {
+    const headers: Record<string, string> = { ...(opts.headers ?? {}) };
+    if (this.origin) headers.origin = this.origin;
+    if (this.cookie) headers.cookie = this.cookie;
+    let body: RequestInit["body"];
+    if (opts.json !== undefined) {
+      headers["content-type"] = "application/json";
+      body = JSON.stringify(opts.json);
+    } else if (opts.body !== undefined) {
+      body = opts.body as RequestInit["body"];
+    }
+    const res = await fetch(this.base + url, { method, headers, body, redirect: "manual" });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(";");
+      const [name, value] = pair!.split("=");
+      if (name === "cvm_session") this.cookie = value ? `cvm_session=${value}` : "";
+    }
+    const text = await res.text();
+    let data: any = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = text;
+    }
+    return { status: res.status, data, headers: res.headers, text };
+  }
+
+  get(url: string) {
+    return this.req("GET", url);
+  }
+  post(url: string, json?: unknown) {
+    return this.req("POST", url, { json: json ?? {} });
+  }
+  put(url: string, json: unknown) {
+    return this.req("PUT", url, { json });
+  }
+  del(url: string) {
+    return this.req("DELETE", url);
+  }
+}
+
+export async function setUp(app: TestApp): Promise<{ client: Client; recoveryCodes: string[] }> {
+  const client = new Client(app.base);
+  const r = await client.post("/api/auth/setup", { username: "reviewer", displayName: "Rita Reviewer", password: PASSWORD });
+  if (r.status !== 201) throw new Error("setup failed: " + JSON.stringify(r.data));
+  return { client, recoveryCodes: r.data.recoveryCodes };
+}
+

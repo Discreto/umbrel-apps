@@ -1,0 +1,25 @@
+/** Release notes shown in What's new (newest first). Keep CHANGELOG.md in step. */
+export interface Release { version: string; date: string; title: string; summary: string; items: string[] }
+
+export const RELEASES: Release[] = [
+  {
+    version: "0.1.0", date: "2026-12-01", title: "Your photos, on your Umbrel",
+    summary: "Upload photos from the browser, find them by tag and year, and share them with people on this app or through a link.",
+    items: [
+      "Upload many photos at once; the originals are kept as they are and the date taken is read from the camera.",
+      "Photos by month, with tags: every photo gets its year automatically, and you add your own to many at once.",
+      "Filter by one or more tags, and see a photo full size with its details.",
+      "Share with other people on this app (they see, but can't change), or make a link with an expiry, an optional password and downloads on or off.",
+      "Português (Portugal) or English (UK); your own sign-in, people managed by the admin, Public address, export and delete-all.",
+    ],
+  },
+];
+
+export const LATEST = RELEASES[0]!;
+const SEEN_KEY = "mypictures-seen-release";
+export function hasUnseenRelease(): boolean {
+  try { return localStorage.getItem(SEEN_KEY) !== LATEST.version; } catch { return false; }
+}
+export function markReleasesSeen() {
+  try { localStorage.setItem(SEEN_KEY, LATEST.version); } catch { /* private mode */ }
+}

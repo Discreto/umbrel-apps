@@ -10,6 +10,7 @@ This repository is your own **Umbrel Community App Store** (`umbrel-app-store.ym
 | **MyParcels**: follow your packages (PostNL, DHL and more via 17TRACK) | `myparcels/` | `umbrel-apps-myparcels/` | 3961 |
 | **Launcher**: a tile per app that opens its own (tunnel) address, from anywhere | `launcher/` | `umbrel-apps-launcher/` | 3963 |
 | **MyCollections**: pins, lanyards and other collections with photos, AI descriptions and a wishlist | `mycollections/` | `umbrel-apps-mycollections/` | 3965 |
+| **MyPictures**: your photos by month and tag, shared with people on the app or through links | `mypictures/` | `umbrel-apps-mypictures/` | 3967 |
 
 ## Every app: a Public address setting
 

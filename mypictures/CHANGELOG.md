@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0 (2026-12-01)
+
+- First release: photo upload (JPEG/PNG/WebP checked by their bytes, 40 MB, originals kept, browser-made
+  thumbnails, date from EXIF), photos by month, automatic year tags and bulk tagging, tag filters, viewer
+  with caption and tags, people managed by the admin, sharing with people (view-only), share links (hashed
+  token, expiry, optional password, downloads on/off, revoke); account, sessions, CSRF, headers, logging,
+  public address, export and delete-all from the shared base.

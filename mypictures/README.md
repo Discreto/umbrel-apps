@@ -1,0 +1,27 @@
+# MyPictures
+
+Your photos on your own Umbrel: upload them from the browser, find them by month and tag, and share them.
+
+- **Upload** many photos at once (JPEG, PNG, WebP; up to 40 MB each). Originals are kept unchanged; the
+  browser makes a small thumbnail and reads the date taken from the camera (EXIF), or the file date.
+- **Photos by month**, newest first. Every photo gets its **year as a tag** automatically; add your own tags
+  to many photos at once, and filter by one or more tags (side panel, Tags screen, chips above the grid).
+- **Viewer**: full size with previous/next (arrow keys), caption, tags, who it's shared with, download.
+- **People**: the account made at setup is the admin and adds or removes people (Settings → People). Each
+  person has their own photos; others only see what is **shared with them**, view-only (Shared screen).
+- **Share links**: anyone with the link sees the chosen photos, with an expiry (1 day to never), an optional
+  password and downloads on or off. The link is shown once; only its hash is stored. Stop or remove links
+  under Shared → My links.
+- English (UK) and Portuguese (Portugal); own sign-in (username + password, recovery codes), Settings →
+  Public address, export and delete-all, the same design and security base as the other apps of this store.
+
+Photos are stored in the app's data folder (`photos/`, random names, mode 0600) and in Umbrel backups.
+
+**Share links and Umbrel login.** The link page (`#s/…`) and its API (`/api/public/links/…`) need no app
+account, but Umbrel's own login still sits in front of the app. For people outside your Umbrel to open a
+link, publish the app through your tunnel and switch off "Require Umbrel login" for MyPictures; the app's
+own sign-in keeps everything else private. Originals keep their camera details (EXIF, including GPS when
+the camera wrote it), also when shared or downloaded through a link.
+
+Install, development and release work like MyParcels (`../myparcels/README.md`), with `mypictures` as the
+name and port 3967 on Umbrel.
