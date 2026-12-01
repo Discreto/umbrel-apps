@@ -1,0 +1,30 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: umbrel-apps-myflights_web_1
+      APP_PORT: 8080
+      # Umbrel login stays ON (default). No PROXY_AUTH_WHITELIST: nothing is public [U-05].
+
+  web:
+    image: ghcr.io/discreto/myflights:0.1.0@sha256:e732a340b15fd2cf2509dc707b87fd7f7c199422e8a85e1f5d3581294b7ec4f6
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # a booking PDF (5 MB at most) is read in memory while flights are found in it
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 200
+    environment:
+      DATA_DIR: /data
+      SECRET_KEY: ${APP_UMBREL_APPS_MYFLIGHTS_SECRET_KEY}
+      # One proxy hop (Umbrel's app proxy) in front of the app.
+      TRUST_PROXY: "1"
+    volumes:
+      - ${APP_DATA_DIR}/data:/data

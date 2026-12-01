@@ -1,0 +1,42 @@
+manifestVersion: 1
+id: umbrel-apps-myflights
+storage:
+  dataRoot: data
+category: files
+name: MyFlights
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
+version: "0.1.0"
+tagline: Your flights, with delays and gate changes on your phone
+description: >-
+  ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
+
+
+  Keep your flights in one place and hear about changes before the airport tells you.
+
+  - Add a flight by its number and date (AeroDataBox, with your own free RapidAPI key), from a booking PDF, boarding pass or e-mail text, or by hand
+
+  - Times at each airport, terminal, gate, check-in desks and baggage belt, checked automatically and more often as departure nears
+
+  - Notifications with ntfy (ntfy.sh or the ntfy app on your Umbrel): delays, cancellations, diversions, gate changes and a reminder the day before
+
+  - The route on a map, with the estimated position while in the air
+
+  - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
+releaseNotes: >-
+  First version: flights by number, from bookings or by hand, automatic checks and ntfy notifications.
+
+developer: MyFlights
+website: https://github.com/Discreto/umbrel-apps
+dependencies: []
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+
+port: 3969
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+submitter: MyFlights
+submission: https://github.com/Discreto/umbrel-apps
