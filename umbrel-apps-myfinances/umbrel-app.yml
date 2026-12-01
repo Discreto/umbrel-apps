@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "0.15.0"
+version: "0.16.0"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -25,8 +25,7 @@ description: >-
   Your data stays on your Umbrel. The only outside connections are merchant websites (for
   logos) and, only if you add your own key, the Anthropic API to read tax documents.
 releaseNotes: >-
-  Holidays: open a holiday's payments and leave out one that doesn't belong (or put it back). Mortgage:
-  set the first payment's interest right on the loan part, and fold every section open and shut.
+  Holidays show the flags of every country they went through and take cash or earlier payments (like flights); hide suggested holidays and countries; up to 200 own names. Português (Portugal) or English (UK) with the EN/PT button; the side panel folds away.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
