@@ -6,6 +6,19 @@ Baselines: OWASP Top 10:2025, OWASP ASVS 5.0 (target Level 2), OWASP Top 10 for 
 
 ---
 
+## Owner preferences (apply to every app, old and new)
+
+- **P-01 Languages** — Every app is available in **English (UK, en-GB)** and **Portuguese (Portugal, pt-PT)**, with a
+  language toggle in the app. UK spelling and formats in English; European Portuguese (not Brazilian) wording,
+  dates and numbers in Portuguese.
+- **P-02 Detail** — Alignment and typography are checked on every screen: no line breaks where there is room,
+  no wrapped labels in buttons/menus/rails, no double scrollbars, consistent spacing.
+- **P-03 Consistency** — Logos, country flags, icons and scores look the same across all apps and on every screen
+  (shared components in the UI kit, not per-app copies).
+- **P-04 Layout** — The secondary side panel (next to the icon rail) can be collapsed to the left.
+- **P-05 Releases** — After a release, install it on the owner's Umbrel; every app gets the "Public address"
+  setting and the same sign-in (username + password); new apps are published through the Cloudflare tunnel.
+
 ## 0. How Claude must work in this repo
 
 - **C-01 MUST** — Before writing Umbrel packaging files, read Umbrel's official agent skills. Vendor them into this repo:
