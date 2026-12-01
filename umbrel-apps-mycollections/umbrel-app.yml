@@ -1,0 +1,41 @@
+manifestVersion: 1
+id: umbrel-apps-mycollections
+storage:
+  dataRoot: data
+category: files
+name: MyCollections
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
+version: "0.1.0"
+tagline: Your pins, lanyards and other collections, with photos
+description: >-
+  ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
+
+
+  A catalogue for everything you collect: pins, lanyards, coins, stamps… Collections show as covers of their latest items, and each item keeps its photos and details.
+
+
+  - Items with up to 12 photos, description, tags, when and how you got it, price, condition and where it's kept
+
+  - "Suggest from the photo": an AI describes the item. By default Ollama on your Umbrel (install the Ollama app and download a vision model from Settings), so photos never leave your network; or Claude with your own Anthropic key
+
+  - A wishlist of what you're still looking for, and statistics per collection and per year
+
+  - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
+releaseNotes: >-
+  First version: collections, items with photos, AI descriptions, wishlist and statistics.
+
+developer: MyCollections
+website: https://github.com/Discreto/umbrel-apps
+dependencies: []
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+
+port: 3965
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+submitter: MyCollections
+submission: https://github.com/Discreto/umbrel-apps

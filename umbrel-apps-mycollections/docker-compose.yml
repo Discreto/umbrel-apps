@@ -1,0 +1,30 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: umbrel-apps-mycollections_web_1
+      APP_PORT: 8080
+      # Umbrel login stays ON (default). No PROXY_AUTH_WHITELIST: nothing is public [U-05].
+
+  web:
+    image: ghcr.io/discreto/mycollections:0.1.0@sha256:82a301b0b2a34793cfd8f6ce0cfd449f34c70987bfaf4b74c11bf8f31581d5f6
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # photos are read and written whole (12 MB at most), and sent to the AI as base64
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 200
+    environment:
+      DATA_DIR: /data
+      SECRET_KEY: ${APP_UMBREL_APPS_MYCOLLECTIONS_SECRET_KEY}
+      # One proxy hop (Umbrel's app proxy) in front of the app.
+      TRUST_PROXY: "1"
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
