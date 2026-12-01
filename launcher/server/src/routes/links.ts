@@ -9,6 +9,7 @@ import { newId } from "../security/crypto.js";
 import { badRequest, ctx, notFound } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { idParam, parseBody } from "../validation.js";
+import { CATALOGUE, ICONS, markSeen, readCatalogueState, setAutoAdd } from "../catalogue.js";
 
 const text = (max: number) => z.string().trim().max(max).refine((s) => ![...s].some((c) => c < " " || c === "<" || c === ">"), "Use plain text.");
 /** The URL as typed ("app.example.com" becomes https://), or null when it isn't a plain http(s) link. */
@@ -20,8 +21,7 @@ export function cleanLink(raw: string): string | null {
   if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username || u.password || !u.hostname) return null;
   return u.toString();
 }
-const ICONS = ["", "myfinances", "streamscout", "cvmatcher", "myparcels", "mycollections", "mypictures", "myflights"] as const;
-const linkInput = z.object({ name: text(60).pipe(z.string().min(1, "Give the tile a name.")), url: z.string().max(500), note: text(120).default(""), icon: z.enum(ICONS).default("") }).strict();
+const linkInput = z.object({ name: text(60).pipe(z.string().min(1, "Give the tile a name.")), url: z.string().max(500), note: text(120).default(""), icon: z.enum(ICONS as unknown as [string, ...string[]]).default("") }).strict();
 const linkUpdate = linkInput.partial().strict();
 
 interface LinkRow { id: string; name: string; url: string; note: string; icon: string; position: number; created_at: number }
@@ -33,6 +33,24 @@ export function linksRouter(getDb: () => DB): Router {
 
   r.get("/links", (_req, res) => {
     res.json({ links: (getDb().prepare("SELECT * FROM links ORDER BY position, created_at LIMIT 200").all() as unknown as LinkRow[]).map(view) });
+  });
+
+  /** The known apps, which were added automatically before, and whether new ones are added automatically. */
+  r.get("/catalogue", (_req, res) => {
+    res.json({ apps: CATALOGUE, ...readCatalogueState(getDb()) });
+  });
+  /** The browser added (or found) these known apps: don't add them automatically again. */
+  r.post("/catalogue/seen", (req, res) => {
+    const { subs } = parseBody(z.object({ subs: z.array(z.string().max(40)).max(50) }).strict(), req.body);
+    markSeen(getDb(), subs);
+    res.json({ ok: true });
+  });
+  r.put("/catalogue/auto-add", (req, res) => {
+    const db = getDb();
+    const { autoAdd } = parseBody(z.object({ autoAdd: z.boolean() }).strict(), req.body);
+    setAutoAdd(db, autoAdd);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["auto_add"], autoAdd });
+    res.json({ ok: true });
   });
 
   r.post("/links", (req, res) => {

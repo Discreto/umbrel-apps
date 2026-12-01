@@ -1,9 +1,10 @@
 /** Settings: public address, security (same layout as MyFinances) and your data. */
-import { Download, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Trash2 } from "lucide-react";
+import { Download, KeyRound, LayoutGrid, LogOut, MonitorSmartphone, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, download, errorText } from "@/lib/api";
@@ -30,11 +31,26 @@ export default function Settings() {
   return <>
     <PageHeader title="Settings" />
     <div className="flex flex-col gap-4">
+      <AutoAdd />
       <PublicAddressSettings />
       <SecuritySettings />
       <YourData />
     </div>
   </>;
+}
+
+/** Whether new apps of this store (and Umbrel) appear as tiles by themselves. */
+function AutoAdd() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => { api<{ autoAdd: boolean }>("GET", "/api/catalogue").then((c) => setOn(c.autoAdd), () => {}); }, []);
+  if (on === null) return null;
+  return <Section title={<><LayoutGrid className="size-4" />Your apps</>}
+    description="The apps of this store and your Umbrel home screen are added as tiles by themselves, each once: a tile you remove stays removed. Other apps can be added with one click on the home screen.">
+    <label className="flex items-center gap-2 text-sm"><Checkbox checked={on} onCheckedChange={async (v) => {
+      const next = v === true; setOn(next);
+      try { await api("PUT", "/api/catalogue/auto-add", { autoAdd: next }); notify("Saved"); } catch (e) { setOn(!next); notify(errorText(e), true); }
+    }} />Add new apps automatically</label>
+  </Section>;
 }
 
 function SecuritySettings() {

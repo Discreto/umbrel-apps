@@ -1,26 +1,19 @@
 /** Your apps as tiles: each opens its own address in a new tab. Add the umbrel-apps store apps with one click,
  *  or any other address; rename, reorder and remove in edit mode. */
 import { ArrowDown, ArrowUp, Check, ExternalLink, LayoutGrid, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EmptyState, ErrorText, Field, FormGrid, FormPanel, Loading, PageHeader, Section } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, errorText } from "@/lib/api";
-import { t } from "@/lib/i18n";
+import { plural, t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 interface Link { id: string; name: string; url: string; note: string; icon: string; position: number }
-/** The store's own apps, at "<name>.<this launcher's parent domain>". */
-const STORE = [
-  { icon: "myfinances", name: "MyFinances", sub: "myfinances", note: "Bank uploads, spending, mortgage and taxes" },
-  { icon: "streamscout", name: "StreamScout", sub: "streamscout", note: "Where series and movies stream" },
-  { icon: "cvmatcher", name: "CV Matcher", sub: "cvmatcher", note: "Your CVs against jobs" },
-  { icon: "myparcels", name: "MyParcels", sub: "myparcels", note: "Your packages on their way" },
-  { icon: "mycollections", name: "MyCollections", sub: "mycollections", note: "Pins, lanyards and other collections" },
-  { icon: "mypictures", name: "MyPictures", sub: "mypictures", note: "Your photos by month and tag" },
-  { icon: "myflights", name: "MyFlights", sub: "myflights", note: "Your flights, delays and gates" },
-];
+/** Apps the Launcher knows (server/src/catalogue.ts): "auto" ones are added by themselves, once each. */
+interface KnownApp { icon: string; name: string; sub: string; note: string; auto: boolean }
+interface Catalogue { apps: KnownApp[]; autoAdd: boolean; seen: string[] }
 const parentDomain = () => { const parts = location.hostname.split("."); return parts.length >= 3 && !/^\d+$/.test(parts.at(-1)!) ? parts.slice(1).join(".") : ""; };
 const safe = (u: string) => { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.toString() : undefined; } catch { return undefined; } };
 const host = (u: string) => { try { return new URL(u).host; } catch { return u; } };
@@ -65,12 +58,35 @@ export default function Apps() {
   useEffect(() => { void load(); }, []);
 
   const domain = parentDomain();
-  const missing = domain && links ? STORE.filter((s) => !links.some((l) => host(l.url) === `${s.sub}.${domain}`)) : [];
-  const addStore = async () => {
-    try {
-      for (const s of missing) await api("POST", "/api/links", { name: s.name, url: `https://${s.sub}.${domain}`, note: t(s.note), icon: s.icon });
-      notify(`${missing.length} app${missing.length === 1 ? "" : "s"} added`); await load();
-    } catch (e) { notify(errorText(e), true); await load(); }
+  const [cat, setCat] = useState<Catalogue | null>(null);
+  const synced = useRef(false);
+  const tileFor = (a: KnownApp) => ({ name: a.name, url: `https://${a.sub}.${domain}`, note: t(a.note), icon: a.icon });
+  const has = (list: Link[], a: KnownApp) => list.some((l) => host(l.url) === `${a.sub}.${domain}`);
+  // new apps of this store (and Umbrel itself) are added once; a tile you remove stays removed
+  useEffect(() => {
+    if (!links || !domain || synced.current) return;
+    synced.current = true;
+    void (async () => {
+      const c = await api<Catalogue>("GET", "/api/catalogue").catch(() => null);
+      if (!c) return;
+      setCat(c);
+      const auto = c.apps.filter((a) => a.auto);
+      const todo = c.autoAdd ? auto.filter((a) => !c.seen.includes(a.sub) && !has(links, a)) : [];
+      const added: string[] = [];
+      for (const a of todo) { try { await api("POST", "/api/links", tileFor(a)); added.push(a.name); } catch { /* shown as missing below */ } }
+      const present = auto.filter((a) => has(links, a) || added.includes(a.name)).map((a) => a.sub);
+      if (present.some((x) => !c.seen.includes(x))) await api("POST", "/api/catalogue/seen", { subs: present }).catch(() => undefined);
+      if (added.length) { notify(t("Added: {x}", { x: added.join(", ") })); await load(); }
+      setCat({ ...c, seen: [...new Set([...c.seen, ...present])] });
+    })();
+  }, [links, domain]); // eslint-disable-line react-hooks/exhaustive-deps
+  const missing = cat && links && domain ? cat.apps.filter((a) => !has(links, a)) : [];
+  const addApps = async (list: KnownApp[]) => {
+    let n = 0;
+    for (const a of list) { try { await api("POST", "/api/links", tileFor(a)); n++; } catch (e) { notify(errorText(e), true); } }
+    if (n) notify(plural(n, "{n} app added", "{n} apps added"));
+    await api("POST", "/api/catalogue/seen", { subs: list.filter((a) => a.auto).map((a) => a.sub) }).catch(() => undefined);
+    await load();
   };
   const move = async (i: number, d: number) => {
     if (!links) return;
@@ -88,9 +104,13 @@ export default function Apps() {
     {form && <LinkForm link={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={() => void load()} />}
     <div className="flex flex-col gap-4">
       <ErrorText msg={error} />
-      {missing.length > 0 && <Section title={<><Sparkles className="size-4" />Add your umbrel-apps</>} description={`Adds ${missing.map((m) => m.name).join(", ")} at ${missing.map((m) => `${m.sub}.${domain}`).join(", ")}. Each must be published through your tunnel at that address.`}>
-        <Button onClick={() => void addStore()}><Plus />{missing.length === 1 ? t("Add {x}", { x: missing[0]!.name }) : missing.length === STORE.length ? t("Add all {n}", { n: missing.length }) : t("Add these {n}", { n: missing.length })}</Button>
+      {missing.length > 0 && <Section title={<><Sparkles className="size-4" />{t("More apps")}</>}
+        description={t("Each must be published through your tunnel at its address (for example {x}).", { x: `${missing[0]!.sub}.${domain}` })}
+        action={missing.length > 1 && <Button size="sm" onClick={() => void addApps(missing)}><Plus />{t("Add all {n}", { n: missing.length })}</Button>}>
+        <div className="flex flex-wrap gap-2">{missing.map((a) => <Button key={a.sub} variant="outline" onClick={() => void addApps([a])} title={`${a.sub}.${domain}`}>
+          <img src={`/icons/${a.icon}.svg`} alt="" className="size-5 rounded-md" />{a.name}</Button>)}</div>
       </Section>}
+      {!domain && links && <p className="text-sm text-muted-foreground">{t("Open the Launcher through its own address (e.g. apps.example.com) to add your apps with one click.")}</p>}
       {links === null ? <Loading />
         : !links.length ? <Section title="No tiles yet"><EmptyState icon={LayoutGrid} title="Add your first app" action={<Button onClick={() => setForm("new")}><Plus />Add a tile</Button>}>Add an app's address and it shows up here as a tile.</EmptyState></Section>
         : <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{links.map((l, i) => {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (2026-12-01)
+
+- Your apps appear by themselves: this store's apps and your Umbrel home screen are added as tiles, each once. A tile you remove stays removed.
+- “More apps” offers what's still missing, Home Assistant and File Browser included, one by one or all at once.
+- Settings → Your apps switches automatic adding off.
+
 ## 0.3.0 (2026-12-01)
 
 - MyCollections, MyPictures and MyFlights can be added with one click, with their own icons.

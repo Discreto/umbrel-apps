@@ -30,8 +30,22 @@ describe("tiles", () => {
     expect((await client.get("/api/links")).data.links).toHaveLength(1);
   });
 
-  it("knows the icons of the new store apps", async () => {
-    for (const icon of ["mycollections", "mypictures", "myflights"])
+  it("lists the known apps and remembers which were added automatically", async () => {
+    const c = await client.get("/api/catalogue");
+    expect(c.data.autoAdd).toBe(true);
+    expect(c.data.seen).toEqual([]);
+    expect(c.data.apps.find((a: { sub: string }) => a.sub === "dashboard")).toMatchObject({ name: "Umbrel", auto: true });
+    expect(c.data.apps.find((a: { sub: string }) => a.sub === "homeassistant").auto).toBe(false);
+    expect((await client.post("/api/catalogue/seen", { subs: ["myflights", "dashboard", "evil"] })).status).toBe(200);
+    expect((await client.get("/api/catalogue")).data.seen).toEqual(["myflights", "dashboard"]); // unknown names dropped
+    expect((await client.post("/api/catalogue/seen", { subs: "x" })).status).toBe(400);
+    expect((await client.put("/api/catalogue/auto-add", { autoAdd: false })).status).toBe(200);
+    expect((await client.get("/api/catalogue")).data.autoAdd).toBe(false);
+    expect((await client.put("/api/catalogue/auto-add", { autoAdd: "no" })).status).toBe(400);
+  });
+
+  it("knows the icons of the store apps, Umbrel and the suggested apps", async () => {
+    for (const icon of ["mycollections", "mypictures", "myflights", "umbrel", "homeassistant", "files"])
       expect((await client.post("/api/links", { name: icon, url: `https://${icon}.example.com`, icon })).status).toBe(201);
   });
 

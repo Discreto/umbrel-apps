@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.4.0", date: "2026-12-01", title: "Your apps, added by themselves",
+    summary: "New apps and Umbrel show up as tiles without you adding them.",
+    items: [
+      "Your apps appear by themselves: this store's apps and your Umbrel home screen are added as tiles, each once. A tile you remove stays removed.",
+      "“More apps” offers what's still missing, Home Assistant and File Browser included, one by one or all at once.",
+      "Settings → Your apps switches automatic adding off.",
+    ],
+  },
+  {
     version: "0.3.0", date: "2026-12-01", title: "Three new apps",
     summary: "MyCollections, MyPictures and MyFlights join the one-click list.",
     items: [

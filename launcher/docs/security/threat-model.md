@@ -11,3 +11,11 @@ Launcher holds a list of tiles: a name, a web address, a short note. Nothing els
   (an allowlist of four bundled icons, never a URL).
 - **No outbound requests:** the server never fetches the addresses; it only stores them.
 - **Same account and session base as MyParcels:** see `../myparcels/docs/security/threat-model.md`.
+
+## Automatic tiles (0.4.0)
+
+- The known apps are a fixed list in `server/src/catalogue.ts`; the browser can only mark names from that list
+  as added (`POST /api/catalogue/seen`, unknown names dropped) and switch the feature on/off. Tiles are still
+  created through `POST /api/links` with the same URL and icon validation (icons are an allowlist).
+- The address is `https://<name>.<the domain the Launcher is opened on>`; the server makes no outbound
+  requests for this, so there is no SSRF surface.
