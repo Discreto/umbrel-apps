@@ -1,0 +1,94 @@
+import { Router } from "express";
+import { z } from "zod";
+import { tx, type DB } from "../db.js";
+import { ctx, HttpError } from "../security/http.js";
+import { logSecurityEvent } from "../security/log.js";
+import { rateLimit } from "../security/ratelimit.js";
+import { requireRecentAuth } from "../security/auth.js";
+import { pagination, parseBody } from "../validation.js";
+import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
+import fs from "node:fs";
+import path from "node:path";
+import { checkOllamaUrl, CLAUDE_MODELS, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, VISION_MODELS, type AiFetch } from "../ai.js";
+
+export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
+  const r = Router();
+
+  // ---- AI: who writes the suggested descriptions
+  r.get("/settings/ai", (_req, res) => {
+    res.json({ ...readAi(getDb(), settingsKey), visionModels: VISION_MODELS, claudeModels: CLAUDE_MODELS, pulls: pullStatus() });
+  });
+  r.get("/settings/ai/models", async (_req, res) => {
+    res.json({ models: await ollamaModels(getDb(), settingsKey, aiFetch) });
+  });
+  /** Saving the AI provider (and a key) needs your password again: it decides where photos are sent. */
+  r.put("/settings/ai", requireRecentAuth, async (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({
+      provider: z.enum(["ollama", "anthropic"]),
+      ollamaUrl: z.string().max(300),
+      ollamaModel: z.string().max(130).regex(OLLAMA_MODEL_RE, "That isn't a model name."),
+      claudeModel: z.enum(CLAUDE_MODELS),
+      key: z.string().trim().regex(/^sk-ant-[A-Za-z0-9_-]{20,300}$/, "Paste the key exactly as Anthropic shows it (it starts with sk-ant-).").nullable().optional(),
+    }).strict(), req.body);
+    const url = await checkOllamaUrl(b.ollamaUrl);
+    saveAi(db, settingsKey, { ...b, ollamaUrl: url });
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model", "claude_model", ...(b.key !== undefined ? ["anthropic_key"] : [])], provider: b.provider });
+    res.json(readAi(db, settingsKey));
+  });
+  r.post("/settings/ai/pull", rateLimit("ai-pull", 10, 60 * 60_000), async (req, res) => {
+    const b = parseBody(z.object({ model: z.string().max(130) }).strict(), req.body);
+    await pullModel(getDb(), settingsKey, b.model, aiFetch);
+    res.status(202).json({ started: true });
+  });
+
+  // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
+  r.get("/settings/public-address", (_req, res) => {
+    res.json(readPublicAddress(getDb()));
+  });
+  r.put("/settings/public-address", requireRecentAuth, (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ url: z.string().max(300), redirect: z.boolean() }).strict(), req.body);
+    const url = cleanPublicAddress(b.url);
+    if (url === null) throw new HttpError(400, "bad_request", "Enter an https address like https://app.example.com (no path).");
+    savePublicAddress(db, url, b.redirect);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["public_address", "public_address_redirect"], redirect: !!url && b.redirect });
+    res.json(readPublicAddress(db));
+  });
+
+  r.get("/security/events", (req, res) => {
+    const { limit, offset } = pagination(req);
+    const rows = getDb()
+      .prepare("SELECT ts, event, ip, request_id, detail FROM security_events ORDER BY id DESC LIMIT ? OFFSET ?")
+      .all(limit, offset) as { ts: number; event: string; ip: string; request_id: string; detail: string }[];
+    res.json({ events: rows.map((e) => ({ ts: e.ts, event: e.event, ip: e.ip, requestId: e.request_id, detail: JSON.parse(e.detail) })) });
+  });
+
+  // Everything the app holds (your tiles), as JSON (personal data portability).
+  r.get("/export/all", rateLimit("export-all", 5, 10 * 60_000), requireRecentAuth, (req, res) => {
+    const db = getDb();
+    const data = {
+      exportedAt: new Date().toISOString(),
+      collections: db.prepare("SELECT id, name, description, position, created_at, updated_at FROM collections ORDER BY position").all(),
+      items: db.prepare("SELECT id, collection_id, name, description, tags, acquired_on, how, price_cents, condition, kept_at, notes, wishlist, created_at, updated_at FROM items ORDER BY created_at").all(),
+      photos: db.prepare("SELECT id, item_id, mime, size, position, created_at FROM photos ORDER BY item_id, position").all(),
+      note: "Photos themselves are in the app's data folder (photos/) on your Umbrel, included in Umbrel backups.",
+    };
+    logSecurityEvent(db, "export", ctx(req, res), { what: "all" });
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="mycollections-export.json"');
+    res.send(JSON.stringify(data, null, 2));
+  });
+
+  r.post("/data/delete-all", requireRecentAuth, (req, res) => {
+    const db = getDb();
+    parseBody(z.object({ confirm: z.literal("DELETE") }).strict(), req.body);
+    const names = (db.prepare("SELECT stored_name FROM photos").all() as { stored_name: string }[]).map((x) => x.stored_name);
+    tx(db, () => { db.exec("DELETE FROM photos; DELETE FROM items; DELETE FROM collections;"); });
+    for (const n of names) if (/^[0-9a-f]{32}\.bin$/.test(n)) { try { fs.unlinkSync(path.join(dataDir, "photos", n)); } catch { /* already gone */ } }
+    logSecurityEvent(db, "delete_all", ctx(req, res));
+    res.json({ ok: true });
+  });
+
+  return r;
+}

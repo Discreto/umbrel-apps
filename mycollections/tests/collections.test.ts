@@ -1,0 +1,107 @@
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { aiCalls, Client, setUp, startApp, type TestApp } from "./helpers.js";
+
+// The smallest real images: a 1×1 PNG and the first bytes of a JPEG / WebP.
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c40000000049454e44ae426082", "hex");
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
+
+describe("collections, items and photos", () => {
+  let app: TestApp, client: Client;
+  beforeEach(async () => { app = await startApp(); ({ client } = await setUp(app)); });
+  afterEach(async () => { await app.close(); });
+  const upload = (itemId: string, body: Buffer, type = "image/png") => client.req("POST", `/api/items/${itemId}/photos`, { body, headers: { "content-type": type } });
+
+  it("a collection holds items with photos; covers, counts and the wishlist follow", async () => {
+    const pins = (await client.post("/api/collections", { name: "Pins", description: "Enamel pins" })).data.id;
+    const item = (await client.post(`/api/collections/${pins}/items`, { name: "Lisbon 2025", tags: ["Portugal", "Souvenir", "Portugal"], acquiredOn: "2025-08", how: "bought", priceCents: 600, condition: "mint" })).data.item;
+    expect(item.tags).toEqual(["Portugal", "Souvenir"]);
+    const ph = await upload(item.id, PNG);
+    expect(ph.status).toBe(201);
+    expect((await upload(item.id, JPEG, "image/jpeg")).status).toBe(201);
+    await client.post(`/api/collections/${pins}/items`, { name: "Castle 50th", wishlist: true });
+    const list = (await client.get("/api/collections")).data.collections[0];
+    expect(list).toMatchObject({ name: "Pins", owned: 1, wished: 1, spentCents: 600, covers: [ph.data.id] });
+    const items = (await client.get(`/api/collections/${pins}/items?sort=name`)).data;
+    expect(items.items.map((i: any) => i.name)).toEqual(["Lisbon 2025"]);
+    expect(items.items[0].photos).toHaveLength(2);
+    expect(items.tags).toEqual(expect.arrayContaining([{ tag: "Portugal", count: 1 }]));
+    expect((await client.get(`/api/collections/${pins}/items?wishlist=1`)).data.items.map((i: any) => i.name)).toEqual(["Castle 50th"]);
+    expect((await client.get("/api/wishlist")).data.items[0]).toMatchObject({ name: "Castle 50th", collectionName: "Pins" });
+    expect((await client.get(`/api/collections/${pins}/items?q=lisbon`)).data.items).toHaveLength(1);
+    expect((await client.get(`/api/collections/${pins}/items?tag=Souvenir`)).data.items).toHaveLength(1);
+    expect((await client.get("/api/search?q=castle")).data.items).toHaveLength(1);
+    const stats = (await client.get("/api/stats")).data;
+    expect(stats).toMatchObject({ owned: 1, wished: 1, spentCents: 600, photos: 2, perYear: [{ year: "2025", owned: 1, spentCents: 600 }] });
+    // the photo comes back with its real type, locked down
+    const img = await client.req("GET", `/api/photos/${ph.data.id}`);
+    expect(img.status).toBe(200);
+    expect(img.headers.get("content-type")).toBe("image/png");
+    expect(img.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(img.headers.get("content-security-policy")).toContain("sandbox");
+    // moving the first photo second makes the other one the cover
+    const order = await client.put(`/api/items/${item.id}/photos-order`, { ids: [...items.items[0].photos].reverse() });
+    expect(order.data.photos[0]).toBe(items.items[0].photos[1]);
+  });
+
+  it("refuses non-images, too many photos, bad fields; deleting removes the photo files", async () => {
+    const c = (await client.post("/api/collections", { name: "Coins" })).data.id;
+    const item = (await client.post(`/api/collections/${c}/items`, { name: "1 euro" })).data.item;
+    expect((await upload(item.id, Buffer.from("<svg onload=alert(1)>"), "application/octet-stream")).status).toBe(415);
+    expect((await upload(item.id, Buffer.from("GIF89a....."), "image/png")).status).toBe(415);
+    expect((await client.req("POST", `/api/items/${item.id}/photos`, { body: "x", headers: { "content-type": "text/plain" } })).status).toBe(415);
+    expect((await upload(item.id, Buffer.concat([PNG, Buffer.alloc(13 * 1024 * 1024)]))).status).toBe(413);
+    for (let i = 0; i < 12; i++) expect((await upload(item.id, PNG)).status).toBe(201);
+    expect((await upload(item.id, PNG)).status).toBe(409);
+    expect(fs.readdirSync(path.join(app.dataDir, "photos"))).toHaveLength(12);
+    for (const bad of [{ name: "" }, { name: "<b>x</b>" }, { name: "x", acquiredOn: "Aug 2025" }, { name: "x", how: "stolen" }, { name: "x", priceCents: -1 }, { name: "x", tags: Array(21).fill("t") }, { name: "x", extra: 1 }])
+      expect((await client.post(`/api/collections/${c}/items`, bad)).status, JSON.stringify(bad)).toBe(400);
+    expect((await client.post("/api/collections/nope/items", { name: "x" })).status).toBe(404);
+    expect((await client.del(`/api/items/${item.id}`)).status).toBe(200);
+    expect(fs.readdirSync(path.join(app.dataDir, "photos"))).toHaveLength(0);
+    expect((await client.req("GET", `/api/items/${item.id}`)).status).toBe(404);
+  });
+
+  it("deleting a collection needs your password again and removes its items and photos", async () => {
+    const c = (await client.post("/api/collections", { name: "Lanyards" })).data.id;
+    const item = (await client.post(`/api/collections/${c}/items`, { name: "Blue" })).data.item;
+    await upload(item.id, PNG);
+    app.db.prepare("UPDATE sessions SET reauth_at = 0").run();
+    expect((await client.del(`/api/collections/${c}`)).status).toBe(401);
+    await client.post("/api/auth/reauth", { password: (await import("./helpers.js")).PASSWORD });
+    expect((await client.del(`/api/collections/${c}`)).status).toBe(200);
+    expect(fs.readdirSync(path.join(app.dataDir, "photos"))).toHaveLength(0);
+    expect((await client.get("/api/collections")).data.collections).toEqual([]);
+  });
+
+  it("suggests a description from a photo with the chosen AI, as plain text, and only on request", async () => {
+    const c = (await client.post("/api/collections", { name: "Pins" })).data.id;
+    const item = (await client.post(`/api/collections/${c}/items`, { name: "Lisbon" })).data.item;
+    const ph = (await upload(item.id, PNG)).data.id;
+    aiCalls.length = 0;
+    app.db.prepare("INSERT INTO settings (key, value) VALUES ('ollama_url', 'http://127.0.0.1:11434')").run(); // the test can't resolve Umbrel's ollama_ollama_1
+    const r = await client.post(`/api/photos/${ph}/describe`, { lang: "pt" });
+    expect(r.status).toBe(200);
+    expect(r.data).toMatchObject({ provider: "ollama", text: "Round enamel pin with a yellow tram. LISBOA 2025" });
+    // and it can be saved as the item's description as it is
+    expect((await client.req("PATCH", `/api/items/${item.id}`, { json: { description: r.data.text } })).status).toBe(200);
+    expect(aiCalls[0]!.url).toBe("http://127.0.0.1:11434/api/chat");
+    const sent = aiCalls[0]!.body as any;
+    expect(sent.messages[0].images[0]).toBe(PNG.toString("base64"));
+    expect(sent.messages[0].content).toContain("European Portuguese");
+        expect((await client.post(`/api/photos/${ph}/describe`, { lang: "fr" })).status).toBe(400);
+    expect((await client.post("/api/photos/nope/describe", {})).status).toBe(404);
+    // the AI settings: link-local / metadata addresses are refused, a key needs the sk-ant- shape
+    for (const ollamaUrl of ["http://169.254.169.254", "file:///etc/passwd", "http://127.0.0.1:11434/api"])
+      expect((await client.put("/api/settings/ai", { provider: "ollama", ollamaUrl, ollamaModel: "qwen2.5vl:3b", claudeModel: "claude-haiku-5-5" })).status, ollamaUrl).toBe(400);
+    expect((await client.put("/api/settings/ai", { provider: "anthropic", ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "qwen2.5vl:3b", claudeModel: "claude-haiku-5-5", key: "not-a-key" })).status).toBe(400);
+    const ok = await client.put("/api/settings/ai", { provider: "anthropic", ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "qwen2.5vl:3b", claudeModel: "claude-haiku-5-5", key: "sk-ant-" + "a".repeat(40) });
+    expect(ok.status).toBe(200);
+    expect(ok.data).toMatchObject({ provider: "anthropic", keySet: true, keyHint: "…aaaa" });
+    expect(JSON.stringify((await client.get("/api/settings/ai")).data)).not.toContain("a".repeat(40));
+    aiCalls.length = 0;
+    expect((await client.post(`/api/photos/${ph}/describe`, {})).data).toMatchObject({ provider: "anthropic", text: "A blue lanyard." });
+    expect((aiCalls[0]!.body as any).messages[0].content[0]).toMatchObject({ type: "image", source: { type: "base64", media_type: "image/png" } });
+  });
+});
