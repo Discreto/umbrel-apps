@@ -1,6 +1,7 @@
 /** MyParcels building blocks: status names and colours, the status chip, dates, and the package type. */
 import { useState } from "react";
 import { Package } from "lucide-react";
+import { locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export interface Parcel {
@@ -56,15 +57,15 @@ const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 export function when(ts: number | null): string {
   if (!ts) return "";
   const d = new Date(ts), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
-  const t = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const t = d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
   if (sameDay(d, now)) return `Today ${t}`;
   if (sameDay(d, y)) return `Yesterday ${t}`;
-  return `${d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })} ${t}`;
+  return `${d.toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" })} ${t}`;
 }
 /** Expected delivery: "Today", "Tue 3 Dec" or "3 – 5 Dec". */
 export function eta(from: number | null, to: number | null): string {
   if (!from && !to) return "";
-  const day = (ts: number) => sameDay(new Date(ts), new Date()) ? "Today" : new Date(ts).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  const day = (ts: number) => sameDay(new Date(ts), new Date()) ? "Today" : new Date(ts).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" });
   if (from && to && new Date(from).toDateString() !== new Date(to).toDateString()) return `${day(from)} – ${day(to)}`;
   return day((to ?? from)!);
 }

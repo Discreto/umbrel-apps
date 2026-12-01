@@ -4,7 +4,7 @@
  * Texts are written in English in the code and wrapped in t("…"); Portuguese comes from a dictionary keyed by
  * the English text (the kit's own below, plus each app's in src/lib/pt.ts, registered with addTranslations).
  * Anything without a translation shows in English, so nothing ever goes blank.
- * Placeholders: t("{n} payments", { n: 3 }). The choice is kept per browser; the first visit follows the
+ * Placeholders: t("{n} payments", { n: 3 }); in the dictionary {n}, {n1}, {n2} match numbers only, other names any text. The choice is kept per browser; the first visit follows the
  * browser's language. Switching re-renders the whole app (LanguageProvider keys it on the language).
  */
 import { Fragment, useEffect, useState, type ReactNode } from "react";
@@ -77,19 +77,21 @@ export const monthText = (ym: string) => (lang === "pt-PT" ? `${monthName(+ym.sl
 // ---- page translator: texts on screen that aren't wrapped in t() are looked up too, so each app only needs its
 // dictionary. Exact texts first, then texts with numbers or names in them ("{n} payments", "Hello {name}").
 // Elements marked translate="no" (names, amounts, user data) are skipped.
-type Pattern = { re: RegExp; names: string[]; pt: string };
+type Pattern = { re: RegExp; names: string[]; pt: string; fixed: number };
 let patterns: Pattern[] | null = null;
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function compile(): Pattern[] {
   return Object.entries(PT).filter(([k]) => k.includes("{")).map(([k, pt]) => {
+    // each placeholder is matched by position; a repeated name ({x} … {x}) fills its places in order
     const names: string[] = [];
+    let ptOut = pt;
     const re = new RegExp("^" + k.split(/(\{\w+\})/).map((part) => {
       const m = part.match(/^\{(\w+)\}$/);
-      if (m) { names.push(m[1]!); return "(.+?)"; }
+      if (m) { const slot = `${m[1]}#${names.length}`; names.push(slot); ptOut = ptOut.replace(`{${m[1]}}`, `{${slot}}`); return /^n\d?$/.test(m[1]!) ? "(\\d[\\d.,]*)" : "(.+?)"; }
       return esc(part);
     }).join("") + "$");
-    return { re, names, pt };
-  });
+    return { re, names, pt: ptOut, fixed: k.replace(/\{\w+\}/g, "").length };
+  }).sort((a, b) => b.fixed - a.fixed); // the most specific pattern (most fixed text) wins
 }
 /** Portuguese for a text shown on screen, or null when there is none. Keeps surrounding spaces. */
 export function translateShown(text: string): string | null {
@@ -140,6 +142,16 @@ function startPageTranslation() {
   observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
 }
 function stopPageTranslation() { observer?.disconnect(); observer = null; }
+
+let regions: Intl.DisplayNames | null = null, regionsLang = "";
+/** A country's name in the chosen language ("NL" → "Netherlands" / "Países Baixos"); fallback: the given name or code. */
+export function regionName(code: string | null | undefined, fallback?: string): string {
+  if (!code) return fallback ?? "";
+  try {
+    if (regionsLang !== lang) { regions = new Intl.DisplayNames([lang], { type: "region" }); regionsLang = lang; }
+    return regions?.of(code.toUpperCase()) || fallback || code;
+  } catch { return fallback || code; }
+}
 
 /** Re-renders everything below it when the language changes. */
 export function LanguageProvider({ children }: { children: ReactNode }) {
@@ -232,6 +244,34 @@ addTranslations({
   "Search…": "Pesquisar…",
   "{n} selected": "{n} selecionados",
   // shared by every app's sign-in and Settings
+  "Account created": "Conta criada",
+  "All data deleted": "Todos os dados eliminados",
+  "Checking…": "A verificar…",
+  "Data exported": "Dados exportados",
+  "Invalid recovery code": "Código de recuperação inválido",
+  "New recovery codes made": "Novos códigos de recuperação gerados",
+  "Newest first.": "Mais recentes primeiro.",
+  "Not yet": "Ainda não",
+  "Other devices signed out": "Sessão terminada nos outros dispositivos",
+  "Password changed": "Palavra-passe alterada",
+  "Password confirmation failed": "Confirmação da palavra-passe falhou",
+  "Password confirmed": "Palavra-passe confirmada",
+  "Password reset with a recovery code": "Palavra-passe reposta com um código de recuperação",
+  "Password reset by the owner": "Palavra-passe reposta pelo proprietário",
+  "Public address removed": "Endereço público removido",
+  "Public address set": "Endereço público definido",
+  "Request from another site refused": "Pedido de outro site recusado",
+  "Request without sign-in refused": "Pedido sem sessão iniciada recusado",
+  "Saved. Opening the app from Umbrel now goes to this address.": "Guardado. Abrir a app a partir do Umbrel leva agora a este endereço.",
+  "Settings changed": "Definições alteradas",
+  "Sign-in paused after wrong passwords": "Início de sessão suspenso após palavras-passe erradas",
+  "Sign-in slowed down after wrong passwords": "Início de sessão abrandado após palavras-passe erradas",
+  "Signed in": "Sessão iniciada",
+  "Signed out": "Sessão terminada",
+  "Something deleted": "Algo foi eliminado",
+  "Wrong password": "Palavra-passe errada",
+  "Security log": "Registo de segurança",
+  "Export": "Exportar",
   "Try again": "Tentar novamente",
   "· {n} left": "· restam {n}",
   "{n} left": "restam {n}",

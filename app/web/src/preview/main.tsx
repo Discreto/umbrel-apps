@@ -14,6 +14,9 @@ import * as schema from "../../../server/src/db/schema";
 import { seed } from "../../../server/src/db/seed";
 import journal from "../../../server/drizzle/meta/_journal.json";
 import App from "../App";
+import { addTranslations } from "../lib/i18n";
+import { PT } from "../lib/pt";
+addTranslations(PT);
 import { notify } from "../lib/toast";
 
 // v2: the preview starts empty; "Show me an example" loads the made-up example data

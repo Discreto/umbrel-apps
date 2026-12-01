@@ -57,6 +57,13 @@
       "when": 1796070682944,
       "tag": "0007_trip_excluded",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796145461561,
+      "tag": "0008_trip_extras",
+      "breakpoints": true
     }
   ]
 }

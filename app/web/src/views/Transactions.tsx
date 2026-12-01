@@ -9,7 +9,8 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Avatar, CategoryChip, Field, Flag, FormGrid, PageHeader, amountClass } from "@/components/finance";
 import { api, qs } from "@/lib/api";
 import { useData } from "@/lib/data";
-import { DAYS, dateLabel, money, moneySigned } from "@/lib/format";
+import { dateLabel, money, moneySigned } from "@/lib/format";
+import { dayShort } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -57,7 +58,7 @@ export default function Transactions() {
         <div className="tx-list flex flex-col gap-4">
           {groupByDate(page?.items || []).map(([date, items]) => <section key={date} className="tx-day-group rounded-xl bg-container-inset p-1">
             <div className="tx-day flex items-center justify-between px-4 py-2 text-xs font-medium text-muted-foreground uppercase">
-              <span>{DAYS[new Date(date + "T00:00:00").getDay()]} {dateLabel(date)} · {items.length}</span>
+              <span>{dayShort(new Date(date + "T00:00:00").getDay())} {dateLabel(date)} · {items.length}</span>
               <span className="privacy-sensitive tabular-nums">{moneySigned(items.filter((t) => !t.transferId).reduce((a, t) => a + t.amountCents, 0))}</span>
             </div>
             <ul className="rounded-lg bg-card shadow-border-xs">{items.map((t) => <TxRow key={t.id} t={t} open={open === t.id} onToggle={() => setOpen(open === t.id ? null : t.id)} onChanged={() => load(0)} />)}</ul>

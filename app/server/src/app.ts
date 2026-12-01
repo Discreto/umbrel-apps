@@ -338,25 +338,66 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     if (b.endDate < b.startDate) throw bad("End date is before start date");
     return { name: str(b.name).trim(), country: str(b.country).toUpperCase() || null, startDate: b.startDate, endDate: b.endDate, notes: str(b.notes) };
   };
+  const allExtras = () => db.select().from(S.tripExtras).all();
   app.get("/trips", (c) => {
-    const v = views();
-    return c.json(allTrips().sort((a, b) => (a.startDate < b.startDate ? 1 : -1)).map((t) => tripTotals(t, v)));
+    const v = views(), extras = allExtras(), cats = allCategories();
+    return c.json(allTrips().sort((a, b) => (a.startDate < b.startDate ? 1 : -1)).map((t) => tripTotals(t, v, extras, cats, home())));
   });
-  app.get("/trips/suggestions", (c) => c.json(tripSuggestions(allTx(), allTrips(), home())));
+  app.get("/trips/suggestions", (c) => c.json(tripSuggestions(allTx(), allTrips(), home(), jsonList(getSettings().ignored_countries), jsonList(getSettings().trip_suggestions_dismissed))));
+  /** "Not a holiday": the suggestion doesn't come back. */
+  app.post("/trips/suggestions/dismiss", async (c) => {
+    const key = str((await body(c)).key);
+    if (!/^[A-Z]{2}:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2}$/.test(key)) throw bad("Bad suggestion");
+    const v = JSON.stringify([...new Set([...jsonList(getSettings().trip_suggestions_dismissed), key])].slice(-500));
+    db.insert(S.settings).values({ key: "trip_suggestions_dismissed", value: v }).onConflictDoUpdate({ target: S.settings.key, set: { value: v } }).run();
+    return c.json({ ok: true });
+  });
+  /** Leave a country out of "spending abroad" and the holiday suggestions (e.g. online shops based there), or bring it back. */
+  app.put("/countries/ignored", async (c) => {
+    const b = await body(c);
+    const code = str(b.code).toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code)) throw bad("Bad country code");
+    const now = new Set(jsonList(getSettings().ignored_countries));
+    if (b.ignored === true) now.add(code); else now.delete(code);
+    const v = JSON.stringify([...now].slice(0, 300));
+    db.insert(S.settings).values({ key: "ignored_countries", value: v }).onConflictDoUpdate({ target: S.settings.key, set: { value: v } }).run();
+    return c.json({ ok: true, ignored: [...now] });
+  });
   app.post("/trips", async (c) => c.json({ id: db.insert(S.trips).values(tripValues(await body(c))).returning({ id: S.trips.id }).get().id }));
   app.put("/trips/:id", async (c) => {
     db.update(S.trips).set(tripValues(await body(c))).where(eq(S.trips.id, idParam(c))).run();
     return c.json({ ok: true });
   });
   app.delete("/trips/:id", (c) => {
-    db.delete(S.trips).where(eq(S.trips.id, idParam(c))).run();
+    const id = idParam(c);
+    db.transaction((tx) => { tx.delete(S.tripExtras).where(eq(S.tripExtras.tripId, id)).run(); tx.delete(S.trips).where(eq(S.trips.id, id)).run(); });
+    return c.json({ ok: true });
+  });
+  /** Spending outside the bank files (cash, paid by someone else) added to one holiday. */
+  app.post("/trips/:id/extras", async (c) => {
+    const trip = tripOr404(idParam(c)), b = await body(c);
+    const description = str(b.description).trim().slice(0, 120);
+    if (!description) throw bad("Say what it was");
+    if (!isDate(b.date)) throw bad("Date is required");
+    const amount = reqCents(b.amountCents, "amountCents");
+    if (amount <= 0 || amount > 100_000_000) throw bad("Amount must be more than 0");
+    const cat = b.categoryId === null || b.categoryId === undefined || b.categoryId === "" ? null : Number(b.categoryId);
+    if (cat !== null && !allCategories().some((x) => x.id === cat)) throw bad("Unknown category");
+    const id = db.insert(S.tripExtras).values({ tripId: trip.id, date: b.date, description, amountCents: amount, categoryId: cat }).returning({ id: S.tripExtras.id }).get().id;
+    return c.json({ id });
+  });
+  app.delete("/trips/:id/extras/:extraId", (c) => {
+    const trip = tripOr404(idParam(c)), extraId = Number(c.req.param("extraId"));
+    if (!Number.isInteger(extraId)) throw bad("Bad id");
+    const r = db.delete(S.tripExtras).where(and(eq(S.tripExtras.id, extraId), eq(S.tripExtras.tripId, trip.id))).run();
+    if (!r.changes) throw new HttpError(404, "No such expense");
     return c.json({ ok: true });
   });
   const tripOr404 = (id: number) => { const t = allTrips().find((x) => x.id === id); if (!t) throw new HttpError(404, "No such holiday"); return t; };
   /** The payments that count towards a holiday, and the ones removed from it by hand. */
   app.get("/trips/:id/transactions", (c) => {
     const trip = tripOr404(idParam(c)), v = views();
-    return c.json({ counted: tripSpending(trip, v), removed: tripRemoved(trip, v) });
+    return c.json({ counted: tripSpending(trip, v), removed: tripRemoved(trip, v), extras: allExtras().filter((e) => e.tripId === trip.id).sort((a, b) => (a.date < b.date ? 1 : -1)) });
   });
   /** Leave one payment out of a holiday (e.g. a bill paid while away), or put it back. */
   app.post("/trips/:id/transactions/:txId/:action", (c) => {
@@ -633,7 +674,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
   app.delete("/example", auth.requireRecentAuth, (c) => {
     if (getSettings().example_data !== "1") throw new HttpError(409, "There is no example data to remove.");
     db.transaction((tx) => {
-      for (const t of [S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories])
+      for (const t of [S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories])
         tx.delete(t).run();
       tx.delete(S.settings).where(eq(S.settings.key, "example_data")).run();
       tx.update(S.settings).set({ value: "" }).where(eq(S.settings.key, "property_value_cents")).run();
@@ -689,7 +730,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     }
     if ("own_names" in b) {
       const names = Array.isArray(b.own_names) ? b.own_names.map((n: unknown) => str(n).trim()).filter(Boolean) : null;
-      if (!names || names.length > 10 || names.some((n: string) => n.length > 60 || /[<>]/.test(n))) throw bad("Your names: up to 10, each up to 60 characters");
+      if (!names || names.length > 200 || names.some((n: string) => n.length > 120 || /[<>]/.test(n))) throw bad("Your names and accounts: up to 200, each up to 120 characters");
       const v = JSON.stringify([...new Set(names)]);
       db.insert(S.settings).values({ key: "own_names", value: v }).onConflictDoUpdate({ target: S.settings.key, set: { value: v } }).run();
       recategorize();
@@ -741,7 +782,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     const dump = {
       format: "my-finances-export", version: 1, exportedAt: new Date().toISOString(), moneyUnit: "cents", rateUnit: "basis points",
       settings: getSettings(), accounts: db.select().from(S.accounts).all(), categories: allCategories(), rules: allRules(),
-      imports: db.select().from(S.imports).all(), transactions: allTx(), trips: allTrips(), merchantDomains: db.select().from(S.merchantDomains).all(),
+      imports: db.select().from(S.imports).all(), transactions: allTx(), trips: allTrips(), tripExtras: allExtras(), merchantDomains: db.select().from(S.merchantDomains).all(),
       mortgageParts: db.select().from(S.mortgageParts).all(), mortgageEvents: db.select().from(S.mortgageEvents).all(),
       subscriptions: db.select().from(S.subscriptions).all(), subscriptionPayers: db.select().from(S.subscriptionPayers).all(), subscriptionLinkDismissals: db.select().from(S.subscriptionLinkDismissals).all(),
     };

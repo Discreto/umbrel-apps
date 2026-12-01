@@ -1,5 +1,6 @@
 import { Flag } from "@/components/kit/flag";
-/** Every ISO 3166-1 alpha-2 country and territory, with English names; flags come from the shared kit. */
+import { currentLang, dateText, monthShort, regionName } from "@/lib/i18n";
+/** Every ISO 3166-1 alpha-2 country and territory, names in the chosen language; flags come from the shared kit. */
 import type { Option } from "@/components/kit/multi-select";
 
 export const COUNTRIES = (
@@ -12,12 +13,10 @@ export const COUNTRIES = (
   "TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW"
 ).split(" ");
 
-const names = (() => { try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch { return null; } })();
-export const countryName = (c: string) => { try { return names?.of(c) || c; } catch { return c; } };
+export const countryName = (c: string) => regionName(c);
 export const countryOptions = (codes: string[] = COUNTRIES): Option[] => codes
   .map((c) => ({ value: c, label: countryName(c), icon: <Flag code={c} name={countryName(c)} /> }))
-  .sort((a, b) => a.label.localeCompare(b.label, "en", { sensitivity: "base" }));
+  .sort((a, b) => a.label.localeCompare(b.label, currentLang(), { sensitivity: "base" }));
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export const dateLabel = (iso: string | null | undefined) => (typeof iso === "string" && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}` : "–");
-export const fmtDate = (ms: number) => { const d = new Date(ms); return Number.isNaN(d.getTime()) ? "–" : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+export const dateLabel = (iso: string | null | undefined) => (typeof iso === "string" && /^\d{4}-\d{2}-\d{2}/.test(iso) ? dateText(iso.slice(0, 10)) : "–");
+export const fmtDate = (ms: number) => { const d = new Date(ms); return Number.isNaN(d.getTime()) ? "–" : `${d.getDate()} ${monthShort(d.getMonth())} ${d.getFullYear()}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };

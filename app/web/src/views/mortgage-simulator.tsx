@@ -13,7 +13,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { BLUE, ChartCanvas, Field, FormGrid, GRID, euroLabel, euroTick } from "@/components/finance";
-import { MONTHS, bpInput, bpToInput, dateLabel, euroInput, money, monthLong } from "@/lib/format";
+import { bpInput, bpToInput, dateLabel, euroInput, money, monthLong } from "@/lib/format";
+import { monthsShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const monthsToText = (n: number) => { const y = Math.floor(n / 12), m = n % 12; return [y ? `${y} year${y > 1 ? "s" : ""}` : "", m ? `${m} month${m > 1 ? "s" : ""}` : ""].filter(Boolean).join(" and ") || "0 months"; };
@@ -99,7 +100,7 @@ export function MortgageSimulator({ m, onSettings }: { m: MortgageOverview; onSe
       <Field label="Starting"><Input type="month" value={f.monthlyFrom} min={m.today} onChange={(e) => set({ monthlyFrom: e.target.value })} /></Field>
       <div className="hidden lg:block" /><div className="hidden lg:block" />
       <Field label="Every year (€)"><Input type="text" inputMode="decimal" value={f.yearlyAmount} placeholder="e.g. 5.000" onChange={(e) => set({ yearlyAmount: e.target.value })} /></Field>
-      <Field label="In"><NativeSelect value={f.yearlyMonth} onChange={(e) => set({ yearlyMonth: e.target.value })}>{MONTHS.map((n, i) => <NativeSelectOption key={n} value={String(i + 1)}>{n}</NativeSelectOption>)}</NativeSelect></Field>
+      <Field label="In"><NativeSelect value={f.yearlyMonth} onChange={(e) => set({ yearlyMonth: e.target.value })}>{monthsShort().map((n, i) => <NativeSelectOption key={n} value={String(i + 1)}>{n}</NativeSelectOption>)}</NativeSelect></Field>
       <Field label="From year"><Input type="number" value={f.yearlyFrom} onChange={(e) => set({ yearlyFrom: e.target.value })} /></Field>
       <Field label="Until year"><Input type="number" value={f.yearlyTo} placeholder="until it's repaid" onChange={(e) => set({ yearlyTo: e.target.value })} /></Field>
       <Field label="What if the rate becomes (%)"><Input type="text" inputMode="decimal" value={f.rate} placeholder={bpToInput(Math.max(...m.parts.map((p) => p.currentRateBp)))} onChange={(e) => set({ rate: e.target.value })} /></Field>

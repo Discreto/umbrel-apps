@@ -55,6 +55,7 @@ describe("migrations", () => {
     expect(tags).toEqual(JSON.parse(readFileSync(join(MIG, "meta/_journal.json"), "utf8")).entries.map((e: { tag: string }) => e.tag));
     expect(tags[0]).toBe("0000_init");
     expect(tags).toContain("0007_trip_excluded");
+    expect(tags).toContain("0008_trip_extras");
   });
   it("store every amount as INTEGER", () => {
     const cols = (t: string) => db.all<{ name: string; type: string }>(sql.raw(`PRAGMA table_info(${t})`));
@@ -195,6 +196,49 @@ describe("holidays, subscriptions, mortgage", () => {
     expect((await send("POST", `/trips/${trip}/transactions/${one.id}/delete`, {})).status).toBe(400);
     expect((await json("/trips/99999/transactions")).status).toBe(404);
   });
+  it("holidays: countries, cash expenses, dismissed suggestions and ignored countries", async () => {
+    await upload("ing.csv");
+    const sugg = (await json("/trips/suggestions")).body;
+    expect(sugg[0].key).toMatch(/^PT:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2}$/);
+    // dismiss: gone for good
+    expect((await send("POST", "/trips/suggestions/dismiss", { key: sugg[0].key })).status).toBe(200);
+    expect((await json("/trips/suggestions")).body.some((x: any) => x.key === sugg[0].key)).toBe(false);
+    expect((await send("POST", "/trips/suggestions/dismiss", { key: "../../etc" })).status).toBe(400);
+    // ignoring a country hides it from suggestions; showing it again brings them back (except dismissed ones)
+    expect((await send("PUT", "/countries/ignored", { code: "fr", ignored: true })).body.ignored).toEqual(["FR"]);
+    expect((await json("/settings")).body.ignored_countries).toBe('["FR"]');
+    expect((await send("PUT", "/countries/ignored", { code: "FR", ignored: false })).body.ignored).toEqual([]);
+    expect((await send("PUT", "/countries/ignored", { code: "FRA", ignored: true })).status).toBe(400);
+    // a holiday lists its countries; cash expenses count towards it
+    const trip = (await send("POST", "/trips", { name: "Portugal", country: "PT", startDate: "2025-07-14", endDate: "2025-07-21" })).body.id;
+    const before = (await json("/trips")).body[0];
+    expect(before.countries[0]).toBe("PT");
+    const x = await send("POST", `/trips/${trip}/extras`, { description: "Dinner (cash)", date: "2025-07-16", amountCents: 4500, categoryId: null });
+    expect(x.status).toBe(200);
+    const after = (await json("/trips")).body[0];
+    expect(after.totalCents).toBe(before.totalCents + 4500);
+    expect(after.extrasCents).toBe(4500);
+    expect(after.count).toBe(before.count + 1);
+    expect((await json(`/trips/${trip}/transactions`)).body.extras[0]).toMatchObject({ description: "Dinner (cash)", amountCents: 4500 });
+    // negative: bad input, wrong holiday
+    expect((await send("POST", `/trips/${trip}/extras`, { description: "", date: "2025-07-16", amountCents: 100 })).status).toBe(400);
+    expect((await send("POST", `/trips/${trip}/extras`, { description: "x", date: "2025-07-16", amountCents: -100 })).status).toBe(400);
+    expect((await send("POST", `/trips/${trip}/extras`, { description: "x", date: "nope", amountCents: 100 })).status).toBe(400);
+    expect((await send("POST", "/trips/99999/extras", { description: "x", date: "2025-07-16", amountCents: 100 })).status).toBe(404);
+    const other = (await send("POST", "/trips", { name: "Other", startDate: "2024-01-01", endDate: "2024-01-02" })).body.id;
+    expect((await req(`/api/trips/${other}/extras/${x.body.id}`, { method: "DELETE" })).status).toBe(404); // not that holiday's
+    expect((await req(`/api/trips/${trip}/extras/${x.body.id}`, { method: "DELETE" })).status).toBe(200);
+    expect((await json("/trips")).body.find((t: any) => t.id === trip).totalCents).toBe(before.totalCents);
+    // deleting a holiday deletes its cash expenses
+    await send("POST", `/trips/${trip}/extras`, { description: "Taxi", date: "2025-07-17", amountCents: 2000 });
+    expect((await req(`/api/trips/${trip}`, { method: "DELETE" })).status).toBe(200);
+  });
+  it("own names: many accounts allowed, very long ones refused", async () => {
+    const names = Array.from({ length: 150 }, (_, i) => `Account holder ${i}`);
+    expect((await send("PUT", "/settings", { own_names: names })).status).toBe(200);
+    expect((await send("PUT", "/settings", { own_names: Array.from({ length: 201 }, (_, i) => `N${i}`) })).status).toBe(400);
+    expect((await send("PUT", "/settings", { own_names: ["x".repeat(121)] })).status).toBe(400);
+  });
   it("the first month's interest can be set and cleared on a loan part", async () => {
     const part = { name: "A", principalCents: 30000000, rateBp: 400, type: "annuity", startDate: "2024-01-01", termMonths: 360 };
     const id = (await send("POST", "/mortgage/parts", part)).body.id;
@@ -280,8 +324,8 @@ describe("holidays, subscriptions, mortgage", () => {
     m = (await json("/summary?start=2026-11-01&end=2026-11-30")).body;
     expect(m).toMatchObject({ incomeCents: 300000, spendCents: 4210 });
     // negative: too many or overlong names
-    expect((await send("PUT", "/settings", { own_names: Array.from({ length: 11 }, (_, i) => `Name ${i}`) })).status).toBe(400);
-    expect((await send("PUT", "/settings", { own_names: ["x".repeat(61)] })).status).toBe(400);
+    expect((await send("PUT", "/settings", { own_names: Array.from({ length: 201 }, (_, i) => `Name ${i}`) })).status).toBe(400);
+    expect((await send("PUT", "/settings", { own_names: ["x".repeat(121)] })).status).toBe(400);
   });
   it("one month at a glance: spending, change since the month before, biggest costs and payments", async () => {
     const H = '"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"';

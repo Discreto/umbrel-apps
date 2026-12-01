@@ -1,4 +1,5 @@
 import type { AccountInfo, Rule } from "@finances/shared";
+import { Textarea } from "@/components/ui/textarea";
 import { ChevronDown, Download, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge as UiBadge } from "@/components/ui/badge";
@@ -30,7 +31,7 @@ export default function Settings() {
   const [rules, setRules] = useState<RuleRow[]>([]);
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
   const [general, setGeneral] = useState({ home: settings.home_country, pv: centsToInput(settings.property_value_cents ? Number(settings.property_value_cents) : null), household: settings.household_name || "Us", extraLimit: bpToInput(Number(settings.mortgage_extra_limit_bp ?? 1000)),
-    ownNames: (() => { try { return (JSON.parse(settings.own_names || "[]") as string[]).join(", "); } catch { return ""; } })() });
+    ownNames: (() => { try { return (JSON.parse(settings.own_names || "[]") as string[]).join("\n"); } catch { return ""; } })() });
   const [newRule, setNewRule] = useState({ pattern: "", categoryId: "" });
   const [picker, setPicker] = useState<number | null>(null);
   const loadRules = () => api<RuleRow[]>("/rules").then(setRules);
@@ -61,13 +62,13 @@ export default function Settings() {
             <Field label="Home value (€), for net worth and loan-to-value"><Input type="text" inputMode="decimal" value={general.pv} placeholder="e.g. 450.000" onChange={(e) => setGeneral({ ...general, pv: e.target.value })} /></Field>
             <Field label="Penalty-free extra mortgage repayments per year (% of what you borrowed)" hint="Usually 10% in the Netherlands; 0 for no limit">
               <Input type="text" inputMode="decimal" value={general.extraLimit} placeholder="10" onChange={(e) => setGeneral({ ...general, extraLimit: e.target.value })} /></Field>
-            <Field label="Your names as banks write them" hint="Comma-separated, e.g. A M Ferreira, Alexandre Ferreira. Money to or from these names counts as a transfer between your own accounts, not spending or income.">
-              <Input type="text" value={general.ownNames} placeholder="e.g. A M Ferreira" onChange={(e) => setGeneral({ ...general, ownNames: e.target.value })} /></Field>
+            <Field label="Your names and accounts as banks write them" className="sm:col-span-2" hint="One per line, up to 200 (a name with a comma, like Ferreira, A M, is fine). Money to or from these names counts as a transfer between your own accounts, not spending or income.">
+              <Textarea rows={Math.min(10, Math.max(3, general.ownNames.split("\n").length + 1))} value={general.ownNames} placeholder={"A M Ferreira\nAlexandre Ferreira\nJoint savings"} onChange={(e) => setGeneral({ ...general, ownNames: e.target.value })} /></Field>
             <Field label="Your household name (shared subscriptions)"><Input type="text" value={general.household} onChange={(e) => setGeneral({ ...general, household: e.target.value })} /></Field>
           </FormGrid>
           <div><Button onClick={async () => {
             try { await api("/settings", { method: "PUT", json: { home_country: general.home, property_value_cents: euroInput(general.pv), household_name: general.household || "Us", mortgage_extra_limit_bp: bpInput(general.extraLimit) ?? 0,
-              own_names: general.ownNames.split(",").map((n) => n.trim()).filter(Boolean) } }); await reload(); toast("Settings saved"); }
+              own_names: [...new Set(general.ownNames.split(general.ownNames.includes("\n") ? "\n" : ",").map((n) => n.trim()).filter(Boolean))] } }); await reload(); toast("Settings saved"); }
             catch (e) { toast((e as Error).message, true); }
           }}>Save</Button></div>
         </Section>

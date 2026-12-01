@@ -15,7 +15,8 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AMBER, BLUE, ChartCanvas, ConfirmButton, Field, FormGrid, FormPanel, GRID, PageHeader, POSITIVE, Stat, euroLabel, euroTick } from "@/components/finance";
 import { api } from "@/lib/api";
-import { MONTHS, bpInput, bpLabel, bpToInput, centsToInput, dateLabel, euroInput, money, monthLong, pct } from "@/lib/format";
+import { bpInput, bpLabel, bpToInput, centsToInput, dateLabel, euroInput, money, monthLong, pct } from "@/lib/format";
+import { monthShort } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { FoldAllButton, FoldBlock, FoldProvider, FoldSection } from "@/components/fold";
@@ -131,7 +132,7 @@ export default function Mortgage() {
                   {hasTax && <TableCell className={num}>{money(sum("reliefCents"), true)}</TableCell>}<TableCell className={num}>{money(sum("paymentCents"), true)}</TableCell>{hasTax && <TableCell className={num}>{money(sum("netCents"), true)}</TableCell>}
                   {hasBank && <><TableCell className={num}>{rows.some((r) => r.bankPaidCents !== null) ? money(sum("bankPaidCents"), true) : ""}</TableCell><TableCell className={num}>{rows.some((r) => r.differenceCents !== null) ? diff(sum("differenceCents")) : ""}</TableCell></>}<TableCell /></TableRow>
                 {open && rows.map((r) => <TableRow key={r.month} className={cn("m-row", r.done && "done text-muted-foreground", r.month === m.today && "now bg-accent font-medium text-foreground")}>
-                  <TableCell className="pl-8"><span className="inline-flex items-center gap-1">{r.done && <Check className="size-3.5 text-positive" />}{MONTHS[+r.month.slice(5, 7) - 1]} <span className="text-xs text-muted-foreground">{+r.date.slice(8, 10) || ""}</span></span></TableCell>
+                  <TableCell className="pl-8"><span className="inline-flex items-center gap-1">{r.done && <Check className="size-3.5 text-positive" />}{monthShort(+r.month.slice(5, 7) - 1)} <span className="text-xs text-muted-foreground">{+r.date.slice(8, 10) || ""}</span></span></TableCell>
                   <TableCell className={num}>{r.extraCents ? <b className="text-positive">{money(r.extraCents, true)}</b> : ""}</TableCell><TableCell className={num}>{money(r.debtStartCents)}</TableCell><TableCell className={num}>{bpLabel(r.rateBp)}</TableCell>
                   <TableCell className={num}>{money(r.interestCents)}</TableCell><TableCell className={num}>{money(r.principalCents)}</TableCell><TableCell className={num}>{money(r.repaidCents)}</TableCell><TableCell className={num}>{money(r.balanceCents)}</TableCell>
                   {hasTax && <TableCell className={num}>{money(r.reliefCents)}</TableCell>}<TableCell className={num}>{money(r.paymentCents)}</TableCell>{hasTax && <TableCell className={num}>{money(r.netCents)}</TableCell>}

@@ -2,7 +2,7 @@
 import { COUNTRIES, countryName } from "./countries";
 import { domainFor, merchantKey } from "./categorize";
 import type { Cents } from "./money";
-import type { Account, AccountInfo, Category, ImportRecord, Transaction, TransactionView, Trip } from "./types";
+import type { Account, AccountInfo, Category, ImportRecord, Transaction, TransactionView, Trip, TripExtra } from "./types";
 
 const dayNumber = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000);
 export const daysBetween = (a: string, b: string) => dayNumber(b) - dayNumber(a);
@@ -107,7 +107,7 @@ export function buildSummary(views: TransactionView[], categories: Category[], s
 
 // ---------------------------------------------------------------- holidays
 
-export interface TripTotal extends Trip { countryName: string; totalCents: Cents; days: number; perDayCents: Cents; count: number; byCategory: { name: string; amountCents: Cents }[] }
+export interface TripTotal extends Trip { countryName: string; totalCents: Cents; days: number; perDayCents: Cents; count: number; extrasCents: Cents; countries: string[]; byCategory: { name: string; amountCents: Cents }[] }
 
 /** Holiday cost: spending in the trip's dates (minus fixed costs like the mortgage), plus anything linked to it by hand. */
 export const tripSpending = (trip: Trip, views: TransactionView[]) =>
@@ -116,18 +116,33 @@ export const tripSpending = (trip: Trip, views: TransactionView[]) =>
 export const tripRemoved = (trip: Trip, views: TransactionView[]) =>
   views.filter((t) => t.tripExcluded && !t.tripId && t.date >= trip.startDate && t.date <= trip.endDate && isSpend(t) && !t.categoryFixed);
 
-export function tripTotals(trip: Trip, views: TransactionView[]): TripTotal {
+/** extras: spending added by hand (cash…); categories: to name an extra's category; home: left out of the countries. */
+export function tripTotals(trip: Trip, views: TransactionView[], extras: TripExtra[] = [], categories: Category[] = [], home = ""): TripTotal {
   const spent = tripSpending(trip, views);
+  const mine = extras.filter((e) => e.tripId === trip.id);
+  const catName = new Map(categories.map((c) => [c.id, c.name]));
   const byCat = new Map<string, Cents>();
   for (const t of spent) byCat.set(t.category || "Uncategorized", (byCat.get(t.category || "Uncategorized") || 0) - t.amountCents);
-  const days = daysBetween(trip.startDate, trip.endDate) + 1, total = -spent.reduce((a, t) => a + t.amountCents, 0);
-  return { ...trip, countryName: countryName(trip.country), totalCents: total, days, perDayCents: days > 0 ? Math.round(total / days) : total, count: spent.length,
+  for (const e of mine) { const n = (e.categoryId !== null && catName.get(e.categoryId)) || "Uncategorized"; byCat.set(n, (byCat.get(n) || 0) + e.amountCents); }
+  const extrasCents = mine.reduce((a, e) => a + e.amountCents, 0);
+  const days = daysBetween(trip.startDate, trip.endDate) + 1, total = -spent.reduce((a, t) => a + t.amountCents, 0) + extrasCents;
+  // every country money was spent in during the holiday, the most first; the holiday's own country leads
+  const byCountry = new Map<string, Cents>();
+  for (const t of spent) if (t.effCountry && t.effCountry !== home) byCountry.set(t.effCountry, (byCountry.get(t.effCountry) || 0) - t.amountCents);
+  const countries = [...byCountry.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  if (trip.country) { const i = countries.indexOf(trip.country); if (i > 0) countries.splice(i, 1); if (i !== 0) countries.unshift(trip.country); }
+  return { ...trip, countryName: countryName(trip.country), totalCents: total, days, perDayCents: days > 0 ? Math.round(total / days) : total, count: spent.length + mine.length, extrasCents, countries,
     byCategory: [...byCat.entries()].map(([name, amountCents]) => ({ name, amountCents })).sort((a, b) => b.amountCents - a.amountCents) };
 }
 
 /** Group foreign transactions that are close together into suggested holidays. */
-export function tripSuggestions(txs: Transaction[], trips: Trip[], home: string) {
-  const foreign = txs.filter((t) => t.country && t.country !== home).sort((a, b) => (a.date < b.date ? -1 : 1));
+/** A suggestion's key, to dismiss it: "PT:2025-07-15:2025-07-19". */
+export const suggestionKey = (s: { country: string; startDate: string; endDate: string }) => `${s.country}:${s.startDate}:${s.endDate}`;
+
+/** ignored: countries left out (e.g. online shops abroad); dismissed: suggestion keys you removed. */
+export function tripSuggestions(txs: Transaction[], trips: Trip[], home: string, ignored: string[] = [], dismissed: string[] = []) {
+  const skip = new Set(ignored), gone = new Set(dismissed);
+  const foreign = txs.filter((t) => t.country && t.country !== home && !skip.has(t.country)).sort((a, b) => (a.date < b.date ? -1 : 1));
   type G = { start: string; end: string; countries: Record<string, number>; count: number; spentCents: number };
   const groups: G[] = [];
   for (const t of foreign) {
@@ -140,7 +155,7 @@ export function tripSuggestions(txs: Transaction[], trips: Trip[], home: string)
     const code = Object.entries(g.countries).sort((a, b) => b[1] - a[1])[0][0];
     return { name: `${COUNTRIES[code]?.name || code} ${MONTHS[+g.start.slice(5, 7) - 1]} ${g.start.slice(0, 4)}`, country: code, startDate: g.start, endDate: g.end,
       count: g.count, spentCents: g.spentCents, countries: Object.entries(g.countries).map(([c, n]) => ({ code: c, count: n })) };
-  }).reverse();
+  }).map((x) => ({ ...x, key: suggestionKey(x) })).filter((x) => !gone.has(x.key)).reverse();
 }
 
 // ---------------------------------------------------------------- accounts & net worth

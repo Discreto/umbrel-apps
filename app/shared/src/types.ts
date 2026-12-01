@@ -88,6 +88,8 @@ export interface TransactionView extends Transaction {
 }
 
 export interface Trip { id: number; name: string; country: string | null; startDate: string; endDate: string; notes: string }
+/** Holiday spending outside the bank files (cash, another card…); amountCents is positive = spent. */
+export interface TripExtra { id: number; tripId: number; date: string; description: string; amountCents: number; categoryId: number | null }
 
 export interface MortgagePart {
   id: number;

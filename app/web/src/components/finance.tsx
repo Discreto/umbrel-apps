@@ -105,7 +105,7 @@ export function ChartCanvas({ config, height = 260, className }: { config: Chart
 }
 
 // ---------------------------------------------------------------- lists & badges
-export interface BarItem { key: string; amountCents: number; color: string; label: ReactNode; onClick?: () => void; children?: BarItem[] }
+export interface BarItem { key: string; amountCents: number; color: string; label: ReactNode; onClick?: () => void; children?: BarItem[]; /** a small button at the end of the row */ action?: ReactNode }
 
 function BarRow({ i, max, totalCents, sub = false }: { i: BarItem; max: number; totalCents: number; sub?: boolean }) {
   return <div className={cn("grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5", sub && "pl-8")}>
@@ -126,7 +126,10 @@ export function BarList({ items, totalCents }: { items: BarItem[]; totalCents: n
       </CollapsibleTrigger>
       <CollapsibleContent className="pb-1">{i.children.map((c) => <button key={c.key} className={link} onClick={c.onClick}><BarRow i={c} max={max} totalCents={totalCents} sub /></button>)}</CollapsibleContent>
     </Collapsible>
-    : <button key={i.key} className={cn(link, "pl-7")} onClick={i.onClick}><BarRow i={i} max={max} totalCents={totalCents} /></button>)}</div>;
+    : i.action
+      ? <div key={i.key} className="group/row flex items-center gap-1"><button className={cn(link, "min-w-0 flex-1 pl-7")} onClick={i.onClick}><BarRow i={i} max={max} totalCents={totalCents} /></button>
+        <span className="shrink-0 opacity-60 transition-opacity group-hover/row:opacity-100">{i.action}</span></div>
+      : <button key={i.key} className={cn(link, "pl-7")} onClick={i.onClick}><BarRow i={i} max={max} totalCents={totalCents} /></button>)}</div>;
 }
 
 function Trend({ dir, good, children }: { dir: number; good: boolean; children: ReactNode }) {

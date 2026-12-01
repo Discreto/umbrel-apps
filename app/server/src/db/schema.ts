@@ -48,6 +48,16 @@ export const trips = sqliteTable("trips", {
   notes: text("notes").notNull().default(""),
 });
 
+/** Holiday spending that isn't in the bank files (cash, paid by someone else, another card). Counts only towards its holiday. */
+export const tripExtras = sqliteTable("trip_extras", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  tripId: integer("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  date: text("date").notNull(),
+  description: text("description").notNull(),
+  amountCents: integer("amount_cents").notNull(),      // positive = spent
+  categoryId: integer("category_id").references(() => categories.id, { onDelete: "set null" }),
+}, (t) => [index("ix_trip_extras_trip").on(t.tripId)]);
+
 export const transactions = sqliteTable("transactions", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   importId: integer("import_id").references(() => imports.id, { onDelete: "cascade" }),

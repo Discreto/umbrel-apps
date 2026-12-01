@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { initials } from "./finance";
 
 interface NetWorth { netWorthCents: number; cashCents: number; propertyValueCents: number; mortgageBalanceCents: number; accounts: AccountInfo[]; missing: string[] }
-interface Row { key: string; name: string; sub: string; cents: number | null; color: string; onClick?: () => void }
+interface Row { key: string; name: string; sub: string; cents: number | null; color: string; onClick?: () => void; /** a row the app names itself (translated), not an account you named */ app?: boolean }
 const GROUPS: [AccountInfo["kind"], string, string][] = [["bank", "Cash", "#1570ef"], ["savings", "Savings", "#12b76a"], ["investment", "Investments", "#875bf7"], ["other", "Other", "#737373"]];
 
 export function AccountsSidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -27,8 +27,8 @@ export function AccountsSidebar({ onNavigate }: { onNavigate?: () => void }) {
     const rows: Row[] = nw.accounts.filter((a) => a.kind === kind).map((a) => ({ key: a.account, name: a.name || a.account, sub: a.name && a.name !== a.account ? a.account : (a.hasTransactions ? `${a.count} transactions` : "added by you"), cents: a.balanceCents, color, onClick: nav("settings") }));
     return { label, rows };
   }).filter((g) => g.rows.length);
-  if (nw.propertyValueCents) assetGroups.push({ label: "Property", rows: [{ key: "home", name: "Home", sub: "value you entered", cents: nw.propertyValueCents, color: "#f79009", onClick: nav("settings") }] });
-  const debtGroups = nw.mortgageBalanceCents ? [{ label: "Loans", rows: [{ key: "mortgage", name: "Mortgage", sub: "still to repay", cents: nw.mortgageBalanceCents, color: "#f23e94", onClick: nav("mortgage") }] }] : [];
+  if (nw.propertyValueCents) assetGroups.push({ label: "Property", rows: [{ key: "home", name: "Your home", sub: "value you entered", app: true, cents: nw.propertyValueCents, color: "#f79009", onClick: nav("settings") }] });
+  const debtGroups = nw.mortgageBalanceCents ? [{ label: "Loans", rows: [{ key: "mortgage", name: "Mortgage", sub: "still to repay", app: true, cents: nw.mortgageBalanceCents, color: "#f23e94", onClick: nav("mortgage") }] }] : [];
   const assetsTotal = nw.cashCents + nw.propertyValueCents;
   const groups = tab === "all" ? [...assetGroups, ...debtGroups] : tab === "asset" ? assetGroups : debtGroups;
   return <div className="accounts-sidebar flex flex-col gap-4">
@@ -51,7 +51,7 @@ export function AccountsSidebar({ onNavigate }: { onNavigate?: () => void }) {
           <div className="mt-1 flex flex-col">
             {g.rows.map((r) => <button key={r.key} onClick={r.onClick} className="flex items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-secondary/60">
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-medium uppercase" style={{ color: r.color, background: `color-mix(in oklab, ${r.color} 12%, transparent)` }}>{initials(r.name)}</span>
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{r.name}</span><span className="block truncate text-xs text-muted-foreground">{r.sub}</span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium" translate={r.app ? undefined : "no"}>{r.name}</span><span className="block truncate text-xs text-muted-foreground">{r.sub}</span></span>
               <span className={cn("privacy-sensitive text-sm font-medium tabular-nums", r.cents === null && "text-muted-foreground")}>{r.cents === null ? "–" : money(r.cents, true)}</span>
             </button>)}
           </div>

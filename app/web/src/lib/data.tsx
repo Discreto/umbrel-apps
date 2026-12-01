@@ -1,4 +1,5 @@
 /** App-wide data the screens share: settings, categories, countries, holidays. */
+import { currentLang, regionName } from "@/lib/i18n";
 import type { Category, Country } from "@finances/shared";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
@@ -32,11 +33,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
   if (!state) return null;
   const catById = (id: number | null | undefined) => state.categories.find((c) => c.id === id);
   const catByName = (name: string) => state.categories.find((c) => c.name === name);
-  const countryName = (code: string | null | undefined) => state.countries.find((c) => c.code === code)?.name || code || "";
+  const countryName = (code: string | null | undefined) => regionName(code, state.countries.find((c) => c.code === code)?.name);
   const sortedCategories = () => {
     const order = (c: Category) => (c.kind === "transfer" ? 2 : c.kind === "income" ? 1 : 0);
     const tops = state.categories.filter((c) => !c.parentId).sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
     return tops.flatMap((t) => [t, ...state.categories.filter((c) => c.parentId === t.id).sort((a, b) => a.name.localeCompare(b.name))]);
   };
-  return <Ctx.Provider value={{ ...state, reload, catById, catByName, countryName, sortedCategories }}>{children}</Ctx.Provider>;
+  // country names in the chosen language, sorted for it
+  const countries = state.countries.map((c) => ({ ...c, name: regionName(c.code, c.name) })).sort((a, b) => a.name.localeCompare(b.name, currentLang()));
+  return <Ctx.Provider value={{ ...state, countries, reload, catById, catByName, countryName, sortedCategories }}>{children}</Ctx.Provider>;
 }

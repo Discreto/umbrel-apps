@@ -16,7 +16,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, Badge, BarList, CategoryChip, ChartCanvas, DeltaPill, Field, Flag, GRID, PageHeader, POSITIVE, PointsPill, Section, Stat, amountClass, euroLabel, euroTick, financeChartPalette, signClass, useChartTheme } from "@/components/finance";
 import { api, qs } from "@/lib/api";
 import { useData } from "@/lib/data";
-import { MONTHS, dateLabel, euroInput, money, moneySigned, monthLabel, pct } from "@/lib/format";
+import { dateLabel, euroInput, money, moneySigned, monthLabel, pct } from "@/lib/format";
+import { monthsShort } from "@/lib/format";
+import { monthShort } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { cn } from "@/lib/utils";
 import { MonthView } from "./month";
@@ -283,7 +285,7 @@ function BreakdownAndLedger({ s }: { s: Summary }) {
         <div className="overflow-hidden rounded-lg border"><Table>
           <TableHeader className="bg-container-inset"><TableRow><TableHead className="w-16">Date</TableHead><TableHead>Merchant</TableHead><TableHead className="hidden md:table-cell xl:hidden 2xl:table-cell">Category</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
           <TableBody>{rows && (rows.items.length ? rows.items.map((t) => <TableRow key={t.id}>
-            <TableCell className="text-muted-foreground">{+t.date.slice(8, 10)} {MONTHS[+t.date.slice(5, 7) - 1]}</TableCell>
+            <TableCell className="text-muted-foreground">{+t.date.slice(8, 10)} {monthShort(+t.date.slice(5, 7) - 1)}</TableCell>
             <TableCell><div className="flex min-w-0 items-center gap-3"><Avatar name={t.merchant || t.counterparty} categoryId={t.categoryId} domain={t.logoDomain} />
               <span className="max-w-[16rem] truncate font-medium">{t.merchant || t.counterparty || "—"}</span></div></TableCell>
             <TableCell className="hidden md:table-cell xl:hidden 2xl:table-cell"><CategoryChip id={t.categoryId} transfer={!!t.transferId} /></TableCell>
@@ -340,9 +342,9 @@ function Compare({ years }: { years: string[] }) {
     <TableCell className="text-right">{c.values.length >= 2 && <DeltaPill now={c.values[c.values.length - 1]} before={c.values[c.values.length - 2]} invert />}</TableCell></TableRow>;
   const monthCfg: ChartConfiguration = {
     type: "line",
-    data: { labels: MONTHS, datasets: S.map((s, i) => {
+    data: { labels: monthsShort(), datasets: S.map((s, i) => {
       const byMonth = new Map(s.months.map((m, mi) => [+m.slice(5, 7), s.monthSeries.reduce((a, ser) => a + ser.values[mi], 0)]));
-      return { label: sorted[i], data: MONTHS.map((_, mi) => byMonth.get(mi + 1) ?? null), borderColor: YEAR_COLORS[i % YEAR_COLORS.length], backgroundColor: YEAR_COLORS[i % YEAR_COLORS.length],
+      return { label: sorted[i], data: monthsShort().map((_, mi) => byMonth.get(mi + 1) ?? null), borderColor: YEAR_COLORS[i % YEAR_COLORS.length], backgroundColor: YEAR_COLORS[i % YEAR_COLORS.length],
         tension: 0.35, pointRadius: 0, pointHoverRadius: 4, borderWidth: i === S.length - 1 ? 3 : 2 };
     }) },
     options: { maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, scales: { y: { beginAtZero: true, ticks: { callback: euroTick, maxTicksLimit: 6 }, grid: { color: GRID }, border: { display: false } }, x: { grid: { display: false }, border: { display: false } } },
@@ -360,7 +362,7 @@ function Compare({ years }: { years: string[] }) {
       <div>
         <Chips items={[...years].reverse().map((y) => [y, y] as [string, string])} isOn={(y) => sel.includes(y)} onPick={toggle} />
         {sums.partial && <label className="flex items-center gap-2 text-sm text-muted-foreground"><Checkbox checked={same} onCheckedChange={(v) => setSame(v === true)} />
-          Compare January–{MONTHS[sums.lastMonth - 1]} only ({sorted[sorted.length - 1]} isn't complete yet)</label>}
+          Compare January–{monthShort(sums.lastMonth - 1)} only ({sorted[sorted.length - 1]} isn't complete yet)</label>}
       </div>
       <Section title="Totals"><div className="privacy-sensitive overflow-x-auto rounded-lg border"><Table>
         <TableHeader className="bg-container-inset"><TableRow><TableHead />{sorted.map((y, i) => <TableHead key={y} className="text-right"><span className="mr-1.5 inline-block size-2 rounded-[2px]" style={{ background: YEAR_COLORS[i % YEAR_COLORS.length] }} />{y}</TableHead>)}<TableHead className="text-right">Change</TableHead></TableRow></TableHeader>
