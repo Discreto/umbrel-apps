@@ -33,6 +33,7 @@ export const PT: Record<string, string> = {
   "Your packages on their way": "As suas encomendas a caminho",
   "Pins, lanyards and other collections": "Pins, fitas e outras coleções",
   "Your photos by month and tag": "As suas fotografias por mês e etiqueta",
+  "Your photos and videos": "As suas fotografias e vídeos",
   "Your flights, delays and gates": "Os seus voos, atrasos e portas",
   "Added: {x}": "Adicionadas: {x}",
   "{n} app added": "{n} app adicionada",

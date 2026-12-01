@@ -1,4 +1,4 @@
-/** Your photos by month: upload, filter by tags, select many to tag, share, link or delete, and open one full size. */
+/** Your photos and videos by month: upload, filter by tags, select many to tag, share, link or delete, and open one full size. */
 import { ImagePlus, Images, Link2, Loader2, Tag, Trash2, Users, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmButton, EmptyState, Loading, PageHeader } from "@/components/kit/blocks";
@@ -10,9 +10,12 @@ import { Progress } from "@/components/ui/progress";
 import { api, errorText } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { plural, t } from "@/lib/i18n";
-import { IMAGE_TYPES, fileUrl, listPhotos, photosChanged, uploadPhoto, type Photo, type TagCount } from "@/lib/photos";
+import { IMAGE_TYPES, VIDEO_TYPES, fileUrl, listPhotos, photosChanged, uploadPhoto, uploadVideo, type Photo, type TagCount } from "@/lib/photos";
 import { tagPath, useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
+
+/** "15 photos", or "14 photos · 1 video" when some are videos. */
+const countText = (total: number, videos: number) => (videos ? `${plural(total - videos, "{n} photo", "{n} photos")} · ${plural(videos, "{n} video", "{n} videos")}` : plural(total, "{n} photo", "{n} photos"));
 
 export default function Photos({ id }: { id: string }) {
   const { go, view } = useNav();
@@ -23,7 +26,7 @@ export default function Photos({ id }: { id: string }) {
   const [last, setLast] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [dialog, setDialog] = useState<"tag" | "share" | "link" | null>(null);
-  const [upload, setUpload] = useState<{ done: number; total: number; failed: number } | null>(null);
+  const [upload, setUpload] = useState<{ done: number; total: number; failed: number; part: number } | null>(null);
   const file = useRef<HTMLInputElement>(null);
   useCrumbs(view === "tag" ? [{ label: <span translate="no">{id}</span> }] : undefined, [view, id]);
 
@@ -33,18 +36,22 @@ export default function Photos({ id }: { id: string }) {
   useEffect(() => { window.addEventListener("photos-changed", load); return () => window.removeEventListener("photos-changed", load); }, [load]);
 
   const addFiles = async (files: FileList | null) => {
-    const list = [...(files ?? [])].filter((f) => IMAGE_TYPES.has(f.type));
+    const list = [...(files ?? [])].filter((f) => IMAGE_TYPES.has(f.type) || VIDEO_TYPES.has(f.type));
     if (file.current) file.current.value = "";
-    if (!list.length) { if (files?.length) notify(t("Only JPEG, PNG and WebP photos can be added."), true); return; }
+    if (!list.length) { if (files?.length) notify(t("Only photos (JPEG, PNG, WebP) and videos (MP4, MOV, WebM) can be added."), true); return; }
     let failed = 0;
-    setUpload({ done: 0, total: list.length, failed: 0 });
+    setUpload({ done: 0, total: list.length, failed: 0, part: 0 });
     for (let i = 0; i < list.length; i++) {
-      try { await uploadPhoto(list[i]!, view === "tag" && id && !/^\d{4}$/.test(id) ? [id] : []); }
+      const f = list[i]!, tags = view === "tag" && id && !/^\d{4}$/.test(id) ? [id] : [];
+      try {
+        if (VIDEO_TYPES.has(f.type)) await uploadVideo(f, tags, (x) => setUpload((u) => (u ? { ...u, part: x } : u)));
+        else await uploadPhoto(f, tags);
+      }
       catch { failed++; }
-      setUpload({ done: i + 1, total: list.length, failed });
+      setUpload({ done: i + 1, total: list.length, failed, part: 0 });
     }
     setUpload(null);
-    notify(failed ? t("{n} added, {f} could not be added", { n: list.length - failed, f: failed }) : plural(list.length, "{n} photo added", "{n} photos added"), failed > 0);
+    notify(failed ? t("{n} added, {f} could not be added", { n: list.length - failed, f: failed }) : t("{n} added", { n: list.length }), failed > 0);
     photosChanged();
   };
 
@@ -61,22 +68,22 @@ export default function Photos({ id }: { id: string }) {
   const onToggle = (p: Photo, range: boolean) => { toggle(p, range); setLast(p.id); };
   const ids = [...selected];
   const del = async () => {
-    try { await api("POST", "/api/photos/delete", { ids }); notify(plural(ids.length, "{n} photo deleted", "{n} photos deleted")); setSelected(new Set()); photosChanged(); }
+    try { await api("POST", "/api/photos/delete", { ids }); notify(t("{n} deleted", { n: ids.length })); setSelected(new Set()); photosChanged(); }
     catch (e) { notify(errorText(e), true); }
   };
 
   return <>
     <PageHeader title={view === "tag" ? <span translate="no">{id}</span> : t("Photos")}
-      description={data ? plural(data.total, "{n} photo", "{n} photos") : undefined}
+      description={data ? countText(data.total, data.photos.filter((p) => p.kind === "video").length) : undefined}
       action={<div className="flex gap-2">
         {photos.length > 0 && <Button variant="outline" onClick={() => setSelected(selected.size === photos.length ? new Set() : new Set(photos.map((p) => p.id)))}>{selected.size === photos.length ? t("Select none") : t("Select all")}</Button>}
         <Button disabled={!!upload} onClick={() => file.current?.click()}>{upload ? <Loader2 className="animate-spin" /> : <ImagePlus />}{t("Upload")}</Button>
       </div>} />
-    <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => void addFiles(e.target.files)} />
+    <input ref={file} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple className="hidden" onChange={(e) => void addFiles(e.target.files)} />
 
     {upload && <div className="mb-4 flex flex-col gap-1.5 rounded-lg border bg-card p-3">
       <div className="text-sm">{t("Uploading {n} of {m}…", { n: Math.min(upload.done + 1, upload.total), m: upload.total })}</div>
-      <Progress value={(upload.done / upload.total) * 100} /></div>}
+      <Progress value={((upload.done + upload.part) / upload.total) * 100} /></div>}
 
     {(tags.length > 0 || (data?.tags.length ?? 0) > 0) && <div className="mb-4 flex flex-wrap items-center gap-1.5">
       {tags.map((tg, n) => <TagChip key={tg} tag={tg} active onRemove={() => (n === 0 && view === "tag" ? go(extra.length ? tagPath(extra[0]!) : "photos") : setExtra(extra.filter((x) => x !== tg)))} />)}
@@ -84,9 +91,9 @@ export default function Photos({ id }: { id: string }) {
         onClick={() => (tags.length ? setExtra([...extra, x.tag]) : go(tagPath(x.tag)))} />)}
     </div>}
 
-    {!data ? <Loading /> : !photos.length ? <EmptyState icon={Images} title={tags.length ? t("No photos with these tags") : t("No photos yet")}
-      action={!tags.length && <Button onClick={() => file.current?.click()}><ImagePlus />{t("Upload photos")}</Button>}>
-      {!tags.length && t("Add photos from this device. The originals are kept as they are, and each photo gets its year as a tag.")}</EmptyState>
+    {!data ? <Loading /> : !photos.length ? <EmptyState icon={Images} title={tags.length ? t("Nothing with these tags") : t("No photos or videos yet")}
+      action={!tags.length && <Button onClick={() => file.current?.click()}><ImagePlus />{t("Upload photos and videos")}</Button>}>
+      {!tags.length && t("Add photos and videos from this device. The originals are kept as they are, and each gets its year as a tag.")}</EmptyState>
       : <PhotoGrid photos={photos} src={(p) => fileUrl(p.id, p.hasThumb ? "thumb" : "full")} selected={selected} onToggle={onToggle} onOpen={setOpen}
         badge={(p) => p.mine ? null : <span className="rounded-full bg-black/55 px-1.5 py-0.5 text-[11px] text-white" translate="no">{p.owner}</span>} />}
 
@@ -96,7 +103,7 @@ export default function Photos({ id }: { id: string }) {
         <Button size="sm" variant="ghost" onClick={() => setDialog("tag")}><Tag />{t("Tag")}</Button>
         <Button size="sm" variant="ghost" onClick={() => setDialog("share")}><Users />{t("Share")}</Button>
         <Button size="sm" variant="ghost" onClick={() => setDialog("link")}><Link2 />{t("Link")}</Button>
-        <ConfirmButton confirmText={plural(selected.size, "Delete {n} photo?", "Delete {n} photos?")} onConfirm={del}><Trash2 />{t("Delete")}</ConfirmButton>
+        <ConfirmButton confirmText={plural(selected.size, "Delete {n} item?", "Delete {n} items?")} onConfirm={del}><Trash2 />{t("Delete")}</ConfirmButton>
         <Button size="icon" variant="ghost" className="size-8" aria-label={t("Clear selection")} onClick={() => setSelected(new Set())}><X /></Button>
       </div>
     </div>}

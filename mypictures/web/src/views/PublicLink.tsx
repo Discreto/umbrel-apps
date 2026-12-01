@@ -11,7 +11,7 @@ import { APP } from "@/app.config";
 import { api, errorText } from "@/lib/api";
 import { plural, t } from "@/lib/i18n";
 
-interface Shared { title: string; owner: string; locked: boolean; allowDownload?: boolean; expiresAt?: number | null; photos?: { id: string; takenAt: number; caption: string }[] }
+interface Shared { title: string; owner: string; locked: boolean; allowDownload?: boolean; expiresAt?: number | null; photos?: { id: string; takenAt: number; caption: string; kind: "photo" | "video"; duration: number | null; hasThumb: boolean }[] }
 
 export default function PublicLink({ token }: { token: string }) {
   const [data, setData] = useState<Shared | null>(null);

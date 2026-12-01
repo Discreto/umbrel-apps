@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.4.1", date: "2026-12-01", title: "MyGallery",
+    summary: "The MyPictures tile follows the app's new name.",
+    items: [
+      "MyPictures is now MyGallery (photos and videos): its tile is renamed by itself, unless you gave it your own name.",
+    ],
+  },
+  {
     version: "0.4.0", date: "2026-12-01", title: "Your apps, added by themselves",
     summary: "New apps and Umbrel show up as tiles without you adding them.",
     items: [

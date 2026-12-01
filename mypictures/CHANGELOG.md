@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 (2026-12-01)
+
+- Videos: MP4, MOV and WebM up to 2 GB, uploaded in pieces (also through a Cloudflare tunnel), with a thumbnail, the length on the tile and a player that can seek; in share links too.
+- MyPictures is now called MyGallery. Same app, address and data.
+
 ## 0.1.1 (2026-12-01)
 
 - Share links use your Public address when one is set, so they open from anywhere.

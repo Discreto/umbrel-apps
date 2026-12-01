@@ -103,6 +103,14 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       );
     `,
   },
+  {
+    // 0.2.0: videos live next to photos (same sharing, tags and links)
+    version: 2,
+    sql: `
+      ALTER TABLE photos ADD COLUMN kind TEXT NOT NULL DEFAULT 'photo';
+      ALTER TABLE photos ADD COLUMN duration REAL;
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

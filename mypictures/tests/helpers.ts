@@ -16,11 +16,11 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function startApp(): Promise<TestApp> {
+export async function startApp(opts: { maxVideoBytes?: number } = {}): Promise<TestApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mypictures-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
-  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir });
+  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, ...opts });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });

@@ -60,8 +60,8 @@ export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; on
     </div>}
 
     {photo.mine && <div className="mt-auto border-t pt-3">
-      <ConfirmButton confirmText={t("Delete this photo?")} onConfirm={async () => {
-        try { await api("POST", "/api/photos/delete", { ids: [photo.id] }); notify(t("Photo deleted")); onDeleted(); } catch (e) { notify(errorText(e), true); }
-      }}><Trash2 />{t("Delete photo")}</ConfirmButton></div>}
+      <ConfirmButton confirmText={photo.kind === "video" ? t("Delete this video?") : t("Delete this photo?")} onConfirm={async () => {
+        try { await api("POST", "/api/photos/delete", { ids: [photo.id] }); notify(photo.kind === "video" ? t("Video deleted") : t("Photo deleted")); onDeleted(); } catch (e) { notify(errorText(e), true); }
+      }}><Trash2 />{photo.kind === "video" ? t("Delete video") : t("Delete photo")}</ConfirmButton></div>}
   </>;
 }

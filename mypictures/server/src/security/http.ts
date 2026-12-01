@@ -28,6 +28,7 @@ const CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
   "connect-src 'self'",
   "frame-ancestors 'self'",
   "base-uri 'self'",
@@ -83,21 +84,24 @@ export function csrfGuard(db: () => DB | undefined) {
 
 const smallJson = express.json({ limit: "64kb", strict: true });
 const photoParser = express.raw({ type: ["image/jpeg", "image/png", "image/webp", "application/octet-stream"], limit: "40mb" });
+const chunkParser = express.raw({ type: ["application/octet-stream"], limit: "33mb" });
 const thumbParser = express.raw({ type: ["image/jpeg", "image/webp", "application/octet-stream"], limit: "1mb" });
 
 /** POST /api/photos (a photo) or POST /api/photos/<id>/thumb, checked by splitting the path (no regex on request input). */
-export function uploadKind(p: string): "photo" | "thumb" | null {
+export function uploadKind(p: string): "photo" | "thumb" | "chunk" | null {
   const parts = p.split("/");
+  if (parts.length === 4 && parts[0] === "" && parts[1] === "api" && parts[2] === "videos" && (parts[3] ?? "").length > 0) return "chunk";
   if (parts.length === 3 && parts[0] === "" && parts[1] === "api" && parts[2] === "photos") return "photo";
   if (parts.length === 5 && parts[0] === "" && parts[1] === "api" && parts[2] === "photos" && (parts[3] ?? "").length > 0 && parts[4] === "thumb") return "thumb";
   return null;
 }
 
-/** 40 MB for a photo, 1 MB for its thumbnail, 64 KB for everything else (small JSON) [A06-3]. */
+/** 40 MB for a photo, 33 MB for a piece of a video, 1 MB for a thumbnail, 64 KB for everything else (small JSON) [A06-3]. */
 export function bodyLimit(req: Request, res: Response, next: NextFunction): void {
-  const kind = req.method === "POST" ? uploadKind(req.path) : null;
-  if (kind === "photo") return photoParser(req, res, next);
-  if (kind === "thumb") return thumbParser(req, res, next);
+  const kind = req.method === "POST" || req.method === "PUT" ? uploadKind(req.path) : null;
+  if (kind === "chunk" && req.method === "PUT") return chunkParser(req, res, next);
+  if (kind === "photo" && req.method === "POST") return photoParser(req, res, next);
+  if (kind === "thumb" && req.method === "POST") return thumbParser(req, res, next);
   return smallJson(req, res, next);
 }
 

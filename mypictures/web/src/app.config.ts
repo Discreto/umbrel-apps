@@ -7,8 +7,8 @@ export const APP = {
   id: "mypictures",
   /** Used in file names the app offers for download. */
   slug: "mypictures",
-  name: "MyPictures",
+  name: "MyGallery",
   icon: iconUrl,
   /** Shown under the sign-in card. */
-  footnote: "Your photos stay on your Umbrel.",
+  footnote: "Your photos and videos stay on your Umbrel.",
 };

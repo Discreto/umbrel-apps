@@ -114,9 +114,9 @@ export function publicLinksRouter(getDb: () => DB, dataDir: string, settingsKey:
     const owner = (db.prepare("SELECT username FROM users WHERE id = ?").get(l.owner_id) as { username: string } | undefined)?.username ?? "";
     if (!unlocked(l, req.query.a)) { res.json({ title: l.title, owner, locked: true }); return; }
     if (!req.query.a) { db.prepare("UPDATE share_links SET views = views + 1 WHERE id = ?").run(l.id); logSecurityEvent(db, "link_opened", ctx(req, res), { linkId: l.id }); }
-    const photos = db.prepare("SELECT p.id, p.width, p.height, p.taken_at, p.uploaded_at, p.caption FROM share_link_photos s JOIN photos p ON p.id = s.photo_id WHERE s.link_id = ? ORDER BY s.position").all(l.id) as { id: string; width: number | null; height: number | null; taken_at: number | null; uploaded_at: number; caption: string }[];
+    const photos = db.prepare("SELECT p.id, p.width, p.height, p.taken_at, p.uploaded_at, p.caption, p.kind, p.duration, p.thumb_name FROM share_link_photos s JOIN photos p ON p.id = s.photo_id WHERE s.link_id = ? ORDER BY s.position").all(l.id) as { id: string; width: number | null; height: number | null; taken_at: number | null; uploaded_at: number; caption: string; kind: string; duration: number | null; thumb_name: string | null }[];
     res.json({ title: l.title, owner, locked: false, allowDownload: !!l.allow_download, expiresAt: l.expires_at,
-      photos: photos.map((p) => ({ id: p.id, width: p.width, height: p.height, takenAt: p.taken_at ?? p.uploaded_at, caption: p.caption })) });
+      photos: photos.map((p) => ({ id: p.id, width: p.width, height: p.height, takenAt: p.taken_at ?? p.uploaded_at, caption: p.caption, kind: p.kind === "video" ? "video" : "photo", duration: p.duration, hasThumb: !!p.thumb_name })) });
   });
 
   r.post("/public/links/:token/unlock", rateLimit("link-unlock", 20, 15 * 60_000), async (req: Request, res: Response) => {

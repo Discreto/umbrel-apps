@@ -22,8 +22,8 @@ export function TagsPanel({ onNavigate }: { onNavigate: () => void }) {
     className={cn("flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-accent", view === "tag" && id === x.tag && "bg-accent font-medium")}>
     <span className="truncate" translate="no">{x.tag}</span><span className="text-muted-foreground tabular-nums">{x.count}</span></button>;
   return <div className="flex flex-col gap-5">
-    <div><div className="text-sm text-muted-foreground">{t("Your photos")}</div>
-      <div className="text-2xl font-medium tabular-nums">{tags ? plural(total, "{n} photo", "{n} photos") : "…"}</div></div>
+    <div><div className="text-sm text-muted-foreground">{t("Your gallery")}</div>
+      <div className="text-2xl font-medium tabular-nums">{tags ? plural(total, "{n} item", "{n} items") : "…"}</div></div>
     {years.length > 0 && <div className="flex flex-col gap-0.5"><div className="px-2.5 pb-1 text-xs font-medium text-muted-foreground uppercase">{t("Years")}</div>{years.map(item)}</div>}
     {own.length > 0 && <div className="flex flex-col gap-0.5"><div className="px-2.5 pb-1 text-xs font-medium text-muted-foreground uppercase">{t("Tags")}</div>{own.map(item)}</div>}
     <Button variant="outline" onClick={() => { go("tags"); onNavigate(); }}>{t("All tags")}</Button>

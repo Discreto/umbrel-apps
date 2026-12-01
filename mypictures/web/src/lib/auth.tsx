@@ -62,7 +62,7 @@ function Login({ onDone }: { onDone: () => Promise<void> }) {
       <Button type="button" variant="ghost" onClick={() => { setMode("login"); setErr(""); }}>Back to sign in</Button>
     </form>
   </AuthShell>;
-  return <AuthShell title="Welcome back" subtitle="Sign in to open MyPictures.">
+  return <AuthShell title="Welcome back" subtitle="Sign in to open MyGallery.">
     <form className="login flex flex-col gap-4" onSubmit={submit}>
       <TextField label="Username" name="username" value={username} onChange={setUsername} autoComplete="username" autoFocus />
       <PasswordField label="Password" name="password" value={pw} onChange={setPw} autoComplete="current-password" />
@@ -92,10 +92,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [refresh]);
   const signOut = useCallback(async () => { try { await api("POST", "/api/auth/logout"); } finally { await refresh(); } }, [refresh]);
 
-  if (failed) return <AuthShell title="Can't reach MyPictures" subtitle={failed}><Button onClick={() => void refresh()}><RefreshCw />Try again</Button></AuthShell>;
+  if (failed) return <AuthShell title="Can't reach MyGallery" subtitle={failed}><Button onClick={() => void refresh()}><RefreshCw />Try again</Button></AuthShell>;
   if (!status) return null;
   if (codes) return <AuthShell title="Save your recovery codes" subtitle="If you forget your password, one of these codes lets you set a new one. There's no email reset.">
-    <RecoveryCodes codes={codes} onDone={() => setCodes(null)} doneLabel="Open MyPictures" />
+    <RecoveryCodes codes={codes} onDone={() => setCodes(null)} doneLabel="Open MyGallery" />
   </AuthShell>;
   if (status.setupNeeded) return <Setup onDone={(c) => { setCodes(c); void refresh(); }} />;
   if (!status.authenticated) return <Login onDone={refresh} />;

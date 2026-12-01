@@ -1,9 +1,9 @@
-/** MyPictures on the client: types, API calls, the date a photo was taken (EXIF), and thumbnails. */
+/** MyGallery on the client: types, API calls, the date a photo was taken (EXIF), and thumbnails. */
 import { api, request } from "./api";
 
 export interface Photo {
   id: string; mine: boolean; owner: string; takenAt: number | null; uploadedAt: number; width: number | null; height: number | null;
-  caption: string; name: string; tags: string[]; year: string; hasThumb: boolean;
+  caption: string; name: string; tags: string[]; year: string; hasThumb: boolean; kind: "photo" | "video"; duration: number | null;
 }
 export interface TagCount { tag: string; count: number }
 export interface Person { id: string; name: string }
@@ -14,6 +14,11 @@ export interface Link {
 
 /** The image types the app keeps (checked again on the server by their bytes). */
 export const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+/** Videos the app keeps (checked again on the server by their bytes). */
+export const VIDEO_TYPES = new Set(["video/mp4", "video/quicktime", "video/webm"]);
+export const MAX_VIDEO = 2 * 1024 ** 3;
+/** "1:05", "12:30", "1:02:03". */
+export const clockOf = (s: number | null) => { if (!s) return ""; const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
 export const fileUrl = (id: string, size: "thumb" | "full" = "thumb") => `/api/photos/${encodeURIComponent(id)}/file${size === "thumb" ? "?size=thumb" : ""}`;
 export const when = (p: Pick<Photo, "takenAt" | "uploadedAt">) => p.takenAt ?? p.uploadedAt;
 export const photosChanged = () => window.dispatchEvent(new Event("photos-changed"));
@@ -94,6 +99,44 @@ export async function uploadPhoto(file: File, tags: string[]): Promise<string> {
   const res = await request("POST", "/api/photos", undefined, { headers, rawBody: file });
   const { id } = (await res.json()) as { id: string };
   if (thumb) await request("POST", `/api/photos/${encodeURIComponent(id)}/thumb`, undefined, { headers: { "content-type": "image/jpeg" }, rawBody: thumb.blob }).catch(() => undefined);
+  return id;
+}
+
+/** The first frame worth showing (at 1 s, or the middle of a short clip), its size and length; null when this browser can't play the format. */
+async function videoInfo(file: File): Promise<{ blob: Blob | null; width: number; height: number; duration: number } | null> {
+  const url = URL.createObjectURL(file);
+  const v = document.createElement("video");
+  v.muted = true; v.preload = "metadata"; v.playsInline = true; v.src = url;
+  try {
+    await new Promise<void>((ok, fail) => { v.onloadedmetadata = () => ok(); v.onerror = () => fail(new Error("unplayable")); setTimeout(() => fail(new Error("timeout")), 15_000); });
+    const info = { width: v.videoWidth, height: v.videoHeight, duration: Number.isFinite(v.duration) ? v.duration : 0 };
+    v.currentTime = Math.min(1, info.duration / 2);
+    const frame = await new Promise<boolean>((ok) => { v.onseeked = () => ok(true); v.onerror = () => ok(false); setTimeout(() => ok(false), 10_000); });
+    if (!frame || !info.width) return { blob: null, ...info };
+    const scale = Math.min(1, 480 / Math.max(info.width, info.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(info.width * scale)); c.height = Math.max(1, Math.round(info.height * scale));
+    c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
+    return { blob: await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.8)), ...info };
+  } catch { return null; } finally { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); }
+}
+
+/** Uploads a video in pieces (so it also works through a Cloudflare tunnel), then its thumbnail. */
+export async function uploadVideo(file: File, tags: string[], onProgress?: (fraction: number) => void): Promise<string> {
+  if (!VIDEO_TYPES.has(file.type)) throw new Error("Only MP4, MOV and WebM videos can be added.");
+  if (file.size > MAX_VIDEO) throw new Error("Videos can be 2 GB at most.");
+  const info = await videoInfo(file);
+  const start = await api<{ id: string; chunk: number }>("POST", "/api/videos", { size: file.size });
+  try {
+    for (let o = 0; o < file.size; o += start.chunk) {
+      await request("PUT", `/api/videos/${encodeURIComponent(start.id)}?offset=${o}`, undefined, { headers: { "content-type": "application/octet-stream" }, rawBody: file.slice(o, o + start.chunk) });
+      onProgress?.(Math.min(1, (o + start.chunk) / file.size));
+    }
+  } catch (e) { await request("DELETE", `/api/videos/${encodeURIComponent(start.id)}`).catch(() => undefined); throw e; }
+  const meta: Record<string, string> = { "x-taken-at": String(file.lastModified || ""), "x-file-name": encodeURIComponent(file.name.slice(0, 200)), "x-tags": tags.map(encodeURIComponent).join(",") };
+  if (info) { meta["x-width"] = String(info.width); meta["x-height"] = String(info.height); meta["x-duration"] = String(info.duration); }
+  const { id } = await api<{ id: string }>("POST", `/api/videos/${encodeURIComponent(start.id)}/finish`, meta);
+  if (info?.blob) await request("POST", `/api/photos/${encodeURIComponent(id)}/thumb`, undefined, { headers: { "content-type": "image/jpeg" }, rawBody: info.blob }).catch(() => undefined);
   return id;
 }
 

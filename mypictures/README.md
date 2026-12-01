@@ -1,7 +1,11 @@
-# MyPictures
+# MyGallery
 
-Your photos on your own Umbrel: upload them from the browser, find them by month and tag, and share them.
+Your photos and videos on your own Umbrel: upload them from the browser, find them by month and tag, and share them.
+(Called MyPictures until 0.2.0; the app ID, address and data are unchanged.)
 
+- **Videos** too (MP4, MOV, WebM; up to 2 GB each), sent in 32 MB pieces so they also go up through a
+  Cloudflare tunnel; the browser takes a thumbnail from a frame. They play in the viewer with seeking.
+  (iPhone HEVC videos play in Safari; other browsers may only offer the download.)
 - **Upload** many photos at once (JPEG, PNG, WebP; up to 40 MB each). Originals are kept unchanged; the
   browser makes a small thumbnail and reads the date taken from the camera (EXIF), or the file date.
 - **Photos by month**, newest first. Every photo gets its **year as a tag** automatically; add your own tags
@@ -24,4 +28,4 @@ own sign-in keeps everything else private. Originals keep their camera details (
 the camera wrote it), also when shared or downloaded through a link.
 
 Install, development and release work like MyParcels (`../myparcels/README.md`), with `mypictures` as the
-name and port 3967 on Umbrel.
+name and port 3967 on Umbrel. Big video uploads need free space on the Umbrel's disk.

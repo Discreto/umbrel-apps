@@ -16,6 +16,8 @@ export interface AppOptions {
   trustProxy: number;
   webDir?: string;
   dataDir: string;
+  /** Largest video (tests use a small one). */
+  maxVideoBytes?: number;
 }
 
 /**
@@ -44,7 +46,7 @@ export function createApp(opts: AppOptions): Express {
 
   app.use("/api/auth", authRouter(getDb));
   app.use("/api", publicLinksRouter(getDb, opts.dataDir, opts.settingsKey));
-  app.use("/api", photosRouter(getDb, opts.dataDir));
+  app.use("/api", photosRouter(getDb, opts.dataDir, opts.maxVideoBytes));
   app.use("/api", linksRouter(getDb));
   app.use("/api", usersRouter(getDb, opts.dataDir));
   app.use("/api", settingsRouter(getDb, opts.dataDir));

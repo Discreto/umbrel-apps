@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.2.0", date: "2026-12-01", title: "Videos, and a new name",
+    summary: "Add videos next to your photos. MyPictures is now MyGallery.",
+    items: [
+      "Videos: MP4, MOV and WebM up to 2 GB, uploaded in pieces (also through a Cloudflare tunnel), with a thumbnail, the length on the tile and a player that can seek; in share links too.",
+      "MyPictures is now called MyGallery. Same app, address and data.",
+    ],
+  },
+  {
     version: "0.1.1", date: "2026-12-01", title: "Small fixes",
     summary: "Tidier dialogs, breadcrumb and Portuguese texts.",
     items: [

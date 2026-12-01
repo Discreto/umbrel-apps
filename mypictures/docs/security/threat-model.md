@@ -1,6 +1,6 @@
-# MyPictures threat model
+# MyGallery threat model
 
-MyPictures holds the photos people upload, their tags and captions, who they are shared with, and share links.
+MyGallery holds the photos people upload, their tags and captions, who they are shared with, and share links.
 Several people can use one install; each person's photos are private to them unless shared.
 
 - **Entry points:** `/api/photos*` (upload, thumbnail, list, file, caption, tags, delete, share), `/api/tags`,
@@ -34,3 +34,21 @@ Several people can use one install; each person's photos are private to them unl
     README. Thumbnails are re-encoded and carry none.
   - Destructive actions: deleting photos asks for confirmation; deleting all your photos needs the password
     again and typing DELETE.
+
+## Videos (0.2.0)
+
+- **Entry points:** `POST /api/videos` (start, with the size), `PUT /api/videos/:id?offset=` (one piece,
+  `application/octet-stream`, 33 MB body limit), `POST /api/videos/:id/finish` (metadata), `DELETE
+  /api/videos/:id` (cancel). All need a session; an upload belongs to who started it (404 for anyone else).
+- **Abuse cases and mitigations:**
+  - Huge or endless uploads: the size is declared up front (2 GB at most, 413), pieces must arrive in order
+    (409) and can't go past the size (413); at most 3 uploads per person at a time (429); idle uploads are
+    dropped after an hour, and unreferenced files older than a day are removed at start-up. The request
+    timeout is 15 minutes per piece.
+  - Something else posing as a video: after the last piece the type is decided by the first bytes (MP4/MOV
+    "ftyp" without an image brand such as HEIC/AVIF, or WebM/EBML); anything else is deleted and refused (415).
+  - Serving: same as photos (owner or shared-with check, detected type, `nosniff`, `CSP: default-src 'none';
+    sandbox`), plus byte ranges for seeking. The page CSP gains `media-src 'self' blob:` (blob: only for the
+    browser making a thumbnail from the local file before upload).
+  - Disk full: a failed write is reported (507) and the upload can be cancelled; nothing half-written is
+    listed as a video.

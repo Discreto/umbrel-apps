@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 interface Link { id: string; name: string; url: string; note: string; icon: string; position: number }
 /** Apps the Launcher knows (server/src/catalogue.ts): "auto" ones are added by themselves, once each. */
-interface KnownApp { icon: string; name: string; sub: string; note: string; auto: boolean }
+interface KnownApp { icon: string; name: string; sub: string; note: string; auto: boolean; formerly?: string[] }
 interface Catalogue { apps: KnownApp[]; autoAdd: boolean; seen: string[] }
 const parentDomain = () => { const parts = location.hostname.split("."); return parts.length >= 3 && !/^\d+$/.test(parts.at(-1)!) ? parts.slice(1).join(".") : ""; };
 const safe = (u: string) => { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.toString() : undefined; } catch { return undefined; } };
@@ -76,7 +76,13 @@ export default function Apps() {
       for (const a of todo) { try { await api("POST", "/api/links", tileFor(a)); added.push(a.name); } catch { /* shown as missing below */ } }
       const present = auto.filter((a) => has(links, a) || added.includes(a.name)).map((a) => a.sub);
       if (present.some((x) => !c.seen.includes(x))) await api("POST", "/api/catalogue/seen", { subs: present }).catch(() => undefined);
-      if (added.length) { notify(t("Added: {x}", { x: added.join(", ") })); await load(); }
+      // an app that was renamed (MyPictures → MyGallery): its tile follows, unless you named it yourself
+      let renamed = 0;
+      for (const a of c.apps) for (const l of links) if (host(l.url) === `${a.sub}.${domain}` && a.formerly?.includes(l.name)) {
+        await api("PATCH", `/api/links/${l.id}`, { name: a.name, note: t(a.note) }).then(() => renamed++, () => undefined);
+      }
+      if (added.length) notify(t("Added: {x}", { x: added.join(", ") }));
+      if (added.length || renamed) await load();
       setCat({ ...c, seen: [...new Set([...c.seen, ...present])] });
     })();
   }, [links, domain]); // eslint-disable-line react-hooks/exhaustive-deps

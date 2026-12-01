@@ -28,7 +28,7 @@ let db: DB | undefined;
 let handler: http.RequestListener = degradedHandler("Starting up…");
 
 const server = http.createServer((req, res) => handler(req, res));
-server.requestTimeout = 120_000;
+server.requestTimeout = 15 * 60_000; // a 32 MB piece of a video over a slow connection
 server.headersTimeout = 20_000;
 server.keepAliveTimeout = 5_000;
 server.listen(config.PORT, config.HOST, () => logInfo("listening", { port: config.PORT }));
@@ -67,7 +67,7 @@ function degradedHandler(message: string): http.RequestListener {
       res.end(JSON.stringify({ ok: false, error: "degraded", message }));
     } else {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
-      res.end(`<!doctype html><meta charset="utf-8"><title>MyPictures</title><body style="font-family:sans-serif;max-width:40rem;margin:4rem auto"><h1>MyPictures is not ready</h1><p>${escapeHtml(message)}</p><p>This page refreshes when you reload it.</p></body>`);
+      res.end(`<!doctype html><meta charset="utf-8"><title>MyGallery</title><body style="font-family:sans-serif;max-width:40rem;margin:4rem auto"><h1>MyGallery is not ready</h1><p>${escapeHtml(message)}</p><p>This page refreshes when you reload it.</p></body>`);
     }
   };
 }

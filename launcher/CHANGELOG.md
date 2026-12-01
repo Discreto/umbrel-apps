@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (2026-12-01)
+
+- MyPictures is now MyGallery (photos and videos): its tile is renamed by itself, unless you gave it your own name.
+
 ## 0.4.0 (2026-12-01)
 
 - Your apps appear by themselves: this store's apps and your Umbrel home screen are added as tiles, each once. A tile you remove stays removed.
