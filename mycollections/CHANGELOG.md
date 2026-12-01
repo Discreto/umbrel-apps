@@ -1,11 +1,8 @@
 # Changelog
 
-## 0.2.0 (2026-12-01)
+## 0.1.0 (2026-12-01)
 
-- Portuguese dictionary; kit: i18n, collapsible panel, one scrollbar.
-
-## 0.1.0 (2026-11-30)
-
-- First release: tiles (name, http(s) address, note, store-app icon), add/edit/reorder/remove, one-click
-  "add your umbrel-apps" at <app>.<parent domain>. Account, sessions, CSRF, headers, logging, public
-  address, export and delete-all from the shared server base.
+- First release: collections, items (photos, description, tags, acquired, how, price, condition, kept at,
+  notes, wishlist), photo upload (JPEG/PNG/WebP by magic bytes, 12 MB, 12 per item, shrunk in the browser),
+  AI description from the cover photo (Ollama vision model by default, or Claude), wishlist, statistics,
+  search; account, sessions, CSRF, headers, logging, public address, export and delete-all from the shared base.

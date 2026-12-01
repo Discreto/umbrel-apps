@@ -3,20 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "0.2.0", date: "2026-12-01", title: "Portuguese",
-    summary: "MyCollections now speaks Portuguese (Portugal) as well as English.",
+    version: "0.1.0", date: "2026-12-01", title: "Your collections, with photos",
+    summary: "A catalogue for your pins, lanyards, coins and anything else you collect, with photos, details, a wishlist and AI descriptions.",
     items: [
-      "Português (Portugal) or English (UK): the EN/PT button in the menu and on the sign-in screen.",
-      "The side panel folds away with « and comes back with »; one scrollbar only; the same flags in every app.",
-    ],
-  },
-  {
-    version: "0.1.0", date: "2026-11-30", title: "All your apps in one place",
-    summary: "A tile for each of your apps that opens its own address, so they work from anywhere, also when Umbrel's own links don't.",
-    items: [
-      "Add your apps with one click (MyFinances, StreamScout, CV Matcher, MyParcels), or any other address.",
-      "Rename, reorder and remove tiles.",
-      "Open it at its own address (e.g. apps.yourdomain.com) from your phone or any computer.",
+      "Collections shown as covers of their latest items; inside, items as photo cards or a list, with search, tags and order.",
+      "Each item: photos (the first is the cover), description, tags, when and how you got it, price, condition and where it's kept.",
+      "“Suggest from the photo”: an AI describes the item. Ollama on your Umbrel by default, so photos stay home; Claude if you prefer.",
+      "Wishlist of what you're still looking for, and statistics per collection and year.",
+      "Português (Portugal) or English (UK); your own sign-in, Public address, export and delete-all.",
     ],
   },
 ];

@@ -1,16 +1,18 @@
 # MyCollections
 
-A small self-hosted start page for Umbrel: a tile for each of your apps that opens the app's own address
-(for example its Cloudflare tunnel address), so your apps open from anywhere. Umbrel's own app links use
-the dashboard's address plus the app's port, which a tunnel can't carry; the mycollections's tiles don't have
-that problem.
+A self-hosted catalogue for your collections (pins, lanyards, coins, stamps…) on Umbrel.
 
-- **Add your umbrel-apps with one click:** opened at e.g. `apps.example.com`, it offers MyFinances,
-  StreamScout, CV Matcher and MyParcels at `<app>.example.com`.
-- **Any other address:** Home Assistant, files, anything with a web address.
-- **Edit mode:** rename, reorder and remove tiles.
-- Own account (username + password, recovery codes), Settings → Public address, export and delete-all,
-  same design and security base as the other apps of this store.
+- **Collections** as covers made of their latest items; inside, **items** as photo cards or a list, with
+  search, tags and several orders.
+- **Items**: up to 12 photos (the first is the cover), description, tags, when and how you got it, price,
+  condition, where it's kept, notes.
+- **Suggest from the photo**: an AI writes the description. By default **Ollama** on your Umbrel with a
+  vision model (download it from Settings → AI descriptions), so photos never leave your network; or Claude
+  with your Anthropic key.
+- **Wishlist** of what you're still looking for, and **statistics** per collection and per year.
+- English (UK) and Portuguese (Portugal); own account (username + password, recovery codes), Settings →
+  Public address, export and delete-all, same design and security base as the other apps of this store.
 
-Install, development and release work like MyParcels (`../myparcels/README.md`), with `mycollections` as the name
-and port 3963 on Umbrel.
+Photos are stored in the app's data folder (`photos/`, random names, 0600) and in Umbrel backups.
+Install, development and release work like MyParcels (`../myparcels/README.md`), with `mycollections`
+as the name and port 3965 on Umbrel.

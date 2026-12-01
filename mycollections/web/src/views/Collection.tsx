@@ -34,7 +34,7 @@ export default function CollectionView({ id }: { id: string }) {
   }, [id, sort, wish, q, tag]);
   useEffect(() => { const h = setTimeout(() => void load(), q ? 250 : 0); return () => clearTimeout(h); }, [load, q]);
   useEffect(() => { listCollections().then(setAll, () => {}); }, []);
-  useCrumbs([{ label: t("Collections"), onClick: () => go("collections") }, { label: d?.collection.name ?? "…" }], [d?.collection.name]);
+  useCrumbs([{ label: d?.collection.name ?? "…" }], [d?.collection.name]);
   const changed = () => { void load(); collectionsChanged(); };
   if (error && !d) return <EmptyState icon={Package} title={t("This collection isn't there")} action={<Button onClick={() => go("collections")}>{t("Your collections")}</Button>}>{error}</EmptyState>;
   if (!d) return <Loading />;

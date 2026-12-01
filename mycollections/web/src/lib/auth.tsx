@@ -19,7 +19,7 @@ function Setup({ onDone }: { onDone: (codes: string[]) => void }) {
   const [username, setUsername] = useState("");
   const [pw, setPw] = useState(""), [pw2, setPw2] = useState("");
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
-  return <AuthShell title="Create your account" subtitle="This account protects your mycollections, even when someone reaches it without your Umbrel login.">
+  return <AuthShell title="Create your account" subtitle="This account protects your collections, even when someone reaches the app without your Umbrel login.">
     <form className="setup flex flex-col gap-4" onSubmit={async (e: FormEvent) => {
       e.preventDefault(); setErr("");
       if (pw !== pw2) return setErr("The two passwords don't match.");
@@ -62,7 +62,7 @@ function Login({ onDone }: { onDone: () => Promise<void> }) {
       <Button type="button" variant="ghost" onClick={() => { setMode("login"); setErr(""); }}>Back to sign in</Button>
     </form>
   </AuthShell>;
-  return <AuthShell title="Welcome back" subtitle="Sign in to open your apps.">
+  return <AuthShell title="Welcome back" subtitle="Sign in to open MyCollections.">
     <form className="login flex flex-col gap-4" onSubmit={submit}>
       <TextField label="Username" name="username" value={username} onChange={setUsername} autoComplete="username" autoFocus />
       <PasswordField label="Password" name="password" value={pw} onChange={setPw} autoComplete="current-password" />
