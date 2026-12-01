@@ -155,5 +155,5 @@ export const PT: Record<string, string> = {
   "That username is taken.": "Esse nome de utilizador já existe.",
   "Use at least 6 characters for the link password.": "Use pelo menos 6 caracteres na palavra-passe da ligação.",
   "Too many tries. Please wait a few minutes.": "Demasiadas tentativas. Aguarde alguns minutos.",
-
+  "Your own password protects the app, also when Umbrel's login is switched off or the app is opened over Tor or another device on your network.": "A sua própria palavra-passe protege a app, também quando o início de sessão do Umbrel está desligado ou a app é aberta através do Tor ou de outro dispositivo na sua rede.",
 };

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 (2026-12-01)
+
+- Dialog titles keep their icon on the same line.
+- Dates in Settings and the activity log use Portuguese month names when Portuguese is chosen.
+- A missing Portuguese text in Settings → Security is translated.
+
 ## 0.1.0 (2026-12-01)
 
 - First release: collections, items (photos, description, tags, acquired, how, price, condition, kept at,

@@ -49,7 +49,7 @@ export function FormPanel({ title, description, children, footer, onClose, dialo
   if (!dialog) return <Section title={title} description={description} contentClassName="flex flex-col gap-4">{children}<div className="flex flex-wrap gap-2">{footer}</div></Section>;
   return <Dialog open onOpenChange={(o) => !o && onClose?.()}>
     <DialogContent className={cn("form-dialog gap-5 [&_.form-grid]:sm:grid-cols-2 [&_.form-grid]:lg:grid-cols-2", wide ? "sm:max-w-3xl" : "sm:max-w-2xl")} onOpenAutoFocus={(e) => e.preventDefault()}>
-      <DialogHeader><DialogTitle>{title}</DialogTitle>{description ? <DialogDescription>{description}</DialogDescription> : <DialogDescription className="sr-only">Form</DialogDescription>}</DialogHeader>
+      <DialogHeader><DialogTitle className="flex items-center gap-2">{title}</DialogTitle>{description ? <DialogDescription>{description}</DialogDescription> : <DialogDescription className="sr-only">Form</DialogDescription>}</DialogHeader>
       <div className="flex flex-col gap-4">{children}</div>
       <DialogFooter className="flex-row flex-wrap gap-2 sm:justify-end">{footer}</DialogFooter>
     </DialogContent>

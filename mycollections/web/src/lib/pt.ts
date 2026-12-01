@@ -146,4 +146,5 @@ export const PT: Record<string, string> = {
   "Ollama isn't answering. Start the Ollama app on your Umbrel, or check the address.": "O Ollama não responde. Inicie a app Ollama no seu Umbrel, ou verifique o endereço.",
   "The model {x} isn't in Ollama yet. Download it in Settings → AI.": "O modelo {x} ainda não está no Ollama. Transfira-o em Definições → IA.",
   "The local model took too long. Try a smaller vision model in Settings → AI.": "O modelo local demorou demasiado. Experimente um modelo de visão mais pequeno em Definições → IA.",
+  "Your own password protects the app, also when Umbrel's login is switched off or the app is opened over Tor or another device on your network.": "A sua própria palavra-passe protege a app, também quando o início de sessão do Umbrel está desligado ou a app é aberta através do Tor ou de outro dispositivo na sua rede.",
 };

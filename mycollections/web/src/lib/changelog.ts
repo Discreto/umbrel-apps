@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.1.1", date: "2026-12-01", title: "Small fixes",
+    summary: "Tidier dialogs and Portuguese texts.",
+    items: [
+      "Dialog titles keep their icon on the same line.",
+      "Dates in Settings and the activity log use Portuguese month names when Portuguese is chosen.",
+      "A missing Portuguese text in Settings → Security is translated.",
+    ],
+  },
+  {
     version: "0.1.0", date: "2026-12-01", title: "Your collections, with photos",
     summary: "A catalogue for your pins, lanyards, coins and anything else you collect, with photos, details, a wishlist and AI descriptions.",
     items: [
@@ -16,7 +25,7 @@ export const RELEASES: Release[] = [
 ];
 
 export const LATEST = RELEASES[0]!;
-const SEEN_KEY = "myparcels-seen-release";
+const SEEN_KEY = "mycollections-seen-release";
 export function hasUnseenRelease(): boolean {
   try { return localStorage.getItem(SEEN_KEY) !== LATEST.version; } catch { return false; }
 }

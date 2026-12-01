@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.1.1", date: "2026-12-01", title: "Small fixes",
+    summary: "Tidier dialogs, breadcrumb and Portuguese texts.",
+    items: [
+      "Dialog titles keep their icon on the same line.",
+      "The breadcrumb of a tag no longer repeats “Photos”.",
+      "Dates in Settings and the activity log use Portuguese month names when Portuguese is chosen.",
+      "A missing Portuguese text in Settings → Security is translated.",
+    ],
+  },
+  {
     version: "0.1.0", date: "2026-12-01", title: "Your photos, on your Umbrel",
     summary: "Upload photos from the browser, find them by tag and year, and share them with people on this app or through a link.",
     items: [

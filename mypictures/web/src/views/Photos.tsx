@@ -25,7 +25,7 @@ export default function Photos({ id }: { id: string }) {
   const [dialog, setDialog] = useState<"tag" | "share" | "link" | null>(null);
   const [upload, setUpload] = useState<{ done: number; total: number; failed: number } | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  useCrumbs(view === "tag" ? [{ label: t("Photos"), onClick: () => go("photos") }, { label: <span translate="no">{id}</span> }] : undefined, [view, id]);
+  useCrumbs(view === "tag" ? [{ label: <span translate="no">{id}</span> }] : undefined, [view, id]);
 
   const key = tags.join(",");
   const load = useCallback(() => listPhotos({ tags }).then(setData, (e) => { notify(errorText(e), true); setData({ total: 0, photos: [], tags: [] }); }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
