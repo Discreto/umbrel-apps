@@ -6,7 +6,7 @@ services:
       # Umbrel login stays ON (default). No PROXY_AUTH_WHITELIST: nothing is public [U-05].
 
   web:
-    image: ghcr.io/discreto/mypictures:0.1.1@sha256:d3a56952d7427a7220420104cf37eee7dcd6c1ded138fabbd712573ca8504b88
+    image: ghcr.io/discreto/mypictures:0.2.0@sha256:2682fdfb97e4740cb9e71dce1ffe7eb0ea77b8bbf98199cb40759ff52fc70634
     restart: on-failure
     init: true
     user: "1000:1000"
