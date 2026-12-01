@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.0 (2026-12-01)
+
+- Watch list (table, migration 3), watched list with posters, returning titles (TMDB tv next episode, movie collections), per-service regenerate.
+- One ServiceLogo, RatingBadges with TMDB/RT/IMDb logos and “–”; MDBList RT paths accepted.
+- Settings reorganised; kit: flags, i18n, collapsible panel, one scrollbar.
+
 ## 2.8.1 — 2026-11-30
 
 - Public address: the save is wrapped in withReauth, so the server's "reauth" answer opens the password

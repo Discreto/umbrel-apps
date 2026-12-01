@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.2.0", date: "2026-12-01", title: "Portuguese",
+    summary: "Launcher now speaks Portuguese (Portugal) as well as English.",
+    items: [
+      "Português (Portugal) or English (UK): the EN/PT button in the menu and on the sign-in screen.",
+      "The side panel folds away with « and comes back with »; one scrollbar only; the same flags in every app.",
+    ],
+  },
+  {
     version: "0.1.0", date: "2026-11-30", title: "All your apps in one place",
     summary: "A tile for each of your apps that opens its own address, so they work from anywhere, also when Umbrel's own links don't.",
     items: [

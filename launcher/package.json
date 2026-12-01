@@ -1,6 +1,6 @@
 {
   "name": "launcher",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Self-hosted launcher for Umbrel: a tile for each of your apps that opens its own address, from anywhere.",
   "type": "module",

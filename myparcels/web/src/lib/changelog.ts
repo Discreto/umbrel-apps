@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.5.0", date: "2026-12-01", title: "Portuguese",
+    summary: "MyParcels now speaks Portuguese (Portugal) as well as English.",
+    items: [
+      "Português (Portugal) or English (UK): the EN/PT button in the menu and on the sign-in screen.",
+      "The side panel folds away with « and comes back with »; one scrollbar only; the same flags in every app.",
+    ],
+  },
+  {
     version: "0.4.0", date: "2026-11-30", title: "Carrier logos",
     summary: "Each package shows its carrier's logo: PostNL, DHL, DPD, UPS, GLS and about 25 more.",
     items: [

@@ -4,6 +4,18 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.9.0", date: "2026-12-01", title: "Watch list, watched list and new seasons",
+    summary: "Save titles to a watch list, see everything you watched, and get told about new seasons and sequels.",
+    items: [
+      "Home: “You're in” to switch country, your watch list, new seasons & sequels of what you watched, and “New picks” per service.",
+      "Watched list: every movie and series you marked as watched; Watched and Watch list buttons on Home and in Search.",
+      "The same service logo everywhere, smaller so more fit; every score with its logo, “–” when there's none; Rotten Tomatoes opens the title's page.",
+      "Settings: all data sources in one section, each folding open; where you are and your VPN are on Home and in Search.",
+      "Português (Portugal) or English (UK): the EN/PT button in the menu and on the sign-in screen.",
+      "The side panel folds away with « and comes back with »; one scrollbar only; the same flags in every app.",
+    ],
+  },
+  {
     version: "2.8.1", date: "2026-11-30", title: "Public address can be saved",
     summary: "Saving the Public address now asks for your password, as it should, instead of showing an error.",
     items: ["Settings → Public address: saving asks for your password and then saves."],

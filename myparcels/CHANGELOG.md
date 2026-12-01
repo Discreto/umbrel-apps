@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 (2026-12-01)
+
+- Portuguese dictionary; dates follow the language; kit: flags, i18n, collapsible panel, one scrollbar.
+
 ## 0.4.0 (2026-11-30)
 
 - Carrier logos: GET /api/carrier-logo/:key (session required) serves the carrier's own website icon,

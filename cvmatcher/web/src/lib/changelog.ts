@@ -3,6 +3,20 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.13.0", date: "2026-12-01", title: "Job feed you can follow and stop, and one Home",
+    summary: "The job feed shows its progress and every match as it's found, can be stopped, and CVs and selected jobs share one Home screen.",
+    items: [
+      "Job feed: “Scoring 3 of 12”, each match appears as soon as it's scored, and Stop ends the run (what's scored stays).",
+      "Automatic search: postings fetched once a day, scored a little every hour, so the AI never gets stuck on one long run.",
+      "Stop an assessment, CV tips or interview preparation; Stop all for a job.",
+      "Job feed ordered by best match, with a location filter.",
+      "Home: your CVs, selected jobs and top 10 matches on one screen.",
+      "View CV: PDF CVs show as the PDF itself; Word and text CVs can be printed or saved as PDF.",
+      "Português (Portugal) or English (UK): the EN/PT button in the menu and on the sign-in screen.",
+      "The side panel folds away with « and comes back with »; one scrollbar only; the same flags in every app.",
+    ],
+  },
+  {
     version: "1.12.1", date: "2026-11-30", title: "Simpler account creation",
     summary: "Creating the account asks only for a username and password, the same as your other apps.",
     items: ["The \"Your name\" field is gone; nothing else changes for your account."],

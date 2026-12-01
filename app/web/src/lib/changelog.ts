@@ -5,6 +5,18 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.16.0", date: "2026-12-01", title: "Holidays across countries, cash expenses, and Portuguese",
+    summary: "Holidays show every country they went through, take cash and earlier payments (like flights), and the app speaks Portuguese.",
+    items: [
+      "Holidays: the badge fans out the flags of every country a holiday spent money in.",
+      "Add expense on a holiday: link a bank payment outside its dates (the flights) or add cash spending.",
+      "Suggested holidays: remove one with ×. Spending abroad: hide a country (e.g. online shops based there) and show it again.",
+      "Settings: your names and accounts, one per line, up to 200.",
+      "Português (Portugal) or English (UK): the EN/PT button in the menu and on the sign-in screen.",
+      "The side panel folds away with « and comes back with »; one scrollbar only; the same flags in every app.",
+    ],
+  },
+  {
     version: "0.15.0", date: "2026-11-30", title: "Tidier holidays and mortgage",
     summary: "Leave single payments out of a holiday, set the first mortgage payment's interest right on the loan part, and fold the mortgage screen's sections.",
     items: [

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.13.0 (2026-12-01)
+
+- Feed runs in the background with progress, stop (AbortSignal through the AI clients), hourly scoring batches.
+- Work queue stop/stop-all routes; inline PDF view; Home merges CVs and selected jobs; location filter.
+
 ## 1.12.1 (2026-11-30)
 
 - Setup: displayName optional (defaults to the username); the form asks only username + password.
