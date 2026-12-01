@@ -76,6 +76,23 @@ const MIGRATIONS = [
       );
     `,
   },
+  {
+    // 2.9: the watched list shows posters, and a watch list of titles you want to see.
+    version: 3,
+    sql: `
+      ALTER TABLE rec_feedback ADD COLUMN poster TEXT NOT NULL DEFAULT '';
+      ALTER TABLE rec_feedback ADD COLUMN year TEXT NOT NULL DEFAULT '';
+      CREATE TABLE IF NOT EXISTS watchlist (
+        type TEXT NOT NULL CHECK (type IN ('tv', 'movie')),
+        tmdb_id INTEGER NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        poster TEXT NOT NULL DEFAULT '',
+        year TEXT NOT NULL DEFAULT '',
+        ts INTEGER NOT NULL,
+        PRIMARY KEY (type, tmdb_id)
+      );
+    `,
+  },
 ];
 
 function openDatabase(dataDir) {

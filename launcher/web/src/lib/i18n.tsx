@@ -242,6 +242,7 @@ addTranslations({
   "Enter your password to continue. This keeps someone who finds your device unlocked from deleting your data.": "Introduza a palavra-passe para continuar. Assim, quem encontrar o seu dispositivo desbloqueado não consegue apagar os seus dados.",
   "Choose…": "Escolher…",
   "Search…": "Pesquisar…",
+  "All": "Tudo",
   "{n} selected": "{n} selecionados",
   // shared by every app's sign-in and Settings
   "Account created": "Conta criada",

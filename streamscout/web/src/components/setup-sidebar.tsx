@@ -5,7 +5,7 @@ import { ChevronRight, Settings2 } from "lucide-react";
 import { countryName } from "@/lib/countries";
 import { useData } from "@/lib/data";
 import { useNav } from "@/lib/router";
-import { initials } from "./stream";
+import { initials, ServiceLogo } from "./stream";
 
 export function SetupSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { settings, vpns, vpn } = useData();
@@ -35,7 +35,7 @@ export function SetupSidebar({ onNavigate }: { onNavigate?: () => void }) {
         <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-secondary/60 [&::-webkit-details-marker]:hidden">
           <ChevronRight className="size-4 transition-transform group-open/acc:rotate-90" />My subscriptions<span className="ml-auto tabular-nums">{settings.myServices.length}</span></summary>
         <div className="mt-1 flex flex-col">
-          {settings.myServices.map((s) => row(s, dot("#1570ef", initials(s)), s, "listed first in results"))}
+          {settings.myServices.map((s) => row(s, <ServiceLogo name={s} size="lg" className="rounded-full" />, s, "listed first in results"))}
           {!settings.myServices.length && <p className="px-2 text-sm text-muted-foreground">None picked. Add the services you pay for in Settings.</p>}
         </div>
       </details>

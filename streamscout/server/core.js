@@ -48,6 +48,7 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 // TMDB image paths look like "/abc123.jpg".
 const tmdbImage = (size, p) => (typeof p === "string" && /^\/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$/.test(p) ? `/api/img?u=${encodeURIComponent(`https://image.tmdb.org/t/p/${size}${p}`)}` : null);
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const providerKey = (name) =>
   str(name).toLowerCase().replace(/\s*plus\b/g, "+").replace(/^max$/, "hbo max").replace(/[^a-z0-9+]/g, "");
 
@@ -262,7 +263,13 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
   }
   const pct = (v) => { const n = typeof v === "number" ? v : Number.parseFloat(str(v, 8)); return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n) : null; };
   const tenth = (v) => { const n = typeof v === "number" ? v : Number.parseFloat(str(v, 8)); return Number.isFinite(n) && n > 0 && n <= 10 ? Math.round(n * 10) / 10 : null; };
-  const rtPage = (v) => { const u = httpsUrl(v); return u && /^https:\/\/(www\.)?rottentomatoes\.com\//.test(u) ? u : null; };
+  // a Rotten Tomatoes page: a full https URL, or the path MDBList gives ("/m/the_matrix", "tv/severance")
+  const rtPage = (v) => {
+    const raw = str(v, 300).trim();
+    const path = raw.match(/^\/?((?:m|tv)\/[a-z0-9_-]+(?:\/s\d{2})?)\/?$/i);
+    if (path) return `https://www.rottentomatoes.com/${path[1].toLowerCase()}`;
+    const u = httpsUrl(raw); return u && /^https:\/\/(www\.)?rottentomatoes\.com\/(m|tv)\//.test(u) ? u : null;
+  };
   /** {rottenTomatoes, rtAudience, imdb, rtUrl}, from MDBList's "ratings" list: [{source: "tomatoes" | "tomatoesaudience" | "popcorn" | "imdb", value, url}]. */
   function fromMdblist(r) {
     const find = (...names) => arr(r && r.ratings).find((x) => x && names.includes(str(x.source, 30).toLowerCase()));
@@ -357,7 +364,8 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
    * feedback: [{type, id, kind: "watched"|"dislike"|"like", genres}], recent: Set("type:id") shown on earlier days.
    * Picks rotate daily (hash of day + title among the best candidates); feedback removes or boosts titles.
    */
-  async function recommendations({ day, feedback = [], recent = new Set() }) {
+  /** salts: {serviceName: n} bumped by "new picks" for one service; only: just that service; skip: "type:id" to leave out. */
+  async function recommendations({ day, feedback = [], recent = new Set(), salts = {}, only = null, skip = new Set() }) {
     const s = getSettings();
     if (!s.recOnboarded) return { needsSetup: true, services: [] };
     const home = s.homeCountry;
@@ -398,7 +406,7 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
       const seen = new Set();
       const candidates = pages.flatMap((p) => arr(p && p.results))
         .filter((r) => r && Number.isInteger(r.id) && r.id > 0 && !seen.has(r.id) && seen.add(r.id))
-        .filter((r) => !excluded.has(`${type}:${r.id}`) && !used.has(`${type}:${r.id}`))
+        .filter((r) => !excluded.has(`${type}:${r.id}`) && !used.has(`${type}:${r.id}`) && !skip.has(`${type}:${r.id}`))
         .map((r) => {
           const k = `${type}:${r.id}`;
           let score = Number.isFinite(r.vote_average) ? r.vote_average : 5;
@@ -410,12 +418,15 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
         .sort((a, b) => b.score - a.score)
         .slice(0, 12);
       if (!candidates.length) return null;
-      const chosen = candidates.reduce((best, c) => (hash(`${day}|${type}|${c.r.id}`) < hash(`${day}|${type}|${best.r.id}`) ? c : best));
+      const salt = salts[service.name] || 0;
+      const h = (id) => hash(salt ? `${day}|${salt}|${type}|${id}` : `${day}|${type}|${id}`);
+      const chosen = candidates.reduce((best, c) => (h(c.r.id) < h(best.r.id) ? c : best));
       used.add(`${type}:${chosen.r.id}`);
       return card(type, chosen.r, service.name);
     }
     const services = [];
     for (const name of s.myServices.slice(0, 20)) {
+      if (only && providerKey(only) !== providerKey(name)) continue;
       const service = findService(name);
       if (!service) { services.push({ name, missing: true, movie: null, tv: null }); continue; }
       const [movie, tv] = [await pick("movie", service), await pick("tv", service)];
@@ -424,7 +435,52 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
     return { day, homeCountry: home, services };
   }
 
-  return { search, report, cinema, cinemaReleases, providers, checkKey, checkOmdbKey, checkSaKey, checkMdblistKey, ratings, english, recommendations };
+  /**
+   * New seasons and sequels for what you watched: series with an episode coming (or out in the last 45 days),
+   * and later movies in the same collection that you haven't marked as watched. At most 40 watched titles are
+   * looked at (newest first), six TMDB calls at a time; TMDB answers are cached.
+   */
+  async function returning({ feedback = [], today = new Date().toISOString().slice(0, 10) }) {
+    const watched = feedback.filter((f) => f.kind === "watched").slice(0, 40);
+    const done = new Set(feedback.filter((f) => f.kind === "watched" || f.kind === "dislike").map((f) => `${f.type}:${f.id}`));
+    const daysFrom = (d) => Math.round((Date.parse(d + "T00:00:00Z") - Date.parse(today + "T00:00:00Z")) / 86400e3);
+    const out = [], collections = new Set();
+    const one = async (f) => {
+      try {
+        if (f.type === "tv") {
+          const t = await tmdb(`/tv/${Number(f.id)}`, { language: "en-US" });
+          if (!t) return;
+          const next = t.next_episode_to_air, last = t.last_episode_to_air;
+          const base = { type: "tv", id: String(t.id), name: str(t.name, 200), year: str(t.first_air_date, 4), poster: tmdbImage("w185", t.poster_path) };
+          if (next && DATE_RE.test(str(next.air_date, 10))) {
+            out.push({ ...base, date: str(next.air_date, 10), season: Number(next.season_number) || null, episode: Number(next.episode_number) || null, reason: daysFrom(str(next.air_date, 10)) <= 0 ? "out" : "soon" });
+          } else if (last && DATE_RE.test(str(last.air_date, 10)) && daysFrom(str(last.air_date, 10)) >= -45) {
+            out.push({ ...base, date: str(last.air_date, 10), season: Number(last.season_number) || null, episode: Number(last.episode_number) || null, reason: "out" });
+          }
+        } else {
+          const m = await tmdb(`/movie/${Number(f.id)}`, { language: "en-US" });
+          const cid = m && m.belongs_to_collection && Number(m.belongs_to_collection.id);
+          if (!Number.isInteger(cid) || collections.has(cid)) return;
+          collections.add(cid);
+          const c = await tmdb(`/collection/${cid}`, { language: "en-US" });
+          const seenDate = str(m.release_date, 10);
+          for (const p of arr(c && c.parts)) {
+            const d = str(p && p.release_date, 10);
+            if (!Number.isInteger(p && p.id) || done.has(`movie:${p.id}`) || !DATE_RE.test(d) || (seenDate && d <= seenDate)) continue;
+            out.push({ type: "movie", id: String(p.id), name: str(p.title, 200), year: d.slice(0, 4), poster: tmdbImage("w185", p.poster_path), date: d, season: null, episode: null,
+              reason: daysFrom(d) > 0 ? "soon" : "out", after: str(m.title, 200) });
+          }
+        }
+      } catch (e) { if (e.code === "no_key") throw e; /* one title failing doesn't stop the rest */ }
+    };
+    for (let i = 0; i < watched.length; i += 6) await Promise.all(watched.slice(i, i + 6).map(one));
+    const seen = new Set();
+    return out.filter((x) => !seen.has(`${x.type}:${x.id}`) && seen.add(`${x.type}:${x.id}`))
+      .sort((a, b) => (a.reason === b.reason ? (a.reason === "soon" ? (a.date < b.date ? -1 : 1) : (a.date < b.date ? 1 : -1)) : a.reason === "out" ? -1 : 1))
+      .slice(0, 30);
+  }
+
+  return { search, report, cinema, cinemaReleases, providers, checkKey, checkOmdbKey, checkSaKey, checkMdblistKey, ratings, english, recommendations, returning };
 }
 
 // Picks the TMDB key out of pasted text: a Read Access Token (JWT) or a 32-character API key.

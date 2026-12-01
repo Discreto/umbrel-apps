@@ -11,9 +11,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Country, Providers, RatingBadges, TmdbCredit, type Provider, type Ratings } from "@/components/stream";
+import { Country, Providers, RatingBadges, TitleActions, TmdbCredit, type Provider, type Ratings } from "@/components/stream";
+import { SearchSelect } from "@/components/kit/multi-select";
 import { api, safeSrc, TEST_PAGE } from "@/lib/api";
-import { countryName, dateLabel } from "@/lib/countries";
+import { countryName, countryOptions, dateLabel } from "@/lib/countries";
 import { useData } from "@/lib/data";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -22,7 +23,7 @@ interface Result { id: string; type: "tv" | "movie"; name: string; year?: string
 interface Elsewhere { country: string; providers: Provider[]; mine: boolean }
 interface Season { season: number | null; airDate?: string; status: "home" | "elsewhere" | "unaired" | "nowhere"; home?: { country: string; providers: Provider[] }; elsewhere: Elsewhere[] }
 interface Report {
-  name: string; year?: string; type: "tv" | "movie"; poster?: string | null; status?: string | null; nextEpisode?: { season: number; date: string } | null; homeCountry: string;
+  id?: string; name: string; year?: string; type: "tv" | "movie"; poster?: string | null; status?: string | null; nextEpisode?: { season: number; date: string } | null; homeCountry: string;
   warning?: string; seasons: Season[]; ratings?: Ratings | null; englishChecked?: boolean; extraWarnings?: string[]; homeAny?: boolean;
   cinema?: { status: "now" | "soon"; date: string; country: string } | null;
 }
@@ -52,7 +53,7 @@ function Finder() {
 
   const open = async (r: Result) => {
     setBusy("title"); setError(""); setResults(null);
-    try { setReport(await api<Report>(`api/title/${r.type}/${encodeURIComponent(r.id)}`)); } catch (e) { setError((e as Error).message); } finally { setBusy(""); }
+    try { setReport({ ...(await api<Report>(`api/title/${r.type}/${encodeURIComponent(r.id)}`)), id: r.id }); } catch (e) { setError((e as Error).message); } finally { setBusy(""); }
   };
   const search = async (e: FormEvent) => {
     e.preventDefault();
@@ -78,7 +79,7 @@ function Finder() {
       </form>
       <ErrorText msg={error} />
       {busy === "title" ? <Section title="Checking every country…"><Loading text="This takes a few seconds the first time." /></Section>
-        : report ? <ReportView report={report} />
+        : report ? <ReportView report={report} onReopen={() => report.id && void open({ type: report.type, id: report.id, name: report.name })} />
         : results ? <ResultList results={results} onOpen={open} />
         : <Section title="Find a series or movie"><EmptyState icon={Clapperboard} title="Type a title above">StreamScout checks {countryName(settings.homeCountry)} first, season by season, then every other country.</EmptyState></Section>}
     </div>
@@ -89,18 +90,21 @@ function Finder() {
 function ResultList({ results, onOpen }: { results: Result[]; onOpen: (r: Result) => void }) {
   if (!results.length) return <Section title="Results"><EmptyState icon={SearchIcon} title="Nothing found">Try another spelling, or the original title.</EmptyState></Section>;
   return <Section title="Results" description={`${results.length} match${results.length === 1 ? "" : "es"}. Pick one to see where it streams.`} contentClassName="-mx-2 flex flex-col">
-    {results.map((r) => { const src = safeSrc(r.poster); return <button key={r.type + r.id} type="button" onClick={() => onOpen(r)} className="flex items-center gap-4 rounded-lg px-2 py-2.5 text-left hover:bg-accent/60">
-      {src ? <img src={src} alt="" loading="lazy" className="h-16 w-11 shrink-0 rounded-md object-cover shadow-border-xs" /> : <div className="h-16 w-11 shrink-0 rounded-md bg-muted" />}
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{r.name}</span>{r.year && <span className="text-sm text-muted-foreground">{r.year}</span>}<Badge variant="secondary">{r.type === "movie" ? "Movie" : "Series"}</Badge></div>
-        {r.overview && <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{r.overview}</p>}
-      </div>
+    {results.map((r) => { const src = safeSrc(r.poster); return <div key={r.type + r.id} className="flex items-center gap-2 rounded-lg px-2 py-2.5 hover:bg-accent/60">
+      <button type="button" onClick={() => onOpen(r)} className="flex min-w-0 flex-1 items-center gap-4 text-left">
+        {src ? <img src={src} alt="" loading="lazy" className="h-16 w-11 shrink-0 rounded-md object-cover shadow-border-xs" /> : <div className="h-16 w-11 shrink-0 rounded-md bg-muted" />}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2"><span className="font-medium" translate="no">{r.name}</span>{r.year && <span className="text-sm text-muted-foreground">{r.year}</span>}<Badge variant="secondary">{r.type === "movie" ? "Movie" : "Series"}</Badge></div>
+          {r.overview && <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{r.overview}</p>}
+        </div>
+      </button>
+      <span className="flex shrink-0 items-center"><TitleActions t={{ type: r.type, id: r.id, name: r.name, poster: r.poster, year: r.year }} compact /></span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-    </button>; })}
+    </div>; })}
   </Section>;
 }
 
-function ReportView({ report: r }: { report: Report }) {
+function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => void }) {
   const { settings, vpns, vpn, save } = useData();
   const [countries, setCountries] = useState(memory.countries);
   const [onlyMine, setOnlyMine] = useState(memory.onlyMine);
@@ -135,7 +139,8 @@ function ReportView({ report: r }: { report: Report }) {
     <Card className="gap-0 py-5"><CardContent className="flex gap-4">
       {poster && <img src={poster} alt="" className="h-28 w-20 shrink-0 rounded-md object-cover shadow-border-xs" />}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-base font-medium">{r.name}{r.year && <span className="font-normal text-muted-foreground">{r.year}</span>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2 text-base font-medium"><span translate="no">{r.name}</span>{r.year && <span className="font-normal text-muted-foreground">{r.year}</span>}</div>
+          {r.id && <span className="flex flex-wrap gap-1"><TitleActions t={{ type: r.type, id: r.id, name: r.name, poster: r.poster, year: r.year }} /></span>}</div>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><Badge variant="secondary">{r.type === "movie" ? "Movie" : "Series"}</Badge>{r.status}{r.nextEpisode && <> · Next: season {r.nextEpisode.season}, {dateLabel(r.nextEpisode.date)}</>}</div>
         {r.cinema && <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge className={r.cinema.status === "now" ? "bg-positive/10 text-positive" : "bg-primary/10 text-primary"}><Clapperboard />{r.cinema.status === "now" ? "In cinemas" : "Coming to cinemas"}</Badge>
@@ -152,7 +157,11 @@ function ReportView({ report: r }: { report: Report }) {
     {r.extraWarnings && r.extraWarnings.length > 0 && <Notice tone="warn">{r.extraWarnings.join(" ")}</Notice>}
     <Section title="Where to watch" description={<>Seasons <Flag code={r.homeCountry} name={countryName(r.homeCountry)} className="mx-0.5 align-[-2px]" /> {countryName(r.homeCountry)} streams show only that. For the others: the countries {vpn ? vpn.name : "a VPN"} can take you to. Your subscriptions are outlined and listed first.</>}>
       <div className="mb-4 flex flex-wrap items-end gap-4">
-        <div className="grid flex-1 gap-4 sm:grid-cols-2">
+        <div className="grid flex-1 gap-4 sm:grid-cols-3">
+          <Field label="You're in"><SearchSelect id="sr-home" options={countryOptions()} value={[settings.homeCountry]} searchPlaceholder="Find a country…" onChange={async (v) => {
+            const cc = v[v.length - 1]; if (!cc || cc === settings.homeCountry) return;
+            try { await save({ homeCountry: cc }); notify(`Home country: ${countryName(cc)}`); onReopen(); } catch (err) { notify((err as Error).message, true); }
+          }} /></Field>
           <Field label="My VPN"><NativeSelect value={settings.vpnProvider} onChange={async (e) => {
             try { const s = await save({ vpnProvider: e.target.value }); if (s.vpnProvider !== "none" && countries === "all") setCountries("vpn"); notify(`VPN set to ${s.vpnProvider === "none" ? "none" : (vpns.vpns.find((v) => v.id === s.vpnProvider)?.name ?? "My VPN")}`); }
             catch (err) { notify((err as Error).message, true); }
@@ -168,6 +177,10 @@ function ReportView({ report: r }: { report: Report }) {
         </div>
         <CheckRow label="Only my subscriptions" className="pb-2"><Checkbox checked={onlyMine} onCheckedChange={(v) => setOnlyMine(v === true)} /></CheckRow>
       </div>
+      {settings.vpnProvider === "custom" && <div className="mb-4 max-w-xl"><Field label="Countries in my VPN">
+        <SearchSelect id="sr-vpn-custom" multiple options={countryOptions()} value={settings.customVpnCountries} searchPlaceholder="Find a country…"
+          onChange={async (v) => { try { await save({ customVpnCountries: v }); } catch (err) { notify((err as Error).message, true); } }}
+          summary={(c) => (c.length ? `${c.length} countr${c.length === 1 ? "y" : "ies"}: ${c.slice(0, 6).map(countryName).join(", ")}${c.length > 6 ? " …" : ""}` : "Pick the countries your VPN has servers in")} /></Field></div>}
       <div className={tableBox}><Table>
         <TableHeader className={tableHead}><TableRow><TableHead>{r.type === "movie" ? "Type" : "Season"}</TableHead><TableHead>Platform</TableHead><TableHead>Country</TableHead></TableRow></TableHeader>
         <TableBody>{rows.flatMap(({ s, label, list }, si) => {

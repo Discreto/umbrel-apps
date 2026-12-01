@@ -143,3 +143,36 @@ test("extras give a card's Rotten Tomatoes score", async () => {
   assert.equal(r.json.ratings.rottenTomatoes, 95, "MDBList (saved above) comes before OMDb");
   assert.equal((await c.get("/api/extras/game/1")).status, 400);
 });
+
+test("watch list: add, list, remove; marking watched takes it off; posters must be TMDB images", async () => {
+  const poster = "/api/img?u=" + encodeURIComponent("https://image.tmdb.org/t/p/w185/abc123.jpg");
+  assert.equal((await c.post("/api/watchlist", { type: "movie", id: "501", name: "Atlas", poster, year: "2024" })).status, 200);
+  assert.equal((await c.post("/api/watchlist", { type: "tv", id: "502", name: "Lighthouse", poster: "https://evil.example/x.jpg", year: "20x4" })).status, 200);
+  let lib = (await c.get("/api/library")).json;
+  const atlas = lib.watchlist.find((t) => t.id === "501"), light = lib.watchlist.find((t) => t.id === "502");
+  assert.equal(atlas.poster, poster);
+  assert.equal(light.poster, null, "a poster from anywhere else is dropped");
+  assert.equal(light.year, "", "a year must be four digits");
+  // watched: off the watch list, onto the watched list with its poster
+  assert.equal((await c.post("/api/feedback", { type: "movie", id: "501", kind: "watched", name: "Atlas", poster, year: "2024" })).status, 200);
+  lib = (await c.get("/api/library")).json;
+  assert.equal(lib.watchlist.some((t) => t.id === "501"), false);
+  assert.equal(lib.watched.find((t) => t.id === "501").poster, poster);
+  assert.equal((await c.del("/api/watchlist/tv/502")).status, 200);
+  assert.equal((await c.get("/api/library")).json.watchlist.length, 0);
+  // negative: bad type / id, wrong method
+  assert.equal((await c.post("/api/watchlist", { type: "book", id: "1" })).status, 400);
+  assert.equal((await c.post("/api/watchlist", { type: "tv", id: "-3" })).status, 400);
+  assert.equal((await c.del("/api/watchlist/book/1")).status, 404);
+});
+
+test("new picks for one service only for your own services; library and returning need a session", async () => {
+  assert.equal((await c.post("/api/home/regenerate", { service: "Not My Service" })).status, 400);
+  assert.equal((await c.post("/api/home/regenerate", {})).status, 400);
+  const anon = _helpers.client(env.base);
+  for (const p of ["/api/library", "/api/returning"]) assert.equal((await anon.get(p)).status, 401, p);
+  assert.equal((await anon.post("/api/watchlist", { type: "movie", id: "1" })).status, 401);
+  const r = await c.get("/api/returning");
+  assert.equal(r.status, 200);
+  assert.ok(Array.isArray(r.json.items));
+});

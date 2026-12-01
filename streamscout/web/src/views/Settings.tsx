@@ -1,6 +1,6 @@
 /** Settings: where you are and your VPN, your subscriptions, the TMDB key, result options, security
  *  (same layout as MyFinances) and your data. */
-import { KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { ChevronDown, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { CheckRow, ConfirmButton, ErrorText, Field, FormGrid, PageHeader, Section } from "@/components/kit/blocks";
@@ -8,12 +8,11 @@ import { SearchSelect, type Option } from "@/components/kit/multi-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { TmdbCredit } from "@/components/stream";
+import { ServiceLogo, TmdbCredit } from "@/components/stream";
 import { TastesForm } from "@/components/tastes";
 import { api, ApiError, safeSrc, TEST_PAGE } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { COUNTRIES, countryName, countryOptions, fmtDate } from "@/lib/countries";
+import { fmtDate } from "@/lib/countries";
 import { useData } from "@/lib/data";
 import { notify } from "@/lib/toast";
 import { PublicAddressSettings } from "@/components/public-address";
@@ -22,7 +21,7 @@ interface ProviderInfo { name: string; logo: string | null; channel: boolean; re
 
 export default function Settings() {
   return <>
-    <PageHeader title="Settings" description="Where you are, which VPN you use and what you pay for." />
+    <PageHeader title="Settings" description="What you pay for, where the data comes from, and your account." />
     <div className="flex flex-col gap-4">
       <Preferences />
       <Recommendations />
@@ -35,10 +34,7 @@ export default function Settings() {
 }
 
 function Preferences() {
-  const { settings: s, vpns, save } = useData();
-  const [home, setHome] = useState(s.homeCountry);
-  const [vpnId, setVpnId] = useState(s.vpnProvider);
-  const [custom, setCustom] = useState(s.customVpnCountries);
+  const { settings: s, save } = useData();
   const [services, setServices] = useState(s.myServices);
   const [hideChannels, setHideChannels] = useState(s.hideChannels);
   const [includeSpecials, setIncludeSpecials] = useState(s.includeSpecials);
@@ -56,7 +52,6 @@ function Preferences() {
     api<{ providers: ProviderInfo[] }>("api/providers").then((r) => { setAll(r.providers); setNote(`${r.providers.length} services known to TMDB.`); })
       .catch((e) => setNote(`Couldn't load the service list (${(e as Error).message}). Your current selection is kept.`));
   }, []);
-  const countries = useMemo(() => [...COUNTRIES].sort((a, b) => countryName(a).localeCompare(countryName(b), "en", { sensitivity: "base" })), []);
   const serviceOptions: Option[] = useMemo(() => {
     const known = new Set((all ?? []).map((p) => p.name));
     const extra = services.filter((n) => !known.has(n)).map((n) => ({ name: n, logo: null, channel: false, regions: 0 }));
@@ -65,13 +60,10 @@ function Preferences() {
       return { value: p.name, label: p.name, hint: p.regions ? `${p.regions} countr${p.regions === 1 ? "y" : "ies"}` : "", icon: src ? <img src={src} alt="" className="size-5 rounded" loading="lazy" /> : undefined };
     });
   }, [all, services, showChannels]);
-  const v = vpns.vpns.find((x) => x.id === vpnId);
-  const vpnInfo = vpnId === "none" ? "The VPN column and filter are turned off." : vpnId === "custom" ? "Tick every country your VPN offers."
-    : v?.all ? `${v.name} offers (virtual) locations in nearly every country.` : v ? `${v.countries.length} countries. Lists change often; pick "Custom list" if yours differs. Updated ${vpns.updated}.` : "";
 
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setError(""); setBusy(true);
-    const payload: Record<string, unknown> = { homeCountry: home, myServices: services, vpnProvider: vpnId, customVpnCountries: custom, hideChannels, includeSpecials };
+    const payload: Record<string, unknown> = { myServices: services, hideChannels, includeSpecials };
     if (tmdb.trim()) payload.tmdbKey = tmdb.trim();
     if (omdb.trim()) payload.omdbKey = omdb.trim();
     if (saKey.trim()) payload.saKey = saKey.trim();
@@ -83,23 +75,6 @@ function Preferences() {
   };
 
   return <form onSubmit={submit} className="flex flex-col gap-4">
-    <Section title="Where you are" description="Your home country is checked first; everything else is a VPN hop away." contentClassName="flex flex-col gap-4">
-      <FormGrid className="lg:grid-cols-2">
-        <Field label="Home country"><NativeSelect value={home} onChange={(e) => setHome(e.target.value)}>
-          {countries.map((c) => <NativeSelectOption key={c} value={c}>{countryName(c)}</NativeSelectOption>)}</NativeSelect></Field>
-        <Field label="My VPN" hint={vpnInfo}><NativeSelect value={vpnId} onChange={(e) => setVpnId(e.target.value)}>
-          {vpns.vpns.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.name}{x.all ? " · all countries" : ` · ${x.countries.length} countries`}</NativeSelectOption>)}
-          {vpns.special.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.name}</NativeSelectOption>)}</NativeSelect></Field>
-      </FormGrid>
-      {vpnId === "custom" && <FormGrid className="lg:grid-cols-2">
-        <Field label="Countries in my VPN"><SearchSelect id="st-vpn-custom" multiple options={countryOptions()} value={custom} onChange={setCustom} searchPlaceholder="Find a country…"
-          summary={(c) => (c.length ? `${c.length} countr${c.length === 1 ? "y" : "ies"}: ${c.slice(0, 6).join(" ")}${c.length > 6 ? " …" : ""}` : "Pick the countries your VPN has servers in")} /></Field>
-        <Field label="Start from a provider's list (replaces the ticks)"><NativeSelect value="" onChange={(e) => { const p = vpns.vpns.find((x) => x.id === e.target.value); if (p) setCustom(p.countries); }}>
-          <NativeSelectOption value="">Copy a provider's list…</NativeSelectOption>
-          {vpns.vpns.filter((x) => !x.all).map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.name} · {x.countries.length} countries</NativeSelectOption>)}</NativeSelect></Field>
-      </FormGrid>}
-    </Section>
-
     <Section title="My subscriptions" description="They're outlined in the results and listed first, so you can see when a VPN hop is all you need." contentClassName="flex flex-col gap-3">
       <Field label="Streaming services"><SearchSelect id="st-services" multiple options={serviceOptions} value={services} onChange={setServices} searchPlaceholder="Find a service…"
         summary={(x) => (x.length ? `${x.length} selected: ${x.slice(0, 3).join(", ")}${x.length > 3 ? " …" : ""}` : "No subscriptions picked")} /></Field>
@@ -107,28 +82,21 @@ function Preferences() {
         <CheckRow label="Show add-on channels"><Checkbox checked={showChannels} onCheckedChange={(c) => setShowChannels(c === true)} /></CheckRow>
         <span className="text-muted-foreground">{note}</span>
       </div>
+      {services.length > 0 && <div className="flex flex-wrap gap-2">{services.map((n) => <span key={n} className="inline-flex items-center gap-2 rounded-lg border py-1 pr-2.5 pl-1 text-sm"><ServiceLogo name={n} size="sm" />{n}</span>)}</div>}
+      <p className="text-xs text-muted-foreground">Where you are and your VPN are set on Home and in Search → Where to watch.</p>
     </Section>
 
-    <Section title="TMDB" description="Where the streaming data comes from (powered by JustWatch)." contentClassName="flex flex-col gap-3">
-      <Field label={`TMDB read access token or API key ${s.hasTmdbKey ? "(saved)" : "(required)"}`} hint="From themoviedb.org → Settings → API. Stored encrypted; it is never shown again." className="max-w-xl">
-        <Input type="password" autoComplete="off" spellCheck={false} value={tmdb} onChange={(e) => setTmdb(e.target.value)} placeholder={s.hasTmdbKey ? "Saved. Leave empty to keep it." : "Required"} /></Field>
-      {s.hasTmdbKey && <CheckRow label="Remove the saved TMDB key"><Checkbox checked={clearTmdb} onCheckedChange={(c) => setClearTmdb(c === true)} /></CheckRow>}
-    </Section>
-
-    <Section title="Scores and languages" description="Optional. All keys are free, stored encrypted and never shown again. For Rotten Tomatoes scores, MDBList finds far more titles (series too) than OMDb; with both, MDBList comes first." contentClassName="flex flex-col gap-4">
-      <FormGrid className="lg:grid-cols-2">
-        <Field label={`MDBList key ${s.hasMdblistKey ? "(saved)" : ""}`} hint="Best for Rotten Tomatoes: critics and audience scores, plus IMDb. Sign in at mdblist.com, then Preferences → API key (free: 1,000 lookups a day).">
-          <Input type="password" autoComplete="off" spellCheck={false} value={mdb} onChange={(e) => setMdb(e.target.value)} placeholder={s.hasMdblistKey ? "Saved. Leave empty to keep it." : "Not set"} /></Field>
-        <Field label={`OMDb key ${s.hasOmdbKey ? "(saved)" : ""}`} hint="Rotten Tomatoes (mostly movies) and IMDb scores. Get one at omdbapi.com (free: 1,000 lookups a day).">
-          <Input type="password" autoComplete="off" spellCheck={false} value={omdb} onChange={(e) => setOmdb(e.target.value)} placeholder={s.hasOmdbKey ? "Saved. Leave empty to keep it." : "Not set"} /></Field>
-        <Field label={`Streaming Availability key ${s.hasSaKey ? "(saved)" : ""}`} hint="For English audio and subtitles per service. A RapidAPI key for the Streaming Availability API (free plan, limited calls a day).">
-          <Input type="password" autoComplete="off" spellCheck={false} value={saKey} onChange={(e) => setSaKey(e.target.value)} placeholder={s.hasSaKey ? "Saved. Leave empty to keep it." : "Not set"} /></Field>
-      </FormGrid>
-      {(s.hasOmdbKey || s.hasSaKey || s.hasMdblistKey) && <div className="flex flex-wrap gap-4">
-        {s.hasMdblistKey && <CheckRow label="Remove the MDBList key"><Checkbox checked={clearMdb} onCheckedChange={(c) => setClearMdb(c === true)} /></CheckRow>}
-        {s.hasOmdbKey && <CheckRow label="Remove the OMDb key"><Checkbox checked={clearOmdb} onCheckedChange={(c) => setClearOmdb(c === true)} /></CheckRow>}
-        {s.hasSaKey && <CheckRow label="Remove the Streaming Availability key"><Checkbox checked={clearSa} onCheckedChange={(c) => setClearSa(c === true)} /></CheckRow>}
-      </div>}
+    <Section title={<><KeyRound className="size-4" />Data sources and keys</>} description="Where StreamScout gets its data. Keys are stored encrypted and never shown again; leave a field empty to keep the saved key.">
+      <div className="flex flex-col divide-y overflow-hidden rounded-lg border">
+      <ApiRow name="TMDB" required saved={s.hasTmdbKey} what="Streaming data per country (powered by JustWatch), posters and cinema releases. Required."
+        how="themoviedb.org → Settings → API: the API Read Access Token or the API key." value={tmdb} onChange={setTmdb} clear={clearTmdb} onClear={setClearTmdb} />
+      <ApiRow name="MDBList" saved={s.hasMdblistKey} what="Best for Rotten Tomatoes: critics and audience scores, plus IMDb, for movies and series."
+        how="Sign in at mdblist.com, then Preferences → API key (free: 1,000 lookups a day)." value={mdb} onChange={setMdb} clear={clearMdb} onClear={setClearMdb} />
+      <ApiRow name="OMDb" saved={s.hasOmdbKey} what="Rotten Tomatoes (mostly movies) and IMDb scores. With MDBList too, MDBList comes first."
+        how="Get a free key at omdbapi.com (1,000 lookups a day)." value={omdb} onChange={setOmdb} clear={clearOmdb} onClear={setClearOmdb} />
+      <ApiRow name="Streaming Availability" saved={s.hasSaKey} what="English audio and subtitles per service and country."
+        how="Your RapidAPI key, subscribed to the Streaming Availability API (free plan, limited calls a day)." value={saKey} onChange={setSaKey} clear={clearSa} onClear={setClearSa} />
+      </div>
     </Section>
 
     <Section title="Results" contentClassName="flex flex-col gap-3">
@@ -138,6 +106,25 @@ function Preferences() {
 
     <div className="flex flex-wrap items-center justify-end gap-3"><ErrorText msg={error} /><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save settings"}</Button></div>
   </form>;
+}
+
+/** One data source: folded to a line with its state; open it to paste or remove the key. */
+function ApiRow({ name, required = false, saved, what, how, value, onChange, clear, onClear }:
+  { name: string; required?: boolean; saved: boolean; what: string; how: string; value: string; onChange: (v: string) => void; clear: boolean; onClear: (v: boolean) => void }) {
+  const [open, setOpen] = useState(!saved && required);
+  return <div className="api-row">
+    <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-accent/40" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? "" : "-rotate-90"}`} />
+      <span className="font-medium">{name}</span>
+      <span className={`ml-auto rounded-full px-2 py-0.5 text-xs font-medium ${saved ? "bg-positive/10 text-positive" : required ? "bg-negative/10 text-negative" : "bg-muted text-muted-foreground"}`}>{saved ? "Key saved" : required ? "Required" : "Not set"}</span>
+    </button>
+    {open && <div className="flex flex-col gap-3 px-4 pt-1 pb-4 pl-11">
+      <p className="text-sm text-muted-foreground">{what}</p>
+      <Field label={`${name} key`} hint={how} className="max-w-xl">
+        <Input type="password" autoComplete="off" spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} placeholder={saved ? "Saved. Leave empty to keep it." : required ? "Required" : "Not set"} /></Field>
+      {saved && <CheckRow label={`Remove the saved ${name} key`}><Checkbox checked={clear} onCheckedChange={(c) => onClear(c === true)} /></CheckRow>}
+    </div>}
+  </div>;
 }
 
 interface Feedback { type: "tv" | "movie"; id: string; kind: "watched" | "dislike" | "like"; name: string; ts: number }

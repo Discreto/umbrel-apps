@@ -57,6 +57,9 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
     extras: makeRateLimiter({ windowMs: 60_000, max: 120 }),
     settings: makeRateLimiter({ windowMs: 60_000, max: 30 }),
   };
+  // per-day "new picks" counters per service (memory only: a restart brings back the day's first picks)
+  const salts = { day: "", by: {} };
+  const saltsFor = (day) => { if (salts.day !== day) { salts.day = day; salts.by = {}; } return salts.by; };
   const limit = (name, key, req) => {
     const wait = limits[name].check(key);
     if (wait) {
@@ -163,10 +166,30 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
     ["GET", "/api/home", async (req, res) => {
       limit("title", req.session.id, req);
       const day = new Date().toISOString().slice(0, 10);
-      const r = await core.recommendations({ day, feedback: recs.feedback(), recent: recs.recent(day) });
+      const r = await core.recommendations({ day, feedback: recs.feedback(), recent: recs.recent(day), salts: saltsFor(day) });
       recs.markShown(day, r.services.flatMap((x) => [x.movie, x.tv]).filter(Boolean));
       json(res, 200, r);
     }],
+    // "New picks" for one service: other titles for today, kept until tomorrow.
+    ["POST", "/api/home/regenerate", async (req, res) => {
+      limit("title", req.session.id, req);
+      const service = stripControl(String((req.body && req.body.service) || "")).slice(0, 80);
+      if (!service || !settings.get().myServices.includes(service)) throw new HttpError(400, "Pick one of your services.");
+      const day = new Date().toISOString().slice(0, 10), salts = saltsFor(day);
+      const before = await core.recommendations({ day, feedback: recs.feedback(), recent: recs.recent(day), salts, only: service });
+      const avoid = new Set(before.services.flatMap((x) => [x.movie, x.tv]).filter(Boolean).map((x) => `${x.type}:${x.id}`));
+      salts[service] = (salts[service] || 0) + 1;
+      const r = await core.recommendations({ day, feedback: recs.feedback(), recent: recs.recent(day), salts, only: service, skip: avoid });
+      recs.markShown(day, r.services.flatMap((x) => [x.movie, x.tv]).filter(Boolean));
+      json(res, 200, { service: r.services[0] || null });
+    }],
+    ["GET", "/api/returning", async (req, res) => {
+      limit("title", req.session.id, req);
+      json(res, 200, { items: await core.returning({ feedback: recs.feedback() }) });
+    }],
+    ["GET", "/api/library", (req, res) => json(res, 200, { watched: recs.feedback().filter((f) => f.kind === "watched"), watchlist: recs.watchlist() })],
+    ["POST", "/api/watchlist", (req, res) => { recs.addToWatchlist(req.body); json(res, 200, { ok: true }); }],
+    ["DELETE", /^\/api\/watchlist\/(tv|movie)\/(\d{1,10})$/, (req, res, m) => { recs.removeFromWatchlist(m[1], Number(m[2])); json(res, 200, { ok: true }); }],
     ["GET", "/api/cinema", async (req, res) => {
       limit("title", req.session.id, req);
       json(res, 200, await core.cinemaReleases());

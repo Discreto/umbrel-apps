@@ -1,22 +1,27 @@
-/** Home: today's picks, one movie and one series per subscription in your home country, based on your
- *  tastes. New picks every day. Mark a title as watched, not for you, or ask for more like it. */
-import { Flag } from "@/components/kit/flag";
-import { Check, Clapperboard, Eye, Film, Heart, Loader2, RefreshCw, Sparkles, ThumbsDown, Tv } from "lucide-react";
+/** Home: where you are, new in cinemas, your watch list, new seasons & sequels of what you watched, then today's
+ *  picks: one movie and one series per subscription, based on your tastes (new picks per service on request). */
+import { Bookmark, CalendarClock, Clapperboard, Eye, Film, Heart, Loader2, RefreshCw, Sparkles, ThumbsDown, Tv, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
+import { Flag } from "@/components/kit/flag";
+import { SearchSelect } from "@/components/kit/multi-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { RatingBadges, TmdbCredit, type Ratings } from "@/components/stream";
+import { RatingBadges, ServiceLogo, TitleActions, TmdbCredit, type Ratings } from "@/components/stream";
 import { TastesForm } from "@/components/tastes";
 import { api, safeSrc, TEST_PAGE } from "@/lib/api";
-import { countryName } from "@/lib/countries";
+import { countryName, countryOptions, dateLabel } from "@/lib/countries";
 import { useData } from "@/lib/data";
+import { dateText } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { Connect, openInSearch } from "./Search";
 
 interface Rec { type: "movie" | "tv"; id: string; name: string; year: string; overview: string; poster: string | null; rating: number | null; genres: number[]; genreNames: string[]; service: string }
-interface HomeData { needsSetup?: boolean; day?: string; homeCountry?: string; services: { name: string; logo?: string | null; missing?: boolean; movie: Rec | null; tv: Rec | null }[] }
+interface ServicePicks { name: string; logo?: string | null; missing?: boolean; movie: Rec | null; tv: Rec | null }
+interface HomeData { needsSetup?: boolean; day?: string; homeCountry?: string; services: ServicePicks[] }
+interface ListItem { type: "movie" | "tv"; id: string; name: string; poster: string | null; year: string }
+interface Returning extends ListItem { date: string; season: number | null; episode: number | null; reason: "out" | "soon"; after?: string }
 
 export default function Home() {
   const { settings } = useData();
@@ -35,55 +40,86 @@ function Onboarding() {
   </>;
 }
 
+/** Where you are now: picks, cinemas and "home" in Search follow it. */
+function WhereYouAre() {
+  const { settings, save } = useData();
+  return <div className="flex flex-wrap items-center gap-2 text-sm">
+    <span className="text-muted-foreground">You're in</span>
+    <SearchSelect id="home-country" size="sm" className="w-56" options={countryOptions()} value={[settings.homeCountry]} searchPlaceholder="Find a country…"
+      onChange={async (v) => { const cc = v[v.length - 1]; if (!cc || cc === settings.homeCountry) return; try { await save({ homeCountry: cc }); notify(`Now showing what streams in ${countryName(cc)}`); } catch (e) { notify((e as Error).message, true); } }} />
+  </div>;
+}
+
 function Picks() {
   const { settings } = useData();
   const { go } = useNav();
   const [data, setData] = useState<HomeData | null>(null);
   const [error, setError] = useState("");
+  const [libTick, setLibTick] = useState(0);
   const load = useCallback(async () => {
     setError("");
     try { setData(await api<HomeData>("api/home")); } catch (e) { setError((e as Error).message); }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, settings.homeCountry]);
+  const changed = useCallback(() => { setLibTick((n) => n + 1); void load(); }, [load]);
   const services = data?.services ?? [];
-  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const today = dateText(new Date().toISOString().slice(0, 10), false);
 
   return <>
     <PageHeader title="For you today" description={<>{today}. A movie and a series on each of your subscriptions, streaming in <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle"><Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} />{countryName(settings.homeCountry)}</span>.</>}
-      action={<Button variant="outline" onClick={() => go("settings")}><Sparkles />Your tastes</Button>} />
+      action={<div className="flex flex-wrap items-center gap-2"><WhereYouAre /><Button variant="outline" onClick={() => go("settings")}><Sparkles />Your tastes</Button></div>} />
     <div className="flex flex-col gap-4">
       {TEST_PAGE && <Notice>Recommendations need a real TMDB key; demo data has none.</Notice>}
       <NewInCinemas />
+      <WatchList tick={libTick} onChanged={changed} />
+      <NewSeasons tick={libTick} />
       {error && <Notice tone="error" action={<Button size="sm" variant="outline" onClick={() => void load()}><RefreshCw />Try again</Button>}>{error}</Notice>}
       {!data && !error && <Section title="Finding something for you…"><Loading text="Looking through your subscriptions." /></Section>}
       {data && !services.length && <Section title="No subscriptions yet"><EmptyState icon={Clapperboard} title="Pick your streaming services" action={<Button onClick={() => go("settings")}>Open Settings</Button>}>Add the services you pay for in Settings, and StreamScout picks from them every day.</EmptyState></Section>}
-      {services.map((s) => <Section key={s.name} title={<span className="flex items-center gap-2">{s.logo && safeSrc(s.logo) && <img src={safeSrc(s.logo)} alt="" className="size-6 rounded-md" />}{s.name}</span>}
-        description={s.missing ? `${s.name} isn't available in ${countryName(settings.homeCountry)} according to TMDB, or has another name there.` : undefined}>
-        {!s.missing && <div className="grid gap-4 md:grid-cols-2">
-          <PickCard kind="Movie" rec={s.movie} onChanged={load} />
-          <PickCard kind="Series" rec={s.tv} onChanged={load} />
-        </div>}
-      </Section>)}
+      {services.map((s) => <ServiceSection key={s.name} s={s} onChanged={changed} onReplace={(n) => setData((d) => d && { ...d, services: d.services.map((x) => (x.name === s.name ? n : x)) })} />)}
     </div>
     <TmdbCredit />
   </>;
 }
 
-function PickCard({ kind, rec, onChanged }: { kind: "Movie" | "Series"; rec: Rec | null; onChanged: () => Promise<void> }) {
+function ServiceSection({ s, onChanged, onReplace }: { s: ServicePicks; onChanged: () => void; onReplace: (s: ServicePicks) => void }) {
   const { settings } = useData();
-  const { go } = useNav();
+  const [busy, setBusy] = useState(false);
+  const regenerate = async () => {
+    setBusy(true);
+    try { const r = await api<{ service: ServicePicks | null }>("api/home/regenerate", { method: "POST", body: { service: s.name } }); if (r.service) onReplace(r.service); }
+    catch (e) { notify((e as Error).message, true); } finally { setBusy(false); }
+  };
+  return <Section title={<span className="flex items-center gap-2.5"><ServiceLogo name={s.name} logo={s.logo} size="lg" />{s.name}</span>}
+    description={s.missing ? `${s.name} isn't available in ${countryName(settings.homeCountry)} according to TMDB, or has another name there.` : undefined}
+    action={!s.missing && <Button size="sm" variant="outline" disabled={busy} onClick={() => void regenerate()}>{busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}New picks</Button>}>
+    {!s.missing && <div className="grid gap-4 md:grid-cols-2">
+      <PickCard kind="Movie" rec={s.movie} onChanged={onChanged} />
+      <PickCard kind="Series" rec={s.tv} onChanged={onChanged} />
+    </div>}
+  </Section>;
+}
+
+function useRatings(type: string | undefined, id: string | undefined, name: string | undefined) {
+  const { settings } = useData();
   const [ratings, setRatings] = useState<Ratings | null>(null);
-  const [busy, setBusy] = useState("");
   useEffect(() => {
-    if (!rec || !(settings.hasOmdbKey || settings.hasMdblistKey)) return;
-    api<{ ratings: Ratings | null }>(`api/extras/${rec.type}/${rec.id}?name=${encodeURIComponent(rec.name)}`).then((r) => setRatings(r.ratings), () => {});
-  }, [rec?.type, rec?.id, settings.hasOmdbKey, settings.hasMdblistKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!type || !id || !(settings.hasOmdbKey || settings.hasMdblistKey)) return;
+    api<{ ratings: Ratings | null }>(`api/extras/${type}/${id}?name=${encodeURIComponent(name ?? "")}`).then((r) => setRatings(r.ratings), () => {});
+  }, [type, id, settings.hasOmdbKey, settings.hasMdblistKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  return ratings;
+}
+
+function PickCard({ kind, rec, onChanged }: { kind: "Movie" | "Series"; rec: Rec | null; onChanged: () => void }) {
+  const { go } = useNav();
+  const ratings = useRatings(rec?.type, rec?.id, rec?.name);
+  const [busy, setBusy] = useState("");
   const Icon = kind === "Movie" ? Film : Tv;
   if (!rec) return <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-    <Icon className="size-5" />No {kind.toLowerCase()} matches your tastes on this service right now.</div>;
-  const send = async (feedback: "watched" | "dislike" | "like", text: string) => {
+    <Icon className="size-5" />{kind === "Movie" ? "No movie matches your tastes on this service right now." : "No series matches your tastes on this service right now."}</div>;
+  const send = async (feedback: "dislike" | "like", text: string) => {
     setBusy(feedback);
-    try { await api("api/feedback", { method: "POST", body: { type: rec.type, id: rec.id, kind: feedback, name: rec.name, genres: rec.genres } }); notify(text); await onChanged(); }
+    try { await api("api/feedback", { method: "POST", body: { type: rec.type, id: rec.id, kind: feedback, name: rec.name, genres: rec.genres, poster: rec.poster ?? "", year: rec.year } }); notify(text); onChanged(); }
     catch (e) { notify((e as Error).message, true); } finally { setBusy(""); }
   };
   const poster = safeSrc(rec.poster);
@@ -91,21 +127,66 @@ function PickCard({ kind, rec, onChanged }: { kind: "Movie" | "Series"; rec: Rec
     {poster ? <img src={poster} alt="" loading="lazy" className="h-36 w-24 shrink-0 rounded-md object-cover shadow-border-xs" /> : <div className="flex h-36 w-24 shrink-0 items-center justify-center rounded-md bg-muted"><Icon className="size-6 text-muted-foreground" /></div>}
     <div className="flex min-w-0 flex-1 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2"><Badge variant="secondary"><Icon />{kind}</Badge>{rec.year && <span className="text-xs text-muted-foreground">{rec.year}</span>}</div>
-      <div className="leading-snug font-medium">{rec.name}</div>
-      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        {rec.rating !== null && <span className="rounded-full bg-muted px-2 py-0.5 tabular-nums">TMDB {rec.rating.toFixed(1)}</span>}
-        <RatingBadges ratings={ratings} />
-        {rec.genreNames.length > 0 && <span>{rec.genreNames.join(" · ")}</span>}
-      </div>
+      <div className="leading-snug font-medium" translate="no">{rec.name}</div>
+      <RatingBadges ratings={ratings} tmdb={rec.rating} tmdbUrl={`https://www.themoviedb.org/${rec.type}/${rec.id}`} />
+      {rec.genreNames.length > 0 && <div className="text-xs text-muted-foreground">{rec.genreNames.join(" · ")}</div>}
       {rec.overview && <p className="line-clamp-3 text-sm text-muted-foreground">{rec.overview}</p>}
-      <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
+      <div className="mt-auto flex flex-wrap gap-1 pt-1">
         <Button size="sm" variant="outline" onClick={() => { openInSearch(rec.type, rec.id, rec.name); go("search"); }}><Eye />Where to watch</Button>
-        <Button size="sm" variant="ghost" disabled={busy !== ""} onClick={() => void send("watched", `Marked “${rec.name}” as watched`)}>{busy === "watched" ? <Loader2 className="animate-spin" /> : <Check />}Watched</Button>
-        <Button size="sm" variant="ghost" disabled={busy !== ""} onClick={() => void send("dislike", `Fewer titles like “${rec.name}”`)}>{busy === "dislike" ? <Loader2 className="animate-spin" /> : <ThumbsDown />}Not for me</Button>
-        <Button size="sm" variant="ghost" disabled={busy !== ""} onClick={() => void send("like", `More like “${rec.name}” from now on`)}>{busy === "like" ? <Loader2 className="animate-spin" /> : <Heart />}More like this</Button>
+        <TitleActions t={rec} onChanged={onChanged} />
+        <Button size="sm" variant="ghost" disabled={busy !== ""} title="Not for me" onClick={() => void send("dislike", `Fewer titles like “${rec.name}”`)}>{busy === "dislike" ? <Loader2 className="animate-spin" /> : <ThumbsDown />}Not for me</Button>
+        <Button size="sm" variant="ghost" disabled={busy !== ""} title="More like this" onClick={() => void send("like", `More like “${rec.name}” from now on`)}>{busy === "like" ? <Loader2 className="animate-spin" /> : <Heart />}More like this</Button>
       </div>
     </div>
   </div>;
+}
+
+/** A row of posters that scrolls sideways, used by the cinema, watch list and new seasons sections. */
+function PosterRow({ children }: { children: React.ReactNode }) {
+  return <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">{children}</div>;
+}
+function Poster({ item, sub, onOpen, action }: { item: ListItem; sub?: React.ReactNode; onOpen: () => void; action?: React.ReactNode }) {
+  const src = safeSrc(item.poster);
+  return <div className="group relative flex w-32 shrink-0 snap-start flex-col gap-1.5">
+    <button type="button" onClick={onOpen} className="flex flex-col gap-1.5 text-left">
+      {src ? <img src={src} alt="" loading="lazy" className="aspect-[2/3] w-32 rounded-lg object-cover shadow-border-xs transition-transform group-hover:scale-[1.02]" />
+        : <div className="flex aspect-[2/3] w-32 items-center justify-center rounded-lg bg-muted">{item.type === "movie" ? <Film className="size-6 text-muted-foreground" /> : <Tv className="size-6 text-muted-foreground" />}</div>}
+      <span className="line-clamp-2 text-sm leading-tight font-medium" translate="no">{item.name}</span>
+    </button>
+    {sub && <span className="text-xs text-muted-foreground">{sub}</span>}
+    {action && <span className="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">{action}</span>}
+  </div>;
+}
+
+/** Titles you saved to watch later. */
+function WatchList({ tick, onChanged }: { tick: number; onChanged: () => void }) {
+  const { go } = useNav();
+  const [list, setList] = useState<ListItem[] | null>(null);
+  useEffect(() => { api<{ watchlist: ListItem[] }>("api/library").then((r) => setList(r.watchlist), () => setList([])); }, [tick]);
+  if (!list || !list.length) return null;
+  return <Section title={<span className="flex items-center gap-2"><Bookmark className="size-4" />Your watch list</span>} description="Titles you saved for later. Tap one to see where it streams."
+    action={<Button size="sm" variant="ghost" onClick={() => go("library")}>See all</Button>}>
+    <PosterRow>{list.map((t) => <Poster key={t.type + t.id} item={t} sub={<>{t.type === "movie" ? "Movie" : "Series"}{t.year ? ` · ${t.year}` : ""}</>}
+      onOpen={() => { openInSearch(t.type, t.id, t.name); go("search"); }}
+      action={<Button size="icon" variant="secondary" className="size-7" title="Remove from the watch list" aria-label="Remove from the watch list" onClick={async () => {
+        try { await api(`api/watchlist/${t.type}/${t.id}`, { method: "DELETE" }); notify("Removed from your watch list"); onChanged(); } catch (e) { notify((e as Error).message, true); }
+      }}><X /></Button>} />)}</PosterRow>
+  </Section>;
+}
+
+/** New seasons of series you watched, and sequels of movies you watched. */
+function NewSeasons({ tick }: { tick: number }) {
+  const { go } = useNav();
+  const [items, setItems] = useState<Returning[] | null>(null);
+  useEffect(() => { api<{ items: Returning[] }>("api/returning").then((r) => setItems(r.items), () => setItems([])); }, [tick]);
+  if (!items || !items.length) return null;
+  const sub = (x: Returning) => x.type === "tv"
+    ? <>{x.season ? `Season ${x.season}` : "New episodes"}{x.reason === "soon" ? ` · from ${dateLabel(x.date)}` : ` · out ${dateLabel(x.date)}`}</>
+    : <>{x.reason === "soon" ? `From ${dateLabel(x.date)}` : `Out ${dateLabel(x.date)}`}{x.after ? ` · after “${x.after}”` : ""}</>;
+  return <Section title={<span className="flex items-center gap-2"><CalendarClock className="size-4" />New seasons &amp; sequels</span>}
+    description="New episodes of series you watched, and the next movie of a story you watched.">
+    <PosterRow>{items.map((x) => <Poster key={x.type + x.id} item={x} sub={sub(x)} onOpen={() => { openInSearch(x.type, x.id, x.name); go("search"); }} />)}</PosterRow>
+  </Section>;
 }
 
 interface CinemaMovie { id: string; name: string; year: string; poster: string | null; rating: number | null; since: string | null; overview: string }
@@ -116,21 +197,13 @@ function NewInCinemas() {
   const { go } = useNav();
   const [data, setData] = useState<{ country: string; movies: CinemaMovie[] } | null>(null);
   const [failed, setFailed] = useState(false);
-  useEffect(() => { api<{ country: string; movies: CinemaMovie[] }>("api/cinema").then(setData, () => setFailed(true)); }, [settings.homeCountry]);
+  useEffect(() => { setData(null); api<{ country: string; movies: CinemaMovie[] }>("api/cinema").then(setData, () => setFailed(true)); }, [settings.homeCountry]);
   if (failed || (data && !data.movies.length)) return null;
-  const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   return <Section title={<span className="flex items-center gap-2"><Clapperboard className="size-4" />New in cinemas in <Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} />{countryName(settings.homeCountry)}</span>}
     description="Released in cinemas in the last six weeks, newest first (release dates from TMDB; check your local cinema for showtimes).">
     {!data ? <Loading text="Looking up cinema releases…" />
-      : <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">{data.movies.map((m) => {
-        const src = safeSrc(m.poster);
-        return <button key={m.id} type="button" title={m.overview} onClick={() => { openInSearch("movie", m.id, m.name); go("search"); }}
-          className="group flex w-32 shrink-0 snap-start flex-col gap-1.5 text-left">
-          {src ? <img src={src} alt="" loading="lazy" className="aspect-[2/3] w-32 rounded-lg object-cover shadow-border-xs transition-transform group-hover:scale-[1.02]" />
-            : <div className="flex aspect-[2/3] w-32 items-center justify-center rounded-lg bg-muted"><Film className="size-6 text-muted-foreground" /></div>}
-          <span className="line-clamp-2 text-sm font-medium leading-tight">{m.name}</span>
-          <span className="text-xs text-muted-foreground">{m.since ? `since ${day(m.since)}` : m.year}{m.rating !== null ? ` · ★ ${m.rating.toFixed(1)}` : ""}</span>
-        </button>;
-      })}</div>}
+      : <PosterRow>{data.movies.map((m) => <Poster key={m.id} item={{ type: "movie", id: m.id, name: m.name, poster: m.poster, year: m.year }}
+        sub={<span className="inline-flex flex-wrap items-center gap-1">{m.since ? `since ${dateText(m.since, false)}` : m.year}{m.rating !== null && <RatingBadges tmdb={m.rating} className="scale-90 origin-left" />}</span>}
+        onOpen={() => { openInSearch("movie", m.id, m.name); go("search"); }} />)}</PosterRow>}
   </Section>;
 }
