@@ -1,0 +1,42 @@
+manifestVersion: 1
+id: umbrel-apps-mypictures
+storage:
+  dataRoot: data
+category: files
+name: MyPictures
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mypictures/icon.svg
+version: "0.1.0"
+tagline: Your photos by month and tag, shared your way
+description: >-
+  ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
+
+
+  Keep your photos on your own Umbrel and find them again.
+
+  - Upload many photos at once from the browser; the originals are kept as they are and the date taken comes from the camera
+
+  - Photos by month, with tags: every photo gets its year automatically, and you tag many at once
+
+  - Several people on one app, each with their own photos; share photos with each other (view-only)
+
+  - Share links for anyone, with an expiry, an optional password and downloads on or off. For people outside your home, publish the app (e.g. a Cloudflare tunnel) and switch off "Require Umbrel login" for it: the app's own sign-in still protects everything except the links
+
+  - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
+releaseNotes: >-
+  First version: upload, photos by month, tags, people, sharing and share links.
+
+developer: MyPictures
+website: https://github.com/Discreto/umbrel-apps
+dependencies: []
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+
+port: 3967
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+submitter: MyPictures
+submission: https://github.com/Discreto/umbrel-apps

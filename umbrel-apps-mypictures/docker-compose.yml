@@ -1,0 +1,30 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: umbrel-apps-mypictures_web_1
+      APP_PORT: 8080
+      # Umbrel login stays ON (default). No PROXY_AUTH_WHITELIST: nothing is public [U-05].
+
+  web:
+    image: ghcr.io/discreto/mypictures:0.1.0@sha256:716ede16abdd5fb31472e2f45ede81021a1f3fc557a53e01450c5ecafbfbd5e7
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # a photo upload (40 MB at most) is held in memory while it is checked and written
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 200
+    environment:
+      DATA_DIR: /data
+      SECRET_KEY: ${APP_UMBREL_APPS_MYPICTURES_SECRET_KEY}
+      # One proxy hop (Umbrel's app proxy) in front of the app.
+      TRUST_PROXY: "1"
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
