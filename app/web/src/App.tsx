@@ -1,4 +1,5 @@
 import { ChartPie, CreditCard, Eye, EyeOff, House, Landmark, Plane, Repeat2, Upload as UploadIcon } from "lucide-react";
+import { LanguageProvider } from "@/lib/i18n";
 import { AccountsSidebar } from "@/components/accounts-sidebar";
 import { ExampleBanner } from "@/components/example";
 import { PaymentReminders } from "@/components/reminders";
@@ -48,5 +49,5 @@ function Shell() {
 }
 
 export default function App() {
-  return <ThemeProvider><PrivacyProvider><TooltipProvider><ToastProvider><AuthGate><Router><DataProvider><Shell /></DataProvider></Router></AuthGate></ToastProvider></TooltipProvider></PrivacyProvider></ThemeProvider>;
+  return <LanguageProvider><ThemeProvider><PrivacyProvider><TooltipProvider><ToastProvider><AuthGate><Router><DataProvider><Shell /></DataProvider></Router></AuthGate></ToastProvider></TooltipProvider></PrivacyProvider></ThemeProvider></LanguageProvider>;
 }

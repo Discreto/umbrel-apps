@@ -1,4 +1,5 @@
 import { House, Search as SearchIcon } from "lucide-react";
+import { LanguageProvider } from "@/lib/i18n";
 import { AppShell, type NavEntry } from "@/components/kit/app-shell";
 import { WhatsNewPage } from "@/components/kit/whats-new";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -27,5 +28,5 @@ function Shell() {
 }
 
 export default function App() {
-  return <ThemeProvider><TooltipProvider><ToastProvider><AuthGate><Router><DataProvider><Shell /></DataProvider></Router></AuthGate></ToastProvider></TooltipProvider></ThemeProvider>;
+  return <LanguageProvider><ThemeProvider><TooltipProvider><ToastProvider><AuthGate><Router><DataProvider><Shell /></DataProvider></Router></AuthGate></ToastProvider></TooltipProvider></ThemeProvider></LanguageProvider>;
 }

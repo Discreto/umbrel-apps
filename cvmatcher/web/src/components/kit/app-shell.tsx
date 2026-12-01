@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import { APP } from "@/app.config";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { LANGS, setLang, t, useLang, type Lang } from "@/lib/i18n";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { WhatsNewButton } from "./whats-new";
@@ -17,24 +18,47 @@ export interface Crumb { label: ReactNode; onClick?: () => void }
 export function ThemeMenu() {
   const { theme, choice, setChoice } = useTheme();
   return <DropdownMenu>
-    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Appearance" title="Appearance">{theme === "dark" ? <Moon /> : <Sun />}</Button></DropdownMenuTrigger>
+    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={t("Appearance")} title={t("Appearance")}>{theme === "dark" ? <Moon /> : <Sun />}</Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" side="right" className="w-40">
-      <DropdownMenuLabel>Appearance</DropdownMenuLabel><DropdownMenuSeparator />
+      <DropdownMenuLabel>{t("Appearance")}</DropdownMenuLabel><DropdownMenuSeparator />
       <DropdownMenuRadioGroup value={choice} onValueChange={(v) => setChoice(v as ThemeChoice)}>
-        <DropdownMenuRadioItem value="light"><Sun />Light</DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="dark"><Moon />Dark</DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="system"><Monitor />System</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="light"><Sun />{t("Light")}</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="dark"><Moon />{t("Dark")}</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="system"><Monitor />{t("System")}</DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>
     </DropdownMenuContent>
   </DropdownMenu>;
 }
 
+/** English / Português: a small "EN" / "PT" button in the rail and the phone bar. */
+export function LanguageMenu({ className }: { className?: string }) {
+  const lang = useLang();
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className={cn("text-xs font-semibold text-muted-foreground", className)} aria-label={t("Language")} title={t("Language")}>
+      {LANGS.find((l) => l.id === lang)?.short}</Button></DropdownMenuTrigger>
+    <DropdownMenuContent align="end" side="right" className="w-44">
+      <DropdownMenuLabel>{t("Language")}</DropdownMenuLabel><DropdownMenuSeparator />
+      <DropdownMenuRadioGroup value={lang} onValueChange={(v) => setLang(v as Lang)}>
+        {LANGS.map((l) => <DropdownMenuRadioItem key={l.id} value={l.id}><span className="w-6 text-xs font-semibold text-muted-foreground">{l.short}</span>{l.name}</DropdownMenuRadioItem>)}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
+/** English / Português as a segmented control, for a Settings screen. */
+export function LanguageControl() {
+  const lang = useLang();
+  return <div className="segmented" role="group" aria-label={t("Language")}>
+    {LANGS.map((l) => <button key={l.id} type="button" aria-pressed={lang === l.id} onClick={() => setLang(l.id)}>{l.name}</button>)}
+  </div>;
+}
+
 /** Light / Dark / System as a segmented control, for a Settings screen. */
 export function AppearanceControl() {
   const { choice, setChoice } = useTheme();
-  return <div className="segmented" role="group" aria-label="Appearance">
+  return <div className="segmented" role="group" aria-label={t("Appearance")}>
     {([["light", "Light", Sun], ["dark", "Dark", Moon], ["system", "System", Monitor]] as const).map(([v, l, I]) =>
-      <button key={v} type="button" aria-pressed={choice === v} onClick={() => setChoice(v)}><I className="mr-1.5 size-4" />{l}</button>)}
+      <button key={v} type="button" aria-pressed={choice === v} onClick={() => setChoice(v)}><I className="mr-1.5 size-4" />{t(l)}</button>)}
   </div>;
 }
 
@@ -53,7 +77,7 @@ function NavItem({ entry, active, onClick }: { entry: NavEntry; active: boolean;
 }
 
 function SignOutButton({ onSignOut, className }: { onSignOut: () => void; className?: string }) {
-  return <Button variant="ghost" size="icon" className={cn("sign-out text-muted-foreground", className)} title="Sign out" aria-label="Sign out" onClick={onSignOut}><LogOut /></Button>;
+  return <Button variant="ghost" size="icon" className={cn("sign-out text-muted-foreground", className)} title={t("Sign out")} aria-label={t("Sign out")} onClick={onSignOut}><LogOut /></Button>;
 }
 
 export interface AppShellProps {
@@ -88,7 +112,7 @@ export function AppShell({ nav, view, go, crumbs, titles, activeNav, onSignOut, 
   const lit = activeNav ?? view;
   const trail: Crumb[] = crumbs ?? (view !== home ? [{ label: titles[view] ?? view }] : []);
   const settingsButton = (cls?: string) => <Button variant={view === "settings" ? "secondary" : "ghost"} size="icon" className={cn(cls, view !== "settings" && "text-muted-foreground")} asChild>
-    <a href="#settings" onClick={nav$("settings")} title="Settings" aria-label="Settings"><SettingsIcon /></a></Button>;
+    <a href="#settings" onClick={nav$("settings")} title={t("Settings")} aria-label={t("Settings")}><SettingsIcon /></a></Button>;
   const logo = (cls: string) => <a href={`#${home}`} onClick={nav$(home)} className={cls}><img src={APP.icon} alt={APP.name} className="mx-auto size-9 rounded-[10px]" /></a>;
 
   return (
@@ -100,6 +124,7 @@ export function AppShell({ nav, view, go, crumbs, titles, activeNav, onSignOut, 
           <ul className="sidenav space-y-0.5">{nav.map((n) => <li key={n.id}><NavItem entry={n} active={lit === n.id} onClick={nav$(n.id)} /></li>)}</ul>
           <div className="mx-auto mt-auto flex flex-col items-center gap-1 pl-2">
             <WhatsNewButton variant="icon" onSeeAll={() => go("whatsnew")} />
+            <LanguageMenu />
             <ThemeMenu />
             {settingsButton()}
             <SignOutButton onSignOut={onSignOut} />
@@ -109,18 +134,19 @@ export function AppShell({ nav, view, go, crumbs, titles, activeNav, onSignOut, 
 
       {/* desktop: sidebar */}
       {sidebar && <div className={cn("relative hidden shrink-0 overflow-y-auto transition-[width] duration-300 lg:block", open ? "w-[300px] border-r xl:w-[320px]" : "w-0 overflow-hidden")} inert={!open}>
-        <Button variant="ghost" size="icon" className="absolute top-4 right-2 z-10 size-8 text-muted-foreground" title={`Hide ${sidebar.label.toLowerCase()}`} aria-label={`Hide ${sidebar.label.toLowerCase()}`} onClick={toggleSidebar}><ChevronsLeft /></Button>
+        <Button variant="ghost" size="icon" className="absolute top-4 right-2 z-10 size-8 text-muted-foreground" title={t("Hide {x}", { x: sidebar.label.toLowerCase() })} aria-label={t("Hide {x}", { x: sidebar.label.toLowerCase() })} onClick={toggleSidebar}><ChevronsLeft /></Button>
         <div className="px-4 py-5">{sidebar.render(() => {})}</div>
       </div>}
       {/* the hidden panel leaves a thin handle to bring it back */}
       {sidebar && !open && <button type="button" className="panel-handle hidden w-6 shrink-0 items-start justify-center border-r pt-5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex"
-        title={`Show ${sidebar.label.toLowerCase()}`} aria-label={`Show ${sidebar.label.toLowerCase()}`} onClick={toggleSidebar}><ChevronsRight className="size-4" /></button>}
+        title={t("Show {x}", { x: sidebar.label.toLowerCase() })} aria-label={t("Show {x}", { x: sidebar.label.toLowerCase() })} onClick={toggleSidebar}><ChevronsRight className="size-4" /></button>}
 
       {/* phone: top bar */}
       <header className="relative flex items-center justify-between p-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:hidden">
         <div className="flex items-center gap-1">
           {sidebar && <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={sidebar.label} onClick={() => setDrawer(true)}><PanelLeft /></Button>}
           <WhatsNewButton variant="icon" onSeeAll={() => go("whatsnew")} />
+          <LanguageMenu />
           {!sidebar && <ThemeMenu />}
         </div>
         {logo("absolute left-1/2 -translate-x-1/2")}
@@ -131,7 +157,7 @@ export function AppShell({ nav, view, go, crumbs, titles, activeNav, onSignOut, 
         </div>
       </header>
       {sidebar && drawer && <div className="fixed inset-0 z-50 overflow-y-auto bg-background px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-8 lg:hidden">
-        <div className="mb-3 flex items-center justify-between"><Button variant="ghost" size="icon" aria-label="Close" onClick={() => setDrawer(false)}><X /></Button><div className="flex items-center gap-1"><ThemeMenu /><SignOutButton onSignOut={onSignOut} /></div></div>
+        <div className="mb-3 flex items-center justify-between"><Button variant="ghost" size="icon" aria-label={t("Close")} onClick={() => setDrawer(false)}><X /></Button><div className="flex items-center gap-1"><ThemeMenu /><SignOutButton onSignOut={onSignOut} /></div></div>
         <div className="px-1">{sidebar.render(() => setDrawer(false))}</div>
       </div>}
 
@@ -139,7 +165,7 @@ export function AppShell({ nav, view, go, crumbs, titles, activeNav, onSignOut, 
         <div className="sticky top-0 z-10 -mx-10 mb-6 hidden items-center justify-between gap-2 border-b bg-background px-10 py-4 lg:flex">
           <div className="flex min-w-0 items-center gap-2">
             <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
-              <a href={`#${home}`} onClick={nav$(home)} className="shrink-0 text-muted-foreground hover:text-foreground">{titles[home] ?? "Home"}</a>
+              <a href={`#${home}`} onClick={nav$(home)} className="shrink-0 text-muted-foreground hover:text-foreground">{titles[home] ?? t("Home")}</a>
               {trail.map((c, i) => <span key={i} className="flex min-w-0 items-center gap-2"><span className="text-subdued">/</span>
                 {c.onClick && i < trail.length - 1
                   ? <button type="button" onClick={c.onClick} className="truncate text-muted-foreground hover:text-foreground">{c.label}</button>

@@ -1,6 +1,7 @@
 /** Shared UI kit (same in every umbrel-apps app; MyFinances is the source, see scripts/sync-ui-kit.mjs).
  *  What's new: a button with a pop-up for the latest release (the short way) and a full screen with
  *  every release (the long way). Releases come from this app's own src/lib/changelog.ts. */
+import { dateText, monthText, t } from "@/lib/i18n";
 import { ArrowRight, ChevronDown, ChevronRight, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { APP } from "@/app.config";
@@ -12,11 +13,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { LATEST, RELEASES, hasUnseenRelease, markReleasesSeen, type Release } from "@/lib/changelog";
 import { cn } from "@/lib/utils";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** "2026-11-28" → "28 Nov 2026". */
-export const dateLabel = (d: string | null | undefined) => (d ? `${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}` : "–");
-const monthOf = (iso: string) => `${MONTH_NAMES[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
+export const dateLabel = (d: string | null | undefined) => dateText(d);
+const monthOf = (iso: string) => monthText(iso.slice(0, 7));
 const shortDate = (iso: string) => dateLabel(iso).replace(/ \d{4}$/, "");
 
 /** "What's new" button. Opens the short way (latest release at a glance); "See all updates" opens the long way.
@@ -30,13 +29,13 @@ export function WhatsNewButton({ variant, onSeeAll }: { variant: "nav" | "icon";
   return <>
     {variant === "nav"
       ? <button onClick={show} className="whats-new relative flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-background/50 hover:text-foreground dark:hover:bg-white/[0.04]">
-          <Sparkles className="size-[18px]" />What's new{unseen && <span className="ml-auto rounded-full bg-primary px-1.5 py-px text-[10px] font-medium text-primary-foreground">New</span>}</button>
-      : <Button variant="ghost" size="icon" className="whats-new relative text-muted-foreground" aria-label="What's new" title="What's new" onClick={show}><Sparkles />{dot}</Button>}
+          <Sparkles className="size-[18px]" />{t("What's new")}{unseen && <span className="ml-auto rounded-full bg-primary px-1.5 py-px text-[10px] font-medium text-primary-foreground">{t("New")}</span>}</button>
+      : <Button variant="ghost" size="icon" className="whats-new relative text-muted-foreground" aria-label={t("What's new")} title={t("What's new")} onClick={show}><Sparkles />{dot}</Button>}
     {open && <Dialog open onOpenChange={setOpen}>
       <DialogContent className="whats-new-dialog gap-5 sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Sparkles className="size-5 text-primary" />What's new</DialogTitle>
-          <DialogDescription className="flex items-center gap-2"><Badge variant="secondary">Latest</Badge>{dateLabel(LATEST.date)} · v{LATEST.version}</DialogDescription>
+          <DialogTitle className="flex items-center gap-2"><Sparkles className="size-5 text-primary" />{t("What's new")}</DialogTitle>
+          <DialogDescription className="flex items-center gap-2"><Badge variant="secondary">{t("Latest")}</Badge>{dateLabel(LATEST.date)} · v{LATEST.version}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <div className="text-lg leading-snug font-medium">{LATEST.title}</div>
@@ -44,13 +43,13 @@ export function WhatsNewButton({ variant, onSeeAll }: { variant: "nav" | "icon";
           <ul className="ml-5 list-disc space-y-1.5 text-sm leading-relaxed marker:text-primary">{LATEST.items.slice(0, 3).map((t) => <li key={t}>{t}</li>)}</ul>
         </div>
         {RELEASES.length > 1 && <div className="border-t pt-4">
-          <div className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Earlier</div>
+          <div className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("Earlier")}</div>
           <ul className="flex flex-col gap-1.5 text-sm">{RELEASES.slice(1, 4).map((r) => <li key={r.version} className="flex items-baseline gap-3">
             <span className="w-14 shrink-0 text-muted-foreground tabular-nums">{shortDate(r.date)}</span><span className="min-w-0 flex-1 truncate">{r.title}</span><span className="text-xs text-muted-foreground">v{r.version}</span></li>)}</ul>
         </div>}
         <DialogFooter className="flex-row justify-end gap-2">
-          <Button variant="ghost" onClick={() => setOpen(false)}>Close</Button>
-          <Button onClick={() => { setOpen(false); onSeeAll(); }}>See all updates<ArrowRight /></Button>
+          <Button variant="ghost" onClick={() => setOpen(false)}>{t("Close")}</Button>
+          <Button onClick={() => { setOpen(false); onSeeAll(); }}>{t("See all updates")}<ArrowRight /></Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>}
@@ -70,14 +69,14 @@ export function WhatsNewPage() {
         </div>
         <div className="relative">
           <div className="text-xs font-medium tracking-[0.14em] text-primary uppercase">{APP.name}</div>
-          <h1 className="mt-1 text-3xl font-medium tracking-tight">What's new</h1>
-          <p className="mt-1 text-muted-foreground">Every release, newest first.</p>
+          <h1 className="mt-1 text-3xl font-medium tracking-tight">{t("What's new")}</h1>
+          <p className="mt-1 text-muted-foreground">{t("Every release, newest first.")}</p>
         </div>
       </div>
 
       <Card className="latest gap-3 border-primary/30 bg-primary/[0.04] shadow-xs">
         <CardContent className="flex flex-col gap-3">
-          <div className="flex items-center gap-3 text-sm text-muted-foreground"><Badge variant="secondary">Latest</Badge><span>{dateLabel(LATEST.date)}</span><span>v{LATEST.version}</span></div>
+          <div className="flex items-center gap-3 text-sm text-muted-foreground"><Badge variant="secondary">{t("Latest")}</Badge><span>{dateLabel(LATEST.date)}</span><span>v{LATEST.version}</span></div>
           <h2 className="text-2xl font-medium tracking-tight">{LATEST.title}</h2>
           <ul className="ml-5 list-disc space-y-2 leading-relaxed marker:text-primary">{LATEST.items.map((t) => <li key={t}>{t}</li>)}</ul>
         </CardContent>

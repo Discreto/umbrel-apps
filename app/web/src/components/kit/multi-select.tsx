@@ -2,6 +2,7 @@
  *  Searchable dropdown for long lists, single or multiple choice. The closed field looks exactly like
  *  ui/native-select (same height, border, chevron), so every dropdown in the apps reads the same; use
  *  NativeSelect for short lists and this one when people need to type to find an option. */
+import { t } from "@/lib/i18n";
 import { Check, ChevronDownIcon, Search } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -23,7 +24,7 @@ export function SearchSelect({ id, options, value, onChange, multiple = false, p
     return multiple ? [...list.filter((o) => chosen.has(o.value)), ...list.filter((o) => !chosen.has(o.value))] : list;
   }, [q, options, multiple, value]); // eslint-disable-line react-hooks/exhaustive-deps
   const first = byValue.get(value[0] ?? "");
-  const label: ReactNode = summary ? summary(value) : multiple ? (value.length ? `${value.length} selected` : placeholder) : first ? <>{first.icon}{first.label}</> : placeholder;
+  const label: ReactNode = summary ? summary(value) : multiple ? (value.length ? t("{n} selected", { n: value.length }) : t(placeholder)) : first ? <>{first.icon}{first.label}</> : t(placeholder);
   const pick = (v: string) => {
     if (!multiple) { onChange([v]); setOpen(false); setQ(""); return; }
     onChange(chosen.has(v) ? value.filter((x) => x !== v) : [...value, v]);
@@ -40,7 +41,7 @@ export function SearchSelect({ id, options, value, onChange, multiple = false, p
     <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0">
       <div className="flex items-center gap-2 border-b px-3">
         <Search className="size-4 shrink-0 text-muted-foreground" />
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder} aria-label={searchPlaceholder}
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(searchPlaceholder)} aria-label={t(searchPlaceholder)}
           className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { e.preventDefault(); pick(shown[0].value); } }} />
       </div>
@@ -55,11 +56,11 @@ export function SearchSelect({ id, options, value, onChange, multiple = false, p
             {o.icon}<span className="min-w-0 flex-1 truncate">{o.label}</span>
             {o.hint && <span className="shrink-0 text-xs text-muted-foreground">{o.hint}</span>}
           </button>;
-        }) : <p className="px-2 py-6 text-center text-sm text-muted-foreground">Nothing found.</p>}
+        }) : <p className="px-2 py-6 text-center text-sm text-muted-foreground">{t("Nothing found.")}</p>}
       </div>
       {multiple && <div className="flex items-center justify-between border-t px-3 py-2 text-xs text-muted-foreground">
         <span>{value.length} selected</span>
-        <button type="button" className="font-medium hover:text-foreground" onClick={() => onChange([])} disabled={!value.length}>Clear</button>
+        <button type="button" className="font-medium hover:text-foreground" onClick={() => onChange([])} disabled={!value.length}>{t("Clear")}</button>
       </div>}
     </PopoverContent>
   </Popover>;

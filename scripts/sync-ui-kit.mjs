@@ -18,6 +18,7 @@ const KIT = [
   "src/components/ui",
   "src/components/kit",
   "src/lib/utils.ts",
+  "src/lib/i18n.tsx",
   "src/lib/theme.tsx",
   "src/lib/toast.tsx",
   "src/styles/theme.css",

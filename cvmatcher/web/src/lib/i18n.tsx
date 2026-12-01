@@ -1,0 +1,272 @@
+/**
+ * Languages: English (UK) and Portuguese (Portugal), the same in every app of the store (shared UI kit).
+ *
+ * Texts are written in English in the code and wrapped in t("…"); Portuguese comes from a dictionary keyed by
+ * the English text (the kit's own below, plus each app's in src/lib/pt.ts, registered with addTranslations).
+ * Anything without a translation shows in English, so nothing ever goes blank.
+ * Placeholders: t("{n} payments", { n: 3 }). The choice is kept per browser; the first visit follows the
+ * browser's language. Switching re-renders the whole app (LanguageProvider keys it on the language).
+ */
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { APP } from "@/app.config";
+
+export type Lang = "en-GB" | "pt-PT";
+export const LANGS: { id: Lang; short: string; name: string }[] = [
+  { id: "en-GB", short: "EN", name: "English" },
+  { id: "pt-PT", short: "PT", name: "Português" },
+];
+
+const KEY = `${APP.id}-lang`;
+const PT: Record<string, string> = {};
+let lang: Lang = (() => {
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (saved === "en-GB" || saved === "pt-PT") return saved;
+  } catch { /* private mode */ }
+  return typeof navigator !== "undefined" && /^pt\b/i.test(navigator.language || "") ? "pt-PT" : "en-GB";
+})();
+const listeners = new Set<(l: Lang) => void>();
+
+/** Adds Portuguese texts (keyed by the English text). Call once at start-up, before rendering. */
+export function addTranslations(pt: Record<string, string>) { Object.assign(PT, pt); patterns = null; }
+export const currentLang = () => lang;
+/** The locale for dates and numbers: "en-GB" or "pt-PT". */
+export const locale = () => lang;
+
+export function setLang(l: Lang) {
+  if (l === lang) return;
+  lang = l;
+  try { localStorage.setItem(KEY, l); } catch { /* private mode */ }
+  if (typeof document !== "undefined") document.documentElement.lang = l;
+  listeners.forEach((f) => f(l));
+}
+
+/** Translate one text. Unknown texts stay in English. */
+export function t(text: string, vars?: Record<string, string | number>): string {
+  let out = lang === "pt-PT" ? PT[text] ?? text : text;
+  if (vars) for (const [k, v] of Object.entries(vars)) out = out.split(`{${k}}`).join(String(v));
+  return out;
+}
+/** "1 payment" / "3 payments": pick the singular or plural text, then translate. */
+export const plural = (n: number, one: string, many: string, vars: Record<string, string | number> = {}) => t(n === 1 ? one : many, { n, ...vars });
+
+const MONTHS: Record<Lang, string[]> = {
+  "en-GB": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  "pt-PT": ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"],
+};
+const MONTH_NAMES: Record<Lang, string[]> = {
+  "en-GB": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+  "pt-PT": ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"],
+};
+const DAYS: Record<Lang, string[]> = {
+  "en-GB": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+  "pt-PT": ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"],
+};
+/** Month 0-11 → "Jan" / "jan". */
+export const monthShort = (i: number) => MONTHS[lang][i] ?? "";
+/** Month 0-11 → "January" / "janeiro". */
+export const monthName = (i: number) => MONTH_NAMES[lang][i] ?? "";
+/** Day of the week 0 (Sunday)-6 → "Mon" / "seg". */
+export const dayShort = (i: number) => DAYS[lang][i] ?? "";
+/** "2026-06-19" → "19 Jun 2026" / "19 jun 2026"; withYear false → "19 Jun". */
+export const dateText = (iso: string | null | undefined, withYear = true) =>
+  iso ? `${+iso.slice(8, 10)} ${monthShort(+iso.slice(5, 7) - 1)}${withYear ? ` ${iso.slice(0, 4)}` : ""}` : "–";
+/** "2026-06" → "June 2026" / "junho de 2026". */
+export const monthText = (ym: string) => (lang === "pt-PT" ? `${monthName(+ym.slice(5, 7) - 1)} de ${ym.slice(0, 4)}` : `${monthName(+ym.slice(5, 7) - 1)} ${ym.slice(0, 4)}`);
+
+// ---- page translator: texts on screen that aren't wrapped in t() are looked up too, so each app only needs its
+// dictionary. Exact texts first, then texts with numbers or names in them ("{n} payments", "Hello {name}").
+// Elements marked translate="no" (names, amounts, user data) are skipped.
+type Pattern = { re: RegExp; names: string[]; pt: string };
+let patterns: Pattern[] | null = null;
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function compile(): Pattern[] {
+  return Object.entries(PT).filter(([k]) => k.includes("{")).map(([k, pt]) => {
+    const names: string[] = [];
+    const re = new RegExp("^" + k.split(/(\{\w+\})/).map((part) => {
+      const m = part.match(/^\{(\w+)\}$/);
+      if (m) { names.push(m[1]!); return "(.+?)"; }
+      return esc(part);
+    }).join("") + "$");
+    return { re, names, pt };
+  });
+}
+/** Portuguese for a text shown on screen, or null when there is none. Keeps surrounding spaces. */
+export function translateShown(text: string): string | null {
+  const core = text.trim();
+  if (!core || core.length > 400 || !/[A-Za-z]/.test(core)) return null;
+  let out = PT[core];
+  if (out === undefined) {
+    patterns ??= compile();
+    for (const p of patterns) {
+      const m = core.match(p.re);
+      if (m) { out = p.names.reduce((acc, n, i) => acc.split(`{${n}}`).join(m[i + 1]!), p.pt); break; }
+    }
+  }
+  if (out === undefined || out === core) return null;
+  return text.slice(0, text.indexOf(core)) + out + text.slice(text.indexOf(core) + core.length);
+}
+const ATTRS = ["placeholder", "title", "aria-label"];
+const skip = (el: Element | null) => !!el?.closest("[translate=no], script, style, code, pre, textarea, .notranslate");
+function translateNode(n: Node) {
+  if (n.nodeType === 3) {
+    if (skip(n.parentElement)) return;
+    const v = translateShown(n.nodeValue || "");
+    if (v !== null) n.nodeValue = v;
+  } else if (n.nodeType === 1) {
+    const el = n as Element;
+    if (skip(el)) return;
+    for (const a of ATTRS) { const v = el.getAttribute(a); if (v) { const tr = translateShown(v); if (tr !== null) el.setAttribute(a, tr); } }
+    if (el instanceof HTMLInputElement && (el.type === "button" || el.type === "submit") && el.value) { const tr = translateShown(el.value); if (tr !== null) el.value = tr; }
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let c = walker.nextNode(); c; c = walker.nextNode()) {
+      if (c.nodeType === 3) { if (!skip(c.parentElement)) { const v = translateShown(c.nodeValue || ""); if (v !== null) c.nodeValue = v; } }
+      else for (const a of ATTRS) { const v = (c as Element).getAttribute(a); if (v && !skip(c as Element)) { const tr = translateShown(v); if (tr !== null) (c as Element).setAttribute(a, tr); } }
+    }
+  }
+}
+let observer: MutationObserver | null = null;
+function startPageTranslation() {
+  if (observer || typeof document === "undefined") return;
+  patterns = null;
+  translateNode(document.body);
+  observer = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.type === "characterData") translateNode(r.target);
+      else if (r.type === "attributes") translateNode(r.target);
+      else r.addedNodes.forEach(translateNode);
+    }
+  });
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+}
+function stopPageTranslation() { observer?.disconnect(); observer = null; }
+
+/** Re-renders everything below it when the language changes. */
+export function LanguageProvider({ children }: { children: ReactNode }) {
+  const [l, setL] = useState(lang);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    listeners.add(setL);
+    return () => { listeners.delete(setL); };
+  }, []);
+  useEffect(() => { if (l === "pt-PT") startPageTranslation(); else stopPageTranslation(); }, [l]);
+  return <Fragment key={l}>{children}</Fragment>;
+}
+
+export const useLang = () => {
+  const [l, setL] = useState(lang);
+  useEffect(() => { listeners.add(setL); return () => { listeners.delete(setL); }; }, []);
+  return l;
+};
+
+/** The kit's own texts (menu, sign-in, settings sections shared by every app). */
+addTranslations({
+  "Home": "Início",
+  "Settings": "Definições",
+  "Sign out": "Terminar sessão",
+  "Language": "Idioma",
+  "Theme": "Tema",
+  "Light": "Claro",
+  "Dark": "Escuro",
+  "System": "Sistema",
+  "What's new": "Novidades",
+  "See all": "Ver tudo",
+  "Close": "Fechar",
+  "Cancel": "Cancelar",
+  "Save": "Guardar",
+  "Delete": "Eliminar",
+  "Remove": "Remover",
+  "Edit": "Editar",
+  "Add": "Adicionar",
+  "Back": "Voltar",
+  "Next": "Seguinte",
+  "Done": "Concluído",
+  "Search": "Pesquisar",
+  "Loading…": "A carregar…",
+  "Nothing here yet": "Ainda não há nada aqui",
+  "Hide {x}": "Ocultar {x}",
+  "Show {x}": "Mostrar {x}",
+  "Username": "Nome de utilizador",
+  "Password": "Palavra-passe",
+  "Password again": "Repetir palavra-passe",
+  "New password": "Nova palavra-passe",
+  "New password again": "Repetir nova palavra-passe",
+  "Sign in": "Iniciar sessão",
+  "Welcome back": "Bem-vindo de volta",
+  "Create your account": "Crie a sua conta",
+  "Create account": "Criar conta",
+  "Forgot your password?": "Esqueceu-se da palavra-passe?",
+  "Back to sign in": "Voltar ao início de sessão",
+  "Reset your password": "Repor a palavra-passe",
+  "Recovery code": "Código de recuperação",
+  "Set new password": "Definir nova palavra-passe",
+  "Save your recovery codes": "Guarde os seus códigos de recuperação",
+  "I've saved these codes somewhere safe": "Guardei estes códigos num local seguro",
+  "Copy": "Copiar",
+  "Download": "Transferir",
+  "Copied": "Copiado",
+  "Enter your password again to do this.": "Introduza novamente a palavra-passe para continuar.",
+  "Confirm": "Confirmar",
+  "Confirm it's you": "Confirme que é você",
+  "Your data stays on your Umbrel.": "Os seus dados ficam no seu Umbrel.",
+  "The two passwords don't match.": "As duas palavras-passe não coincidem.",
+  "Public address": "Endereço público",
+  "Account": "Conta",
+  "Security": "Segurança",
+  "Sessions": "Sessões",
+  "Activity": "Atividade",
+  "Something went wrong.": "Algo correu mal.",
+  "Appearance": "Aspeto",
+  "New": "Novo",
+  "Latest": "Mais recente",
+  "Earlier": "Anteriores",
+  "See all updates": "Ver todas as novidades",
+  "Every release, newest first.": "Todas as versões, da mais recente para a mais antiga.",
+  "Nothing found.": "Nada encontrado.",
+  "Clear": "Limpar",
+  "Click again to confirm": "Clique novamente para confirmar",
+  "Continue": "Continuar",
+  "I've saved these codes. I understand they're shown only once.": "Guardei estes códigos. Compreendo que só são mostrados uma vez.",
+  "Enter your password to continue. This keeps someone who finds your device unlocked from deleting your data.": "Introduza a palavra-passe para continuar. Assim, quem encontrar o seu dispositivo desbloqueado não consegue apagar os seus dados.",
+  "Choose…": "Escolher…",
+  "Search…": "Pesquisar…",
+  "{n} selected": "{n} selecionados",
+  // shared by every app's sign-in and Settings
+  "Try again": "Tentar novamente",
+  "· {n} left": "· restam {n}",
+  "{n} left": "restam {n}",
+  "Change password": "Alterar palavra-passe",
+  "Current password": "Palavra-passe atual",
+  "Recovery codes": "Códigos de recuperação",
+  "Make new codes": "Gerar novos códigos",
+  "If you forget your password, a recovery code lets you set a new one. Making new codes cancels the old ones.": "Se se esquecer da palavra-passe, um código de recuperação permite definir uma nova. Gerar novos códigos anula os anteriores.",
+  "If you forget your password, one of these codes lets you set a new one. There's no email reset.": "Se se esquecer da palavra-passe, um destes códigos permite definir uma nova. Não há reposição por e-mail.",
+  "Use one of the recovery codes you saved when you created your account. Each code works once.": "Use um dos códigos de recuperação que guardou ao criar a conta. Cada código funciona uma vez.",
+  "At least 12 characters; a few words strung together is easy to remember and hard to guess. Any characters are fine.": "Pelo menos 12 caracteres; algumas palavras seguidas são fáceis de lembrar e difíceis de adivinhar. Qualquer carácter é aceite.",
+  "At least 8 characters; a few words strung together is easy to remember and hard to guess. Any characters are fine.": "Pelo menos 8 caracteres; algumas palavras seguidas são fáceis de lembrar e difíceis de adivinhar. Qualquer carácter é aceite.",
+  "Signed-in devices": "Dispositivos com sessão iniciada",
+  "Sign out other devices": "Terminar sessão nos outros dispositivos",
+  "this device": "este dispositivo",
+  "When": "Quando",
+  "What": "O quê",
+  "From": "De",
+  "Nothing yet.": "Ainda nada.",
+  "Newer": "Mais recentes",
+  "Older": "Mais antigos",
+  "Everything as JSON": "Tudo em JSON",
+  "Delete all data": "Eliminar todos os dados",
+  "Your data": "Os seus dados",
+  "The two new passwords don't match": "As duas novas palavras-passe não coincidem",
+  "Password changed. Other devices are signed out.": "Palavra-passe alterada. Os outros dispositivos terminaram a sessão.",
+  "Name": "Nome",
+  "Note (optional)": "Nota (opcional)",
+  "Address": "Endereço",
+  "Open the app through this address when it's opened from Umbrel": "Abrir a app por este endereço quando é aberta a partir do Umbrel",
+  "If you publish this app on your own domain (for example with a Cloudflare tunnel), enter that address. With the option on, opening the app from Umbrel or another local link takes you there. If the tunnel is ever down, add": "Se publicar esta app no seu próprio domínio (por exemplo com um túnel Cloudflare), introduza esse endereço. Com a opção ativa, abrir a app a partir do Umbrel ou de outra ligação local leva-o para lá. Se o túnel estiver em baixo, acrescente",
+  "to the local address to stay on your network, e.g.": "ao endereço local para ficar na sua rede, por ex.",
+  "Choose a username": "Escolha um nome de utilizador",
+  "Lost your recovery codes too?": "Também perdeu os códigos de recuperação?",
+  "Wrong username or password.": "Nome de utilizador ou palavra-passe incorretos.",
+  "Please sign in.": "Inicie sessão.",
+  "Too many attempts. Try again later.": "Demasiadas tentativas. Tente mais tarde.",
+});

@@ -1,6 +1,7 @@
 /** Shared UI kit (same in every umbrel-apps app; MyFinances is the source, see scripts/sync-ui-kit.mjs).
  *  Page building blocks on top of shadcn/ui: page header, section cards, stat cards, form fields,
  *  form dialogs, a two-click confirm button, empty states and alerts. */
+import { t } from "@/lib/i18n";
 import { CircleAlert, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ export function ConfirmButton({ onConfirm, children, confirmText = "Click again 
   { onConfirm: () => void; children: ReactNode; confirmText?: string; variant?: "ghost" | "outline" | "destructive"; size?: "sm" | "default"; className?: string; disabled?: boolean }) {
   const [armed, setArmed] = useState(false);
   return <Button variant={armed ? "destructive" : variant} size={size} disabled={disabled} className={cn(!armed && "text-destructive hover:text-destructive", className)}
-    onClick={() => (armed ? (setArmed(false), onConfirm()) : setArmed(true))} onBlur={() => setArmed(false)}>{armed ? confirmText : children}</Button>;
+    onClick={() => (armed ? (setArmed(false), onConfirm()) : setArmed(true))} onBlur={() => setArmed(false)}>{armed ? t(confirmText) : children}</Button>;
 }
 
 /** KPI card: small grey label, big medium-weight number. */
@@ -104,7 +105,7 @@ export function Notice({ tone = "info", title, children, action, className }: { 
 export const ErrorText = ({ msg }: { msg?: string | null }) => msg ? <p role="alert" className="text-sm text-destructive">{msg}</p> : null;
 
 /** Loading placeholder inside a card. */
-export const Loading = ({ text = "Loading…" }: { text?: string }) => <p className="py-6 text-center text-sm text-muted-foreground">{text}</p>;
+export const Loading = ({ text = "Loading…" }: { text?: string }) => <p className="py-6 text-center text-sm text-muted-foreground">{t(text)}</p>;
 
 /** Bordered table box with the inset header colour, as used for every table in the apps. */
 export const tableBox = "overflow-x-auto rounded-lg border";
