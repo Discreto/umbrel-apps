@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.9.0"
+version: "2.10.0"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,7 +23,7 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  Watch list, Watched list and new seasons & sequels on Home; New picks per service; the same logos and scores everywhere; Rotten Tomatoes opens the title; where you are is set on Home and in Search. Português (Portugal) or English (UK).
+  New Watch list tab after Search; Watched shows only watched titles; every title shows which list it is on and can be taken off; New in cinemas shows Rotten Tomatoes and IMDb.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps

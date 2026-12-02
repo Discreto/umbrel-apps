@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "0.1.1"
+version: "0.1.2"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Portuguese month names in dates and a missing Portuguese text in Settings.
+  Suggest from the photo no longer fails with a 502: the AI now works in the background, also through your tunnel.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
