@@ -6,7 +6,7 @@ import type { Server } from "node:http";
 import { createApp } from "../server/src/app.js";
 import { openDatabase, type DB } from "../server/src/db.js";
 import { deriveKey, loadSecretKey } from "../server/src/security/crypto.js";
-import { defaultTrackerFactory, saveTrackKey } from "../server/src/settings.js";
+import { defaultTrackerFactory, saveTrackKey, type TrackerFactory } from "../server/src/settings.js";
 import type { TrackFetch } from "../server/src/track/seventeen.js";
 
 export const PASSWORD = "plum tractor violet harbour";
@@ -105,6 +105,7 @@ export interface TestApp {
   track: FakeTrack;
   pkge: FakePkge;
   settingsKey: Buffer;
+  tracker: TrackerFactory;
   /** notifications "sent" (ntfy and Home Assistant) */
   notes: { url: string; headers: Record<string, string>; body: string }[];
   close(): Promise<void>;
@@ -119,11 +120,12 @@ export async function startApp(opts: { withKey?: boolean; carrierLogo?: (domain:
   const fetcher: TrackFetch = (url, init) => (url.startsWith(PKGE_BASE) ? pkge.fetch(url, init) : track.fetch(url, init));
   if (opts.withKey !== false) saveTrackKey(db, settingsKey, "fake17token_000000000000");
   const notes: TestApp["notes"] = [];
+  const tracker = defaultTrackerFactory(settingsKey, BASES, fetcher);
   const app = createApp({
     notifyFetch: async (url, init) => { notes.push({ url, headers: init.headers, body: init.body }); return { status: 200 }; },
     db,
     settingsKey,
-    tracker: defaultTrackerFactory(settingsKey, BASES, fetcher),
+    tracker,
     trackBases: BASES,
     trustProxy: 0,
     trackFetch: fetcher,
@@ -140,6 +142,7 @@ export async function startApp(opts: { withKey?: boolean; carrierLogo?: (domain:
     track,
     pkge,
     settingsKey,
+    tracker,
     notes,
     async close() {
       await new Promise<void>((r) => server.close(() => r()));

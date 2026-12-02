@@ -5,7 +5,7 @@
  */
 import { tx, type DB } from "../db.js";
 import { HttpError } from "../security/http.js";
-import { logError, logSecurityEvent } from "../security/log.js";
+import { logError, logInfo, logSecurityEvent } from "../security/log.js";
 import type { TrackerFactory } from "../settings.js";
 import { readSettings } from "../settings.js";
 import type { TrackInfo } from "./seventeen.js";
@@ -15,6 +15,7 @@ export interface ParcelRow {
   status: string; sub_status: string; last_event_at: number | null; last_event_text: string; last_event_place: string;
   eta_from: number | null; eta_to: number | null; events_json: string; registered: number; last_error: string;
   created_at: number; updated_at: number; checked_at: number | null; delivered_at: number | null; received_at: number | null; carrier_custom: string;
+  track_note: string; followup_at: number | null;
 }
 
 let running = false;
@@ -24,18 +25,23 @@ let onChange: ChangeHook | null = null;
 export const setChangeHook = (fn: ChangeHook | null) => { onChange = fn; };
 export const isRefreshing = () => running;
 
+/** After asking the service to fetch fresh news, read again this much later (instead of at the next regular check). */
+export const FOLLOW_UP_MS = 15 * 60e3;
+
 /** Saves fresh tracking. Returns the new status when it changed in a way worth telling you. */
 function apply(db: DB, p: ParcelRow, info: TrackInfo, now: number): string | null {
-  // "being updated" with nothing new: keep what we knew (status, events), only note the check
-  if (info.status === "pending" && !info.events.length && p.status !== "pending") {
-    db.prepare("UPDATE parcels SET checked_at = ?, last_error = '' WHERE id = ?").run(now, p.id);
+  db.prepare("UPDATE parcels SET followup_at = ? WHERE id = ?").run(info.refreshAsked ? now + FOLLOW_UP_MS : null, p.id);
+  // the service is still fetching from the carrier: keep what we knew unless it brings real checkpoints
+  // (a placeholder "being updated" status must never replace a status we already had)
+  if ((info.status === "pending" || info.inProgress) && p.status !== "pending" && (info.status === "pending" || !info.events.length)) {
+    db.prepare("UPDATE parcels SET checked_at = ?, last_error = '', track_note = ? WHERE id = ?").run(now, info.note ?? "", p.id);
     return null;
   }
   const deliveredAt = info.status === "Delivered" ? p.delivered_at ?? info.latest?.at ?? now : null;
   db.prepare(`UPDATE parcels SET carrier_code = COALESCE(?, carrier_code), carrier_name = CASE WHEN ? <> '' THEN ? ELSE carrier_name END, status = ?, sub_status = ?,
-      last_event_at = ?, last_event_text = ?, last_event_place = ?, eta_from = ?, eta_to = ?, events_json = ?, last_error = '', checked_at = ?, updated_at = ?, delivered_at = ?
+      last_event_at = ?, last_event_text = ?, last_event_place = ?, eta_from = ?, eta_to = ?, events_json = ?, last_error = '', checked_at = ?, updated_at = ?, delivered_at = ?, track_note = ?
     WHERE id = ?`).run(info.carrierCode, info.carrierName, info.carrierName, info.status, info.subStatus, info.latest?.at ?? null, info.latest?.text ?? "", info.latest?.place ?? "",
-    info.etaFrom, info.etaTo, JSON.stringify(info.events), now, now, deliveredAt, p.id);
+    info.etaFrom, info.etaTo, JSON.stringify(info.events), now, now, deliveredAt, info.note ?? "", p.id);
   return info.status !== p.status && NOTIFY_STATUSES.has(info.status) ? info.status : null;
 }
 /** Statuses you hear about on your phone. */
@@ -53,8 +59,8 @@ export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { id
     const every = readSettings(db).checkEveryHours * 3600e3;
     const rows = (opts.ids?.length
       ? db.prepare(`SELECT * FROM parcels WHERE received_at IS NULL AND id IN (${opts.ids.map(() => "?").join(",")})`).all(...opts.ids)
-      : db.prepare(`SELECT * FROM parcels WHERE received_at IS NULL AND (checked_at IS NULL OR (status <> 'Delivered' AND checked_at < ?) OR (status = 'Delivered' AND checked_at < ?)) ORDER BY checked_at IS NOT NULL, checked_at LIMIT 200`)
-        .all(now - every + 60e3, now - 24 * 3600e3)) as unknown as ParcelRow[];
+      : db.prepare(`SELECT * FROM parcels WHERE received_at IS NULL AND (checked_at IS NULL OR (status <> 'Delivered' AND checked_at < ?) OR (status = 'Delivered' AND checked_at < ?) OR followup_at <= ?) ORDER BY checked_at IS NOT NULL, checked_at LIMIT 200`)
+        .all(now - every + 60e3, now - 24 * 3600e3, now)) as unknown as ParcelRow[];
     if (!rows.length) return { updated, errors };
     const t = tracker(db);
     // 1. register new ones
@@ -76,7 +82,12 @@ export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { id
       tx(db, () => {
         for (const info of r.infos) {
           const p = batch.find((b) => b.number === info.number);
-          if (p) { const changed = apply(db, p, info, now); updated++; if (changed) changes.push({ parcel: p, status: changed }); }
+          if (p) {
+            const changed = apply(db, p, info, now); updated++;
+            if (changed) changes.push({ parcel: p, status: changed });
+            // one line per package and check, so "why doesn't it update?" can be answered from the logs (no tracking number)
+            logInfo("parcel_checked", { parcel: p.id.slice(0, 8), was: p.status, now: info.status, events: info.events.length, service: info.note ?? "" });
+          }
         }
         for (const x of r.rejected) {
           // the service forgot the package (404): add it again at the next check
@@ -107,6 +118,7 @@ export function scheduleRefresh(getDb: () => DB | undefined, tracker: TrackerFac
     const s = readSettings(db);
     if (!s.autoCheck || !s.trackKeySet) return;
     refreshParcels(db, tracker).then((r) => {
+      logInfo("parcels_check", { updated: r.updated, errors: r.errors });
       if (r.updated || r.errors.length) logSecurityEvent(db, "parcels_checked", { ip: "system", requestId: "refresh" }, { updated: r.updated, errors: r.errors.length });
     }).catch((e) => logError("refresh_failed", e));
   };

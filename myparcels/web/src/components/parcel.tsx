@@ -8,7 +8,7 @@ export interface Parcel {
   id: string; number: string; name: string; shop: string; postcode: string; carrier: string; carrierCustom: string; trackUrl: string; logo: string; status: string; subStatus: string;
   group: "today" | "problem" | "waiting" | "transit" | "delivered" | "archived";
   latest: { at: number | null; text: string; place: string } | null;
-  etaFrom: number | null; etaTo: number | null; eventCount: number; error: string;
+  etaFrom: number | null; etaTo: number | null; eventCount: number; error: string; trackNote: string;
   createdAt: number; checkedAt: number | null; deliveredAt: number | null; receivedAt: number | null;
 }
 

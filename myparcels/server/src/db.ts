@@ -88,6 +88,12 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
     version: 2,
     sql: `ALTER TABLE parcels ADD COLUMN carrier_custom TEXT NOT NULL DEFAULT '';`,
   },
+  {
+    // 0.7.0: what the tracking service said at the last check (shown with the package)
+    version: 3,
+    sql: `ALTER TABLE parcels ADD COLUMN track_note TEXT NOT NULL DEFAULT '';
+      ALTER TABLE parcels ADD COLUMN followup_at INTEGER;`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

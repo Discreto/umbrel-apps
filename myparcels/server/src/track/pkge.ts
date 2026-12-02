@@ -28,23 +28,34 @@ export function pkgeStatus(code: number | null): Status {
   }
 }
 
+/** "Delivered" in the carrier's own words (when the service's status lags behind its latest checkpoint). */
+const DELIVERED_TEXT = /\b(delivered|bezorgd|afgeleverd|zugestellt|entregue|livr[ée]|consegnato|entregado)\b/i;
+const NOT_DELIVERED_TEXT = /\b(not|niet|nicht|não|nao|pas|non|no)\b.{0,20}\b(delivered|bezorgd|afgeleverd|zugestellt|entregue|livr[ée]|consegnato|entregado)|attempt|poging|versuch|tentativa/i;
+export const saysDelivered = (text: string) => DELIVERED_TEXT.test(text) && !NOT_DELIVERED_TEXT.test(text);
+
 /** A pkge.net Package object into our shape. */
 export function parsePkgePackage(p: unknown): TrackInfo | null {
   const o = obj(p);
   const number = str(o.track_number, 40);
   if (!number) return null;
-  const events: TrackEvent[] = arr(o.checkpoints).map(obj)
+  // a checkpoint without an id is pkge.net's own stub ("Tracking has started"), not news from the carrier
+  const events: TrackEvent[] = arr(o.checkpoints).map(obj).filter((c) => !("id" in c) || (c.id !== null && c.id !== ""))
     .map((c) => ({ at: time(c.date), text: str(c.title, 300), place: str(c.location, 120) }))
     .filter((e) => e.text || e.place)
     .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
     .slice(0, 100);
   const code = num(o.status);
   const courier = obj(o.courier);
+  let status = pkgeStatus(code);
+  if ((status === "InTransit" || status === "AvailableForPickup" || status === "InfoReceived") && events[0] && saysDelivered(events[0].text)) status = "Delivered";
+  const tracked = str(o.last_tracking_date, 40);
   return {
     number,
     carrierCode: num(o.courier_id) ?? num(courier.id),
     carrierName: str(courier.name, 80),
-    status: pkgeStatus(code),
+    status,
+    inProgress: o.updating === true || code === -1 || code === 0 || code === 1,
+    note: `status ${code ?? "?"}${o.updating === true ? ", updating" : ""}${tracked ? `, carrier last checked ${tracked}` : ", carrier not checked yet"}`,
     subStatus: code === 9 ? "Tracking ended at the border" : "",
     latest: events[0] ?? (o.last_status ? { at: time(o.last_status_date), text: str(o.last_status, 300), place: "" } : null),
     etaFrom: time(o.est_delivery_date_from),
@@ -118,10 +129,11 @@ export class PkgeTrack implements Tracker {
       const r = await this.call("GET", `/packages${q}`);
       if (r.code === 404) { rejected.push({ number: i.number, code: 404, message: "pkge.net doesn't know this package any more; it will be added again." }); continue; }
       const info = r.code === 200 ? parsePkgePackage(r.payload) : null;
-      if (info) infos.push({ ...info, number: i.number });
+      // 903 (too soon / already delivered, payload = when it can be next) and 909 (busy) only mean "not now"
+      const u = await this.call("POST", `/packages/update${q}`).catch((e: unknown) => ({ code: e instanceof HttpError ? e.status : 0, payload: null }));
+      const asked = u.code === 200 ? "refresh asked" : u.code === 903 ? `refresh not possible yet${str(u.payload, 40) ? ` (next ${str(u.payload, 40)})` : ""}` : u.code === 909 ? "pkge.net busy, refresh later" : `refresh answer ${u.code}`;
+      if (info) infos.push({ ...info, number: i.number, note: `${info.note}; ${asked}`, refreshAsked: u.code === 200 });
       else rejected.push({ number: i.number, code: r.code, message: PkgeTrack.message(r.payload, "No tracking information yet.") });
-      // 903 (too soon / already delivered) and 909 (busy) only mean "not now"
-      await this.call("POST", `/packages/update${q}`).catch(() => undefined);
     }
     return { infos, rejected };
   }

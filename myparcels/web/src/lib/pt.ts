@@ -138,4 +138,11 @@ export const PT: Record<string, string> = {
   "Remove webhook": "Remover webhook",
   "Notification sent": "Notificação enviada",
   "Notification failed": "A notificação falhou",
+  "Updates that keep coming": "Atualizações que continuam a chegar",
+  "Packages no longer get stuck: placeholder answers are ignored and news is read sooner.": "As encomendas já não ficam paradas: respostas provisórias são ignoradas e as novidades são lidas mais cedo.",
+  "Packages update again (for real this time): while pkge.net refreshes a package it answers “status −1” with a placeholder checkpoint, and the app took that for news, replacing what it knew. It now ignores the placeholder and keeps the last real status.": "As encomendas voltam a ser atualizadas (agora a sério): enquanto o pkge.net atualiza uma encomenda responde “estado −1” com um ponto de controlo provisório, e a aplicação tomava isso por novidade, substituindo o que já sabia. Agora ignora-o e mantém o último estado real.",
+  "Faster news: after asking pkge.net to refresh, the app reads the result 15 minutes later instead of at the next regular check, hours later.": "Novidades mais rápidas: depois de pedir ao pkge.net para atualizar, a aplicação lê o resultado 15 minutos depois, em vez de na próxima verificação normal, horas mais tarde.",
+  "When the carrier's latest update says “delivered” (also “bezorgd”, “zugestellt”, “entregue” and more) the package shows as delivered, even if pkge.net's own status lags behind.": "Quando a última atualização da transportadora diz “entregue” (também “bezorgd”, “zugestellt”, “delivered” e outras), a encomenda aparece como entregue, mesmo que o estado do pkge.net ainda não o diga.",
+  "Each package shows the tracking service's last answer, and each check is written to the app's log, so a package that doesn't move can be explained.": "Cada encomenda mostra a última resposta do serviço de seguimento, e cada verificação fica no registo da aplicação, para se perceber porque é que uma encomenda não avança.",
+  "Last answer from the tracking service: {x}": "Última resposta do serviço de seguimento: {x}",
 };

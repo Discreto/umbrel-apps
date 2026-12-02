@@ -62,6 +62,7 @@ export default function ParcelView({ id }: { id: string }) {
               <div className="text-xs text-muted-foreground">{[when(e.at), e.text ? e.place : ""].filter(Boolean).join(" · ")}</div></div>
           </li>)}</ol>
             : <p className="text-sm text-muted-foreground">No updates yet. The first ones usually appear when the carrier scans the package.</p>}
+                  {p.trackNote && !p.receivedAt && <p className="mt-4 border-t pt-3 text-xs text-muted-foreground"><span translate="no">{t("Last answer from the tracking service: {x}", { x: p.trackNote })}</span></p>}
         </Section>
         <div className="flex flex-col gap-4">
           <Section title="Details">

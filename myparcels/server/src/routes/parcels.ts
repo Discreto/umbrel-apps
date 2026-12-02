@@ -49,7 +49,7 @@ function view(p: ParcelRow, now = Date.now()) {
     id: p.id, number: p.number, name: p.name, shop: p.shop, postcode: p.postcode,
     carrier, carrierCustom: p.carrier_custom, trackUrl: trackingUrl(carrier, p.number, p.postcode), logo: carrierLogoKey(carrier), status: p.status, subStatus: p.sub_status, group: groupOf(p, now),
     latest: p.last_event_text || p.last_event_place ? { at: p.last_event_at, text: p.last_event_text, place: p.last_event_place } : null,
-    etaFrom: p.eta_from, etaTo: p.eta_to, eventCount: events.length, error: p.last_error,
+    etaFrom: p.eta_from, etaTo: p.eta_to, eventCount: events.length, error: p.last_error, trackNote: p.track_note ?? "",
     createdAt: p.created_at, checkedAt: p.checked_at, deliveredAt: p.delivered_at, receivedAt: p.received_at,
   };
 }

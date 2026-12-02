@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 (2026-12-02)
+
+- Packages update again (for real this time): while pkge.net refreshes a package it answers “status −1” with a placeholder checkpoint, and the app took that for news, replacing what it knew. It now ignores the placeholder and keeps the last real status.
+- Faster news: after asking pkge.net to refresh, the app reads the result 15 minutes later instead of at the next regular check, hours later.
+- When the carrier's latest update says “delivered” (also “bezorgd”, “zugestellt”, “entregue” and more) the package shows as delivered, even if pkge.net's own status lags behind.
+- Each package shows the tracking service's last answer, and each check is written to the app's log, so a package that doesn't move can be explained.
+
 ## 0.6.0 (2026-12-02)
 
 - Packages update again: the app asked pkge.net to refresh and read the answer straight away, while the refresh was still running, so it kept seeing “being updated”. Now it reads the finished result first, and never replaces what it knew with “being updated”.

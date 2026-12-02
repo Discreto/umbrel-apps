@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { parsePkgePackage, pkgeStatus } from "../server/src/track/pkge.js";
+import { parsePkgePackage, pkgeStatus, saysDelivered } from "../server/src/track/pkge.js";
 import { setUp, startApp, type Client, type TestApp } from "./helpers.js";
 
 const KEY = "fakepkgekey_0000000000000000";
@@ -16,6 +16,24 @@ describe("pkge.net answers", () => {
     expect(p).toMatchObject({ number: "3SABCD123456789", carrierCode: 1, carrierName: "PostNL", status: "InTransit", latest: { text: "<b>Out for delivery</b>" } });
     expect(p.events.map((e) => e.text)).toEqual(["<b>Out for delivery</b>", "Sorted"]);
     expect(p.etaTo).toBe(Date.parse("2026-12-02T00:00:00+01:00")); // "from" alone is the exact date
+  });
+});
+
+describe("pkge.net while it's updating", () => {
+  it("ignores its placeholder checkpoint and marks the answer as in progress", () => {
+    const p = parsePkgePackage({ track_number: "3SABCD123456789", status: -1, updating: true, last_status: "Receiving status...",
+      checkpoints: [{ id: "", date: "2026-12-01T10:00:00+01:00", title: "Tracking has started", location: "Your package may not have been sent yet" }] })!;
+    expect(p.events).toEqual([]);
+    expect(p.inProgress).toBe(true);
+    expect(p.note).toMatch(/status -1, updating/);
+  });
+  it("trusts the carrier's own 'delivered' when pkge.net's status lags behind", () => {
+    const p = parsePkgePackage({ track_number: "3SABCD123456789", status: 3, checkpoints: [{ id: "a", date: "2026-12-01T10:00:00+01:00", title: "Pakket is bezorgd", location: "Utrecht" }] })!;
+    expect(p.status).toBe("Delivered");
+    expect(saysDelivered("Your parcel was delivered")).toBe(true);
+    expect(saysDelivered("Not delivered: nobody home")).toBe(false);
+    expect(saysDelivered("Delivery attempt: not delivered")).toBe(false);
+    expect(saysDelivered("Sorted at the depot")).toBe(false);
   });
 });
 
@@ -53,6 +71,34 @@ describe("packages with pkge.net", () => {
     expect(app.pkge.calls.find((c) => c.method === "POST" && c.path === "/packages")!.form).toEqual({}); // no postcode given
     expect((await client.post(`/api/parcels/${r.data.parcel.id}/received`, {})).status).toBe(200);
     expect(app.pkge.added.has("JVGL0000000000000001")).toBe(false);
+  });
+
+  it("a check while pkge.net is updating keeps what was known; the next real answer moves it on", async () => {
+    app.pkge.packages.set("3SUPDT123456789", { status: 3, courier: { id: 1, name: "PostNL" }, checkpoints: [{ id: "1", date: "2026-11-30T12:00:00+01:00", title: "Sorted", location: "Nieuwegein" }] });
+    const r = await client.post("/api/parcels", { number: "3SUPDT123456789", name: "Coat" });
+    expect(r.data.parcel.status).toBe("InTransit");
+    app.pkge.packages.set("3SUPDT123456789", { status: -1, updating: true, checkpoints: [{ id: "", date: "2026-12-01T10:00:00+01:00", title: "Tracking has started", location: null }] });
+    await client.post(`/api/parcels/${r.data.parcel.id}/check`, {});
+    const mid = (await client.get(`/api/parcels/${r.data.parcel.id}`)).data;
+    expect(mid).toMatchObject({ status: "InTransit", latest: { text: "Sorted" } });
+    expect(mid.trackNote).toMatch(/updating/);
+    app.pkge.packages.set("3SUPDT123456789", { status: 5, courier: { id: 1, name: "PostNL" }, checkpoints: [{ id: "2", date: "2026-12-02T09:00:00+01:00", title: "Delivered", location: "Utrecht" }, { id: "1", date: "2026-11-30T12:00:00+01:00", title: "Sorted", location: "Nieuwegein" }] });
+    await client.post(`/api/parcels/${r.data.parcel.id}/check`, {});
+    expect((await client.get(`/api/parcels/${r.data.parcel.id}`)).data).toMatchObject({ status: "Delivered", group: "delivered" });
+  });
+
+  it("reads again 15 minutes after asking pkge.net for fresh news, not hours later", async () => {
+    const { refreshParcels, FOLLOW_UP_MS } = await import("../server/src/track/refresh.js");
+    app.pkge.packages.set("3SFOLW123456789", { status: 3, courier: { id: 1, name: "PostNL" }, checkpoints: [{ id: "1", date: "2026-11-30T12:00:00+01:00", title: "Sorted", location: null }] });
+    const r = await client.post("/api/parcels", { number: "3SFOLW123456789", name: "Mug" });
+    const row = () => app.db.prepare("SELECT status, followup_at, checked_at FROM parcels WHERE id = ?").get(r.data.parcel.id) as { status: string; followup_at: number | null; checked_at: number };
+    expect(row().followup_at).toBeGreaterThan(Date.now());
+    app.pkge.packages.set("3SFOLW123456789", { status: 5, courier: { id: 1, name: "PostNL" }, checkpoints: [{ id: "2", date: "2026-12-02T09:00:00+01:00", title: "Delivered", location: null }] });
+    const early = await refreshParcels(app.db, app.tracker, { now: Date.now() + 60e3 });          // not due yet
+    expect(early.updated).toBe(0);
+    const later = await refreshParcels(app.db, app.tracker, { now: Date.now() + FOLLOW_UP_MS + 60e3 }); // the follow-up
+    expect(later.updated).toBe(1);
+    expect(row().status).toBe("Delivered");
   });
 
   it("explains pkge.net's refusals and keeps the package", async () => {

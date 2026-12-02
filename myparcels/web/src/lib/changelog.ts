@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.7.0", date: "2026-12-02", title: "Updates that keep coming",
+    summary: "Packages no longer get stuck: placeholder answers are ignored and news is read sooner.",
+    items: [
+      "Packages update again (for real this time): while pkge.net refreshes a package it answers “status −1” with a placeholder checkpoint, and the app took that for news, replacing what it knew. It now ignores the placeholder and keeps the last real status.",
+      "Faster news: after asking pkge.net to refresh, the app reads the result 15 minutes later instead of at the next regular check, hours later.",
+      "When the carrier's latest update says “delivered” (also “bezorgd”, “zugestellt”, “entregue” and more) the package shows as delivered, even if pkge.net's own status lags behind.",
+      "Each package shows the tracking service's last answer, and each check is written to the app's log, so a package that doesn't move can be explained.",
+    ],
+  },
+  {
     version: "0.6.0", date: "2026-12-02", title: "Updates fixed, notifications, carrier links",
     summary: "Packages update again, and you can hear about them on your phone.",
     items: [

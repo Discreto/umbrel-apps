@@ -39,6 +39,12 @@ export interface TrackInfo {
   etaFrom: number | null;
   etaTo: number | null;
   events: TrackEvent[];
+  /** the service is still fetching from the carrier: what it says now may be a placeholder */
+  inProgress?: boolean;
+  /** what the service answered, in a few plain words, shown with the package (no secrets, no personal data) */
+  note?: string;
+  /** the service started fetching fresh news: worth reading again soon */
+  refreshAsked?: boolean;
 }
 export interface Rejected { number: string; message: string; code: number }
 /** What every tracking service offers MyParcels (17TRACK, pkge.net). */
