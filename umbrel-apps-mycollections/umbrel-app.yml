@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "0.1.3"
+version: "0.2.0"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Suggest from the photo works on Umbrels whose graphics chip Ollama can't use (Unsupported device): the model now runs on the processor.
+  AI waits now count down: you see about how long is left, worked out from how long the last runs took, instead of how long it has been running. Used for Suggest from the photo.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
