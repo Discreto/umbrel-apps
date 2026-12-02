@@ -27,7 +27,7 @@ const AuthCtx = createContext<AuthValue>({ user: null, isAdmin: false, refresh: 
 export const useAuth = () => useContext(AuthCtx);
 export { RecoveryCodes };
 
-const PASSWORD_HINT = "At least 12 characters; a few words strung together is easy to remember and hard to guess. Any characters are fine.";
+const CHOOSING_HINT = "At least 12 characters; a few words strung together is easy to remember and hard to guess. Any characters are fine.";
 const back = (onBack: () => void) => <Button type="button" variant="ghost" onClick={onBack}><ArrowLeft />Back to sign in</Button>;
 
 function Setup({ onDone }: { onDone: (codes: string[]) => void }) {
@@ -45,7 +45,7 @@ function Setup({ onDone }: { onDone: (codes: string[]) => void }) {
       <TextField label="Username" name="username" value={username} onChange={setUsername} autoComplete="username" autoFocus minLength={3} maxLength={64} />
       <PasswordField label="Password" name="new-password" value={pw} onChange={setPw} autoComplete="new-password" minLength={12} />
       <PasswordField label="Password again" name="confirm-password" value={pw2} onChange={setPw2} autoComplete="new-password" />
-      <p className="text-xs text-muted-foreground">{t(PASSWORD_HINT)}</p>
+      <p className="text-xs text-muted-foreground">{t(CHOOSING_HINT)}</p>
       <ErrorText msg={err} />
       <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />}Create account</Button>
       <p className="text-xs text-muted-foreground">{t("You'll be this app's admin: you approve the accounts other people ask for.")}</p>
@@ -72,7 +72,7 @@ function Signup({ onBack }: { onBack: () => void }) {
       <TextField label="Username" name="username" value={username} onChange={setUsername} autoComplete="username" autoFocus minLength={3} maxLength={64} />
       <PasswordField label="Password" name="new-password" value={pw} onChange={setPw} autoComplete="new-password" minLength={12} />
       <PasswordField label="Password again" name="confirm-password" value={pw2} onChange={setPw2} autoComplete="new-password" />
-      <p className="text-xs text-muted-foreground">{t(PASSWORD_HINT)}</p>
+      <p className="text-xs text-muted-foreground">{t(CHOOSING_HINT)}</p>
       <ErrorText msg={err} />
       <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Send />}Send request</Button>
       {back(onBack)}
