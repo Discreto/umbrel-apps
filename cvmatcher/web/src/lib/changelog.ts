@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.15.0", date: "2026-12-02", title: "AI countdown",
+    summary: "Every AI wait shows about how long is left.",
+    items: [
+      "AI waits count down: instead of a stopwatch of how long it has been running, you see about how long is left, worked out from how long the last runs took (the same in every app).",
+      "Assessing, CV tips, interview preparation and the job feed's scoring all use it; the feed counts down the whole run from the time per posting.",
+    ],
+  },
+  {
     version: "1.14.0", date: "2026-12-02", title: "A simpler Home",
     summary: "Just your CVs and your selected jobs.",
     items: [

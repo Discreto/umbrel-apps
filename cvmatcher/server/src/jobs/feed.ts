@@ -11,6 +11,7 @@ import { logError, logSecurityEvent } from "../security/log.js";
 import type { AiFactory } from "../settings.js";
 import { withSignal } from "../ai/client.js";
 import { matchPosting } from "./match.js";
+import { aiTiming, recordAiRun } from "../ai/timing.js";
 import { COUNTRY_NAMES, fetchArbeitnow, fetchFantastic, fetchRemotive, inCountries, type CountryCode, type JobFetch, type Posting } from "./sources.js";
 
 export const MIN_SCORE = 75;
@@ -108,7 +109,18 @@ export function overlap(cvWords: Set<string>, text: string): number {
 let running = false;
 export const isRunning = () => running;
 /** What the run is doing now, for the page (polled while it runs). */
-export interface FeedProgress { phase: "fetching" | "scoring"; done: number; total: number; current: string; startedAt: number; stopping: boolean }
+export interface FeedProgress {
+  phase: "fetching" | "scoring"; done: number; total: number; current: string; startedAt: number; stopping: boolean;
+  /** for the countdown: seconds since scoring began, and how long scoring all of them should take */
+  elapsed?: number; expected?: number | null;
+}
+let scoringAt = 0, itemAt = 0, perItem: number | null = null;
+/** The progress, with the countdown worked out now: what's behind plus the usual time for each one left. */
+export const feedProgressNow = (): FeedProgress | null => {
+  if (!progress || progress.phase !== "scoring" || !scoringAt) return progress;
+  const t = Date.now();
+  return { ...progress, elapsed: Math.round((t - scoringAt) / 1000), expected: perItem === null ? null : Math.round((itemAt - scoringAt) / 1000 + (progress.total - progress.done) * perItem) };
+};
 let progress: FeedProgress | null = null;
 export const feedProgress = () => progress;
 let stopper: AbortController | null = null;
@@ -229,6 +241,8 @@ export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; m
     }
     const todo = plan.slice(0, Math.min(budget(), opts.maxScore ?? Infinity));
     progress.phase = "scoring"; progress.total = todo.length;
+    const timing = aiTiming(db, "match");
+    scoringAt = itemAt = now(); perItem = timing.expected;
     outer: for (const { cv, r } of todo) {
       {
         if (!budget() || stop.aborted) break outer;
@@ -238,7 +252,10 @@ export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; m
         ai ??= withSignal(deps.aiFactory(db), stop);
         const posting: Posting = { source: r.source, externalId: r.external_id, title: r.title, company: r.company, location: r.location, url: r.url, description: r.description, postedAt: r.posted_at };
         try {
+          itemAt = now();
           const m = await matchPosting(ai, cv.cv_text, cv.text_truncated === 1, posting);
+          recordAiRun(db, timing.key, now() - itemAt);
+          perItem = aiTiming(db, "match").expected;
           used++;
           if (m.postingSuspicious) { flag.run(r.id); continue; }
           save.run(cv.id, r.id, m.result.score, m.result.confidence, JSON.stringify(m.result), ai.model, now());
@@ -265,7 +282,7 @@ export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; m
     if (stop.aborted) summary.errors.unshift("Stopped. The matches found so far are kept; the rest is scored next time.");
     summary.errors = [...new Set(summary.errors)].slice(0, 10);
     setSetting(db, "job_last_run", JSON.stringify(summary));
-    running = false; progress = null; stopper = null;
+    running = false; progress = null; stopper = null; scoringAt = 0;
   }
   logSecurityEvent(db, "job_feed_run", { ip: "system", requestId: "job-feed" }, { fetched: summary.fetched, scored: summary.scored, shown: summary.shown });
   return summary;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 (2026-12-02)
+
+- AI waits count down: instead of a stopwatch of how long it has been running, you see about how long is left, worked out from how long the last runs took (the same in every app).
+- “Suggest from the photo” starts from a sensible guess (about 1.5 min with a local model, 15 s with Claude) and learns from your own runs.
+
 ## 0.1.3 (2026-12-02)
 
 - “Suggest from the photo” works on Umbrels whose graphics chip Ollama can't use (“Unsupported device”): the model now runs on the processor.

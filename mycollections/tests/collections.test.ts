@@ -103,6 +103,12 @@ describe("collections, items and photos", () => {
     expect(sent.messages[0].images[0]).toBe(PNG.toString("base64"));
     expect(sent.messages[0].content).toContain("European Portuguese");
     expect(sent.options.num_gpu).toBe(0); // CPU only: integrated GPUs fail with "Unsupported device"
+    // the countdown: a first guess before any run, then how long the runs here actually took
+    const timing = JSON.parse((app.db.prepare("SELECT value FROM settings WHERE key = 'ai_timing'").get() as { value: string }).value);
+    expect(Object.keys(timing)[0]).toMatch(/^describe:ollama:/);
+    const next = await client.post(`/api/photos/${ph}/describe`, {});
+    expect(next.status).toBe(202);
+    expect(typeof next.data.expected).toBe("number");
         expect((await client.post(`/api/photos/${ph}/describe`, { lang: "fr" })).status).toBe(400);
     expect((await client.post("/api/photos/nope/describe", {})).status).toBe(404);
     // the AI settings: link-local / metadata addresses are refused, a key needs the sk-ant- shape

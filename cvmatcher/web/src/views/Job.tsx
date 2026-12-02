@@ -1,5 +1,6 @@
 /** One job: title, posting and weighted criteria (with AI suggestions), then its CVs and their drafts. */
 import { ArrowDown, ArrowUp, ExternalLink, Eye, FileText, Lightbulb, Loader2, Plus, Save, Sparkles, Square, Trash2, Upload, X } from "lucide-react";
+import { AiCountdown } from "@/components/kit/ai-countdown";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckRow, ConfirmButton, EmptyState, ErrorText, Field, Loading, Notice, PageHeader, Section, tableBox, tableHead } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -150,9 +151,9 @@ export default function Job({ id }: { id: string }) {
   </>;
 }
 
-interface Work { kind: "assess" | "tips" | "interview"; cvId: string; status: "queued" | "running" | "done" | "failed"; id: string | null; error: string | null; seconds: number; position: number }
-interface Busy { what: "assess" | "tips" | "interview" | "feed"; label: string; jobId: string; cvId: string; queued: number; seconds: number }
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+interface Work { kind: "assess" | "tips" | "interview"; cvId: string; status: "queued" | "running" | "done" | "failed"; id: string | null; error: string | null; seconds: number; position: number; expected: number | null }
+interface Busy { what: "assess" | "tips" | "interview" | "feed"; label: string; jobId: string; cvId: string; queued: number; seconds: number; expected: number | null }
+type Expected = Record<"assess" | "tips" | "interview", number | null>;
 
 /** Every CV in your list, checked against this job. Runs in the background wait in line; the list refreshes while they do. */
 function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: string; hasCriteria: boolean; unsaved: boolean; readyToAssess: () => Promise<boolean> }) {
@@ -160,6 +161,7 @@ function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: str
   const [list, setList] = useState<Candidate[] | null>(null);
   const [work, setWork] = useState<Work[]>([]);
   const [busy, setBusy] = useState<Busy | null>(null);
+  const [expected, setExpected] = useState<Expected | null>(null);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -168,8 +170,8 @@ function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: str
 
   const load = async () => {
     try {
-      const r = await api<{ candidates: Candidate[]; work: Work[]; busy: Busy | null }>("GET", `/api/jobs/${jobId}/candidates`);
-      setList(r.candidates); setWork(r.work); setBusy(r.busy);
+      const r = await api<{ candidates: Candidate[]; work: Work[]; busy: Busy | null; expected: Expected }>("GET", `/api/jobs/${jobId}/candidates`);
+      setList(r.candidates); setWork(r.work); setBusy(r.busy); setExpected(r.expected);
       for (const w of r.work) if (w.kind === "assess" && w.status === "failed" && w.error && !seen.current.has(`${w.cvId}:${w.error}`)) { seen.current.add(`${w.cvId}:${w.error}`); setError(w.error); }
       if (timer.current) clearTimeout(timer.current);
       if (r.work.some((w) => w.status === "queued" || w.status === "running")) timer.current = setTimeout(() => void load(), 4000);
@@ -211,7 +213,9 @@ function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: str
     <div className="flex flex-col gap-3">
       {viewing && <CvDialog cvId={viewing} onClose={() => setViewing("")} />}
       {busy && busy.what === "feed" && <Notice>The job feed is using the AI right now. Your assessments wait until it has finished the posting it's on.</Notice>}
-      {busy && busy.what !== "feed" && <Notice>The AI is working on {busy.what === "assess" ? "assessing" : busy.what === "tips" ? "CV tips for" : "interview preparation for"} “{busy.label}”{busy.jobId !== jobId ? " for another job" : ""} ({clock(busy.seconds)}){busy.queued ? `, ${busy.queued} more waiting` : ""}. With a local model on a CPU each one takes several minutes; you can leave this page.</Notice>}
+      {busy && busy.what !== "feed" && <Notice><div className="flex flex-col gap-2"><span>{[busy.what === "assess" ? `The AI is assessing “${busy.label}”.` : busy.what === "tips" ? `The AI is writing CV tips for “${busy.label}”.` : `The AI is preparing interview questions for “${busy.label}”.`,
+          busy.jobId !== jobId ? "That's for another job." : "", busy.queued ? `${busy.queued} more waiting.` : "", "You can leave this page."].filter(Boolean).map((x, i) => <span key={i}>{i ? " " : ""}{x}</span>)}</span>
+        <AiCountdown elapsed={busy.seconds} expected={busy.expected} className="max-w-sm" /></div></Notice>}
       {unsaved && <Notice tone="warn">You have unsaved changes to this job. Assess saves them first.</Notice>}
       {!hasCriteria && !unsaved && <Notice tone="warn">This job has no criteria yet. Add them above (or use Upload requirements / Suggest criteria and add the ones you want), then Save job.</Notice>}
       <ErrorText msg={error} />
@@ -228,7 +232,8 @@ function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: str
             <TableCell><div className="flex items-center justify-end gap-1">
               <Button size="sm" variant="outline" disabled={!!st || starting !== ""} onClick={() => void assess(c)}>
                 {st || starting === c.id ? <Loader2 className="animate-spin" /> : <Sparkles />}
-                {st ? (st.status === "running" ? `Assessing… ${clock(st.seconds)}` : `Waiting (${st.position})`) : c.latest ? "Re-assess" : "Assess"}</Button>
+                {st ? (st.status === "running" ? <AiCountdown compact elapsed={st.seconds} expected={st.expected} /> : `Waiting (${st.position})`)
+                  : starting === c.id ? <AiCountdown compact expected={expected?.assess} /> : c.latest ? "Re-assess" : "Assess"}</Button>
               {st && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" title="Stop this assessment" onClick={async () => {
                 try { await api("POST", `/api/jobs/${jobId}/work/stop`, { kind: "assess", cvId: c.id }); notify("Stopped"); await load(); } catch (err) { notify(errorText(err), true); }
               }}><Square />Stop</Button>}

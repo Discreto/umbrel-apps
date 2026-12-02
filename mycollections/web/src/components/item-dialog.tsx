@@ -1,5 +1,6 @@
 /** Add or edit an item: photos (the first is the cover), the details, and "Suggest from the photo" by the AI. */
 import { ImagePlus, Loader2, Sparkles, Star, Trash2, X } from "lucide-react";
+import { AiCountdown } from "@/components/kit/ai-countdown";
 import { useRef, useState } from "react";
 import { ConfirmButton, ErrorText, Field, FormGrid } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -65,21 +66,24 @@ export function ItemDialog({ item, collectionId, collections, wishlist = false, 
       onSaved();
     } catch (e) { setError(errorText(e)); } finally { setBusy(""); if (file.current) file.current.value = ""; }
   };
+  const [aiWait, setAiWait] = useState<{ elapsed: number; expected: number | null } | null>(null);
   const suggest = async () => {
     if (!photos[0]) return;
     setError(""); setBusy("ai"); setSuggestion(null);
     try {
       // the AI works in the background (a local model can take minutes); ask how it's going every few seconds
-      const { job } = await api<{ job: string }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`, { lang: currentLang() === "pt-PT" ? "pt" : "en" });
+      const { job, expected } = await api<{ job: string; expected: number | null }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`, { lang: currentLang() === "pt-PT" ? "pt" : "en" });
+      setAiWait({ elapsed: 0, expected });
       for (let i = 0; i < 300; i++) {
         await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 4000));
-        const r = await api<{ status: string; text?: string; model?: string; provider?: string; error?: string }>("GET", `/api/describe-jobs/${encodeURIComponent(job)}`);
+        const r = await api<{ status: string; text?: string; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null }>("GET", `/api/describe-jobs/${encodeURIComponent(job)}`);
+        if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected });
         if (r.status === "done") { setSuggestion({ text: r.text ?? "", model: r.model ?? "", provider: r.provider ?? "" }); return; }
         if (r.status === "failed") throw new Error(r.error || t("The AI couldn't describe the photo."));
       }
       throw new Error(t("The AI took too long. Try a smaller vision model in Settings → AI."));
     }
-    catch (e) { setError(errorText(e)); } finally { setBusy(""); }
+    catch (e) { setError(errorText(e)); } finally { setBusy(""); setAiWait(null); }
   };
   const makeCover = async (pid: string) => {
     const order = [pid, ...photos.filter((x) => x !== pid)];
@@ -108,8 +112,8 @@ export function ItemDialog({ item, collectionId, collections, wishlist = false, 
               {busy === "photo" ? <Loader2 className="size-5 animate-spin" /> : <ImagePlus className="size-5" />}{photos.length ? t("Add") : t("Add photos")}</button>}
           </div>
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => void addPhotos(e.target.files)} />
-          <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}>{busy === "ai" ? <Loader2 className="animate-spin" /> : <Sparkles />}{t("Suggest from the photo")}</Button>
-          {busy === "ai" && <p className="text-xs text-muted-foreground">{t("A local model can take a minute or two.")}</p>}
+          <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
+          {busy === "ai" && aiWait && <AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} />}
           {suggestion && <div className="rounded-lg bg-gradient-to-br from-violet-500/10 to-blue-500/10 p-3 text-sm ring-1 ring-violet-500/20">
             <p className="whitespace-pre-wrap">{suggestion.text}</p>
             <p className="mt-1 text-xs text-muted-foreground">{suggestion.provider === "ollama" ? t("By {x}, on your Umbrel", { x: suggestion.model }) : t("By {x} (Anthropic)", { x: suggestion.model })}</p>

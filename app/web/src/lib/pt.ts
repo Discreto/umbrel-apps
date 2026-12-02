@@ -574,4 +574,9 @@ export const PT: Record<string, string> = {
   "See each loan part on its own, or all of them together.": "Veja cada parte do empréstimo à parte, ou todas juntas.",
   "Mortgage: with more than one loan part, switch between all parts together and each part on its own. Each part gets its own summary, charts, loan part card and month-by-month table.": "Crédito habitação: com mais de uma parte do empréstimo, alterne entre todas as partes juntas e cada parte à parte. Cada parte tem o seu próprio resumo, gráficos, cartão e tabela mês a mês.",
   "Mortgage: with all parts together, “Balance over time” stacks each loan part in its own colour.": "Crédito habitação: com todas as partes juntas, “Saldo ao longo do tempo” empilha cada parte do empréstimo com a sua própria cor.",
+  "Reading with Claude…": "A ler com o Claude…",
+  "AI waits count down: instead of a stopwatch of how long it has been running, you see about how long is left, worked out from how long the last runs took (the same in every app).": "As esperas pela IA contam para trás: em vez de um cronómetro do tempo que já passou, vê quanto tempo falta, calculado a partir de quanto demoraram as últimas vezes (igual em todas as aplicações).",
+  "AI countdown": "Contagem decrescente da IA",
+  "Reading a tax document with Claude shows about how long is left.": "Ler um documento fiscal com o Claude mostra quanto tempo falta.",
+  "Taxes → Documents: “Reading with Claude…” now shows the time left, learnt from the documents read before in this browser.": "Impostos → Documentos: “A ler com o Claude…” mostra agora o tempo em falta, aprendido com os documentos lidos antes neste navegador.",
 };

@@ -1,4 +1,4 @@
-import { Eye, FileText, Loader2, Plus, Sparkles, Trash2, Upload } from "lucide-react";
+import { Eye, FileText, Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,19 @@ import { useNav } from "@/lib/router";
 import { useToast } from "@/lib/toast";
 import { PageHeader } from "@/components/tax";
 import { cn } from "@/lib/utils";
+import { AiCountdown } from "@/components/kit/ai-countdown";
+
+/** How long reading a document with Claude usually takes, from the last runs in this browser (seconds). */
+const TIMING_KEY = "dutch-tax.extract-seconds";
+const usualSeconds = (): number => {
+  try {
+    const xs = (JSON.parse(localStorage.getItem(TIMING_KEY) ?? "[]") as unknown[]).filter((x): x is number => typeof x === "number" && x > 0).sort((a, b) => a - b);
+    return xs.length ? xs[Math.floor(xs.length / 2)]! : 25;
+  } catch { return 25; }
+};
+const rememberSeconds = (s: number) => {
+  try { const xs = JSON.parse(localStorage.getItem(TIMING_KEY) ?? "[]") as number[]; localStorage.setItem(TIMING_KEY, JSON.stringify([...(Array.isArray(xs) ? xs : []), Math.round(s)].slice(-8))); } catch { /* a per-browser convenience only */ }
+};
 
 const FIELDS: [string, string, string][] = [
   ["bank_balance", "Bank and savings", "bank"], ["other_assets", "Investments, other assets", "other"], ["debts", "Box 3 debts", "debt"],
@@ -36,7 +49,8 @@ export default function Documents() {
 
   const extract = async (f: FileEntry) => {
     setBusy((b) => ({ ...b, [f.id]: "Reading with Claude…" })); setErr((e) => ({ ...e, [f.id]: "" }));
-    try { put(await filesApi.extract(f.id)); } catch (e) { setErr((x) => ({ ...x, [f.id]: (e as Error).message })); }
+    const t0 = Date.now();
+    try { put(await filesApi.extract(f.id)); rememberSeconds((Date.now() - t0) / 1000); } catch (e) { setErr((x) => ({ ...x, [f.id]: (e as Error).message })); }
     setBusy((b) => ({ ...b, [f.id]: "" }));
   };
   const take = async (list: File[]) => {
@@ -131,7 +145,7 @@ function DocCard({ f, found, fl, busy, err, hasKey, cur, partner, onExtract, onA
         {f.extracted?.document_type && <CardDescription>{f.extracted.document_type}</CardDescription>}
       </CardHeader>
       <CardContent className="grid gap-3 px-4">
-        {busy && <p className="text-muted-foreground flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" />{busy}</p>}
+        {busy && <div className="flex flex-col gap-1"><span className="text-sm">{busy}</span><AiCountdown expected={usualSeconds()} className="max-w-sm" /></div>}
         {err && <p className="text-negative text-sm">{err}</p>}
         {found.length > 0 && (
           <dl className="grid gap-x-6 text-sm sm:grid-cols-2">

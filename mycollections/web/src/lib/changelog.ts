@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.2.0", date: "2026-12-02", title: "AI countdown",
+    summary: "“Suggest from the photo” shows about how long is left.",
+    items: [
+      "AI waits count down: instead of a stopwatch of how long it has been running, you see about how long is left, worked out from how long the last runs took (the same in every app).",
+      "“Suggest from the photo” starts from a sensible guess (about 1.5 min with a local model, 15 s with Claude) and learns from your own runs.",
+    ],
+  },
+  {
     version: "0.1.3", date: "2026-12-02", title: "AI on the processor",
     summary: "Suggestions work on Umbrels without a usable graphics chip.",
     items: [

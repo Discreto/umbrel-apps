@@ -51,6 +51,17 @@ for (const target of TARGETS) {
     if (!existsSync(join(root, target, own))) problems.push(`${target}/${own} is missing (each app needs its own)`);
 }
 
+// The Dutch tax module (built into MyFinances as a package) shares single kit files: same look, same code.
+// It has no i18n of its own: its src/lib/i18n.tsx is a shim, and MyFinances translates the page as a whole.
+const MODULE = "dutch-tax/web";
+for (const item of ["src/components/kit/ai-countdown.tsx"]) {
+  const src = join(root, SOURCE, item), dst = join(root, MODULE, item);
+  if (check) {
+    if (!existsSync(dst)) problems.push(`${MODULE}/${item} is missing`);
+    else if (!readFileSync(src).equals(readFileSync(dst))) problems.push(`${MODULE}/${item} differs from ${SOURCE}`);
+  } else { mkdirSync(dirname(dst), { recursive: true }); cpSync(src, dst); }
+}
+
 if (problems.length) {
   console.error(`UI kit out of sync:\n  ${problems.join("\n  ")}\nRun: node scripts/sync-ui-kit.mjs`);
   process.exit(1);

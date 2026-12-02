@@ -156,4 +156,8 @@ export const PT: Record<string, string> = {
   "“Suggest from the photo” works on Umbrels whose graphics chip Ollama can't use (“Unsupported device”): the model now runs on the processor.": "“Sugerir a partir da fotografia” funciona em Umbrels cujo chip gráfico o Ollama não consegue usar (“Unsupported device”): o modelo corre agora no processador.",
   "AI on the processor": "IA no processador",
   "Suggestions work on Umbrels without a usable graphics chip.": "As sugestões funcionam em Umbrels sem um chip gráfico utilizável.",
+  "AI waits count down: instead of a stopwatch of how long it has been running, you see about how long is left, worked out from how long the last runs took (the same in every app).": "As esperas pela IA contam para trás: em vez de um cronómetro do tempo que já passou, vê quanto tempo falta, calculado a partir de quanto demoraram as últimas vezes (igual em todas as aplicações).",
+  "AI countdown": "Contagem decrescente da IA",
+  "“Suggest from the photo” shows about how long is left.": "“Sugerir a partir da fotografia” mostra quanto tempo falta.",
+  "“Suggest from the photo” starts from a sensible guess (about 1.5 min with a local model, 15 s with Claude) and learns from your own runs.": "“Sugerir a partir da fotografia” começa com uma estimativa razoável (cerca de 1,5 min com um modelo local, 15 s com o Claude) e aprende com as suas próprias execuções.",
 };

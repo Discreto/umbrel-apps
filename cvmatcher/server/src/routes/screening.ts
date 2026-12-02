@@ -18,6 +18,7 @@ import { requireRecentAuth } from "../security/auth.js";
 import { cleanFileName, detectCvType, removeUpload, storeUpload, uploadPath, MAX_UPLOAD_BYTES } from "../security/uploads.js";
 import type { AiFactory } from "../settings.js";
 import { idParam, pagination, parseBody } from "../validation.js";
+import { aiTiming, recordAiRun } from "../ai/timing.js";
 
 
 const criterionInput = z.object({
@@ -380,6 +381,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
       })),
       work: workFor(job.id),
       busy: busyNow(),
+      expected: expectedNow(),
     });
   });
 
@@ -482,12 +484,22 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
       kind: w.kind, cvId: w.cvId, status: w.status, id: w.id ?? null, error: w.error ?? null,
       seconds: w.startedAt ? Math.round(((w.finishedAt ?? Date.now()) - w.startedAt) / 1000) : 0,
       position: w.status === "queued" ? queue.indexOf(keyOf(w.kind, w.jobId, w.cvId)) + 1 : 0,
+      expected: w.status === "queued" || w.status === "running" ? aiTiming(getDb(), w.kind).expected : null,
     }));
+  /** Usual seconds per kind of work, for a countdown also when the answer comes straight back (cloud AI). */
+  const expectedNow = () => { const db = getDb(); return { assess: aiTiming(db, "assess").expected, tips: aiTiming(db, "tips").expected, interview: aiTiming(db, "interview").expected }; };
+  /** Runs one piece of AI work and remembers how long it took (finished runs only). */
+  const timed = async <T,>(db: DB, kind: WorkKind, fn: () => Promise<T>): Promise<T> => {
+    const { key } = aiTiming(db, kind), t0 = Date.now();
+    const out = await fn();
+    recordAiRun(db, key, Date.now() - t0);
+    return out;
+  };
   /** What the AI works on now, for the "busy" notice: queue or job feed. */
   const busyNow = () => {
     const running = [...work.values()].find((w) => w.status === "running");
-    if (running) return { what: running.kind, label: running.label, jobId: running.jobId, cvId: running.cvId, queued: queue.length, seconds: Math.round((Date.now() - (running.startedAt ?? Date.now())) / 1000) };
-    if (isFeedRunning()) return { what: "feed" as const, label: "", jobId: "", cvId: "", queued: queue.length, seconds: 0 };
+    if (running) return { what: running.kind, label: running.label, jobId: running.jobId, cvId: running.cvId, queued: queue.length, seconds: Math.round((Date.now() - (running.startedAt ?? Date.now())) / 1000), expected: aiTiming(getDb(), running.kind).expected };
+    if (isFeedRunning()) return { what: "feed" as const, label: "", jobId: "", cvId: "", queued: queue.length, seconds: 0, expected: null };
     return null;
   };
   setFeedYield(() => working || queue.length > 0);
@@ -519,8 +531,8 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
           const db = getDb();
           const c = getCandidate(db, w.cvId);
           const ai = withSignal(aiFactory(db), w.abort.signal);
-          if (w.kind === "assess") w.id = await assess(db, ai, c, w.jobId, log);
-          else await makeHelp(db, ai, c, w.jobId, w.kind, log);
+          if (w.kind === "assess") w.id = await timed(db, "assess", () => assess(db, ai, c, w.jobId, log));
+          else { const kind = w.kind; await timed(db, kind, () => makeHelp(db, ai, c, w.jobId, kind, log)); }
           w.status = "done";
         } catch (e) {
           if (w.abort?.signal.aborted) { w.status = "stopped"; continue; }
@@ -556,7 +568,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const c = getCandidate(db, idParam(req, "candidateId"));
     if (!getCriteria(db, job.id).length) throw badRequest("This job has no saved criteria yet.");
     const ai = aiFactory(db);
-    if (!ai.local && !working && !queue.length) return res.status(201).json({ id: await assess(db, ai, c, job.id, ctx(req, res)) });
+    if (!ai.local && !working && !queue.length) return res.status(201).json({ id: await timed(db, "assess", () => assess(db, ai, c, job.id, ctx(req, res))) });
     enqueue("assess", job.id, c, ctx(req, res));
     res.status(202).json({ pending: true });
   });
@@ -688,6 +700,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
       insights: insights(db, c.id, job.id),
       status,
       busy: busyNow(),
+      expected: expectedNow(),
     });
   });
 
@@ -699,7 +712,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const ai = aiFactory(db);
     const log = ctx(req, res);
     if (!ai.local && !working && !queue.length) {
-      await makeHelp(db, ai, c, job.id, kind, log);
+      await timed(db, kind, () => makeHelp(db, ai, c, job.id, kind, log));
       return res.status(201).json({ ok: true });
     }
     enqueue(kind, job.id, c, log);

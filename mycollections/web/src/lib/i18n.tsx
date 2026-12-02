@@ -310,4 +310,12 @@ addTranslations({
   "Wrong username or password.": "Nome de utilizador ou palavra-passe incorretos.",
   "Please sign in.": "Inicie sessão.",
   "Too many attempts. Try again later.": "Demasiadas tentativas. Tente mais tarde.",
+  // AI countdown (components/kit/ai-countdown.tsx)
+  "About {x} left": "Cerca de {x} em falta",
+  "Almost done…": "Quase pronto…",
+  "Taking longer than usual…": "Está a demorar mais do que o costume…",
+  "Working out how long this takes…": "A calcular quanto tempo demora…",
+  "{x} min": "{x} min",
+  "{x} s": "{x} s",
+  "AI progress": "Progresso da IA",
 });

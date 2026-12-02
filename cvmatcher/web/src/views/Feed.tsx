@@ -1,6 +1,7 @@
 /** Job feed: every posting fetched from the job sites with how each CV scored on it, filterable by search
  *  word and sortable by the best CV score; any posting can be moved to your selected jobs. */
 import { BookmarkCheck, BookmarkPlus, Loader2, Radar, RefreshCw, Settings2, Square } from "lucide-react";
+import { AiCountdown } from "@/components/kit/ai-countdown";
 import { Progress } from "@/components/ui/progress";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
@@ -18,7 +19,7 @@ export interface JobSettings { sources: Record<"fantastic" | "arbeitnow" | "remo
 interface FeedData {
   ai: { provider: "anthropic" | "ollama"; model: string } | null;
   settings: JobSettings; running: boolean; aiUsedToday: number; terms: string[];
-  progress: { phase: "fetching" | "scoring"; done: number; total: number; current: string; startedAt: number; stopping: boolean } | null;
+  progress: { phase: "fetching" | "scoring"; done: number; total: number; current: string; startedAt: number; stopping: boolean; elapsed?: number; expected?: number | null } | null;
   lastRun: { at: number; finishedAt: number | null; terms: string[]; fetched: number; newPostings: number; scored: number; shown: number; budgetLeft: number; errors: string[] } | null;
   groups: unknown[];
   postings: { postingId: string; source: string; title: string; company: string; location: string; url: string; postedAt: number | null; fetchedAt: number; terms: string[]; selectedJobId: string | null;
@@ -92,7 +93,8 @@ export default function Feed() {
       {data.running && data.progress && <Section title={data.progress.phase === "fetching" ? "Fetching new postings…" : `Scoring ${Math.min(data.progress.done + 1, data.progress.total)} of ${data.progress.total}`}
         description={data.progress.phase === "fetching" ? "Asking the job sites. The AI starts as soon as the postings are in." : "Each match shows below as soon as it's scored; you don't have to wait for the end."}
         action={<Loader2 className="size-4 animate-spin text-muted-foreground" />} contentClassName="flex flex-col gap-2">
-        <Progress value={data.progress.total ? (data.progress.done / data.progress.total) * 100 : 5} className="h-2" />
+        {data.progress.phase === "scoring" ? <AiCountdown elapsed={data.progress.elapsed ?? 0} expected={data.progress.expected} />
+          : <Progress value={5} className="h-2" />}
         {data.progress.current && <p className="truncate text-sm text-muted-foreground">Now: <span className="text-foreground">{data.progress.current}</span></p>}
       </Section>}
       {l && l.errors.length > 0 && !data.running && <Notice tone="warn" title="Last run">{l.errors.join(" ")}</Notice>}

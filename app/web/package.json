@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@finances/shared": "*",
-    "@myfinances/dutch-tax-module": "file:../vendor/myfinances-dutch-tax-module-1.0.0.tgz",
+    "@myfinances/dutch-tax-module": "file:../vendor/myfinances-dutch-tax-module-1.1.0.tgz",
     "chart.js": "^4.4.7",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

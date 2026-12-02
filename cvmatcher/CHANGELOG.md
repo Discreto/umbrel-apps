@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.15.0 (2026-12-02)
+
+- AI waits count down: instead of a stopwatch of how long it has been running, you see about how long is left, worked out from how long the last runs took (the same in every app).
+- Assessing, CV tips, interview preparation and the job feed's scoring all use it; the feed counts down the whole run from the time per posting.
+
 ## 1.14.0 (2026-12-02)
 
 - Home is simpler: your CVs with View CV, the file, rename and delete, and adding a CV in the same place (no separate Manage CVs tab). The top 10 matches and the best-match details are gone from Home.

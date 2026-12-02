@@ -1,5 +1,6 @@
 /** Help for your own CV against one job: keyword check (instant, no AI), CV tips and interview preparation (AI). */
 import { Check, Loader2, MessageSquareText, Sparkles, Square, X } from "lucide-react";
+import { AiCountdown } from "@/components/kit/ai-countdown";
 import { useEffect, useRef, useState } from "react";
 import { Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +18,7 @@ interface Tip { requirement: string; kind: "reword" | "add_if_true" | "shorten" 
 interface Tips { summary: string; tips: Tip[] }
 interface Prep { questions: { question: string; why: string; talkingPoints: string[] }[]; askThem: string[] }
 interface Stored<T> { createdAt: number; model: string; result: T }
-interface RunState { status: "none" | "queued" | "running" | "done" | "failed"; error?: string | null; seconds?: number; position?: number }
+interface RunState { status: "none" | "queued" | "running" | "done" | "failed"; error?: string | null; seconds?: number; position?: number; expected?: number | null }
 interface Data {
   candidate: { id: string; label: string; fileName: string };
   job: { id: string; title: string };
@@ -26,9 +27,9 @@ interface Data {
   insights: { tips: Stored<Tips> | null; interview: Stored<Prep> | null };
   status: Record<Kind, RunState>;
   busy: { what: string; label: string; cvId: string; jobId: string; queued: number } | null;
+  expected: Record<Kind, number | null>;
 }
 const KIND_LABEL: Record<Tip["kind"], string> = { reword: "Reword", add_if_true: "Add, only if true", shorten: "Shorten", general: "General" };
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export default function Improve({ id: jobId, id2: cvId }: { id: string; id2: string }) {
   const { go } = useNav();
@@ -67,9 +68,11 @@ export default function Improve({ id: jobId, id2: cvId }: { id: string; id2: str
     const st = d.status[kind];
     const has = !!d.insights[kind];
     const waiting = st.status === "queued" || st.status === "running";
-    return <span className="inline-flex gap-1"><Button variant="outline" disabled={waiting} onClick={() => void run(kind)}>
-      {waiting ? <Loader2 className="animate-spin" /> : <Sparkles />}
-      {st.status === "running" ? `Working…${st.seconds ? ` ${clock(st.seconds)}` : ""}` : st.status === "queued" ? `Waiting in line (${st.position ?? 1})` : has ? again : label}
+    const asking = busy === kind && !waiting; // a cloud model answers straight away: count down while the request is open
+    return <span className="inline-flex gap-1"><Button variant="outline" disabled={waiting || asking} onClick={() => void run(kind)}>
+      {waiting || asking ? <Loader2 className="animate-spin" /> : <Sparkles />}
+      {st.status === "running" ? <AiCountdown compact elapsed={st.seconds ?? 0} expected={st.expected} /> : st.status === "queued" ? `Waiting in line (${st.position ?? 1})`
+        : asking ? <AiCountdown compact expected={d.expected?.[kind]} /> : has ? again : label}
     </Button>
     {waiting && <Button variant="ghost" className="text-destructive hover:text-destructive" title="Stop" onClick={async () => {
       try { await api("POST", `/api/jobs/${d.job.id}/work/stop`, { kind, cvId: d.candidate.id }); notify("Stopped"); await load(); } catch (e) { notify(errorText(e), true); }

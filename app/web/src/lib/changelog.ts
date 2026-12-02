@@ -5,6 +5,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.19.0", date: "2026-12-02", title: "AI countdown",
+    summary: "Reading a tax document with Claude shows about how long is left.",
+    items: [
+      "AI waits count down: instead of a stopwatch of how long it has been running, you see about how long is left, worked out from how long the last runs took (the same in every app).",
+      "Taxes → Documents: “Reading with Claude…” now shows the time left, learnt from the documents read before in this browser.",
+    ],
+  },
+  {
     version: "0.18.0", date: "2026-12-02", title: "A view per loan part",
     summary: "See each loan part on its own, or all of them together.",
     items: [
