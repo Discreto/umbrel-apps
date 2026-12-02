@@ -39,9 +39,9 @@ describe("tiles", () => {
     expect((await client.post("/api/catalogue/seen", { subs: ["myflights", "dashboard", "evil"] })).status).toBe(200);
     expect((await client.get("/api/catalogue")).data.seen).toEqual(["myflights", "dashboard"]); // unknown names dropped
     expect((await client.post("/api/catalogue/seen", { subs: "x" })).status).toBe(400);
-    // MyGallery moved from mypictures. to mygallery.: seen under either name means seen
+    // MyGallery moved from mypictures. to mygallery.: the old name counts as the new one
     await client.post("/api/catalogue/seen", { subs: ["mypictures"] });
-    expect((await client.get("/api/catalogue")).data.seen).toEqual(expect.arrayContaining(["mypictures", "mygallery"]));
+    expect((await client.get("/api/catalogue")).data.seen).toContain("mygallery");
     expect((await client.put("/api/catalogue/auto-add", { autoAdd: false })).status).toBe(200);
     expect((await client.get("/api/catalogue")).data.autoAdd).toBe(false);
     expect((await client.put("/api/catalogue/auto-add", { autoAdd: "no" })).status).toBe(400);
