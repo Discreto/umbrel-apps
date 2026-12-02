@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.2.1", date: "2026-12-02", title: "Tidier forms",
+    summary: "Forms line up in every app.",
+    items: [
+      "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).",
+      "Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.",
+    ],
+  },
+  {
     version: "0.2.0", date: "2026-12-02", title: "A real map",
     summary: "Your route on OpenStreetMap.",
     items: [

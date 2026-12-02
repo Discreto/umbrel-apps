@@ -92,6 +92,18 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE INDEX photos_item ON photos(item_id, position);
     `,
   },
+  {
+    // 0.3.0: rarity and estimated value per item; each collection chooses its table's columns and can add
+    // its own fields (values kept per item as JSON, keyed by the field's id)
+    version: 2,
+    sql: `
+      ALTER TABLE items ADD COLUMN rarity TEXT NOT NULL DEFAULT '';
+      ALTER TABLE items ADD COLUMN value_cents INTEGER;
+      ALTER TABLE items ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
+      ALTER TABLE collections ADD COLUMN columns TEXT NOT NULL DEFAULT '';
+      ALTER TABLE collections ADD COLUMN fields TEXT NOT NULL DEFAULT '[]';
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

@@ -5,10 +5,23 @@ export interface Collection { id: string; name: string; description: string; own
 export interface Item {
   id: string; collectionId: string; name: string; description: string; tags: string[]; acquiredOn: string; how: string;
   priceCents: number | null; condition: string; keptAt: string; notes: string; wishlist: boolean; photos: string[]; createdAt: number; updatedAt: number;
+  rarity: string; valueCents: number | null; extra: Record<string, string>;
   collectionName?: string;
 }
+/** A collection's own field (e.g. "Country"); its values are in Item.extra under its id. */
+export interface FieldDef { id: string; name: string }
+export interface CollectionInfo { id: string; name: string; description: string; fields: FieldDef[]; columns: string[] }
+/** What the AI suggests for an item; nothing is kept until you use it. */
+export interface Suggestion { name: string; description: string; rarity: string; valueLowCents: number | null; valueHighCents: number | null; valueNote: string; tags: string[]; confidence: string }
 export const HOW = [["", "—"], ["bought", "Bought"], ["gift", "Gift"], ["traded", "Traded"], ["found", "Found"], ["made", "Made"], ["other", "Other"]] as const;
 export const CONDITION = [["", "—"], ["new", "New"], ["mint", "Mint"], ["very good", "Very good"], ["good", "Good"], ["fair", "Fair"], ["poor", "Poor"]] as const;
+export const RARITY = [["", "—"], ["common", "Common"], ["uncommon", "Uncommon"], ["scarce", "Scarce"], ["rare", "Rare"], ["very rare", "Very rare"], ["unique", "Unique"]] as const;
+export const labelOf = (list: readonly (readonly [string, string])[], v: string) => list.find(([k]) => k === v)?.[1] ?? "";
+/** The columns any collection's table can show (name and photo always show), with their headings. */
+export const BUILTIN_COLUMNS: [string, string][] = [["tags", "Tags"], ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["value", "Estimated value"],
+  ["condition", "Condition"], ["rarity", "Rarity"], ["keptAt", "Kept where"], ["description", "Description"], ["notes", "Notes"]];
+/** Money columns line up on the right. */
+export const NUMERIC_COLUMNS = new Set(["price", "value"]);
 export const photoUrl = (id: string) => `/api/photos/${encodeURIComponent(id)}`;
 
 /** Tell the panel and other screens that collections changed. */

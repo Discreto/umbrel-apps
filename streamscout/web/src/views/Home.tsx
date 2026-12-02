@@ -7,7 +7,7 @@ import { Flag } from "@/components/kit/flag";
 import { SearchSelect } from "@/components/kit/multi-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { RatingBadges, reloadLists, ServiceLogo, TitleActions, TmdbCredit, type Ratings } from "@/components/stream";
+import { RatingBadges, reloadLists, ServiceLogo, TitleActions, TmdbCredit, useLists, type Ratings } from "@/components/stream";
 import { TastesForm } from "@/components/tastes";
 import { api, safeSrc, TEST_PAGE } from "@/lib/api";
 import { countryName, countryOptions, dateLabel } from "@/lib/countries";
@@ -151,7 +151,7 @@ function Poster({ item, sub, onOpen, action }: { item: ListItem; sub?: React.Rea
     <button type="button" onClick={onOpen} className="flex flex-col gap-1.5 text-left">
       {src ? <img src={src} alt="" loading="lazy" className="aspect-[2/3] w-32 rounded-lg object-cover shadow-border-xs transition-transform group-hover:scale-[1.02]" />
         : <div className="flex aspect-[2/3] w-32 items-center justify-center rounded-lg bg-muted">{item.type === "movie" ? <Film className="size-6 text-muted-foreground" /> : <Tv className="size-6 text-muted-foreground" />}</div>}
-      <span className="line-clamp-2 text-sm leading-tight font-medium" translate="no">{item.name}</span>
+      <span className="line-clamp-2 min-h-[2.5em] text-sm leading-tight font-medium" translate="no">{item.name}</span>
     </button>
     {sub && <span className="text-xs text-muted-foreground">{sub}</span>}
     {action && <span className="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">{action}</span>}
@@ -204,12 +204,17 @@ function NewInCinemas() {
   const [data, setData] = useState<{ country: string; movies: CinemaMovie[] } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => { setData(null); api<{ country: string; movies: CinemaMovie[] }>("api/cinema").then(setData, () => setFailed(true)); }, [settings.homeCountry]);
+  const lists = useLists();
+  // films you've marked as watched leave the list (straight away: the lists are shared across the app)
+  const shown = (data?.movies ?? []).filter((m) => !lists?.watched.has(`movie:${m.id}`));
   if (failed || (data && !data.movies.length)) return null;
   return <Section title={<span className="flex items-center gap-2"><Clapperboard className="size-4" />New in cinemas in <Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} />{countryName(settings.homeCountry)}</span>}
-    description="Released in cinemas in the last six weeks, newest first (release dates from TMDB; check your local cinema for showtimes).">
+    description="Released in cinemas in the last six weeks, newest first (release dates from TMDB; check your local cinema for showtimes). Mark a film as watched to take it off this list, or add it to your watch list.">
     {!data ? <Loading text="Looking up cinema releases…" />
-      : <PosterRow>{data.movies.map((m) => <Poster key={m.id} item={{ type: "movie", id: m.id, name: m.name, poster: m.poster, year: m.year }}
-        sub={<span className="flex flex-col gap-1">{m.since ? `since ${dateText(m.since, false)}` : m.year}<CinemaRatings id={m.id} name={m.name} tmdb={m.rating} /></span>}
+      : !shown.length ? <p className="text-sm text-muted-foreground">You've seen everything that's new in cinemas. Films you mark as watched leave this list.</p>
+      : <PosterRow>{shown.map((m) => <Poster key={m.id} item={{ type: "movie", id: m.id, name: m.name, poster: m.poster, year: m.year }}
+        sub={<span className="flex flex-col gap-1">{m.since ? `since ${dateText(m.since, false)}` : m.year}<CinemaRatings id={m.id} name={m.name} tmdb={m.rating} />
+          <span className="-ml-2 flex items-center"><TitleActions compact t={{ type: "movie", id: m.id, name: m.name, poster: m.poster, year: m.year }} /></span></span>}
         onOpen={() => { openInSearch("movie", m.id, m.name); go("search"); }} />)}</PosterRow>}
   </Section>;
 }

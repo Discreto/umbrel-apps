@@ -10,31 +10,37 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/lib/api";
-import { CONDITION, HOW, centsFrom, centsText, photoUrl, uploadPhoto, type Collection, type Item } from "@/lib/collections";
+import { CONDITION, HOW, RARITY, centsFrom, centsText, euros, labelOf, photoUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Suggestion } from "@/lib/collections";
 import { currentLang, t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 
 const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : t("Something went wrong."));
 
-export function ItemDialog({ item, collectionId, collections, wishlist = false, onClose, onSaved }:
-  { item: Item | null; collectionId: string; collections: Collection[]; wishlist?: boolean; onClose: () => void; onSaved: () => void }) {
+export function ItemDialog({ item, collectionId, collections, fields, wishlist = false, onClose, onSaved }:
+  { item: Item | null; collectionId: string; collections: Collection[]; fields?: FieldDef[]; wishlist?: boolean; onClose: () => void; onSaved: () => void }) {
   const [id, setId] = useState(item?.id ?? "");
   const [photos, setPhotos] = useState<string[]>(item?.photos ?? []);
   const [f, setF] = useState({
     name: item?.name ?? "", description: item?.description ?? "", tags: (item?.tags ?? []).join(", "), acquiredOn: item?.acquiredOn ?? "",
     how: item?.how ?? "", price: centsText(item?.priceCents ?? null), condition: item?.condition ?? "", keptAt: item?.keptAt ?? "", notes: item?.notes ?? "",
     wishlist: item?.wishlist ?? wishlist, collectionId: item?.collectionId ?? collectionId,
+    rarity: item?.rarity ?? "", value: centsText(item?.valueCents ?? null),
   });
+  // the collection's own fields: only sent when known here (the wishlist doesn't know them, and must not wipe them)
+  const [extra, setExtra] = useState<Record<string, string>>(item?.extra ?? {});
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
-  const [suggestion, setSuggestion] = useState<{ text: string; model: string; provider: string } | null>(null);
+  const [suggestion, setSuggestion] = useState<{ s: Suggestion; model: string; provider: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
 
   const body = () => {
     const price = centsFrom(f.price);
     if (price === "bad") throw new Error(t("Enter the price like 12,50, or leave it empty."));
+    const value = centsFrom(f.value);
+    if (value === "bad") throw new Error(t("Enter the value like 12,50, or leave it empty."));
     return { name: f.name.trim(), description: f.description.trim(), tags: f.tags.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20), acquiredOn: f.acquiredOn.trim(),
-      how: f.how, priceCents: price, condition: f.condition, keptAt: f.keptAt.trim(), notes: f.notes.trim(), wishlist: f.wishlist };
+      how: f.how, priceCents: price, condition: f.condition, keptAt: f.keptAt.trim(), notes: f.notes.trim(), wishlist: f.wishlist, rarity: f.rarity, valueCents: value,
+      ...(fields ? { extra: Object.fromEntries(Object.entries(extra).filter(([k, v]) => fields.some((x) => x.id === k) && v.trim()).map(([k, v]) => [k, v.trim()])) } : {}) };
   };
   /** An item must exist before photos can be added: saves a first version when needed. */
   const ensure = async (): Promise<string> => {
@@ -76,9 +82,9 @@ export function ItemDialog({ item, collectionId, collections, wishlist = false, 
       setAiWait({ elapsed: 0, expected });
       for (let i = 0; i < 300; i++) {
         await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 4000));
-        const r = await api<{ status: string; text?: string; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null }>("GET", `/api/describe-jobs/${encodeURIComponent(job)}`);
+        const r = await api<{ status: string; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null }>("GET", `/api/describe-jobs/${encodeURIComponent(job)}`);
         if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected });
-        if (r.status === "done") { setSuggestion({ text: r.text ?? "", model: r.model ?? "", provider: r.provider ?? "" }); return; }
+        if (r.status === "done" && r.suggestion) { setSuggestion({ s: r.suggestion, model: r.model ?? "", provider: r.provider ?? "" }); return; }
         if (r.status === "failed") throw new Error(r.error || t("The AI couldn't describe the photo."));
       }
       throw new Error(t("The AI took too long. Try a smaller vision model in Settings → AI."));
@@ -114,12 +120,15 @@ export function ItemDialog({ item, collectionId, collections, wishlist = false, 
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => void addPhotos(e.target.files)} />
           <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
           {busy === "ai" && aiWait && <AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} />}
-          {suggestion && <div className="rounded-lg bg-gradient-to-br from-violet-500/10 to-blue-500/10 p-3 text-sm ring-1 ring-violet-500/20">
-            <p className="whitespace-pre-wrap">{suggestion.text}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{suggestion.provider === "ollama" ? t("By {x}, on your Umbrel", { x: suggestion.model }) : t("By {x} (Anthropic)", { x: suggestion.model })}</p>
-            <div className="mt-2 flex gap-2"><Button size="sm" onClick={() => { set("description")(suggestion.text); setSuggestion(null); }}>{t("Use it")}</Button>
-              <Button size="sm" variant="outline" onClick={() => void suggest()}>{t("Try again")}</Button></div>
-          </div>}
+          {suggestion && <SuggestionCard s={suggestion.s} by={suggestion.provider === "ollama" ? t("By {x}, on your Umbrel", { x: suggestion.model }) : t("By {x} (Anthropic)", { x: suggestion.model })}
+            onUse={() => {
+              const s = suggestion.s;
+              const mid = s.valueLowCents !== null && s.valueHighCents !== null ? Math.round((s.valueLowCents + s.valueHighCents) / 2) : null;
+              const tags = [...new Set([...f.tags.split(",").map((x) => x.trim()).filter(Boolean), ...s.tags])].slice(0, 20).join(", ");
+              setF((x) => ({ ...x, name: s.name && (!x.name.trim() || x.name === t("New item")) ? s.name : x.name, description: s.description || x.description,
+                rarity: s.rarity || x.rarity, value: mid !== null ? centsText(mid) : x.value, tags }));
+              setSuggestion(null);
+            }} onAgain={() => void suggest()} />}
         </div>
         <div className="flex flex-col gap-3">
           <FormGrid className="sm:grid-cols-2 lg:grid-cols-2">
@@ -130,6 +139,9 @@ export function ItemDialog({ item, collectionId, collections, wishlist = false, 
             <Field label={t("How")}><NativeSelect value={f.how} onChange={(e) => set("how")(e.target.value)}>{HOW.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Price (€)")}><Input inputMode="decimal" value={f.price} onChange={(e) => set("price")(e.target.value)} placeholder="6,00" /></Field>
             <Field label={t("Condition")}><NativeSelect value={f.condition} onChange={(e) => set("condition")(e.target.value)}>{CONDITION.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
+            <Field label={t("Rarity")}><NativeSelect value={f.rarity} onChange={(e) => set("rarity")(e.target.value)}>{RARITY.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
+            <Field label={t("Estimated value (€)")}><Input inputMode="decimal" value={f.value} onChange={(e) => set("value")(e.target.value)} placeholder="10,00" /></Field>
+            {fields?.map((fd) => <Field key={fd.id} label={<span translate="no">{fd.name}</span>}><Input value={extra[fd.id] ?? ""} maxLength={200} onChange={(e) => setExtra((x) => ({ ...x, [fd.id]: e.target.value }))} /></Field>)}
             <Field label={t("Kept where")}><Input value={f.keptAt} onChange={(e) => set("keptAt")(e.target.value)} maxLength={120} placeholder={t("e.g. Board 2")} /></Field>
             <Field label={t("Collection")}><NativeSelect value={f.collectionId} onChange={(e) => set("collectionId")(e.target.value)}>{collections.map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Notes")} className="sm:col-span-2"><Textarea rows={2} value={f.notes} onChange={(e) => set("notes")(e.target.value)} maxLength={2000} /></Field>
@@ -144,4 +156,23 @@ export function ItemDialog({ item, collectionId, collections, wishlist = false, 
       </DialogFooter>
     </DialogContent>
   </Dialog>;
+}
+
+/** What the AI suggests: name, rarity, value and description; "Use it" fills them in (you can still change them before saving). */
+function SuggestionCard({ s, by, onUse, onAgain }: { s: Suggestion; by: string; onUse: () => void; onAgain: () => void }) {
+  const value = s.valueLowCents === null ? "" : s.valueLowCents === s.valueHighCents ? euros(s.valueLowCents) : `${euros(s.valueLowCents)} – ${euros(s.valueHighCents)}`;
+  const conf = s.confidence === "high" ? t("Sure") : s.confidence === "medium" ? t("Fairly sure") : s.confidence === "low" ? t("Not sure") : "";
+  return <div className="flex flex-col gap-2 rounded-lg bg-gradient-to-br from-violet-500/10 to-blue-500/10 p-3 text-sm ring-1 ring-violet-500/20">
+    {s.name && <p className="font-medium" translate="no">{s.name}</p>}
+    {(s.rarity || value || conf) && <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+      {s.rarity && <><dt className="text-muted-foreground">{t("Rarity")}</dt><dd>{t(labelOf(RARITY, s.rarity))}</dd></>}
+      {value && <><dt className="text-muted-foreground">{t("Value")}</dt><dd className="tabular-nums">{value}</dd></>}
+      {conf && <><dt className="text-muted-foreground">{t("Identification")}</dt><dd>{conf}</dd></>}
+    </dl>}
+    {s.description && <p className="whitespace-pre-wrap" translate="no">{s.description}</p>}
+    {s.valueNote && <p className="text-xs text-muted-foreground" translate="no">{s.valueNote}</p>}
+    {s.tags.length > 0 && <p className="text-xs text-muted-foreground" translate="no">{s.tags.join(", ")}</p>}
+    <p className="text-xs text-muted-foreground">{by} · {t("An estimate: check before relying on it.")}</p>
+    <div className="flex gap-2"><Button size="sm" onClick={onUse}>{t("Use it")}</Button><Button size="sm" variant="outline" onClick={onAgain}>{t("Try again")}</Button></div>
+  </div>;
 }

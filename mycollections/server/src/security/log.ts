@@ -2,6 +2,7 @@ import type { DB } from "../db.js";
 
 export type SecurityEventName =
   | "setup"
+  | "collection_field_added"
   | "login_ok"
   | "login_failed"
   | "login_throttled"

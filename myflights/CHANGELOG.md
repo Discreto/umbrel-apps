@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 (2026-12-02)
+
+- Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).
+- Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.
+
 ## 0.2.0 (2026-12-02)
 
 - The route is drawn on a real map (OpenStreetMap), with the estimated position while in the air. Your Umbrel fetches and keeps the map pieces, so your browser only talks to MyFlights.

@@ -241,7 +241,7 @@ function YourData() {
       e.preventDefault();
       try { await api("POST", "/api/data/delete-all", { confirm }); setConfirm(""); notify("All packages were deleted"); } catch (err) { notify(errorText(err), true); }
     }}>
-      <Field label="Type DELETE to remove all packages, also the archive. This can't be undone." className="w-full sm:w-96"><Input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></Field>
+      <Field label="Type DELETE to confirm" hint="This removes all packages, also the archive. It can't be undone." className="w-full sm:w-96"><Input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></Field>
       <Button type="submit" variant="destructive" disabled={confirm !== "DELETE"}><Trash2 />Delete all data</Button>
     </form>
   </Section>;

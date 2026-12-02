@@ -5,6 +5,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.20.0", date: "2026-12-02", title: "Remove loans, tidier forms",
+    summary: "Each loan has its own line and can be deleted.",
+    items: [
+      "Mortgage: each loan part has Edit and Delete buttons on its card (Delete asks once more). Before, they were hidden under “Add extra repayment…”.",
+      "The side panel lists each loan on its own line under Loans; tap one to open it on the Mortgage page.",
+      "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).",
+      "Settings: shorter field labels with the details as a hint underneath, and the account and category lists wide enough for their choices. On a phone, section buttons go under the title so titles don't wrap.",
+    ],
+  },
+  {
     version: "0.19.0", date: "2026-12-02", title: "AI countdown",
     summary: "Reading a tax document with Claude shows about how long is left.",
     items: [

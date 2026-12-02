@@ -69,8 +69,14 @@ export function Field({ label, children, className, hint }: { label: ReactNode; 
   return <label className={cn("grid content-start gap-2 text-sm font-medium [&_[data-slot=native-select-wrapper]]:w-full", className)}><span className="leading-none">{label}</span>{children}
     {hint && <span className="text-xs font-normal text-muted-foreground">{hint}</span>}</label>;
 }
+/**
+ * Fields side by side. Fields line up by their top (label, then input), so a hint under one field never pushes
+ * the fields next to it down. Anything else in the grid (a button, a group of buttons) sits level with the
+ * inputs: a button below the height of a label (text-sm, leading-none: 14px) plus the field's gap (8px), a group of
+ * buttons (a div without fields) at the bottom of the row.
+ */
 export const FormGrid = ({ children, className }: { children: ReactNode; className?: string }) =>
-  <div className={cn("form-grid grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-3 [&_[data-slot=native-select-wrapper]]:w-full", className)}>{children}</div>;
+  <div className={cn("form-grid grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 [&_[data-slot=native-select-wrapper]]:w-full [&>button]:mt-[22px] [&>div:not(:has(label))]:self-end", className)}>{children}</div>;
 
 /** Checkbox with its label on the right (pass a ui/checkbox as children). */
 export const CheckRow = ({ children, label, className }: { children: ReactNode; label: ReactNode; className?: string }) =>

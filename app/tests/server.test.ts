@@ -173,6 +173,9 @@ describe("money in cents end to end", () => {
     const nw = (await json("/networth")).body;
     expect(nw.accounts.find((a: any) => a.account === "NL11INGB0001234567")).toMatchObject({ balanceCents: 151483, balanceDate: "2025-07-20" });
     expect(nw).toMatchObject({ cashCents: 1151483, netWorthCents: 1151483 + 45000000 - 30000000 });
+    expect(nw.loans).toEqual([{ id: expect.any(Number), name: "A", balanceCents: 30000000 }]); // each loan on its own line
+    expect((await send("DELETE", `/mortgage/parts/${nw.loans[0].id}`, {})).status).toBe(200);           // and it can be removed
+    expect((await json("/networth")).body).toMatchObject({ loans: [], mortgageBalanceCents: 0 });
   });
 });
 

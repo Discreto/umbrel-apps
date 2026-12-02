@@ -3,7 +3,7 @@ import { Landmark } from "lucide-react";
 import { useData } from "@/lib/data";
 import { useNav } from "@/lib/router";
 import type { ChartConfiguration } from "chart.js";
-import { AlarmClock, Check, ChevronDown, ChevronRight, Pencil, Plus } from "lucide-react";
+import { AlarmClock, Check, ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -41,8 +41,10 @@ export default function Mortgage() {
   const [sel, setSel] = useState<number | null>(() => { try { const v = Number(localStorage.getItem(`${APP.id}.mortgage.part`)); return v > 0 ? v : null; } catch { return null; } });
   const [scoped, setScoped] = useState<Overview | null>(null);
   const pick = (id: number | null) => { setSel(id); try { localStorage.setItem(`${APP.id}.mortgage.part`, id ? String(id) : ""); } catch { /* per-viewer convenience only */ } };
-  const load = () => api<Overview>("/mortgage").then((o) => { setM(o); if (sel && !o.parts.some((p) => p.id === sel)) pick(null); });
+  const load = () => api<Overview>("/mortgage").then((o) => { setM(o); window.dispatchEvent(new Event("accounts-changed")); if (sel && !o.parts.some((p) => p.id === sel)) pick(null); });
   useEffect(() => { load(); }, []);
+  // a loan picked in the side panel while this page is open
+  useEffect(() => { const on = (e: Event) => pick((e as CustomEvent<number | null>).detail ?? null); window.addEventListener("mortgage-part", on); return () => window.removeEventListener("mortgage-part", on); }, []);
   useEffect(() => {
     setScoped(null);
     if (sel && m?.parts.some((p) => p.id === sel)) api<Overview>(`/mortgage?part=${sel}`).then(setScoped, () => pick(null));
@@ -224,8 +226,12 @@ function PartCard({ p, soon, onEdit, onChanged, toast, roomCents }: { p: Mortgag
   const kv: [string, string][] = [["Interest rate now", bpLabel(p.currentRateBp)], ["This month", money(p.monthlyPaymentCents)], ["Borrowed", money(p.principalCents, true)], ["First payment", dateLabel(p.startDate)],
     ["Ends", monthLong(p.endMonth)], ["Rate fixed until", dateLabel(p.currentFixedUntil)], ["Tax relief", p.taxReliefBp ? `${bpLabel(p.taxReliefBp)} of interest` : "–"], ["Extra repayments", p.extraMode === "payment" ? "lower the payment" : "shorten the term"]];
   return <div className="part rounded-lg border p-4">
-    <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><span className="font-medium">{p.name}</span><Badge variant="secondary">{TYPE_LABEL[p.type]}</Badge></div>
-      <span className="privacy-sensitive text-lg font-medium tabular-nums">{money(p.balanceCents)}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex min-w-0 flex-wrap items-center gap-2"><span className="font-medium">{p.name}</span><Badge variant="secondary">{TYPE_LABEL[p.type]}</Badge></div>
+      <div className="flex items-center gap-1"><span className="privacy-sensitive mr-2 text-lg font-medium tabular-nums">{money(p.balanceCents)}</span>
+        <Button size="sm" variant="ghost" onClick={onEdit}><Pencil />Edit</Button>
+        <ConfirmButton confirmText="Delete this loan and its history?" onConfirm={async () => {
+          try { await api(`/mortgage/parts/${p.id}`, { method: "DELETE" }); toast(`“${p.name}” deleted`); window.dispatchEvent(new Event("accounts-changed")); onChanged(); } catch (e) { toast((e as Error).message, true); }
+        }}><Trash2 />Delete</ConfirmButton></div></div>
     {soon && <Alert className="mt-3 border-amber-500/40 [&>svg]:text-amber-500"><AlarmClock /><AlertDescription className="text-foreground">Fixed rate ends {dateLabel(p.currentFixedUntil)}. Time to compare offers; try them in "What if…" below, then add the new rate here once you've agreed it.</AlertDescription></Alert>}
     <dl className="kv mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-4">{kv.map(([k, v]) => <div key={k}><dt className="text-muted-foreground">{k}</dt><dd className="privacy-sensitive font-medium tabular-nums">{v}</dd></div>)}
       <FirstInterest p={p} onChanged={onChanged} toast={toast} /></dl>
@@ -235,9 +241,9 @@ function PartCard({ p, soon, onEdit, onChanged, toast, roomCents }: { p: Mortgag
         {e.savedCents ? <span className={cn("tabular-nums", e.savedCents > 0 ? "text-positive" : "text-negative")}> · {e.savedCents > 0 ? "saves" : "costs"} {money(Math.abs(e.savedCents), true)} interest</span> : null}</> : "Note"}{e.note && <> · <span className="text-muted-foreground">{e.note}</span></>}</span>
       <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={async () => { await api(`/mortgage/events/${e.id}`, { method: "DELETE" }); onChanged(); }}>Remove</Button></div>)}</div>}
     <Collapsible className="group/ev mt-3">
-      <CollapsibleTrigger asChild><Button variant="ghost" size="sm" className="-ml-2">Add extra repayment, renegotiated rate or note · edit<ChevronDown className="transition-transform group-data-[state=open]/ev:rotate-180" /></Button></CollapsibleTrigger>
+      <CollapsibleTrigger asChild><Button variant="ghost" size="sm" className="-ml-2">Add extra repayment, renegotiated rate or note<ChevronDown className="transition-transform group-data-[state=open]/ev:rotate-180" /></Button></CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-4 pt-3">
-        <FormGrid className={ev.type === "rate" ? "lg:grid-cols-6" : "lg:grid-cols-5"}>
+        <FormGrid className={ev.type === "rate" ? "lg:grid-cols-[minmax(15rem,1.6fr)_repeat(4,minmax(0,1fr))_auto]" : "lg:grid-cols-[minmax(15rem,1.6fr)_repeat(3,minmax(0,1fr))_auto]"}>
           <Field label="What"><NativeSelect value={ev.type} onChange={(e) => setEv({ ...ev, type: e.target.value })}>
             <NativeSelectOption value="extra">Extra repayment (€)</NativeSelectOption><NativeSelectOption value="rate">New or renegotiated interest rate (%)</NativeSelectOption><NativeSelectOption value="note">Note only</NativeSelectOption></NativeSelect></Field>
           <Field label={ev.type === "rate" ? "New rate from" : "Date"} hint={ev.type === "rate" ? "Counts from this month on" : undefined}><Input type="date" value={ev.date} onChange={(e) => setEv({ ...ev, date: e.target.value })} /></Field>
@@ -248,8 +254,7 @@ function PartCard({ p, soon, onEdit, onChanged, toast, roomCents }: { p: Mortgag
           <Field label="Note"><Input type="text" value={ev.note} onChange={(e) => setEv({ ...ev, note: e.target.value })} placeholder="Optional" /></Field>
           <Button variant="secondary" onClick={add}><Plus />Add</Button>
         </FormGrid>
-        <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={onEdit}>Edit loan part</Button>
-          <ConfirmButton confirmText="Click again to delete" onConfirm={async () => { await api(`/mortgage/parts/${p.id}`, { method: "DELETE" }); onChanged(); }}>Delete loan part</ConfirmButton></div>
+
       </CollapsibleContent>
     </Collapsible>
   </div>;

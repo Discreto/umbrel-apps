@@ -668,8 +668,10 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
   app.get("/networth", (c) => {
     const parts = db.select().from(S.mortgageParts).all();
     const pv = Number(getSettings().property_value_cents || 0);
-    const mortgageBalance = parts.length ? (mortgageOverview(parts, db.select().from(S.mortgageEvents).all(), today(), pv || null).totals.balanceCents as number) : 0;
-    return c.json(netWorth(accountsList(), pv, mortgageBalance));
+    const o = parts.length ? mortgageOverview(parts, db.select().from(S.mortgageEvents).all(), today(), pv || null) : null;
+    // each loan part on its own line in the side panel (debts)
+    const loans = (o?.parts ?? []).map((p) => ({ id: p.id, name: p.name, balanceCents: p.balanceCents }));
+    return c.json({ ...netWorth(accountsList(), pv, o ? (o.totals.balanceCents as number) : 0), loans });
   });
 
   // ---------------------------------------------------------------- settings

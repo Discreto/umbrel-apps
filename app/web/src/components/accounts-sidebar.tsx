@@ -7,9 +7,10 @@ import { useData } from "@/lib/data";
 import { money } from "@/lib/format";
 import { useNav } from "@/lib/router";
 import { cn } from "@/lib/utils";
+import { APP } from "@/app.config";
 import { initials } from "./finance";
 
-interface NetWorth { netWorthCents: number; cashCents: number; propertyValueCents: number; mortgageBalanceCents: number; accounts: AccountInfo[]; missing: string[] }
+interface NetWorth { netWorthCents: number; cashCents: number; propertyValueCents: number; mortgageBalanceCents: number; accounts: AccountInfo[]; missing: string[]; loans?: { id: number; name: string; balanceCents: number }[] }
 interface Row { key: string; name: string; sub: string; cents: number | null; color: string; onClick?: () => void; /** a row the app names itself (translated), not an account you named */ app?: boolean }
 const GROUPS: [AccountInfo["kind"], string, string][] = [["bank", "Cash", "#1570ef"], ["savings", "Savings", "#12b76a"], ["investment", "Investments", "#875bf7"], ["other", "Other", "#737373"]];
 
@@ -28,7 +29,12 @@ export function AccountsSidebar({ onNavigate }: { onNavigate?: () => void }) {
     return { label, rows };
   }).filter((g) => g.rows.length);
   if (nw.propertyValueCents) assetGroups.push({ label: "Property", rows: [{ key: "home", name: "Your home", sub: "value you entered", app: true, cents: nw.propertyValueCents, color: "#f79009", onClick: nav("settings") }] });
-  const debtGroups = nw.mortgageBalanceCents ? [{ label: "Loans", rows: [{ key: "mortgage", name: "Mortgage", sub: "still to repay", app: true, cents: nw.mortgageBalanceCents, color: "#f23e94", onClick: nav("mortgage") }] }] : [];
+  // each loan (part) on its own line; tapping one opens the Mortgage page on that loan
+  const openLoan = (id: number | null) => () => { try { localStorage.setItem(`${APP.id}.mortgage.part`, id ? String(id) : ""); } catch { /* per-viewer convenience */ } window.dispatchEvent(new CustomEvent("mortgage-part", { detail: id })); nav("mortgage")(); };
+  const loanRows: Row[] = (nw.loans?.length ?? 0) > 1
+    ? nw.loans!.map((l) => ({ key: `loan-${l.id}`, name: l.name, sub: "still to repay", app: true, cents: l.balanceCents, color: "#f23e94", onClick: openLoan(l.id) }))
+    : nw.mortgageBalanceCents ? [{ key: "mortgage", name: nw.loans?.[0]?.name || "Mortgage", sub: "still to repay", app: true, cents: nw.mortgageBalanceCents, color: "#f23e94", onClick: openLoan(null) }] : [];
+  const debtGroups = loanRows.length ? [{ label: "Loans", rows: loanRows }] : [];
   const assetsTotal = nw.cashCents + nw.propertyValueCents;
   const groups = tab === "all" ? [...assetGroups, ...debtGroups] : tab === "asset" ? assetGroups : debtGroups;
   return <div className="accounts-sidebar flex flex-col gap-4">

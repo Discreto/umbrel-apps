@@ -264,4 +264,10 @@ export const PT: Record<string, string> = {
   "Links to a folder: anyone with the link sees what's in the folder now, not just the photos it had when the link was made.": "Ligações para uma pasta: quem tiver a ligação vê o que está na pasta agora, não só as fotografias que tinha quando a ligação foi criada.",
   "Crop, rotate and shared folders": "Recortar, rodar e pastas partilhadas",
   "Straighten and frame your photos, and share whole folders.": "Endireite e enquadre as suas fotografias, e partilhe pastas inteiras.",
+  "Type DELETE to confirm": "Escreva DELETE para confirmar",
+  "This removes all your photos, videos, folders and links. It can't be undone.": "Isto remove todas as suas fotografias, vídeos, pastas e ligações. Não pode ser desfeito.",
+  "Tidier forms": "Formulários mais arrumados",
+  "Forms line up in every app.": "Os formulários ficam alinhados em todas as aplicações.",
+  "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).": "Os formulários ficam alinhados: uma nota por baixo de um campo já não empurra os campos ao lado, e os botões num formulário ficam ao nível das caixas (igual em todas as aplicações).",
+  "Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.": "Definições → apagar tudo: uma etiqueta curta (Escreva DELETE para confirmar) com o que é removido por baixo, em vez de uma frase que mudava de linha.",
 };

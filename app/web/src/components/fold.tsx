@@ -41,14 +41,15 @@ export function FoldSection({ id, title, description, action, children, classNam
   f?.ids.add(id);
   const open = !f?.folded.has(id);
   return <Card className={cn("fold min-w-0", open ? "gap-4" : "gap-0", className)} data-fold={id} data-state={open ? "open" : "closed"}>
-    <CardHeader className={cn(!open && "[.border-b]:pb-0")}>
+    <CardHeader className={cn(!open && "[.border-b]:pb-0", "max-sm:has-data-[slot=card-action]:grid-cols-1")}>
       <CardTitle className="text-base">
         <button type="button" className="-m-1 flex items-center gap-2 rounded-md p-1 text-left hover:text-foreground/80" aria-expanded={open} onClick={() => f?.toggle(id)}>
           {f && <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />}{title}
         </button>
       </CardTitle>
       {open && description && <CardDescription>{description}</CardDescription>}
-      {open && action && <CardAction className="flex items-center gap-2">{action}</CardAction>}
+      {/* on a phone the buttons go under the title, so the title never has to wrap */}
+      {open && action && <CardAction className="flex items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:mt-1 max-sm:justify-self-start">{action}</CardAction>}
     </CardHeader>
     {open && <CardContent className={contentClassName}>{children}</CardContent>}
   </Card>;

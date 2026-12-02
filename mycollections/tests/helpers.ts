@@ -22,7 +22,12 @@ export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
   aiCalls.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
   if (url.endsWith("/api/chat") && (aiCalls.at(-1)!.body as { model?: string }).model === "missing-model") return new Response(JSON.stringify({ error: "model 'missing-model' not found, try pulling it first" }), { status: 404 });
-  if (url.endsWith("/api/chat")) return new Response(JSON.stringify({ message: { content: "Round **enamel** pin with a yellow tram.\u0007 <b>LISBOA 2025</b>" } }), { status: 200 });
+  // a JSON answer as asked, with things the app must clean or refuse: markup, a control character, an unknown rarity
+  // in a second key, a price out of range, too many tags and an extra key that isn't read
+  if (url.endsWith("/api/chat")) return new Response(JSON.stringify({ message: { content: JSON.stringify({
+    name: "Lisbon <b>tram</b> pin", description: "Round **enamel** pin with a yellow tram.\u0007 <b>LISBOA 2025</b>", rarity: "Uncommon",
+    valueLowEur: 8, valueHighEur: 4, valueNote: "Recent sales of similar pins.", tags: ["Lisbon", "tram", "enamel", "pin", "Portugal", "souvenir", "extra"],
+    confidence: "high", run: "rm -rf /" }) } }), { status: 200 });
   if (url.endsWith("/v1/messages")) return new Response(JSON.stringify({ content: [{ type: "text", text: "A blue lanyard." }] }), { status: 200 });
   if (url.endsWith("/api/tags")) return new Response(JSON.stringify({ models: [{ name: "qwen2.5vl:3b" }] }), { status: 200 });
   return new Response("{}", { status: 404 });

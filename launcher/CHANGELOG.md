@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.3 (2026-12-02)
+
+- Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).
+- Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.
+
 ## 0.4.2 (2026-12-02)
 
 - MyGallery has its own address now (mygallery.…): your tile moves there by itself.

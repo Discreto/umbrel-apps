@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.11.0 (2026-12-02)
+
+- New in cinemas: each film has Watched and Watch list buttons. Films you mark as watched leave the cinema list.
+- Poster rows line up: a title on one line keeps the same space as a title on two, so the dates and ratings under them are level.
+- Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).
+
 ## 2.10.0 (2026-12-02)
 
 - New Watch list tab, right after Search: everything you saved for later, with Watched (moves it to your Watched list) and Remove on each title.

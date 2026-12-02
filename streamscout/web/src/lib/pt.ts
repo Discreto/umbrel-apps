@@ -224,4 +224,11 @@ export const PT: Record<string, string> = {
   "New in cinemas shows Rotten Tomatoes and IMDb scores (with your OMDb or MDBList key) next to TMDB's.": "Nos cinemas mostra as pontuações do Rotten Tomatoes e do IMDb (com a sua chave OMDb ou MDBList) ao lado das do TMDB.",
   "Watch list tab": "Separador Para ver",
   "Your watch list gets its own tab, and every title shows which list it is on.": "A lista para ver tem o seu próprio separador e cada título mostra em que lista está.",
+  "You've seen everything that's new in cinemas. Films you mark as watched leave this list.": "Já viu tudo o que é novo nos cinemas. Os filmes que marca como vistos saem desta lista.",
+  "Released in cinemas in the last six weeks, newest first (release dates from TMDB; check your local cinema for showtimes). Mark a film as watched to take it off this list, or add it to your watch list.": "Estreados nos cinemas nas últimas seis semanas, os mais recentes primeiro (datas de estreia do TMDB; confirme os horários no seu cinema). Marque um filme como visto para o tirar desta lista, ou adicione-o à sua lista para ver.",
+  "Cinema: watched and watch list": "Cinema: vistos e lista para ver",
+  "Mark cinema films as watched or save them for later.": "Marque filmes em cartaz como vistos ou guarde-os para mais tarde.",
+  "New in cinemas: each film has Watched and Watch list buttons. Films you mark as watched leave the cinema list.": "Novidades nos cinemas: cada filme tem botões Visto e Lista para ver. Os filmes marcados como vistos saem da lista dos cinemas.",
+  "Poster rows line up: a title on one line keeps the same space as a title on two, so the dates and ratings under them are level.": "As filas de cartazes ficam alinhadas: um título numa linha ocupa o mesmo espaço que um título em duas, por isso as datas e classificações por baixo ficam ao mesmo nível.",
+  "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).": "Os formulários ficam alinhados: uma nota por baixo de um campo já não empurra os campos ao lado, e os botões num formulário ficam ao nível das caixas (igual em todas as aplicações).",
 };

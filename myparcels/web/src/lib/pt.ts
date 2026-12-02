@@ -154,4 +154,10 @@ export const PT: Record<string, string> = {
   "PostNL only shares the details with your postcode: add it under Details.": "A PostNL só partilha os detalhes com o seu código postal: acrescente-o em Detalhes.",
   "Check the number and the carrier under Details.": "Verifique o número e a transportadora em Detalhes.",
   "“Track at …” shows the package on the carrier's own site.": "“Seguir em …” mostra a encomenda no site da própria transportadora.",
+  "Type DELETE to confirm": "Escreva DELETE para confirmar",
+  "This removes all packages, also the archive. It can't be undone.": "Isto remove todas as encomendas, também o arquivo. Não pode ser desfeito.",
+  "Tidier forms": "Formulários mais arrumados",
+  "Forms line up in every app.": "Os formulários ficam alinhados em todas as aplicações.",
+  "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).": "Os formulários ficam alinhados: uma nota por baixo de um campo já não empurra os campos ao lado, e os botões num formulário ficam ao nível das caixas (igual em todas as aplicações).",
+  "Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.": "Definições → apagar tudo: uma etiqueta curta (Escreva DELETE para confirmar) com o que é removido por baixo, em vez de uma frase que mudava de linha.",
 };

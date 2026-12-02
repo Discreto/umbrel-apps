@@ -103,7 +103,7 @@ export function MortgageSimulator({ m, onSettings }: { m: MortgageOverview; onSe
       <Field label="In"><NativeSelect value={f.yearlyMonth} onChange={(e) => set({ yearlyMonth: e.target.value })}>{monthsShort().map((n, i) => <NativeSelectOption key={n} value={String(i + 1)}>{n}</NativeSelectOption>)}</NativeSelect></Field>
       <Field label="From year"><Input type="number" value={f.yearlyFrom} onChange={(e) => set({ yearlyFrom: e.target.value })} /></Field>
       <Field label="Until year"><Input type="number" value={f.yearlyTo} placeholder="until it's repaid" onChange={(e) => set({ yearlyTo: e.target.value })} /></Field>
-      <Field label="What if the rate becomes (%)"><Input type="text" inputMode="decimal" value={f.rate} placeholder={bpToInput(Math.max(...m.parts.map((p) => p.currentRateBp)))} onChange={(e) => set({ rate: e.target.value })} /></Field>
+      <Field label="New rate (%)" hint="What if the rate becomes this"><Input type="text" inputMode="decimal" value={f.rate} placeholder={bpToInput(Math.max(...m.parts.map((p) => p.currentRateBp)))} onChange={(e) => set({ rate: e.target.value })} /></Field>
       <Field label="From (all loan parts)"><Input type="date" value={f.rateDate} min={`${m.today}-01`} onChange={(e) => set({ rateDate: e.target.value })} /></Field>
       <Field label="Extra repayments…"><NativeSelect value={f.extraMode} onChange={(e) => set({ extraMode: e.target.value as Form["extraMode"] })}>
         <NativeSelectOption value="">as set on each loan part</NativeSelectOption><NativeSelectOption value="term">shorten the term</NativeSelectOption><NativeSelectOption value="payment">lower the payment</NativeSelectOption></NativeSelect></Field>

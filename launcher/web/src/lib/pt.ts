@@ -49,4 +49,10 @@ export const PT: Record<string, string> = {
   "MyGallery has its own address now (mygallery.…): your tile moves there by itself.": "O MyGallery tem agora o seu próprio endereço (mygallery.…): o seu mosaico passa para lá sozinho.",
   "MyGallery's new address": "O novo endereço do MyGallery",
   "The MyGallery tile opens mygallery.": "O mosaico do MyGallery abre mygallery.",
+  "Type DELETE to confirm": "Escreva DELETE para confirmar",
+  "This removes all tiles. It can't be undone.": "Isto remove todos os mosaicos. Não pode ser desfeito.",
+  "Tidier forms": "Formulários mais arrumados",
+  "Forms line up in every app.": "Os formulários ficam alinhados em todas as aplicações.",
+  "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).": "Os formulários ficam alinhados: uma nota por baixo de um campo já não empurra os campos ao lado, e os botões num formulário ficam ao nível das caixas (igual em todas as aplicações).",
+  "Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.": "Definições → apagar tudo: uma etiqueta curta (Escreva DELETE para confirmar) com o que é removido por baixo, em vez de uma frase que mudava de linha.",
 };

@@ -157,4 +157,10 @@ export const PT: Record<string, string> = {
   "A real map": "Um mapa real",
   "Your route on OpenStreetMap.": "A sua rota no OpenStreetMap.",
   "The route is drawn on a real map (OpenStreetMap), with the estimated position while in the air. Your Umbrel fetches and keeps the map pieces, so your browser only talks to MyFlights.": "A rota aparece num mapa real (OpenStreetMap), com a posição estimada durante o voo. O Umbrel vai buscar e guarda as partes do mapa, por isso o navegador só fala com o MyFlights.",
+  "Type DELETE to confirm": "Escreva DELETE para confirmar",
+  "This removes all flights. It can't be undone.": "Isto remove todos os voos. Não pode ser desfeito.",
+  "Tidier forms": "Formulários mais arrumados",
+  "Forms line up in every app.": "Os formulários ficam alinhados em todas as aplicações.",
+  "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).": "Os formulários ficam alinhados: uma nota por baixo de um campo já não empurra os campos ao lado, e os botões num formulário ficam ao nível das caixas (igual em todas as aplicações).",
+  "Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.": "Definições → apagar tudo: uma etiqueta curta (Escreva DELETE para confirmar) com o que é removido por baixo, em vez de uma frase que mudava de linha.",
 };

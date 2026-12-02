@@ -59,12 +59,12 @@ export default function Settings() {
           <FormGrid>
             <Field label="Home country"><NativeSelect value={general.home} onChange={(e) => setGeneral({ ...general, home: e.target.value })}>
               {countries.map((c) => <NativeSelectOption key={c.code} value={c.code}>{c.name}</NativeSelectOption>)}</NativeSelect></Field>
-            <Field label="Home value (€), for net worth and loan-to-value"><Input type="text" inputMode="decimal" value={general.pv} placeholder="e.g. 450.000" onChange={(e) => setGeneral({ ...general, pv: e.target.value })} /></Field>
-            <Field label="Penalty-free extra mortgage repayments per year (% of what you borrowed)" hint="Usually 10% in the Netherlands; 0 for no limit">
+            <Field label="Home value (€)" hint="For net worth and loan-to-value"><Input type="text" inputMode="decimal" value={general.pv} placeholder="e.g. 450.000" onChange={(e) => setGeneral({ ...general, pv: e.target.value })} /></Field>
+            <Field label="Penalty-free extra repayments (%)" hint="Per year, as a % of what you borrowed. Usually 10% in the Netherlands; 0 for no limit">
               <Input type="text" inputMode="decimal" value={general.extraLimit} placeholder="10" onChange={(e) => setGeneral({ ...general, extraLimit: e.target.value })} /></Field>
             <Field label="Your names and accounts as banks write them" className="sm:col-span-2" hint="One per line, up to 200 (a name with a comma, like Ferreira, A M, is fine). Money to or from these names counts as a transfer between your own accounts, not spending or income.">
               <Textarea rows={Math.min(10, Math.max(3, general.ownNames.split("\n").length + 1))} value={general.ownNames} placeholder={"A M Ferreira\nAlexandre Ferreira\nJoint savings"} onChange={(e) => setGeneral({ ...general, ownNames: e.target.value })} /></Field>
-            <Field label="Your household name (shared subscriptions)"><Input type="text" value={general.household} onChange={(e) => setGeneral({ ...general, household: e.target.value })} /></Field>
+            <Field label="Household name" hint="Shown on shared subscriptions"><Input type="text" value={general.household} onChange={(e) => setGeneral({ ...general, household: e.target.value })} /></Field>
           </FormGrid>
           <div><Button onClick={async () => {
             try { await api("/settings", { method: "PUT", json: { home_country: general.home, property_value_cents: euroInput(general.pv), household_name: general.household || "Us", mortgage_extra_limit_bp: bpInput(general.extraLimit) ?? 0,
@@ -87,7 +87,7 @@ export default function Settings() {
             <TableBody>{accounts.length ? accounts.map((a) => <TableRow key={a.account}>
               <TableCell><div className="font-medium">{a.account || "—"}</div><div className="text-xs text-muted-foreground">{a.hasTransactions ? `${a.count} transactions · ${dateLabel(a.first)} – ${dateLabel(a.last)}` : "added by you"}</div></TableCell>
               <TableCell><Input type="text" className="h-8 min-w-36" defaultValue={a.name} placeholder="e.g. Joint account" onBlur={(e) => e.target.value !== a.name && saveAccount(a, { name: e.target.value })} /></TableCell>
-              <TableCell><NativeSelect size="sm" value={a.kind} onChange={(e) => saveAccount(a, { kind: e.target.value as AccountInfo["kind"] })}>
+              <TableCell><NativeSelect size="sm" className="min-w-36" value={a.kind} onChange={(e) => saveAccount(a, { kind: e.target.value as AccountInfo["kind"] })}>
                 {[["bank", "Bank"], ["savings", "Savings"], ["investment", "Investments"], ["other", "Other"]].map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}</NativeSelect></TableCell>
               <TableCell className="privacy-sensitive text-right tabular-nums">{a.balanceCents !== null ? money(a.balanceCents) : <span className="text-muted-foreground">unknown</span>}<div className="text-xs text-muted-foreground">{a.balanceSource ? `${a.balanceSource}${a.balanceDate ? ", " + dateLabel(a.balanceDate) : ""}` : ""}</div></TableCell>
               <TableCell><Input type="text" inputMode="decimal" className="h-8 w-32" defaultValue={centsToInput(a.manualBalanceCents)} placeholder={a.hasTransactions ? "from bank file" : "balance"}
@@ -113,9 +113,9 @@ export default function Settings() {
                 <TableCell><div className="flex items-center gap-2">
                   <input type="color" aria-label="Colour" defaultValue={c.color} className="size-7 shrink-0 cursor-pointer rounded-md border-0 bg-transparent p-0" onBlur={(e) => e.target.value !== c.color && saveCategory(c, { color: e.target.value })} />
                   <Input type="text" className="h-8 min-w-36" defaultValue={c.name} onBlur={(e) => e.target.value !== c.name && saveCategory(c, { name: e.target.value })} /></div></TableCell>
-                <TableCell><NativeSelect size="sm" value={c.parentId ?? ""} onChange={(e) => saveCategory(c, { parentId: e.target.value ? Number(e.target.value) : null })}>
+                <TableCell><NativeSelect size="sm" className="min-w-40" value={c.parentId ?? ""} onChange={(e) => saveCategory(c, { parentId: e.target.value ? Number(e.target.value) : null })}>
                   <NativeSelectOption value="">—</NativeSelectOption>{cats.filter((p) => !p.parentId && p.id !== c.id).map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}</NativeSelect></TableCell>
-                <TableCell><NativeSelect size="sm" value={c.kind} onChange={(e) => saveCategory(c, { kind: e.target.value as CategoryWithCount["kind"] })}>{["expense", "income", "transfer"].map((k) => <NativeSelectOption key={k}>{k}</NativeSelectOption>)}</NativeSelect></TableCell>
+                <TableCell><NativeSelect size="sm" className="min-w-32" value={c.kind} onChange={(e) => saveCategory(c, { kind: e.target.value as CategoryWithCount["kind"] })}>{["expense", "income", "transfer"].map((k) => <NativeSelectOption key={k}>{k}</NativeSelectOption>)}</NativeSelect></TableCell>
                 <TableCell><Checkbox checked={c.fixed} aria-label="Fixed cost" onCheckedChange={(v) => saveCategory(c, { fixed: v === true })} /></TableCell>
                 <TableCell className="text-right tabular-nums">{c.count}</TableCell>
                 <TableCell className="text-right"><ConfirmButton confirmText="Sure?" onConfirm={async () => { await api(`/categories/${c.id}`, { method: "DELETE" }); await reload(); }}>Delete</ConfirmButton></TableCell></TableRow>,

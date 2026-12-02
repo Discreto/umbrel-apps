@@ -11,7 +11,7 @@ import path from "node:path";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
-import { describePhoto, type AiFetch } from "../ai.js";
+import { describeItem, MAX_AI_PHOTOS, type AiFetch } from "../ai.js";
 import { newId } from "../security/crypto.js";
 import { badRequest, ctx, HttpError, notFound } from "../security/http.js";
 import { logError, logSecurityEvent } from "../security/log.js";
@@ -22,6 +22,13 @@ import { idParam, parseBody } from "../validation.js";
 const plain = (max: number) => z.string().trim().max(max).refine((s) => ![...s].some((c) => (c < " " && c !== "\n") || c === "<" || c === ">"), "Use plain text.");
 export const HOW = ["", "bought", "gift", "traded", "found", "made", "other"] as const;
 export const CONDITION = ["", "new", "mint", "very good", "good", "fair", "poor"] as const;
+/** How hard an item is to find, from everywhere to one of a kind. */
+export const RARITY = ["", "common", "uncommon", "scarce", "rare", "very rare", "unique"] as const;
+/** Columns any collection's table can show (name and photo always show); a collection's own fields are "f:<id>". */
+export const BUILTIN_COLUMNS = ["tags", "acquiredOn", "how", "price", "value", "condition", "rarity", "keptAt", "description", "notes"] as const;
+const DEFAULT_COLUMNS = ["tags", "acquiredOn", "price"];
+const MAX_FIELDS = 12;
+const FIELD_ID = /^[0-9a-f]{8}$/;
 const MAX_PHOTOS = 12;
 /** The list's order: one fixed query per choice (nothing from the request goes into SQL). */
 const SORTS: Record<string, string> = {
@@ -44,16 +51,53 @@ const itemInput = z.object({
   keptAt: plain(120).default(""),
   notes: plain(2000).default(""),
   wishlist: z.boolean().default(false),
+  rarity: z.enum(RARITY).default(""),
+  valueCents: z.number().int().min(0).max(1_000_000_000).nullable().default(null),
+  /** the collection's own fields: { fieldId: value } */
+  extra: z.record(z.string().regex(FIELD_ID), plain(200)).default({}),
 }).strict();
 
-interface CollectionRow { id: string; name: string; description: string; position: number; created_at: number; updated_at: number }
-interface ItemRow { id: string; collection_id: string; name: string; description: string; tags: string; acquired_on: string; how: string; price_cents: number | null; condition: string; kept_at: string; notes: string; wishlist: number; created_at: number; updated_at: number }
+/**
+ * Editing an item: the same fields, all optional and WITHOUT the defaults (with them, a field left out of the
+ * request would be reset to its default instead of kept).
+ */
+const itemPatch = z.object(Object.fromEntries(Object.entries(itemInput.shape).map(([k, v]) => [k, (v instanceof z.ZodDefault ? (v.unwrap() as z.ZodType) : v).optional()])))
+  .extend({ collectionId: z.string().max(64).optional() }).strict() as unknown as z.ZodType<Partial<z.infer<typeof itemInput>> & { collectionId?: string }>;
+
+interface CollectionRow { id: string; name: string; description: string; position: number; created_at: number; updated_at: number; columns: string; fields: string }
+interface ItemRow { id: string; collection_id: string; name: string; description: string; tags: string; acquired_on: string; how: string; price_cents: number | null; condition: string; kept_at: string; notes: string; wishlist: number; created_at: number; updated_at: number; rarity: string; value_cents: number | null; extra: string }
+type FieldDef = { id: string; name: string };
 interface PhotoRow { id: string; item_id: string; stored_name: string; mime: string; size: number; position: number; created_at: number }
 
 const tagsOf = (t: string): string[] => { try { const v = JSON.parse(t); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } };
+const jsonOr = <T,>(s: string, fallback: T): T => { try { return JSON.parse(s) as T; } catch { return fallback; } };
+/** A collection's own fields, defensively read. */
+export const fieldsOf = (c: Pick<CollectionRow, "fields">): FieldDef[] => {
+  const v = jsonOr<unknown>(c.fields, []);
+  return Array.isArray(v) ? v.filter((f): f is FieldDef => !!f && typeof f.id === "string" && FIELD_ID.test(f.id) && typeof f.name === "string").slice(0, MAX_FIELDS) : [];
+};
+/** The table's columns in order: the saved choice (unknown ones dropped) or the default. */
+export const columnsOf = (c: Pick<CollectionRow, "columns" | "fields">): string[] => {
+  if (!c.columns) return DEFAULT_COLUMNS;
+  const ok = new Set<string>([...BUILTIN_COLUMNS, ...fieldsOf(c).map((f) => `f:${f.id}`)]);
+  const v = jsonOr<unknown>(c.columns, null);
+  return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && ok.has(x)))] : DEFAULT_COLUMNS;
+};
+const extraOf = (s: string): Record<string, string> => {
+  const v = jsonOr<unknown>(s, {});
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => FIELD_ID.test(e[0]) && typeof e[1] === "string"));
+};
+/** Only values for fields the collection has, and no empty ones. */
+const cleanExtra = (c: Pick<CollectionRow, "fields">, extra: Record<string, string>) => {
+  const ids = new Set(fieldsOf(c).map((f) => f.id));
+  return Object.fromEntries(Object.entries(extra).filter(([k, v]) => ids.has(k) && v.trim()).map(([k, v]) => [k, v.trim()]));
+};
+const collectionView = (c: CollectionRow) => ({ id: c.id, name: c.name, description: c.description, fields: fieldsOf(c), columns: columnsOf(c) });
 const itemView = (i: ItemRow, photos: string[]) => ({
   id: i.id, collectionId: i.collection_id, name: i.name, description: i.description, tags: tagsOf(i.tags), acquiredOn: i.acquired_on, how: i.how,
   priceCents: i.price_cents, condition: i.condition, keptAt: i.kept_at, notes: i.notes, wishlist: i.wishlist === 1, photos, createdAt: i.created_at, updatedAt: i.updated_at,
+  rarity: i.rarity ?? "", valueCents: i.value_cents ?? null, extra: extraOf(i.extra ?? "{}"),
 });
 
 /** The type from the first bytes; anything else is refused [A05-6]. */
@@ -106,9 +150,61 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   r.patch("/collections/:id", (req, res) => {
     const db = getDb();
     const c = getCollection(db, idParam(req, "id"));
-    const b = parseBody(collectionInput.partial().strict(), req.body);
-    db.prepare("UPDATE collections SET name = ?, description = ?, updated_at = ? WHERE id = ?").run(b.name ?? c.name, b.description ?? c.description, Date.now(), c.id);
-    res.json({ ok: true });
+    const b = parseBody(collectionInput.partial().extend({ columns: z.array(z.string().max(12)).max(30).optional() }).strict(), req.body);
+    let columns = c.columns;
+    if (b.columns) {
+      const ok = new Set<string>([...BUILTIN_COLUMNS, ...fieldsOf(c).map((f) => `f:${f.id}`)]);
+      const bad = b.columns.find((x) => !ok.has(x));
+      if (bad !== undefined) throw badRequest("That column isn't in this collection.");
+      columns = JSON.stringify([...new Set(b.columns)]);
+    }
+    db.prepare("UPDATE collections SET name = ?, description = ?, columns = ?, updated_at = ? WHERE id = ?").run(b.name ?? c.name, b.description ?? c.description, columns, Date.now(), c.id);
+    res.json({ collection: collectionView(getCollection(db, c.id)) });
+  });
+
+  // ---- a collection's own fields (e.g. "Country", "Year"): shown in the item form, and as table columns if chosen
+  const fieldName = plain(40).pipe(z.string().min(1, "Give the field a name."));
+  r.post("/collections/:id/fields", (req, res) => {
+    const db = getDb();
+    const c = getCollection(db, idParam(req, "id"));
+    const b = parseBody(z.object({ name: fieldName }).strict(), req.body);
+    const fields = fieldsOf(c);
+    if (fields.length >= MAX_FIELDS) throw new HttpError(409, "too_many", `A collection has at most ${MAX_FIELDS} fields of its own.`);
+    if (fields.some((f) => f.name.toLowerCase() === b.name.toLowerCase())) throw badRequest("This collection already has a field with that name.");
+    const id = crypto.randomBytes(4).toString("hex");
+    db.prepare("UPDATE collections SET fields = ?, columns = ?, updated_at = ? WHERE id = ?")
+      .run(JSON.stringify([...fields, { id, name: b.name }]), JSON.stringify([...columnsOf(c), `f:${id}`]), Date.now(), c.id);
+    logSecurityEvent(db, "collection_field_added", ctx(req, res), { collectionId: c.id, fieldId: id });
+    res.status(201).json({ collection: collectionView(getCollection(db, c.id)) });
+  });
+  const fieldParam = (req: Request) => { const f = String(req.params.fieldId ?? ""); if (!FIELD_ID.test(f)) throw notFound(); return f; };
+  r.patch("/collections/:id/fields/:fieldId", (req, res) => {
+    const db = getDb();
+    const c = getCollection(db, idParam(req, "id"));
+    const fid = fieldParam(req);
+    const b = parseBody(z.object({ name: fieldName }).strict(), req.body);
+    const fields = fieldsOf(c);
+    if (!fields.some((f) => f.id === fid)) throw notFound();
+    if (fields.some((f) => f.id !== fid && f.name.toLowerCase() === b.name.toLowerCase())) throw badRequest("This collection already has a field with that name.");
+    db.prepare("UPDATE collections SET fields = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(fields.map((f) => (f.id === fid ? { id: f.id, name: b.name } : f))), Date.now(), c.id);
+    res.json({ collection: collectionView(getCollection(db, c.id)) });
+  });
+  /** Removing a field removes its values from every item of the collection too. */
+  r.delete("/collections/:id/fields/:fieldId", (req, res) => {
+    const db = getDb();
+    const c = getCollection(db, idParam(req, "id"));
+    const fid = fieldParam(req);
+    if (!fieldsOf(c).some((f) => f.id === fid)) throw notFound();
+    tx(db, () => {
+      db.prepare("UPDATE collections SET fields = ?, columns = ?, updated_at = ? WHERE id = ?")
+        .run(JSON.stringify(fieldsOf(c).filter((f) => f.id !== fid)), JSON.stringify(columnsOf(c).filter((x) => x !== `f:${fid}`)), Date.now(), c.id);
+      for (const i of db.prepare("SELECT id, extra FROM items WHERE collection_id = ?").all(c.id) as { id: string; extra: string }[]) {
+        const e = extraOf(i.extra);
+        if (fid in e) { delete e[fid]; db.prepare("UPDATE items SET extra = ? WHERE id = ?").run(JSON.stringify(e), i.id); }
+      }
+    });
+    logSecurityEvent(db, "delete", ctx(req, res), { what: "collection_field", collectionId: c.id, fieldId: fid });
+    res.json({ collection: collectionView(getCollection(db, c.id)) });
   });
   /** Deleting a collection deletes its items and photos: confirm with your password. */
   r.delete("/collections/:id", requireRecentAuth, (req, res) => {
@@ -140,7 +236,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     if (tag) rows = rows.filter((i) => tagsOf(i.tags).includes(tag));
     const tags = new Map<string, number>();
     for (const i of db.prepare("SELECT tags FROM items WHERE collection_id = ?").all(c.id) as { tags: string }[]) for (const t of tagsOf(i.tags)) tags.set(t, (tags.get(t) ?? 0) + 1);
-    res.json({ collection: { id: c.id, name: c.name, description: c.description }, items: many(db, rows), tags: [...tags.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([t, n]) => ({ tag: t, count: n })) });
+    res.json({ collection: collectionView(c), items: many(db, rows), tags: [...tags.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([t, n]) => ({ tag: t, count: n })) });
   });
   r.post("/collections/:id/items", (req, res) => {
     const db = getDb();
@@ -148,8 +244,9 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const b = parseBody(itemInput, req.body);
     if ((db.prepare("SELECT COUNT(*) AS n FROM items").get() as { n: number }).n >= 50_000) throw new HttpError(409, "too_many", "That's the most items this app keeps (50,000).");
     const id = newId(), now = Date.now();
-    db.prepare(`INSERT INTO items (id, collection_id, name, description, tags, acquired_on, how, price_cents, condition, kept_at, notes, wishlist, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, c.id, b.name, b.description, JSON.stringify([...new Set(b.tags)]), b.acquiredOn, b.how, b.priceCents, b.condition, b.keptAt, b.notes, b.wishlist ? 1 : 0, now, now);
+    db.prepare(`INSERT INTO items (id, collection_id, name, description, tags, acquired_on, how, price_cents, condition, kept_at, notes, wishlist, created_at, updated_at, rarity, value_cents, extra)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, c.id, b.name, b.description, JSON.stringify([...new Set(b.tags)]), b.acquiredOn, b.how, b.priceCents, b.condition, b.keptAt, b.notes, b.wishlist ? 1 : 0, now, now,
+      b.rarity, b.valueCents, JSON.stringify(cleanExtra(c, b.extra)));
     logSecurityEvent(db, "item_added", ctx(req, res), { itemId: id });
     res.status(201).json({ item: itemView(getItem(db, id), []) });
   });
@@ -161,12 +258,15 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   r.patch("/items/:id", (req, res) => {
     const db = getDb();
     const i = getItem(db, idParam(req, "id"));
-    const b = parseBody(itemInput.partial().extend({ collectionId: z.string().max(64).optional() }).strict(), req.body);
-    const coll = b.collectionId ? getCollection(db, b.collectionId).id : i.collection_id;
-    db.prepare(`UPDATE items SET collection_id = ?, name = ?, description = ?, tags = ?, acquired_on = ?, how = ?, price_cents = ?, condition = ?, kept_at = ?, notes = ?, wishlist = ?, updated_at = ? WHERE id = ?`).run(
-      coll, b.name ?? i.name, b.description ?? i.description, b.tags ? JSON.stringify([...new Set(b.tags)]) : i.tags, b.acquiredOn ?? i.acquired_on, b.how ?? i.how,
+    const b = parseBody(itemPatch, req.body);
+    const target = getCollection(db, b.collectionId ?? i.collection_id);
+    // values only for fields the (new) collection has: moving to another collection drops the others
+    const extra = cleanExtra(target, b.extra ?? extraOf(i.extra));
+    db.prepare(`UPDATE items SET collection_id = ?, name = ?, description = ?, tags = ?, acquired_on = ?, how = ?, price_cents = ?, condition = ?, kept_at = ?, notes = ?, wishlist = ?, updated_at = ?,
+        rarity = ?, value_cents = ?, extra = ? WHERE id = ?`).run(
+      target.id, b.name ?? i.name, b.description ?? i.description, b.tags ? JSON.stringify([...new Set(b.tags)]) : i.tags, b.acquiredOn ?? i.acquired_on, b.how ?? i.how,
       b.priceCents !== undefined ? b.priceCents : i.price_cents, b.condition ?? i.condition, b.keptAt ?? i.kept_at, b.notes ?? i.notes,
-      b.wishlist !== undefined ? (b.wishlist ? 1 : 0) : i.wishlist, Date.now(), i.id);
+      b.wishlist !== undefined ? (b.wishlist ? 1 : 0) : i.wishlist, Date.now(), b.rarity ?? i.rarity, b.valueCents !== undefined ? b.valueCents : i.value_cents, JSON.stringify(extra), i.id);
     res.json({ item: itemView(getItem(db, i.id), photosOf(db, i.id)) });
   });
   r.delete("/items/:id", (req, res) => {
@@ -248,16 +348,18 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const i = getItem(db, p.item_id), c = getCollection(db, i.collection_id);
     sweep();
     if ([...jobs.values()].filter((j) => j.status === "running").length >= 2) throw new HttpError(429, "ai_busy", "The AI is still working on other photos. Try again in a moment.");
-    const bytes = fs.readFileSync(photoPath(p.stored_name));
+    // the chosen photo first, then the item's others: different sides of the same item help the identification
+    const others = db.prepare("SELECT * FROM photos WHERE item_id = ? AND id <> ? ORDER BY position, created_at LIMIT ?").all(p.item_id, p.id, MAX_AI_PHOTOS - 1) as unknown as PhotoRow[];
+    const pics = [p, ...others].map((x) => ({ bytes: fs.readFileSync(photoPath(x.stored_name)), mime: x.mime }));
     const id = newId();
     const timing = describeTiming(db);
     const job: { status: "running" | "done" | "failed"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; expected: number | null } = { status: "running", at: Date.now(), expected: timing.expected };
     jobs.set(id, job);
     const where = ctx(req, res);
-    describePhoto(db, settingsKey, { bytes, mime: p.mime }, c.name, b.lang, aiFetch).then((out) => {
+    describeItem(db, settingsKey, pics, c.name, b.lang, aiFetch).then((out) => {
       recordAiRun(db, timing.key, Date.now() - job.at);
       job.status = "done"; job.result = out; job.at = Date.now();
-      logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model });
+      logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length });
     }, (e) => {
       job.status = "failed"; job.at = Date.now();
       job.error = e instanceof HttpError ? { status: e.status, code: e.code, message: e.publicMessage } : { status: 500, code: "ai_error", message: "The AI couldn't describe the photo." };

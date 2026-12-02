@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 (2026-12-02)
+
+- Rarity (from Common to Unique) and an estimated value for every item.
+- Each collection can have its own fields (e.g. Country, Year, Series), shown in the item form.
+- List view → Columns: choose which columns the table shows and in what order, per collection.
+- “Suggest from the photo” uses your cataloguing prompt, looks at up to 4 photos of the item, and suggests a name, description, rarity and value range; “Use it” fills them in.
+- Fixed: editing part of an item could reset fields that weren't sent (the app itself always sent the whole form).
+- Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).
+- Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.
+
 ## 0.2.0 (2026-12-02)
 
 - AI waits count down: instead of a stopwatch of how long it has been running, you see about how long is left, worked out from how long the last runs took (the same in every app).

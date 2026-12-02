@@ -272,4 +272,10 @@ export const PT: Record<string, string> = {
   "AI countdown": "Contagem decrescente da IA",
   "Every AI wait shows about how long is left.": "Cada espera pela IA mostra quanto tempo falta.",
   "Assessing, CV tips, interview preparation and the job feed's scoring all use it; the feed counts down the whole run from the time per posting.": "A avaliação, as dicas de CV, a preparação de entrevistas e a pontuação do feed de ofertas usam-na; o feed conta o tempo da execução inteira a partir do tempo por oferta.",
+  "Type DELETE to confirm": "Escreva DELETE para confirmar",
+  "This removes all jobs, CVs and assessments. It can't be undone.": "Isto remove todas as ofertas, CVs e avaliações. Não pode ser desfeito.",
+  "Tidier forms": "Formulários mais arrumados",
+  "Forms line up in every app.": "Os formulários ficam alinhados em todas as aplicações.",
+  "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).": "Os formulários ficam alinhados: uma nota por baixo de um campo já não empurra os campos ao lado, e os botões num formulário ficam ao nível das caixas (igual em todas as aplicações).",
+  "Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.": "Definições → apagar tudo: uma etiqueta curta (Escreva DELETE para confirmar) com o que é removido por baixo, em vez de uma frase que mudava de linha.",
 };

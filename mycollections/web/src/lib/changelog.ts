@@ -3,6 +3,19 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.3.0", date: "2026-12-02", title: "Rarity, your own fields and columns",
+    summary: "Rarity and value per item, fields and columns per collection, and a sharper AI.",
+    items: [
+      "Rarity (from Common to Unique) and an estimated value for every item.",
+      "Each collection can have its own fields (e.g. Country, Year, Series), shown in the item form.",
+      "List view → Columns: choose which columns the table shows and in what order, per collection.",
+      "“Suggest from the photo” uses your cataloguing prompt, looks at up to 4 photos of the item, and suggests a name, description, rarity and value range; “Use it” fills them in.",
+      "Fixed: editing part of an item could reset fields that weren't sent (the app itself always sent the whole form).",
+      "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).",
+      "Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.",
+    ],
+  },
+  {
     version: "0.2.0", date: "2026-12-02", title: "AI countdown",
     summary: "“Suggest from the photo” shows about how long is left.",
     items: [
