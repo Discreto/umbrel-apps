@@ -3,16 +3,16 @@ import { Columns3, Heart, LayoutGrid, List, Package, Pencil, Plus, Search, Trash
 import { ColumnsDialog } from "@/components/columns-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmButton, EmptyState, Loading, PageHeader } from "@/components/kit/blocks";
-import { ItemCard } from "@/components/collection-bits";
+import { PhotoGrid } from "@/components/collection-bits";
 import { ItemDialog } from "@/components/item-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
-import { BUILTIN_COLUMNS, CONDITION, HOW, NUMERIC_COLUMNS, RARITY, collectionsChanged, euros, labelOf, listCollections, photoUrl, type Collection, type CollectionInfo, type Item } from "@/lib/collections";
+import { BUILTIN_COLUMNS, CONDITION, HOW, NUMERIC_COLUMNS, OLD_RARITY, RARITY, collectionsChanged, euros, groupItems, labelOf, listCollections, photoUrl, type Collection, type CollectionInfo, type Item } from "@/lib/collections";
 import { useCrumbs } from "@/lib/crumbs";
-import { plural, t } from "@/lib/i18n";
+import { monthText, plural, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -29,7 +29,7 @@ function cellOf(i: Item, key: string): string {
     case "price": return euros(i.priceCents);
     case "value": return euros(i.valueCents);
     case "condition": return i.condition ? t(labelOf(CONDITION, i.condition)) : "";
-    case "rarity": return i.rarity ? t(labelOf(RARITY, i.rarity)) : "";
+    case "rarity": return i.rarity ? t(labelOf([...RARITY, ...OLD_RARITY], i.rarity)) : "";
     case "keptAt": return i.keptAt;
     case "description": return i.description;
     case "notes": return i.notes;
@@ -89,7 +89,7 @@ export default function CollectionView({ id }: { id: string }) {
           action={!q && !tag ? <Button onClick={() => setOpen("new")}><Plus />{wish ? t("Add to the wishlist") : t("Add an item")}</Button> : undefined}>
           {wish ? t("Keep track of what you're still looking for, with a photo.") : t("Add the first one with a photo; the AI can suggest its description.")}</EmptyState>
         : mode === "grid"
-          ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">{d.items.map((i) => <ItemCard key={i.id} i={i} onOpen={() => setOpen(i)} />)}</div>
+          ? <PhotoGrid groups={groupItems(d.items, sort, monthText, t("No date"))} onOpen={setOpen} />
           : <div className="overflow-x-auto rounded-lg border bg-card"><Table>
             <TableHeader className="bg-container-inset"><TableRow><TableHead /><TableHead>{t("Name")}</TableHead>
               {d.collection.columns.map((k) => <TableHead key={k} className={cn("whitespace-nowrap", NUMERIC_COLUMNS.has(k) && "text-right")} translate={k.startsWith("f:") ? "no" : undefined}>

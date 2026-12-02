@@ -104,6 +104,11 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       ALTER TABLE collections ADD COLUMN fields TEXT NOT NULL DEFAULT '[]';
     `,
   },
+  {
+    // 0.4.0: the AI's full report (identification, value evidence, sources), kept with the item when used
+    version: 3,
+    sql: `ALTER TABLE items ADD COLUMN ai_report TEXT NOT NULL DEFAULT '';`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

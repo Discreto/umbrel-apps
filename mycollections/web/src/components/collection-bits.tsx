@@ -1,5 +1,5 @@
 /** Pieces shared by the screens: a collection's cover, an item card, and the side panel. */
-import { Heart, Package, Plus } from "lucide-react";
+import { Copy, Heart, Package, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { listCollections, euros, photoUrl, type Collection, type Item } from "@/lib/collections";
@@ -70,4 +70,26 @@ export function CollectionsPanel({ onNavigate }: { onNavigate: () => void }) {
     </div>
     <Button variant="outline" onClick={() => { go("collections"); onNavigate(); window.dispatchEvent(new Event("new-collection")); }}><Plus />{t("New collection")}</Button>
   </div>;
+}
+
+/** One square photo in the grid, like a phone's gallery: no text under it; the name on hover and for screen readers. */
+export function PhotoTile({ i, onOpen, sub }: { i: Item; onOpen: () => void; sub?: string }) {
+  return <button type="button" onClick={onOpen} title={[i.name, sub].filter(Boolean).join(" · ")} aria-label={i.name}
+    className="group relative aspect-square overflow-hidden bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+    {i.photos[0] ? <img src={photoUrl(i.photos[0])} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+      : <span className="flex size-full flex-col items-center justify-center gap-1.5 p-2 text-center text-muted-foreground"><Package className="size-6" /><span className="line-clamp-2 text-xs" translate="no">{i.name}</span></span>}
+    {i.photos.length > 1 && <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 text-xs font-medium text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,.8)]">{i.photos.length}<Copy className="size-3.5" /></span>}
+    {i.wishlist && <span className="absolute top-1.5 left-1.5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.8)]"><Heart className="size-4 fill-rose-500 text-rose-500" /></span>}
+    {i.photos[0] && <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2 pt-6 pb-1.5 text-left text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" translate="no">
+      <span className="line-clamp-2">{i.name}</span>{sub && <span className="block truncate font-normal opacity-80">{sub}</span>}</span>}
+  </button>;
+}
+
+/** Items grouped under a heading (e.g. by month), each group a tight grid of square photos. */
+export function PhotoGrid({ groups, onOpen, sub }: { groups: { label: string; items: Item[] }[]; onOpen: (i: Item) => void; sub?: (i: Item) => string | undefined }) {
+  return <div className="flex flex-col gap-4">{groups.map((g) => <section key={g.label || "all"} className="flex flex-col gap-2">
+    {g.label && <h3 className="text-sm font-medium"><span>{g.label}</span> <span className="font-normal text-muted-foreground tabular-nums">{g.items.length}</span></h3>}
+    <div className="grid grid-cols-3 gap-0.5 overflow-hidden rounded-lg sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8">
+      {g.items.map((i) => <PhotoTile key={i.id} i={i} onOpen={() => onOpen(i)} sub={sub?.(i)} />)}</div>
+  </section>)}</div>;
 }

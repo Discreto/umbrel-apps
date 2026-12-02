@@ -5,17 +5,32 @@ export interface Collection { id: string; name: string; description: string; own
 export interface Item {
   id: string; collectionId: string; name: string; description: string; tags: string[]; acquiredOn: string; how: string;
   priceCents: number | null; condition: string; keptAt: string; notes: string; wishlist: boolean; photos: string[]; createdAt: number; updatedAt: number;
-  rarity: string; valueCents: number | null; extra: Record<string, string>;
+  rarity: string; valueCents: number | null; extra: Record<string, string>; aiReport: string;
   collectionName?: string;
 }
 /** A collection's own field (e.g. "Country"); its values are in Item.extra under its id. */
 export interface FieldDef { id: string; name: string }
 export interface CollectionInfo { id: string; name: string; description: string; fields: FieldDef[]; columns: string[] }
 /** What the AI suggests for an item; nothing is kept until you use it. */
-export interface Suggestion { name: string; description: string; rarity: string; valueLowCents: number | null; valueHighCents: number | null; valueNote: string; tags: string[]; confidence: string }
+export interface Suggestion {
+  name: string; category: string; country: string; region: string; descriptionEn: string; descriptionPt: string;
+  rarity: string; valueLowCents: number | null; valueHighCents: number | null; condition: string; confidence: string; tags: string[];
+  /** the whole report (markdown as plain text) */
+  report: string;
+}
 export const HOW = [["", "—"], ["bought", "Bought"], ["gift", "Gift"], ["traded", "Traded"], ["found", "Found"], ["made", "Made"], ["other", "Other"]] as const;
 export const CONDITION = [["", "—"], ["new", "New"], ["mint", "Mint"], ["very good", "Very good"], ["good", "Good"], ["fair", "Fair"], ["poor", "Poor"]] as const;
-export const RARITY = [["", "—"], ["common", "Common"], ["uncommon", "Uncommon"], ["scarce", "Scarce"], ["rare", "Rare"], ["very rare", "Very rare"], ["unique", "Unique"]] as const;
+export const RARITY = [["", "—"], ["common", "Common"], ["uncommon", "Uncommon"], ["rare", "Rare"], ["very rare", "Very rare"], ["extremely rare", "Extremely rare"], ["unknown", "Unknown"]] as const;
+/** Ratings from before the owner's scale (kept on the items that have them). */
+export const OLD_RARITY = [["scarce", "Scarce"], ["unique", "Unique"]] as const;
+/** Items grouped for the photo grid: by the month you got them, the month you added them, or not at all. */
+export function groupItems(items: Item[], sort: string, monthLabel: (ym: string) => string, noDate: string): { label: string; items: Item[] }[] {
+  if (sort === "name") return [{ label: "", items }];
+  const key = (i: Item) => sort === "acquired" ? (i.acquiredOn ? i.acquiredOn.slice(0, 7) : "") : new Date(i.createdAt).toISOString().slice(0, 7);
+  const out: { label: string; items: Item[] }[] = [];
+  for (const i of items) { const k = key(i); const label = !k ? noDate : k.length === 4 ? k : monthLabel(k); const last = out.at(-1); if (last && last.label === label) last.items.push(i); else out.push({ label, items: [i] }); }
+  return out;
+}
 export const labelOf = (list: readonly (readonly [string, string])[], v: string) => list.find(([k]) => k === v)?.[1] ?? "";
 /** The columns any collection's table can show (name and photo always show), with their headings. */
 export const BUILTIN_COLUMNS: [string, string][] = [["tags", "Tags"], ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["value", "Estimated value"],

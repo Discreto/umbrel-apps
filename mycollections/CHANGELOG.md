@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (2026-12-02)
+
+- “Suggest from the photo” uses your new cataloguing prompt word for word: identification, country of origin, value with sold and asking prices, rarity on your scale, confidence and sources, with the description in English and Portuguese.
+- With Claude, the AI searches the web for the item (when your Anthropic account allows it); a local model answers from the photos.
+- “Use it” fills in the name, both descriptions, rarity, value, tags and the collection's Country field, and keeps the full report with the item (AI report, with clickable sources).
+- Rarity uses your scale: Common, Uncommon, Rare, Very rare, Extremely rare, Unknown (items rated Scarce or Unique keep their rating).
+- Photos view like a phone gallery: square photos edge to edge, grouped by month, the number of photos on items with several, the name on hover.
+- Tap a photo while editing an item to see it full screen; swipe or use the arrows for the others.
+
 ## 0.3.1 (2026-12-02)
 
 - “Suggest from the photo” keeps waiting through short connection drops (Wi-Fi, the tunnel, a phone locking) and shows the suggestion when the connection is back. Before, one dropped check stopped the wait with “Failed to fetch”, although the AI had finished on your Umbrel.

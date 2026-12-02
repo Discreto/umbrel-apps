@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/lib/api";
-import { CONDITION, HOW, RARITY, centsFrom, centsText, euros, labelOf, photoUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Suggestion } from "@/lib/collections";
+import { PhotoViewer } from "@/components/photo-viewer";
+import { Report } from "@/components/report";
+import { CONDITION, HOW, OLD_RARITY, RARITY, centsFrom, centsText, euros, labelOf, photoUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Suggestion } from "@/lib/collections";
 import { currentLang, t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 
@@ -28,6 +30,8 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
   });
   // the collection's own fields: only sent when known here (the wishlist doesn't know them, and must not wipe them)
   const [extra, setExtra] = useState<Record<string, string>>(item?.extra ?? {});
+  const [aiReport, setAiReport] = useState(item?.aiReport ?? "");
+  const [viewing, setViewing] = useState<number | null>(null);
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
   const [suggestion, setSuggestion] = useState<{ s: Suggestion; model: string; provider: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -39,7 +43,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
     const value = centsFrom(f.value);
     if (value === "bad") throw new Error(t("Enter the value like 12,50, or leave it empty."));
     return { name: f.name.trim(), description: f.description.trim(), tags: f.tags.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20), acquiredOn: f.acquiredOn.trim(),
-      how: f.how, priceCents: price, condition: f.condition, keptAt: f.keptAt.trim(), notes: f.notes.trim(), wishlist: f.wishlist, rarity: f.rarity, valueCents: value,
+      how: f.how, priceCents: price, condition: f.condition, keptAt: f.keptAt.trim(), notes: f.notes.trim(), wishlist: f.wishlist, rarity: f.rarity, valueCents: value, aiReport,
       ...(fields ? { extra: Object.fromEntries(Object.entries(extra).filter(([k, v]) => fields.some((x) => x.id === k) && v.trim()).map(([k, v]) => [k, v.trim()])) } : {}) };
   };
   /** An item must exist before photos can be added: saves a first version when needed. */
@@ -81,7 +85,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       const { job, expected } = await api<{ job: string; expected: number | null }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`, { lang: currentLang() === "pt-PT" ? "pt" : "en" });
       setAiWait({ elapsed: 0, expected });
       let drops = 0;
-      for (let i = 0; i < 300; i++) {
+      for (let i = 0; i < 450; i++) {
         await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 4000));
         let r: { status: string; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null };
         // the AI keeps working on the Umbrel when the connection drops for a moment (tunnel, Wi-Fi, a phone
@@ -116,7 +120,8 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-3 gap-2">
             {photos.map((p, n) => <div key={p} className={`group relative overflow-hidden rounded-lg border bg-muted ${n === 0 ? "col-span-3 aspect-square" : "aspect-square"}`}>
-              <img src={photoUrl(p)} alt="" className="size-full object-cover" loading="lazy" />
+              <button type="button" className="size-full cursor-zoom-in" onClick={() => setViewing(n)} title={t("View photo")} aria-label={t("View photo")}>
+                <img src={photoUrl(p)} alt="" className="size-full object-cover" loading="lazy" /></button>
               <div className="absolute inset-x-1 top-1 flex justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                 {n > 0 && <Button size="icon" variant="secondary" className="size-7" title={t("Make it the cover")} aria-label={t("Make it the cover")} onClick={() => void makeCover(p)}><Star /></Button>}
                 <Button size="icon" variant="secondary" className="size-7" title={t("Remove photo")} aria-label={t("Remove photo")} onClick={() => void removePhoto(p)}><X /></Button>
@@ -129,15 +134,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => void addPhotos(e.target.files)} />
           <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
           {busy === "ai" && aiWait && <AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} />}
-          {suggestion && <SuggestionCard s={suggestion.s} by={suggestion.provider === "ollama" ? t("By {x}, on your Umbrel", { x: suggestion.model }) : t("By {x} (Anthropic)", { x: suggestion.model })}
-            onUse={() => {
-              const s = suggestion.s;
-              const mid = s.valueLowCents !== null && s.valueHighCents !== null ? Math.round((s.valueLowCents + s.valueHighCents) / 2) : null;
-              const tags = [...new Set([...f.tags.split(",").map((x) => x.trim()).filter(Boolean), ...s.tags])].slice(0, 20).join(", ");
-              setF((x) => ({ ...x, name: s.name && (!x.name.trim() || x.name === t("New item")) ? s.name : x.name, description: s.description || x.description,
-                rarity: s.rarity || x.rarity, value: mid !== null ? centsText(mid) : x.value, tags }));
-              setSuggestion(null);
-            }} onAgain={() => void suggest()} />}
+
         </div>
         <div className="flex flex-col gap-3">
           <FormGrid className="sm:grid-cols-2 lg:grid-cols-2">
@@ -148,7 +145,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
             <Field label={t("How")}><NativeSelect value={f.how} onChange={(e) => set("how")(e.target.value)}>{HOW.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Price (€)")}><Input inputMode="decimal" value={f.price} onChange={(e) => set("price")(e.target.value)} placeholder="6,00" /></Field>
             <Field label={t("Condition")}><NativeSelect value={f.condition} onChange={(e) => set("condition")(e.target.value)}>{CONDITION.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
-            <Field label={t("Rarity")}><NativeSelect value={f.rarity} onChange={(e) => set("rarity")(e.target.value)}>{RARITY.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
+            <Field label={t("Rarity")}><NativeSelect value={f.rarity} onChange={(e) => set("rarity")(e.target.value)}>{[...RARITY, ...OLD_RARITY.filter(([v]) => v === f.rarity)].map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Estimated value (€)")}><Input inputMode="decimal" value={f.value} onChange={(e) => set("value")(e.target.value)} placeholder="10,00" /></Field>
             {fields?.map((fd) => <Field key={fd.id} label={<span translate="no">{fd.name}</span>}><Input value={extra[fd.id] ?? ""} maxLength={200} onChange={(e) => setExtra((x) => ({ ...x, [fd.id]: e.target.value }))} /></Field>)}
             <Field label={t("Kept where")}><Input value={f.keptAt} onChange={(e) => set("keptAt")(e.target.value)} maxLength={120} placeholder={t("e.g. Board 2")} /></Field>
@@ -159,6 +156,28 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           <ErrorText msg={error} />
         </div>
       </div>
+      {suggestion && <SuggestionCard s={suggestion.s} by={suggestion.provider === "ollama" ? t("By {x}, on your Umbrel", { x: suggestion.model }) : t("By {x} (Anthropic)", { x: suggestion.model })}
+        onUse={() => {
+          const s = suggestion.s;
+          const mid = s.valueLowCents !== null && s.valueHighCents !== null ? Math.round((s.valueLowCents + s.valueHighCents) / 2) : null;
+          const tags = [...new Set([...f.tags.split(",").map((x) => x.trim()).filter(Boolean), ...s.tags, s.country].filter(Boolean))].slice(0, 20).join(", ");
+          // both descriptions, English then Portuguese, as the prompt asks
+          const description = [s.descriptionEn, s.descriptionPt].filter(Boolean).join("\n\n").slice(0, 2000);
+          // the country into the collection's own "Country" field, if it has one
+          const countryField = fields?.find((x) => /^(country|country of origin|pa[ií]s|pa[ií]s de origem)$/i.test(x.name.trim()));
+          if (countryField && s.country) setExtra((x) => ({ ...x, [countryField.id]: s.country.slice(0, 200) }));
+          setF((x) => ({ ...x, name: s.name && (!x.name.trim() || x.name === t("New item")) ? s.name : x.name, description: description || x.description,
+            rarity: s.rarity || x.rarity, value: mid !== null ? centsText(mid) : x.value, tags }));
+          if (s.report) setAiReport(s.report);
+          setSuggestion(null);
+          notify(t("Filled in: check the details, then Save."));
+        }} onAgain={() => void suggest()} onClose={() => setSuggestion(null)} />}
+      {aiReport && !suggestion && <details className="group rounded-lg border p-3">
+        <summary className="cursor-pointer text-sm font-medium select-none">{t("AI report")}</summary>
+        <div className="mt-3 max-h-96 overflow-y-auto pr-1"><Report text={aiReport} /></div>
+        <Button size="sm" variant="ghost" className="mt-2 text-muted-foreground" onClick={() => setAiReport("")}>{t("Remove the report")}</Button>
+      </details>}
+      {viewing !== null && <PhotoViewer photos={photos} start={viewing} title={f.name || t("Photos")} onClose={() => setViewing(null)} />}
       <DialogFooter className="flex-row flex-wrap items-center gap-2 sm:justify-between">
         <span>{id && <ConfirmButton confirmText={t("Delete this item?")} onConfirm={async () => { try { await api("DELETE", `/api/items/${encodeURIComponent(id)}`); notify(t("Item deleted")); onSaved(); onClose(); } catch (e) { setError(errorText(e)); } }}><Trash2 />{t("Delete")}</ConfirmButton>}</span>
         <span className="flex gap-2"><Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button><Button disabled={busy !== ""} onClick={() => void save()}>{busy === "save" && <Loader2 className="animate-spin" />}{t("Save")}</Button></span>
@@ -167,21 +186,26 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
   </Dialog>;
 }
 
-/** What the AI suggests: name, rarity, value and description; "Use it" fills them in (you can still change them before saving). */
-function SuggestionCard({ s, by, onUse, onAgain }: { s: Suggestion; by: string; onUse: () => void; onAgain: () => void }) {
+/** What the AI found: the key facts, both descriptions and the whole report; "Use it" fills the form (nothing is saved until Save). */
+function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by: string; onUse: () => void; onAgain: () => void; onClose: () => void }) {
   const value = s.valueLowCents === null ? "" : s.valueLowCents === s.valueHighCents ? euros(s.valueLowCents) : `${euros(s.valueLowCents)} – ${euros(s.valueHighCents)}`;
-  const conf = s.confidence === "high" ? t("Sure") : s.confidence === "medium" ? t("Fairly sure") : s.confidence === "low" ? t("Not sure") : "";
-  return <div className="flex flex-col gap-2 rounded-lg bg-gradient-to-br from-violet-500/10 to-blue-500/10 p-3 text-sm ring-1 ring-violet-500/20">
-    {s.name && <p className="font-medium" translate="no">{s.name}</p>}
-    {(s.rarity || value || conf) && <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-      {s.rarity && <><dt className="text-muted-foreground">{t("Rarity")}</dt><dd>{t(labelOf(RARITY, s.rarity))}</dd></>}
-      {value && <><dt className="text-muted-foreground">{t("Value")}</dt><dd className="tabular-nums">{value}</dd></>}
-      {conf && <><dt className="text-muted-foreground">{t("Identification")}</dt><dd>{conf}</dd></>}
-    </dl>}
-    {s.description && <p className="whitespace-pre-wrap" translate="no">{s.description}</p>}
-    {s.valueNote && <p className="text-xs text-muted-foreground" translate="no">{s.valueNote}</p>}
-    {s.tags.length > 0 && <p className="text-xs text-muted-foreground" translate="no">{s.tags.join(", ")}</p>}
-    <p className="text-xs text-muted-foreground">{by} · {t("An estimate: check before relying on it.")}</p>
-    <div className="flex gap-2"><Button size="sm" onClick={onUse}>{t("Use it")}</Button><Button size="sm" variant="outline" onClick={onAgain}>{t("Try again")}</Button></div>
+  const conf = s.confidence === "high" ? t("High") : s.confidence === "medium" ? t("Medium") : s.confidence === "low" ? t("Low") : "";
+  const rows: [string, string, boolean][] = [[t("Category"), s.category, true], [t("Country of origin"), s.country, true], [t("City / region"), s.region, true],
+    [t("Rarity"), s.rarity ? t(labelOf(RARITY, s.rarity)) : "", false], [t("Estimated value"), value, false], [t("Condition"), s.condition, true], [t("Identification confidence"), conf, false]];
+  return <div className="flex flex-col gap-3 rounded-lg bg-gradient-to-br from-violet-500/10 to-blue-500/10 p-4 text-sm ring-1 ring-violet-500/20">
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0"><p className="font-medium" translate="no">{s.name || t("Not identified")}</p><p className="text-xs text-muted-foreground">{by} · {t("An estimate: check before relying on it.")}</p></div>
+      <Button size="icon" variant="ghost" className="size-7 shrink-0" onClick={onClose} title={t("Close")} aria-label={t("Close")}><X /></Button>
+    </div>
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr_auto_1fr]">
+      {rows.filter(([, v]) => v).map(([k, v, raw]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd translate={raw ? "no" : undefined}>{v}</dd></div>)}
+    </dl>
+    {(s.descriptionEn || s.descriptionPt) && <div className="grid gap-3 md:grid-cols-2" translate="no">
+      {s.descriptionEn && <div><p className="mb-1 text-xs text-muted-foreground">English</p><p className="whitespace-pre-wrap">{s.descriptionEn}</p></div>}
+      {s.descriptionPt && <div><p className="mb-1 text-xs text-muted-foreground">Português</p><p className="whitespace-pre-wrap">{s.descriptionPt}</p></div>}
+    </div>}
+    {s.report && <details className="rounded-md bg-card/60 p-3"><summary className="cursor-pointer text-xs font-medium select-none">{t("Full report, with value evidence and sources")}</summary>
+      <div className="mt-2 max-h-96 overflow-y-auto pr-1" translate="no"><Report text={s.report} /></div></details>}
+    <div className="flex flex-wrap gap-2"><Button size="sm" onClick={onUse}>{t("Use it")}</Button><Button size="sm" variant="outline" onClick={onAgain}>{t("Try again")}</Button></div>
   </div>;
 }

@@ -3,6 +3,18 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.4.0", date: "2026-12-02", title: "Your cataloguing prompt, a gallery view",
+    summary: "A full identification report from your prompt, photos like a phone gallery, and a photo viewer.",
+    items: [
+      "“Suggest from the photo” uses your new cataloguing prompt word for word: identification, country of origin, value with sold and asking prices, rarity on your scale, confidence and sources, with the description in English and Portuguese.",
+      "With Claude, the AI searches the web for the item (when your Anthropic account allows it); a local model answers from the photos.",
+      "“Use it” fills in the name, both descriptions, rarity, value, tags and the collection's Country field, and keeps the full report with the item (AI report, with clickable sources).",
+      "Rarity uses your scale: Common, Uncommon, Rare, Very rare, Extremely rare, Unknown (items rated Scarce or Unique keep their rating).",
+      "Photos view like a phone gallery: square photos edge to edge, grouped by month, the number of photos on items with several, the name on hover.",
+      "Tap a photo while editing an item to see it full screen; swipe or use the arrows for the others.",
+    ],
+  },
+  {
     version: "0.3.1", date: "2026-12-02", title: "Steadier through connection drops",
     summary: "Short connection drops no longer stop things.",
     items: [
