@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "0.2.0"
+version: "0.3.0"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  AI waits now count down: you see about how long is left, worked out from how long the last runs took, instead of how long it has been running. Used for Suggest from the photo.
+  Rarity and estimated value per item; your own fields and table columns per collection; Suggest from the photo uses your cataloguing prompt and up to 4 photos. Forms line up in every app, and the delete-everything label no longer wraps.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps

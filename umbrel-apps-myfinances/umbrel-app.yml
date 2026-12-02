@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "0.19.0"
+version: "0.20.0"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -25,7 +25,7 @@ description: >-
   Your data stays on your Umbrel. The only outside connections are merchant websites (for
   logos) and, only if you add your own key, the Anthropic API to read tax documents.
 releaseNotes: >-
-  AI waits now count down: you see about how long is left, worked out from how long the last runs took, instead of how long it has been running. Used for reading tax documents with Claude.
+  Loans can be removed: Edit and Delete on each loan part, and each loan has its own line in the side panel. Forms line up in every app, and the delete-everything label no longer wraps.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
