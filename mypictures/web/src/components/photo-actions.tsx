@@ -57,9 +57,44 @@ export function ShareDialog({ ids, onClose }: { ids: string[]; onClose: () => vo
   </FormPanel>;
 }
 
+/** Share a whole folder with people: they see what's in it and below, now and later, without changing anything. */
+export function FolderShareDialog({ folder, onClose }: { folder: { id: string; name: string }; onClose: () => void }) {
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [shared, setShared] = useState<Set<string>>(new Set());
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  useEffect(() => {
+    Promise.all([listPeople(), api<{ people: Person[] }>("GET", `/api/folders/${encodeURIComponent(folder.id)}/sharing`)]).then(([all, now]) => {
+      const ids = new Set(now.people.map((p) => p.id));
+      setPeople(all); setShared(ids); setChosen(new Set(ids));
+    }, (e) => { setPeople([]); setError(errorText(e)); });
+  }, [folder.id]);
+  const save = async () => {
+    setBusy(true); setError("");
+    const add = [...chosen].filter((x) => !shared.has(x)), drop = [...shared].filter((x) => !chosen.has(x));
+    try {
+      const base = `/api/folders/${encodeURIComponent(folder.id)}/share`;
+      if (add.length) await api("POST", base, { people: add, share: true });
+      if (drop.length) await api("POST", base, { people: drop, share: false });
+      notify(t("Saved")); photosChanged(); onClose();
+    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  };
+  const changed = [...chosen].some((x) => !shared.has(x)) || [...shared].some((x) => !chosen.has(x));
+  return <FormPanel title={<><Users className="size-4" />{t("Share folder")}</>} onClose={onClose}
+    description={t("The people you tick see everything in this folder and its subfolders under Shared, including what you add later. They can't change or delete anything.")}
+    footer={<><Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
+      <Button disabled={busy || !changed} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}{t("Save")}</Button></>}>
+    {!people ? <Loader2 className="size-5 animate-spin text-muted-foreground" /> : !people.length ? <p className="text-sm text-muted-foreground">{t("No one else uses this app yet. The admin can add people in Settings → People.")}</p>
+      : <div className="flex flex-col divide-y rounded-lg border">{people.map((p) => <label key={p.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm">
+        <Checkbox checked={chosen.has(p.id)} onCheckedChange={(v) => setChosen((s) => { const n = new Set(s); if (v === true) n.add(p.id); else n.delete(p.id); return n; })} />
+        <span className="flex-1" translate="no">{p.name}</span>{shared.has(p.id) && <span className="text-xs text-muted-foreground">{t("Shared")}</span>}</label>)}</div>}
+    <ErrorText msg={error} />
+  </FormPanel>;
+}
+
 const EXPIRY = [[1, "1 day"], [7, "1 week"], [30, "1 month"], [365, "1 year"], [0, "Never"]] as const;
 
-export function LinkDialog({ ids, onClose }: { ids: string[]; onClose: () => void }) {
+export function LinkDialog({ ids = [], folder, onClose }: { ids?: string[]; folder?: { id: string; name: string }; onClose: () => void }) {
   const [f, setF] = useState({ title: "", expiresDays: 30, password: "", allowDownload: false });
   const [url, setUrl] = useState(""), [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -69,13 +104,13 @@ export function LinkDialog({ ids, onClose }: { ids: string[]; onClose: () => voi
   const make = async () => {
     setBusy(true); setError("");
     try {
-      const r = await api<{ token: string }>("POST", "/api/links", { ids, title: f.title.trim(), expiresDays: f.expiresDays, allowDownload: f.allowDownload, ...(f.password ? { password: f.password } : {}) });
+      const r = await api<{ token: string }>("POST", "/api/links", { ...(folder ? { folderId: folder.id } : { ids }), title: f.title.trim(), expiresDays: f.expiresDays, allowDownload: f.allowDownload, ...(f.password ? { password: f.password } : {}) });
       setUrl(`${base ? base.replace(/\/+$/, "") + "/" : location.origin + location.pathname}#s/${r.token}`);
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); } catch { setCopied(false); } };
-  return <FormPanel title={<><Link2 className="size-4" />{plural(ids.length, "Link to {n} photo", "Link to {n} photos")}</>} onClose={onClose}
-    description={url ? t("Copy the link now: for your safety it can't be shown again. You can stop it any time under Shared → My links.") : t("Anyone with the link can see these photos, until it expires or you stop it.")}
+  return <FormPanel title={<><Link2 className="size-4" />{folder ? t("Link to this folder") : plural(ids.length, "Link to {n} photo", "Link to {n} photos")}</>} onClose={onClose}
+    description={url ? t("Copy the link now: for your safety it can't be shown again. You can stop it any time under Shared → My links.") : folder ? t("Anyone with the link can see what's in this folder and its subfolders, including what you add later, until it expires or you stop it.") : t("Anyone with the link can see these photos, until it expires or you stop it.")}
     footer={url ? <Button onClick={onClose}>{t("Done")}</Button>
       : <><Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button><Button disabled={busy} onClick={() => void make()}>{busy && <Loader2 className="animate-spin" />}{t("Make link")}</Button></>}>
     {url ? <div className="flex flex-col gap-2">

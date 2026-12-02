@@ -19,11 +19,12 @@ import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { idParam, parseBody } from "../validation.js";
 import { readExif } from "../exif.js";
+import { canSee, sharedFolderIds, subtree } from "../access.js";
 
 const idsSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).min(1).max(500);
 const MAX_PHOTOS = 200_000;
 
-export interface PhotoRow { id: string; owner_id: string; stored_name: string; thumb_name: string | null; mime: string; size: number; width: number | null; height: number | null; taken_at: number | null; uploaded_at: number; original_name: string; caption: string; kind: string; duration: number | null; folder_id: string | null }
+export interface PhotoRow { id: string; owner_id: string; stored_name: string; thumb_name: string | null; mime: string; size: number; width: number | null; height: number | null; taken_at: number | null; uploaded_at: number; original_name: string; caption: string; kind: string; duration: number | null; folder_id: string | null; edited_name: string | null; edit_json: string }
 
 /** The type from the first bytes; anything else is refused [A05-6]. */
 export function imageType(b: Buffer): "image/jpeg" | "image/png" | "image/webp" | null {
@@ -66,16 +67,18 @@ export function fileStore(dataDir: string) {
 }
 
 /** Sends one photo or video (or its thumbnail) with its real type, locked down; byte ranges for seeking. */
-export function sendPhoto(res: Response, store: ReturnType<typeof fileStore>, p: PhotoRow, size: "thumb" | "full", download = false) {
+export function sendPhoto(res: Response, store: ReturnType<typeof fileStore>, p: PhotoRow, size: "thumb" | "full", download = false, original = false) {
   const thumb = size === "thumb" && p.thumb_name;
-  const name = thumb ? p.thumb_name! : p.stored_name;
-  const type = thumb ? "image/jpeg" : p.mime;
+  // the cropped/rotated copy is what's shown; the untouched original on request
+  const edited = !thumb && !original && p.edited_name;
+  const name = thumb ? p.thumb_name! : edited ? p.edited_name! : p.stored_name;
+  const type = thumb || edited ? "image/jpeg" : p.mime;
   const ext: Record<string, string> = { "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
   res.setHeader("Content-Type", type);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
   res.setHeader("Cache-Control", "private, max-age=86400");
-  if (download) res.setHeader("Content-Disposition", `attachment; filename="${p.kind === "video" ? "video" : "photo"}.${ext[p.mime] ?? "jpg"}"`);
+  if (download) res.setHeader("Content-Disposition", `attachment; filename="${p.kind === "video" ? "video" : "photo"}.${edited ? "jpg" : ext[p.mime] ?? "jpg"}"`);
   res.sendFile(store.file(name), { acceptRanges: true, lastModified: false, etag: false, cacheControl: false, dotfiles: "deny" }, (err) => { if (err && !res.headersSent) res.status(404).end(); });
 }
 
@@ -96,6 +99,15 @@ export function removeOrphans(db: DB, dataDir: string, now = Date.now()): number
   return n;
 }
 
+/** Photos shared with you directly or through a shared folder, newest first (never your own). */
+function sharedWithMe(db: DB, userId: string): PhotoRow[] {
+  const folders = [...sharedFolderIds(db, userId)];
+  const direct = db.prepare("SELECT p.* FROM photos p JOIN photo_access a ON a.photo_id = p.id WHERE a.user_id = ? AND p.owner_id <> ?").all(userId, userId) as unknown as PhotoRow[];
+  const viaFolders = folders.length ? db.prepare(`SELECT * FROM photos WHERE owner_id <> ? AND folder_id IN (${folders.map(() => "?").join(",")})`).all(userId, ...folders) as unknown as PhotoRow[] : [];
+  const all = new Map([...direct, ...viaFolders].map((p) => [p.id, p]));
+  return [...all.values()].sort((a, b) => (b.taken_at ?? b.uploaded_at) - (a.taken_at ?? a.uploaded_at));
+}
+
 export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = MAX_VIDEO_BYTES): Router {
   const r = Router();
   const store = fileStore(dataDir);
@@ -104,8 +116,8 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
   const me = (res: Response) => String(res.locals.userId);
   /** The photo when you may see it (yours, or shared with you); otherwise 404. */
   const visible = (db: DB, id: string, userId: string) => {
-    const p = db.prepare(`SELECT p.* FROM photos p WHERE p.id = ? AND (p.owner_id = ? OR EXISTS (SELECT 1 FROM photo_access a WHERE a.photo_id = p.id AND a.user_id = ?))`).get(id, userId, userId) as PhotoRow | undefined;
-    if (!p) throw notFound();
+    const p = db.prepare("SELECT * FROM photos WHERE id = ?").get(id) as PhotoRow | undefined;
+    if (!p || !canSee(db, p, userId)) throw notFound();
     return p;
   };
   /** Only yours: anything else is 404 (and logged when it exists but isn't yours). */
@@ -117,7 +129,7 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
   };
   const view = (db: DB, p: PhotoRow, userId: string, ownerName: (id: string) => string) => ({
     id: p.id, mine: p.owner_id === userId, owner: ownerName(p.owner_id), takenAt: p.taken_at, uploadedAt: p.uploaded_at, width: p.width, height: p.height,
-    caption: p.caption, name: p.original_name, year: yearOf(p), folderId: p.owner_id === userId ? p.folder_id : null, hasThumb: !!p.thumb_name, kind: p.kind === "video" ? "video" : "photo", duration: p.duration,
+    caption: p.caption, name: p.original_name, year: yearOf(p), folderId: p.owner_id === userId ? p.folder_id : null, hasThumb: !!p.thumb_name, kind: p.kind === "video" ? "video" : "photo", duration: p.duration, edited: !!p.edited_name, rev: (p.edited_name ?? p.stored_name).slice(0, 8) + (p.thumb_name ?? "").slice(0, 8), edit: p.owner_id === userId && p.edit_json ? JSON.parse(p.edit_json) : null,
   });
 
   /** What the browser tells about the file (date taken, size, name, folder), checked and capped. */
@@ -208,6 +220,36 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
   });
 
   /** The browser makes the thumbnail (it can read every format it shows); only the owner can set it. */
+  /**
+   * Crop and rotate: the browser sends the edited picture (JPEG) with what was done; it's shown from then on,
+   * the original stays untouched and comes back with DELETE. Owner only.
+   */
+  const editSchema = z.object({ rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+    crop: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0.01).max(1), h: z.number().min(0.01).max(1) }).nullable(),
+    origW: z.number().int().min(1).max(100_000).optional(), origH: z.number().int().min(1).max(100_000).optional() }).strict();
+  r.post("/photos/:id/edited", uploadLimit, (req, res) => {
+    const db = getDb();
+    const p = owned(req, res, db, idParam(req, "id"));
+    if (p.kind === "video") throw new HttpError(400, "bad_request", "Videos can't be cropped or rotated here.");
+    if (!Buffer.isBuffer(req.body) || imageType(req.body) !== "image/jpeg") throw new HttpError(415, "unsupported_type", "Send the edited photo as JPEG.");
+    let raw: unknown;
+    try { raw = JSON.parse(decodeURIComponent(req.header("x-edit") ?? "")); } catch { throw new HttpError(400, "bad_request", "Say how the photo was edited."); }
+    const edit = parseBody(editSchema, raw);
+    if (edit.crop && (edit.crop.x + edit.crop.w > 1.0001 || edit.crop.y + edit.crop.h > 1.0001)) throw new HttpError(400, "bad_request", "The crop goes outside the photo.");
+    const dim = (h: string) => { const n = Number(req.header(h)); return Number.isInteger(n) && n > 0 && n < 100_000 ? n : null; };
+    const stored = store.save(req.body);
+    db.prepare("UPDATE photos SET edited_name = ?, edit_json = ?, width = COALESCE(?, width), height = COALESCE(?, height) WHERE id = ?").run(stored, JSON.stringify(edit), dim("x-width"), dim("x-height"), p.id);
+    store.remove([p.edited_name]);
+    res.json({ ok: true });
+  });
+  r.delete("/photos/:id/edited", (req, res) => {
+    const db = getDb();
+    const p = owned(req, res, db, idParam(req, "id"));
+    const dims = p.edit_json ? (JSON.parse(p.edit_json) as { origW?: number; origH?: number }) : {};
+    db.prepare("UPDATE photos SET edited_name = NULL, edit_json = '', width = COALESCE(?, width), height = COALESCE(?, height) WHERE id = ?").run(dims.origW ?? null, dims.origH ?? null, p.id);
+    store.remove([p.edited_name]);
+    res.json({ ok: true });
+  });
   r.post("/photos/:id/thumb", uploadLimit, (req, res) => {
     const db = getDb();
     const p = owned(req, res, db, idParam(req, "id"));
@@ -231,8 +273,14 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     const limit = Math.min(1000, Math.max(1, Number(req.query.limit) || 200)), offset = Math.max(0, Number(req.query.offset) || 0);
     let rows = (scope === "mine"
       ? db.prepare("SELECT * FROM photos WHERE owner_id = ? ORDER BY COALESCE(taken_at, uploaded_at) DESC").all(userId)
-      : db.prepare("SELECT p.* FROM photos p JOIN photo_access a ON a.photo_id = p.id WHERE a.user_id = ? ORDER BY COALESCE(p.taken_at, p.uploaded_at) DESC").all(userId)) as unknown as PhotoRow[];
+      : sharedWithMe(db, userId)) as unknown as PhotoRow[];
     const folder = String(req.query.folder ?? "");
+    // a folder shared with you: everything in it and below it
+    if (scope === "shared" && folder) {
+      if (!sharedFolderIds(db, userId).has(folder)) throw notFound();
+      const inside = new Set(subtree(db, folder));
+      rows = rows.filter((p) => p.folder_id && inside.has(p.folder_id));
+    }
     if (scope === "mine" && folder === "none") rows = rows.filter((p) => !p.folder_id);
     else if (scope === "mine" && folder) {
       if (!db.prepare("SELECT 1 FROM folders WHERE id = ? AND owner_id = ?").get(folder, userId)) throw notFound();
@@ -270,7 +318,7 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
   r.get("/photos/:id/file", (req, res) => {
     const db = getDb();
     const p = visible(db, idParam(req, "id"), me(res));
-    sendPhoto(res, store, p, req.query.size === "thumb" ? "thumb" : "full", req.query.download === "1");
+    sendPhoto(res, store, p, req.query.size === "thumb" ? "thumb" : "full", req.query.download === "1", req.query.original === "1");
   });
   r.patch("/photos/:id", (req, res) => {
     const db = getDb();
@@ -294,7 +342,7 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     const b = parseBody(z.object({ ids: idsSchema }).strict(), req.body);
     const photos = b.ids.map((id) => owned(req, res, db, id));
     tx(db, () => { for (const p of photos) db.prepare("DELETE FROM photos WHERE id = ?").run(p.id); });
-    store.remove(photos.flatMap((p) => [p.stored_name, p.thumb_name]));
+    store.remove(photos.flatMap((p) => [p.stored_name, p.thumb_name, p.edited_name]));
     logSecurityEvent(db, "delete", ctx(req, res), { what: "photos", count: photos.length });
     res.json({ ok: true, deleted: photos.length });
   });

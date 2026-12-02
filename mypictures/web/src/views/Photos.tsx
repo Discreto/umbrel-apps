@@ -7,7 +7,7 @@ import { FolderInput, FolderPlus, ImagePlus, Images, Link2, Loader2, MoreHorizon
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FolderCard, FolderNameDialog, useFolders } from "@/components/folder-bits";
 import { ConfirmButton, EmptyState, FormPanel, Loading, PageHeader } from "@/components/kit/blocks";
-import { LinkDialog, MoveDialog, ShareDialog } from "@/components/photo-actions";
+import { FolderShareDialog, LinkDialog, MoveDialog, ShareDialog } from "@/components/photo-actions";
 import { Chip, PhotoGrid, Viewer } from "@/components/photo-bits";
 import { PhotoDetails } from "@/components/photo-details";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,7 @@ export default function Photos({ id }: { id: string }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [last, setLast] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  const [dialog, setDialog] = useState<"move" | "share" | "link" | "new" | "rename" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"move" | "share" | "link" | "new" | "rename" | "delete" | "folder-share" | "folder-link" | null>(null);
   const [upload, setUpload] = useState<{ done: number; total: number; failed: number; part: number } | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
@@ -105,6 +105,8 @@ export default function Photos({ id }: { id: string }) {
         {(view === "folders" || folder) && <Button variant="outline" onClick={() => setDialog("new")}><FolderPlus />{t("New folder")}</Button>}
         {folder && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label={t("Folder")}><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setDialog("folder-share")}><Users />{t("Share folder…")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setDialog("folder-link")}><Link2 />{t("Link to this folder…")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setDialog("rename")}><Pencil />{t("Rename folder")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setDialog("delete")} className="text-destructive"><Trash2 />{t("Delete folder")}</DropdownMenuItem>
           </DropdownMenuContent></DropdownMenu>}
@@ -132,7 +134,7 @@ export default function Photos({ id }: { id: string }) {
       title={folder ? t("This folder is empty") : t("No photos or videos yet")}
       action={<Button onClick={() => file.current?.click()}><ImagePlus />{t("Upload photos and videos")}</Button>}>
       {folder ? t("Upload into it, or select photos elsewhere and move them here.") : t("Add photos and videos from this device. The originals are kept as they are.")}</EmptyState>)
-      : <PhotoGrid photos={photos} src={(p) => fileUrl(p.id, p.hasThumb ? "thumb" : "full")} selected={selected} onToggle={onToggle} onOpen={setOpen} />}
+      : <PhotoGrid photos={photos} src={(p) => fileUrl(p.id, p.hasThumb ? "thumb" : "full", p.rev)} selected={selected} onToggle={onToggle} onOpen={setOpen} />}
 
     {selected.size > 0 && <div className="sticky bottom-3 z-20 mt-4 flex justify-center">
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border bg-popover p-1.5 shadow-lg">
@@ -148,11 +150,13 @@ export default function Photos({ id }: { id: string }) {
     {dialog === "move" && <MoveDialog ids={ids} current={folder?.id ?? null} onClose={() => setDialog(null)} onDone={() => setSelected(new Set())} />}
     {dialog === "share" && <ShareDialog ids={ids} onClose={() => setDialog(null)} />}
     {dialog === "link" && <LinkDialog ids={ids} onClose={() => setDialog(null)} />}
+    {dialog === "folder-share" && folder && <FolderShareDialog folder={folder} onClose={() => setDialog(null)} />}
+    {dialog === "folder-link" && folder && <LinkDialog folder={folder} onClose={() => setDialog(null)} />}
     {dialog === "new" && <FolderNameDialog parentId={parentForNew} onClose={() => setDialog(null)} onDone={(fid) => go(folderPath(fid))} />}
     {dialog === "delete" && folder && <FormPanel title={t("Delete this folder?")} description={t("What's in it moves up a level; no photo or video is deleted.")} onClose={() => setDialog(null)}
       footer={<><Button variant="ghost" onClick={() => setDialog(null)}>{t("Cancel")}</Button><Button variant="destructive" onClick={() => { setDialog(null); void deleteFolder(); }}><Trash2 />{t("Delete folder")}</Button></>}>{null}</FormPanel>}
     {dialog === "rename" && folder && <FolderNameDialog folder={folder} onClose={() => setDialog(null)} onDone={() => undefined} />}
-    {open !== null && <Viewer photos={photos} start={open} src={(p) => fileUrl(p.id, "full")} downloadHref={(p) => `${fileUrl(p.id, "full")}?download=1`} onClose={() => setOpen(null)}>
+    {open !== null && <Viewer photos={photos} start={open} src={(p) => fileUrl(p.id, "full", p.rev)} downloadHref={(p) => `${fileUrl(p.id, "full", p.rev)}&download=1`} onClose={() => setOpen(null)}>
       {(p) => <PhotoDetails key={p.id} photo={p} onChanged={load} onDeleted={() => { setOpen(null); photosChanged(); }} />}
     </Viewer>}
   </>;

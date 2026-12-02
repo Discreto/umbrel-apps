@@ -3,14 +3,14 @@ import { api, request } from "./api";
 
 export interface Photo {
   id: string; mine: boolean; owner: string; takenAt: number | null; uploadedAt: number; width: number | null; height: number | null;
-  caption: string; name: string; folderId: string | null; year: string; hasThumb: boolean; kind: "photo" | "video"; duration: number | null;
+  caption: string; name: string; folderId: string | null; year: string; hasThumb: boolean; edited: boolean; rev: string; edit: { rotate: 0 | 90 | 180 | 270; crop: { x: number; y: number; w: number; h: number } | null; origW?: number; origH?: number } | null; kind: "photo" | "video"; duration: number | null;
 }
 export interface YearCount { year: string; count: number }
-export interface Folder { id: string; parentId: string | null; name: string; count: number; subfolders: number; covers: string[] }
+export interface Folder { id: string; parentId: string | null; name: string; count: number; subfolders: number; covers: string[]; sharedWith?: number }
 export interface Person { id: string; name: string }
 export interface Link {
   id: string; title: string; password: boolean; allowDownload: boolean; expiresAt: number | null; createdAt: number;
-  revoked: boolean; expired: boolean; views: number; photos: string[]; count: number;
+  revoked: boolean; expired: boolean; views: number; photos: string[]; count: number; folder?: string | null;
 }
 
 /** The image types the app keeps (checked again on the server by their bytes). */
@@ -20,7 +20,8 @@ export const VIDEO_TYPES = new Set(["video/mp4", "video/quicktime", "video/webm"
 export const MAX_VIDEO = 2 * 1024 ** 3;
 /** "1:05", "12:30", "1:02:03". */
 export const clockOf = (s: number | null) => { if (!s) return ""; const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
-export const fileUrl = (id: string, size: "thumb" | "full" = "thumb") => `/api/photos/${encodeURIComponent(id)}/file${size === "thumb" ? "?size=thumb" : ""}`;
+/** The photo or its thumbnail; `rev` changes when it's edited, so the browser doesn't show an old cached copy. */
+export const fileUrl = (id: string, size: "thumb" | "full" = "thumb", rev = "") => `/api/photos/${encodeURIComponent(id)}/file?${size === "thumb" ? "size=thumb&" : ""}v=${encodeURIComponent(rev)}`;
 export const when = (p: Pick<Photo, "takenAt" | "uploadedAt">) => p.takenAt ?? p.uploadedAt;
 export const photosChanged = () => window.dispatchEvent(new Event("photos-changed"));
 

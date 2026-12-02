@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.5.0", date: "2026-12-02", title: "Crop, rotate and shared folders",
+    summary: "Straighten and frame your photos, and share whole folders.",
+    items: [
+      "Crop and rotate photos: drag the frame or its corners, pick a shape (1:1, 4:3, 3:2, 16:9), turn left or right. The original is kept, and Undo edits brings it back.",
+      "Share whole folders with people on the app: they see everything in the folder and its subfolders under Shared, including what you add later.",
+      "Links to a folder: anyone with the link sees what's in the folder now, not just the photos it had when the link was made.",
+    ],
+  },
+  {
     version: "0.4.0", date: "2026-12-02", title: "Zoom, details and dates",
     summary: "Look closer at your photos, see how they were taken, and fix their dates.",
     items: [

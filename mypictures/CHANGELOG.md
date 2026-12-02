@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (2026-12-02)
+
+- Crop and rotate photos: drag the frame or its corners, pick a shape (1:1, 4:3, 3:2, 16:9), turn left or right. The original is kept, and Undo edits brings it back.
+- Share whole folders with people on the app: they see everything in the folder and its subfolders under Shared, including what you add later.
+- Links to a folder: anyone with the link sees what's in the folder now, not just the photos it had when the link was made.
+
 ## 0.4.0 (2026-12-02)
 
 - Zoom into photos: mouse wheel or pinch, double-click or double-tap, drag to move around, and + / − buttons.

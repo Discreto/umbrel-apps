@@ -1,5 +1,5 @@
 /** Folder pieces: the card (cover of its latest items), the side-panel tree, the folder picker and the name dialog. */
-import { ChevronRight, Folder as FolderIcon, FolderInput, Images, Loader2 } from "lucide-react";
+import { ChevronRight, Folder as FolderIcon, FolderInput, Images, Loader2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ErrorText, Field, FormPanel } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -25,16 +25,17 @@ export function useFolders() {
 const countText = (f: Pick<Folder, "count" | "subfolders">) =>
   [f.subfolders ? plural(f.subfolders, "{n} folder", "{n} folders") : "", f.count || !f.subfolders ? plural(f.count, "{n} item", "{n} items") : ""].filter(Boolean).join(" · ");
 
-export function FolderCard({ f, onOpen }: { f: Pick<Folder, "name" | "count" | "subfolders" | "covers">; onOpen: () => void }) {
+export function FolderCard({ f, onOpen, note }: { f: Pick<Folder, "name" | "count" | "subfolders" | "covers" | "sharedWith">; onOpen: () => void; note?: string }) {
   const covers = f.covers.slice(0, 4);
   return <button type="button" onClick={onOpen} className="flex flex-col overflow-hidden rounded-xl bg-card text-left shadow-border-xs transition-shadow hover:shadow-md">
-    <div className={cn("grid aspect-[4/3] gap-0.5 bg-muted", covers.length > 1 && "grid-cols-2", covers.length > 2 && "grid-rows-2")}>
+    <div className={cn("relative grid aspect-[4/3] gap-0.5 bg-muted", covers.length > 1 && "grid-cols-2", covers.length > 2 && "grid-rows-2")}>
       {covers.length ? covers.map((c, i) => <img key={c} src={fileUrl(c)} alt="" loading="lazy" className={cn("size-full object-cover", covers.length === 3 && i === 0 && "row-span-2")} />)
         : <span className="flex items-center justify-center text-muted-foreground"><FolderIcon className="size-10" /></span>}
+      {!!f.sharedWith && <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white" title={t("Shared")}><Users className="size-3" />{f.sharedWith}</span>}
     </div>
     <div className="flex flex-col px-3 py-2.5">
       <span className="truncate text-sm font-medium" translate="no">{f.name}</span>
-      <span className="truncate text-xs text-muted-foreground">{countText(f)}</span>
+      <span className="truncate text-xs text-muted-foreground">{note ? `${note} · ` : ""}{countText(f)}</span>
     </div>
   </button>;
 }

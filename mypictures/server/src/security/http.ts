@@ -93,6 +93,7 @@ export function uploadKind(p: string): "photo" | "thumb" | "chunk" | null {
   if (parts.length === 4 && parts[0] === "" && parts[1] === "api" && parts[2] === "videos" && (parts[3] ?? "").length > 0) return "chunk";
   if (parts.length === 3 && parts[0] === "" && parts[1] === "api" && parts[2] === "photos") return "photo";
   if (parts.length === 5 && parts[0] === "" && parts[1] === "api" && parts[2] === "photos" && (parts[3] ?? "").length > 0 && parts[4] === "thumb") return "thumb";
+  if (parts.length === 5 && parts[0] === "" && parts[1] === "api" && parts[2] === "photos" && (parts[3] ?? "").length > 0 && parts[4] === "edited") return "photo";
   return null;
 }
 

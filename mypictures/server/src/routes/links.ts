@@ -19,10 +19,20 @@ import { hashPassword, verifyPassword } from "../security/passwords.js";
 import { rateLimit, RateLimiter } from "../security/ratelimit.js";
 import { idParam, parseBody } from "../validation.js";
 import { fileStore, sendPhoto, type PhotoRow } from "./photos.js";
+import { subtree } from "../access.js";
 
-interface LinkRow { id: string; token_hash: string; owner_id: string; title: string; password_hash: string | null; allow_download: number; expires_at: number | null; created_at: number; revoked_at: number | null; views: number }
+interface LinkRow { id: string; token_hash: string; owner_id: string; title: string; password_hash: string | null; allow_download: number; expires_at: number | null; created_at: number; revoked_at: number | null; views: number; folder_id: string | null }
 const ACCESS_MS = 12 * 60 * 60_000;
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
+
+/** What a link shows: its chosen photos, or everything in its folder (and below) right now. */
+function linkPhotos(db: DB, l: Pick<LinkRow, "id" | "folder_id">): PhotoRow[] {
+  if (l.folder_id) {
+    const ids = subtree(db, l.folder_id);
+    return db.prepare(`SELECT * FROM photos WHERE folder_id IN (${ids.map(() => "?").join(",")}) ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 5000`).all(...ids) as unknown as PhotoRow[];
+  }
+  return db.prepare("SELECT p.* FROM share_link_photos s JOIN photos p ON p.id = s.photo_id WHERE s.link_id = ? ORDER BY s.position").all(l.id) as unknown as PhotoRow[];
+}
 
 export function linksRouter(getDb: () => DB): Router {
   const r = Router();
@@ -31,13 +41,19 @@ export function linksRouter(getDb: () => DB): Router {
   r.post("/links", rateLimit("links-add", 100, 60 * 60_000), async (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({
-      ids: z.array(z.string().max(64)).min(1).max(500),
+      ids: z.array(z.string().max(64)).max(500).default([]),
+      folderId: z.string().max(64).optional(),
       title: z.string().trim().max(120).regex(/^[^<>\u0000-\u001f]*$/, "Use plain text.").default(""),
       expiresDays: z.number().int().min(0).max(3650).default(30),
       password: z.string().max(512).optional(),
       allowDownload: z.boolean().default(false),
     }).strict(), req.body);
-    const photos = b.ids.map((id) => {
+    // a folder link shows whatever is in the folder (and below) when it's opened
+    if (b.folderId) {
+      const f = db.prepare("SELECT owner_id FROM folders WHERE id = ?").get(b.folderId) as { owner_id: string } | undefined;
+      if (!f || f.owner_id !== me(res)) throw notFound();
+    } else if (!b.ids.length) throw new HttpError(400, "bad_request", "Choose photos or a folder to share.");
+    const photos = b.folderId ? [] : b.ids.map((id) => {
       const p = db.prepare("SELECT id, owner_id FROM photos WHERE id = ?").get(id) as { id: string; owner_id: string } | undefined;
       if (!p || p.owner_id !== me(res)) throw notFound();
       return p.id;
@@ -48,11 +64,11 @@ export function linksRouter(getDb: () => DB): Router {
     const token = randomToken(24);
     const id = newId(), now = Date.now();
     tx(db, () => {
-      db.prepare("INSERT INTO share_links (id, token_hash, owner_id, title, password_hash, allow_download, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(id, sha256(token), me(res), b.title, passwordHash, b.allowDownload ? 1 : 0, b.expiresDays ? now + b.expiresDays * 86400e3 : null, now);
+      db.prepare("INSERT INTO share_links (id, token_hash, owner_id, title, password_hash, allow_download, expires_at, created_at, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(id, sha256(token), me(res), b.title, passwordHash, b.allowDownload ? 1 : 0, b.expiresDays ? now + b.expiresDays * 86400e3 : null, now, b.folderId ?? null);
       photos.forEach((pid, n) => db.prepare("INSERT OR IGNORE INTO share_link_photos (link_id, photo_id, position) VALUES (?, ?, ?)").run(id, pid, n));
     });
-    logSecurityEvent(db, "link_created", ctx(req, res), { linkId: id, photos: photos.length, password: !!pw, expiresDays: b.expiresDays });
+    logSecurityEvent(db, "link_created", ctx(req, res), { linkId: id, photos: photos.length, folder: !!b.folderId, password: !!pw, expiresDays: b.expiresDays });
     res.status(201).json({ id, token });
   });
 
@@ -63,8 +79,8 @@ export function linksRouter(getDb: () => DB): Router {
       links: rows.map((l) => ({
         id: l.id, title: l.title, password: !!l.password_hash, allowDownload: !!l.allow_download, expiresAt: l.expires_at, createdAt: l.created_at,
         revoked: !!l.revoked_at, expired: !!l.expires_at && l.expires_at < Date.now(), views: l.views,
-        photos: (db.prepare("SELECT photo_id FROM share_link_photos WHERE link_id = ? ORDER BY position LIMIT 4").all(l.id) as { photo_id: string }[]).map((x) => x.photo_id),
-        count: (db.prepare("SELECT COUNT(*) AS n FROM share_link_photos WHERE link_id = ?").get(l.id) as { n: number }).n,
+        ...(() => { const ps = linkPhotos(db, l); return { photos: ps.slice(0, 4).map((x) => x.id), count: ps.length }; })(),
+        folder: l.folder_id ? (db.prepare("SELECT name FROM folders WHERE id = ?").get(l.folder_id) as { name: string } | undefined)?.name ?? null : null,
       })),
     });
   });
@@ -114,7 +130,7 @@ export function publicLinksRouter(getDb: () => DB, dataDir: string, settingsKey:
     const owner = (db.prepare("SELECT username FROM users WHERE id = ?").get(l.owner_id) as { username: string } | undefined)?.username ?? "";
     if (!unlocked(l, req.query.a)) { res.json({ title: l.title, owner, locked: true }); return; }
     if (!req.query.a) { db.prepare("UPDATE share_links SET views = views + 1 WHERE id = ?").run(l.id); logSecurityEvent(db, "link_opened", ctx(req, res), { linkId: l.id }); }
-    const photos = db.prepare("SELECT p.id, p.width, p.height, p.taken_at, p.uploaded_at, p.caption, p.kind, p.duration, p.thumb_name FROM share_link_photos s JOIN photos p ON p.id = s.photo_id WHERE s.link_id = ? ORDER BY s.position").all(l.id) as { id: string; width: number | null; height: number | null; taken_at: number | null; uploaded_at: number; caption: string; kind: string; duration: number | null; thumb_name: string | null }[];
+    const photos = linkPhotos(db, l);
     res.json({ title: l.title, owner, locked: false, allowDownload: !!l.allow_download, expiresAt: l.expires_at,
       photos: photos.map((p) => ({ id: p.id, width: p.width, height: p.height, takenAt: p.taken_at ?? p.uploaded_at, caption: p.caption, kind: p.kind === "video" ? "video" : "photo", duration: p.duration, hasThumb: !!p.thumb_name })) });
   });
@@ -139,7 +155,9 @@ export function publicLinksRouter(getDb: () => DB, dataDir: string, settingsKey:
     const db = getDb();
     const l = live(db, String(req.params.token));
     if (!unlocked(l, req.query.a)) throw notFound();
-    const p = db.prepare("SELECT p.* FROM share_link_photos s JOIN photos p ON p.id = s.photo_id WHERE s.link_id = ? AND p.id = ?").get(l.id, idParam(req, "photoId")) as PhotoRow | undefined;
+    const photoId = idParam(req, "photoId");
+    const p = l.folder_id ? linkPhotos(db, l).find((x) => x.id === photoId)
+      : db.prepare("SELECT p.* FROM share_link_photos s JOIN photos p ON p.id = s.photo_id WHERE s.link_id = ? AND p.id = ?").get(l.id, photoId) as PhotoRow | undefined;
     if (!p) throw notFound();
     const download = req.query.download === "1";
     if (download && !l.allow_download) throw notFound();

@@ -1,10 +1,11 @@
 /** The side of the viewer: date, caption, folder, who it is shared with; editable when the photo is yours. */
-import { CalendarDays, ChevronDown, Folder as FolderIcon, FolderInput, Info, Pencil, Trash2, Users } from "lucide-react";
+import { CalendarDays, ChevronDown, Crop, Folder as FolderIcon, FolderInput, Info, Pencil, Trash2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ConfirmButton } from "@/components/kit/blocks";
 import { photoDate } from "@/components/photo-bits";
 import { useFolders } from "@/components/folder-bits";
 import { MoveDialog } from "@/components/photo-actions";
+import { PhotoEditor } from "@/components/photo-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -56,6 +57,7 @@ export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; on
   const { go } = useNav();
   const [caption, setCaption] = useState(photo.caption);
   const [moving, setMoving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const folders = useFolders();
   const path = folders && photo.folderId ? pathOf(folders.folders, photo.folderId) : [];
   const [sharedWith, setSharedWith] = useState<{ id: string; username: string }[]>([]);
@@ -102,6 +104,13 @@ export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; on
         <Button size="sm" variant="secondary" onClick={() => setMoving(true)}><FolderInput />{t("Move")}</Button>
       </div>
       {moving && <MoveDialog ids={[photo.id]} current={photo.folderId} onClose={() => setMoving(false)} onDone={onChanged} />}
+    </div>}
+
+    {photo.mine && photo.kind !== "video" && <div className="flex items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-col"><span className="text-sm font-medium">{t("Crop and rotate")}</span>
+        {photo.edited && <span className="text-xs text-muted-foreground">{t("Edited: the original is kept")}</span>}</div>
+      <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Crop />{t("Edit")}</Button>
+      {editing && <PhotoEditor photo={photo} onClose={() => setEditing(false)} onSaved={onChanged} />}
     </div>}
 
     <FileDetails photo={photo} />

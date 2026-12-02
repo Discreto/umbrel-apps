@@ -10,6 +10,7 @@ import { newId } from "../security/crypto.js";
 import { ctx, HttpError, notFound } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { idParam, parseBody } from "../validation.js";
+import { subtree } from "../access.js";
 
 const MAX_FOLDERS = 2000, MAX_DEPTH = 6;
 const nameSchema = z.string().trim().min(1, "Give the folder a name.").max(80).regex(/^[^<>\u0000-\u001f/\\]+$/, "Folder names can't hold / \\ < or >.");
@@ -47,9 +48,44 @@ export function foldersRouter(getDb: () => DB): Router {
     };
     const loose = (db.prepare("SELECT COUNT(*) AS n FROM photos WHERE owner_id = ? AND folder_id IS NULL").get(me(res)) as { n: number }).n;
     res.json({
-      folders: rows.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, subfolders: rows.filter((x) => x.parent_id === f.id).length, covers: covers(f.id) })),
+      folders: rows.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, subfolders: rows.filter((x) => x.parent_id === f.id).length, covers: covers(f.id),
+        sharedWith: (db.prepare("SELECT COUNT(*) AS n FROM folder_access WHERE folder_id = ?").get(f.id) as { n: number }).n })),
       notInFolder: loose,
     });
+  });
+
+  // ---- sharing whole folders (live: what's added later is shared too; view-only)
+  r.get("/folders/:id/sharing", (req, res) => {
+    const db = getDb();
+    const f = mine(db, req, res, idParam(req, "id"));
+    res.json({ people: (db.prepare("SELECT u.id, u.username FROM folder_access a JOIN users u ON u.id = a.user_id WHERE a.folder_id = ? ORDER BY u.username").all(f.id) as { id: string; username: string }[]).map((u) => ({ id: u.id, name: u.username })) });
+  });
+  r.post("/folders/:id/share", (req, res) => {
+    const db = getDb();
+    const f = mine(db, req, res, idParam(req, "id"));
+    const b = parseBody(z.object({ people: z.array(z.string().max(64)).min(1).max(50), share: z.boolean() }).strict(), req.body);
+    const people = b.people.map((pid) => { const u = db.prepare("SELECT id FROM users WHERE id = ?").get(pid) as { id: string } | undefined; if (!u || u.id === me(res)) throw notFound(); return u.id; });
+    tx(db, () => {
+      for (const u of people) {
+        if (b.share) db.prepare("INSERT OR IGNORE INTO folder_access (folder_id, user_id, shared_at) VALUES (?, ?, ?)").run(f.id, u, Date.now());
+        else db.prepare("DELETE FROM folder_access WHERE folder_id = ? AND user_id = ?").run(f.id, u);
+      }
+    });
+    logSecurityEvent(db, "photos_shared", ctx(req, res), { folderId: f.id, people: people.length, share: b.share });
+    res.json({ ok: true });
+  });
+  /** Folders other people shared with you (the shared ones themselves, not each folder below them). */
+  r.get("/shared-folders", (_req, res) => {
+    const db = getDb();
+    const rows = db.prepare(`SELECT f.*, u.username AS owner FROM folder_access a JOIN folders f ON f.id = a.folder_id JOIN users u ON u.id = f.owner_id
+      WHERE a.user_id = ? ORDER BY f.name COLLATE NOCASE`).all(me(res)) as unknown as (FolderRow & { owner: string })[];
+    res.json({ folders: rows.map((f) => {
+      const ids = subtree(db, f.id);
+      const q = `folder_id IN (${ids.map(() => "?").join(",")})`;
+      return { id: f.id, name: f.name, owner: f.owner,
+        count: (db.prepare(`SELECT COUNT(*) AS n FROM photos WHERE ${q}`).get(...ids) as { n: number }).n,
+        covers: (db.prepare(`SELECT id FROM photos WHERE ${q} ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 4`).all(...ids) as { id: string }[]).map((x) => x.id) };
+    }) });
   });
 
   r.post("/folders", (req, res) => {

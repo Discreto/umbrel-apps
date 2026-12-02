@@ -145,6 +145,22 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
     sql: `UPDATE settings SET value = 'https://mygallery.' || substr(value, length('https://mypictures.') + 1)
           WHERE key = 'public_address' AND encrypted = 0 AND value LIKE 'https://mypictures.%';`,
   },
+  {
+    // 0.5.0: crop/rotate (an edited copy next to the untouched original) and sharing whole folders
+    version: 5,
+    sql: `
+      ALTER TABLE photos ADD COLUMN edited_name TEXT;
+      ALTER TABLE photos ADD COLUMN edit_json TEXT NOT NULL DEFAULT '';
+      CREATE TABLE folder_access (
+        folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        shared_at INTEGER NOT NULL,
+        PRIMARY KEY (folder_id, user_id)
+      );
+      CREATE INDEX folder_access_user ON folder_access(user_id);
+      ALTER TABLE share_links ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE CASCADE;
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {
