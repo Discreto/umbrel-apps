@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.11.0"
+version: "2.11.1"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,7 +23,7 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  Mark cinema films as watched or add them to your watch list; watched films leave the cinema list. Poster rows line up. Forms line up in every app, and the delete-everything label no longer wraps.
+  A lost connection now says so plainly instead of Failed to fetch, and short connection drops no longer stop things.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
