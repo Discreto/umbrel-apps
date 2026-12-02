@@ -5,7 +5,7 @@ storage:
 category: ai
 name: CV Matcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
-version: "1.15.2"
+version: "1.15.3"
 tagline: Check how well your CV meets a job's requirements, and improve it
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -29,7 +29,7 @@ description: >-
 
   AI scores and tips are suggestions. They can be wrong: check them yourself.
 releaseNotes: >-
-  Assessments, CV tips and interview preparation keep updating through short connection drops. A lost connection now says so plainly instead of Failed to fetch, and short connection drops no longer stop things.
+  View CV works on phones: the PDF is drawn page by page in the app instead of relying on the browser's PDF viewer.
 
 developer: CV Matcher
 website: https://github.com/Discreto/umbrel-apps
