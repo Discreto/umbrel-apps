@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.0 (2026-12-02)
+
+- Home is simpler: your CVs with View CV, the file, rename and delete, and adding a CV in the same place (no separate Manage CVs tab). The top 10 matches and the best-match details are gone from Home.
+
 ## 1.13.0 (2026-12-01)
 
 - Feed runs in the background with progress, stop (AbortSignal through the AI clients), hourly scoring batches.

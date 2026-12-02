@@ -257,4 +257,9 @@ export const PT: Record<string, string> = {
   "Spanish CV": "CV em espanhol",
   "AI calls today": "Chamadas de IA hoje",
   "{n} used today": "{n} usadas hoje",
+  "Your CVs and the jobs you selected. Upload each CV once: the job feed and every selected job check all of them.": "Os seus CV e as ofertas que selecionou. Carregue cada CV uma vez: o feed de ofertas e cada oferta selecionada verificam todos.",
+  "Uploaded {x}": "Carregado a {x}",
+  "A simpler Home": "Um Início mais simples",
+  "Just your CVs and your selected jobs.": "Só os seus CV e as ofertas selecionadas.",
+  "Home is simpler: your CVs with View CV, the file, rename and delete, and adding a CV in the same place (no separate Manage CVs tab). The top 10 matches and the best-match details are gone from Home.": "O Início está mais simples: os seus CV com Ver CV, o ficheiro, mudar o nome e eliminar, e adicionar um CV no mesmo sítio (sem o separador Gerir CV). Os 10 melhores resultados e os detalhes do melhor resultado saíram do Início.",
 };

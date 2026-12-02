@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.14.0", date: "2026-12-02", title: "A simpler Home",
+    summary: "Just your CVs and your selected jobs.",
+    items: [
+      "Home is simpler: your CVs with View CV, the file, rename and delete, and adding a CV in the same place (no separate Manage CVs tab). The top 10 matches and the best-match details are gone from Home.",
+    ],
+  },
+  {
     version: "1.13.0", date: "2026-12-01", title: "Job feed you can follow and stop, and one Home",
     summary: "The job feed shows its progress and every match as it's found, can be stopped, and CVs and selected jobs share one Home screen.",
     items: [
