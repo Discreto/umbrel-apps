@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyFlights
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
-version: "0.1.0"
+version: "0.2.0"
 tagline: Your flights, with delays and gate changes on your phone
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -23,7 +23,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  First version: flights by number, from bookings or by hand, automatic checks and ntfy notifications.
+  The route is drawn on a real OpenStreetMap map, fetched and cached by your Umbrel.
 
 developer: MyFlights
 website: https://github.com/Discreto/umbrel-apps
