@@ -64,6 +64,7 @@ for (const item of ["src/components/kit/ai-countdown.tsx"]) {
 
 // The shared sign-in of the Express apps (people, roles, account requests, owner reset): CV Matcher is the
 // source. Each app keeps its own security/log.ts event list, db.ts migrations and app.ts wiring.
+// Its Portuguese texts are in the kit's dictionary (app/web/src/lib/i18n.tsx), so every app has them.
 const SIGNIN_SOURCE = "cvmatcher";
 const SIGNIN_TARGETS = ["myparcels", "myflights", "mycollections", "launcher", "mypictures"];
 const SIGNIN = ["server/src/security/auth.ts", "tests/people.test.ts", "web/src/lib/auth.tsx", "web/src/components/people.tsx"];
