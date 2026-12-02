@@ -4,7 +4,7 @@ import { findFlights, fromBarcode } from "../server/src/flights/extract.js";
 import { blockedAddress, checkNtfyServer } from "../server/src/flights/notify.js";
 import { nextCheck, refreshDue } from "../server/src/flights/refresh.js";
 import type { FlightRow } from "../server/src/flights/store.js";
-import { Client, fakeFlights, fakeNotify, flightCalls, flightState, notes, resetFakes, setUp, startApp, type TestApp } from "./helpers.js";
+import { addPerson, Client, fakeFlights, fakeNotify, flightCalls, flightState, notes, resetFakes, setUp, startApp, type TestApp } from "./helpers.js";
 
 /** A made-up key, built at run time so no key-like text is committed. */
 const KEY = "t".repeat(22) + "TEST";
@@ -219,5 +219,35 @@ describe("unauthenticated", () => {
     const anon = new Client(app.base);
     expect((await anon.post("/api/flights/extract", { text: "KL1693" })).status).toBe(401);
     expect((await anon.get("/api/settings/flights")).status).toBe(401);
+  });
+});
+
+describe("each person their own flights", () => {
+  it("someone else's flights are invisible and untouchable (404); export and delete-all are yours only", async () => {
+    const admin = await ready();
+    const { client: other } = await addPerson(app, admin);
+    const id = (await admin.post("/api/flights", { number: "KL1693", date: "2030-06-01" })).data.flight.id as string;
+    expect((await other.get("/api/flights")).data.flights).toEqual([]);
+    expect((await other.get(`/api/flights/${id}`)).status).toBe(404);
+    expect((await other.req("PATCH", `/api/flights/${id}`, { json: { seat: "1A" } })).status).toBe(404);
+    expect((await other.post(`/api/flights/${id}/refresh`)).status).toBe(404);
+    expect((await other.del(`/api/flights/${id}`)).status).toBe(404);
+    expect((await other.post("/api/data/delete-all", { confirm: "DELETE" })).status).toBe(200);
+    expect((await admin.get("/api/flights")).data.flights).toHaveLength(1);
+    expect(JSON.stringify((await other.get("/api/export/all")).data)).not.toContain("KL1693");
+  });
+
+  it("notifications are per person and go to the flight's owner; the RapidAPI key is the admin's to set", async () => {
+    const admin = await ready();
+    const { client: other } = await addPerson(app, admin);
+    expect((await other.get("/api/settings/flights")).data).toMatchObject({ keySet: true, ntfyTopic: "" });
+    expect((await other.put("/api/settings/flights", { ...SETTINGS, ntfyTopic: "brunos-flights" })).status).toBe(200);
+    expect((await admin.get("/api/settings/flights")).data.ntfyTopic).toBe("my-flights_42");
+    expect((await other.put("/api/settings/flights", { ...SETTINGS, key: KEY })).status).toBe(403);
+    expect((await other.put("/api/settings/flights", { ...SETTINGS, autoCheck: false })).status).toBe(403);
+    const id = (await other.post("/api/flights", { number: "KL1693", date: "2030-06-01" })).data.flight.id as string;
+    flightState.depRevised = "2030-06-01 08:50Z";
+    await other.post(`/api/flights/${id}/refresh`);
+    expect(notes.map((n) => n.url)).toEqual(["https://127.0.0.1/brunos-flights"]);
   });
 });

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
-import { authRouter, loadSession, requireSession } from "./security/auth.js";
+import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { collectionsRouter } from "./routes/collections.js";
@@ -43,7 +43,9 @@ export function createApp(opts: AppOptions): Express {
     res.json({ ok: true });
   });
 
-  app.use("/api/auth", authRouter(getDb));
+  const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts) };
+  app.use("/api/auth", authRouter(getDb, people));
+  app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", collectionsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiFetch));
   app.use("/api", settingsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiFetch));
   app.use("/api", () => {
@@ -61,4 +63,13 @@ export function createApp(opts: AppOptions): Express {
 
   app.use(errorHandler);
   return app;
+}
+
+/** What goes with a person when an admin removes them: their rows go by ON DELETE CASCADE. */
+function onDeleteUser(opts: AppOptions): AuthOptions["onDeleteUser"] {
+  // their collections, items and photo rows go by ON DELETE CASCADE; the photo files once that is committed
+  return (db, userId) => {
+    const names = (db.prepare("SELECT p.stored_name FROM photos p JOIN items i ON i.id = p.item_id JOIN collections c ON c.id = i.collection_id WHERE c.owner_id = ?").all(userId) as { stored_name: string }[]).map((x) => x.stored_name);
+    return () => { for (const n of names) if (/^[0-9a-f]{32}\.bin$/.test(n)) { try { fs.unlinkSync(path.join(opts.dataDir, "photos", n)); } catch { /* already gone */ } } };
+  };
 }

@@ -3,7 +3,7 @@ import { cleanNumber, cleanPostcode, guessCarrier } from "../server/src/track/ca
 import { parseTrackInfo } from "../server/src/track/seventeen.js";
 import { refreshParcels } from "../server/src/track/refresh.js";
 import { defaultTrackerFactory } from "../server/src/settings.js";
-import { BASES, setUp, startApp, type Client, type TestApp } from "./helpers.js";
+import { addPerson, BASES, setUp, startApp, type Client, type TestApp } from "./helpers.js";
 
 const iso = (d: Date) => d.toISOString();
 const hoursAgo = (h: number) => iso(new Date(Date.now() - h * 3600e3));
@@ -148,5 +148,52 @@ describe("packages", () => {
     expect(ex.text).toContain("Socks");
     expect((await client.post("/api/data/delete-all", { confirm: "DELETE" })).status).toBe(200);
     expect((await client.get("/api/parcels")).data.counts).toEqual({ active: 0, archived: 0 });
+  });
+});
+
+describe("each person their own packages", () => {
+  let app: TestApp;
+  beforeEach(async () => { app = await startApp(); });
+  afterEach(async () => { await app.close(); });
+
+  it("someone else's packages are invisible and untouchable (404); export and delete-all are yours only", async () => {
+    const { client: admin } = await setUp(app);
+    const { client: other } = await addPerson(app, admin);
+    const id = (await admin.post("/api/parcels", { number: "3SABCD1234567", name: "Shoes" })).data.parcel.id as string;
+    expect((await other.get("/api/parcels")).data.parcels).toEqual([]);
+    expect((await other.get("/api/parcels")).data.counts).toEqual({ active: 0, archived: 0 });
+    for (const [m, url, body] of [["GET", `/api/parcels/${id}`], ["PATCH", `/api/parcels/${id}`, { name: "Mine now", shop: "", postcode: "" }], ["DELETE", `/api/parcels/${id}`],
+      ["POST", `/api/parcels/${id}/check`], ["POST", `/api/parcels/${id}/received`], ["POST", `/api/parcels/${id}/restore`]] as const)
+      expect((await other.req(m, url, m === "GET" ? {} : { json: body ?? {} })).status, `${m} ${url}`).toBe(404);
+    expect((await other.post("/api/data/delete-all", { confirm: "DELETE" })).status).toBe(200);
+    expect((await admin.get("/api/parcels")).data.parcels).toHaveLength(1);
+    expect(JSON.stringify((await other.get("/api/export/all")).data)).not.toContain("3SABCD1234567");
+  });
+
+  it("two people can follow the same number; the service stops only when nobody follows it any more", async () => {
+    const { client: admin } = await setUp(app);
+    const { client: other } = await addPerson(app, admin);
+    const a = (await admin.post("/api/parcels", { number: "3SABCD1234567", name: "Shoes" })).data.parcel.id as string;
+    const b = (await other.post("/api/parcels", { number: "3SABCD1234567", name: "Same box" })).data.parcel.id as string;
+    expect((await other.post(`/api/parcels/${b}/received`)).status).toBe(200);
+    expect(app.track.stopped.has("3SABCD1234567")).toBe(false);
+    expect((await admin.del(`/api/parcels/${a}`)).status).toBe(200);
+    expect(app.track.stopped.has("3SABCD1234567")).toBe(true);
+  });
+
+  it("phone notifications are per person; the tracking service is the admin's to set", async () => {
+    const { client: admin } = await setUp(app);
+    const { client: other } = await addPerson(app, admin);
+    expect((await admin.put("/api/settings/notifications", { ntfyServer: "https://127.0.0.1", ntfyTopic: "admins-topic", lang: "en" })).status).toBe(200);
+    expect((await other.get("/api/settings/notifications")).data.ntfyTopic).toBe("");
+    expect((await other.put("/api/settings/notifications", { ntfyServer: "https://127.0.0.1", ntfyTopic: "brunos-topic", lang: "pt" })).status).toBe(200);
+    expect((await admin.get("/api/settings/notifications")).data.ntfyTopic).toBe("admins-topic");
+    // a change on bruno's package goes to bruno's topic only
+    app.track.tracking.set("3SABCD1234567", { status: "InTransit", events: [{ time: new Date().toISOString(), text: "Sorted" }] });
+    await other.post("/api/parcels", { number: "3SABCD1234567", name: "Shoes" });
+    expect(app.notes.map((n) => n.url)).toEqual(["https://127.0.0.1/brunos-topic"]);
+    for (const [m, url, body] of [["PUT", "/api/settings/provider", { provider: "pkge" }], ["PUT", "/api/settings/keys/pkge", { key: "abcdefghijklmnop1234" }],
+      ["DELETE", "/api/settings/keys/17track"], ["PUT", "/api/settings/checking", { checkEveryHours: 6, autoCheck: true }], ["PUT", "/api/settings/public-address", { url: "", redirect: false }]] as const)
+      expect((await other.req(m, url, { json: body ?? {} })).status, `${m} ${url}`).toBe(403);
   });
 });

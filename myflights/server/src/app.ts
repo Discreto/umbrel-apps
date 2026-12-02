@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
-import { authRouter, loadSession, requireSession } from "./security/auth.js";
+import { PERSONAL_KEYS } from "./settings.js";
+import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { flightsRouter } from "./routes/flights.js";
@@ -48,7 +49,9 @@ export function createApp(opts: AppOptions): Express {
     res.json({ ok: true });
   });
 
-  app.use("/api/auth", authRouter(getDb));
+  const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts) };
+  app.use("/api/auth", authRouter(getDb, people));
+  app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", flightsRouter(getDb, opts.settingsKey, opts.flightFetch, opts.notifyFetch));
   app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.notifyFetch));
   app.use("/api", tilesRouter(opts.dataDir, opts.tileFetch));
@@ -67,4 +70,10 @@ export function createApp(opts: AppOptions): Express {
 
   app.use(errorHandler);
   return app;
+}
+
+/** What goes with a person when an admin removes them: their rows go by ON DELETE CASCADE. */
+function onDeleteUser(_opts: AppOptions): AuthOptions["onDeleteUser"] {
+  // their notification settings live in settings as "<key>:<user id>"
+  return (db, userId) => { for (const n of PERSONAL_KEYS) db.prepare("DELETE FROM settings WHERE key = ?").run(`${n}:${userId}`); };
 }

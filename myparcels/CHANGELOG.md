@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 (2026-12-02)
+
+- Several people can use the app: on the sign-in page anyone can ask for an account, and an admin approves or turns it down in Settings → People. Admins can also switch requests off.
+- Admins and regular users: the first account is the admin. Admins add people, make others admin, turn accounts off or on, set new passwords and look after the settings that are the same for everyone.
+- Each person has their own packages and sees only those. What was already in the app now belongs to the first account.
+- Lost your password and your recovery codes? The Umbrel's owner can still get in: the app gives a folder name to create in its data folder with Umbrel's Files app, then you choose a new password.
+- The tracking service, its key and how often packages are checked are for admins; notifications are set per person and go to whoever follows the package.
+
 ## 0.7.3 (2026-12-02)
 
 - A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.

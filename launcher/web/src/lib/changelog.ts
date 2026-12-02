@@ -3,6 +3,17 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.5.0", date: "2026-12-02", title: "People and admins",
+    summary: "Several people, each with their own data, approved by an admin.",
+    items: [
+      "Several people can use the app: on the sign-in page anyone can ask for an account, and an admin approves or turns it down in Settings → People. Admins can also switch requests off.",
+      "Admins and regular users: the first account is the admin. Admins add people, make others admin, turn accounts off or on, set new passwords and look after the settings that are the same for everyone.",
+      "Each person has their own links and sees only those. What was already in the app now belongs to the first account.",
+      "Lost your password and your recovery codes? The Umbrel's owner can still get in: the app gives a folder name to create in its data folder with Umbrel's Files app, then you choose a new password.",
+      "Adding installed Umbrel apps automatically is set per person.",
+    ],
+  },
+  {
     version: "0.4.4", date: "2026-12-02", title: "Steadier through connection drops",
     summary: "Short connection drops no longer stop things.",
     items: [

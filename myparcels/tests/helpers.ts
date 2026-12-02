@@ -124,6 +124,7 @@ export async function startApp(opts: { withKey?: boolean; carrierLogo?: (domain:
   const app = createApp({
     notifyFetch: async (url, init) => { notes.push({ url, headers: init.headers, body: init.body }); return { status: 200 }; },
     db,
+    dataDir,
     settingsKey,
     tracker,
     trackBases: BASES,
@@ -210,3 +211,14 @@ export async function setUp(app: TestApp): Promise<{ client: Client; recoveryCod
 
 
 /** Fake AI answer that quotes the example CV honestly for every criterion. */
+
+export const OTHER_PASSWORD = "copper lantern meadow sixteen";
+/** The admin adds a second person (a regular user), who signs in on their own client. */
+export async function addPerson(app: TestApp, admin: Client, username = "bruno"): Promise<{ client: Client; id: string }> {
+  const r = await admin.post("/api/admin/users", { username, password: OTHER_PASSWORD });
+  if (r.status !== 201) throw new Error("adding a person failed: " + JSON.stringify(r.data));
+  const client = new Client(app.base);
+  const login = await client.post("/api/auth/login", { username, password: OTHER_PASSWORD });
+  if (login.status !== 200) throw new Error("their sign-in failed: " + JSON.stringify(login.data));
+  return { client, id: r.data.user.id as string };
+}

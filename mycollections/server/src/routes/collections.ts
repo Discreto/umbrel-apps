@@ -8,7 +8,7 @@ import crypto from "node:crypto";
 import { describeTiming, recordAiRun } from "../ai/timing.js";
 import fs from "node:fs";
 import path from "node:path";
-import { Router, type Request } from "express";
+import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
 import { cleanReport, describeItem, MAX_AI_PHOTOS, type AiFetch } from "../ai.js";
@@ -121,8 +121,16 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   const photoLimit = rateLimit("photo-upload", 200, 60 * 60_000);
   const aiLimit = rateLimit("ai-describe", 30, 60 * 60_000);
 
-  const getCollection = (db: DB, id: string) => { const c = db.prepare("SELECT * FROM collections WHERE id = ?").get(id) as CollectionRow | undefined; if (!c) throw notFound(); return c; };
-  const getItem = (db: DB, id: string) => { const i = db.prepare("SELECT * FROM items WHERE id = ?").get(id) as ItemRow | undefined; if (!i) throw notFound(); return i; };
+  /** Everyone has their own collections (and so items and photos): every query is scoped to the signed-in person;
+   *  someone else's is 404 [A01-2]. */
+  const me = (res: Response) => res.locals.userId as string;
+  const getCollection = (db: DB, res: Response, id: string) => { const c = db.prepare("SELECT * FROM collections WHERE id = ? AND owner_id = ?").get(id, me(res)) as CollectionRow | undefined; if (!c) throw notFound(); return c; };
+  const getItem = (db: DB, res: Response, id: string) => { const i = db.prepare("SELECT i.* FROM items i JOIN collections c ON c.id = i.collection_id WHERE i.id = ? AND c.owner_id = ?").get(id, me(res)) as ItemRow | undefined; if (!i) throw notFound(); return i; };
+  const getPhoto = (db: DB, res: Response, id: string) => {
+    const p = db.prepare("SELECT p.* FROM photos p JOIN items i ON i.id = p.item_id JOIN collections c ON c.id = i.collection_id WHERE p.id = ? AND c.owner_id = ?").get(id, me(res)) as PhotoRow | undefined;
+    if (!p) throw notFound();
+    return p;
+  };
   const photosOf = (db: DB, itemId: string) => (db.prepare("SELECT id FROM photos WHERE item_id = ? ORDER BY position, created_at").all(itemId) as { id: string }[]).map((p) => p.id);
   const many = (db: DB, rows: ItemRow[]) => {
     const q = db.prepare("SELECT id FROM photos WHERE item_id = ? ORDER BY position, created_at");
@@ -135,23 +143,23 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const rows = db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM items i WHERE i.collection_id = c.id AND i.wishlist = 0) AS owned,
         (SELECT COUNT(*) FROM items i WHERE i.collection_id = c.id AND i.wishlist = 1) AS wished,
         (SELECT COALESCE(SUM(price_cents), 0) FROM items i WHERE i.collection_id = c.id AND i.wishlist = 0) AS spent
-      FROM collections c ORDER BY c.position, c.created_at`).all() as unknown as (CollectionRow & { owned: number; wished: number; spent: number })[];
+      FROM collections c WHERE c.owner_id = ? ORDER BY c.position, c.created_at`).all(me(res)) as unknown as (CollectionRow & { owned: number; wished: number; spent: number })[];
     const covers = db.prepare(`SELECT p.id FROM photos p JOIN items i ON i.id = p.item_id WHERE i.collection_id = ? AND i.wishlist = 0 AND p.position = 0 ORDER BY i.created_at DESC LIMIT 3`);
     res.json({ collections: rows.map((c) => ({ id: c.id, name: c.name, description: c.description, owned: c.owned, wished: c.wished, spentCents: c.spent, covers: (covers.all(c.id) as { id: string }[]).map((x) => x.id) })) });
   });
   r.post("/collections", (req, res) => {
     const db = getDb();
     const b = parseBody(collectionInput, req.body);
-    if ((db.prepare("SELECT COUNT(*) AS n FROM collections").get() as { n: number }).n >= 200) throw new HttpError(409, "too_many", "That's a lot of collections already (200).");
+    if ((db.prepare("SELECT COUNT(*) AS n FROM collections WHERE owner_id = ?").get(me(res)) as { n: number }).n >= 200) throw new HttpError(409, "too_many", "That's a lot of collections already (200).");
     const id = newId(), now = Date.now();
-    const pos = (db.prepare("SELECT COALESCE(MAX(position), -1) + 1 AS p FROM collections").get() as { p: number }).p;
-    db.prepare("INSERT INTO collections (id, name, description, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, b.name, b.description, pos, now, now);
+    const pos = (db.prepare("SELECT COALESCE(MAX(position), -1) + 1 AS p FROM collections WHERE owner_id = ?").get(me(res)) as { p: number }).p;
+    db.prepare("INSERT INTO collections (id, owner_id, name, description, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, me(res), b.name, b.description, pos, now, now);
     logSecurityEvent(db, "collection_added", ctx(req, res), { collectionId: id });
     res.status(201).json({ id });
   });
   r.patch("/collections/:id", (req, res) => {
     const db = getDb();
-    const c = getCollection(db, idParam(req, "id"));
+    const c = getCollection(db, res, idParam(req, "id"));
     const b = parseBody(collectionInput.partial().extend({ columns: z.array(z.string().max(12)).max(30).optional() }).strict(), req.body);
     let columns = c.columns;
     if (b.columns) {
@@ -161,14 +169,14 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
       columns = JSON.stringify([...new Set(b.columns)]);
     }
     db.prepare("UPDATE collections SET name = ?, description = ?, columns = ?, updated_at = ? WHERE id = ?").run(b.name ?? c.name, b.description ?? c.description, columns, Date.now(), c.id);
-    res.json({ collection: collectionView(getCollection(db, c.id)) });
+    res.json({ collection: collectionView(getCollection(db, res, c.id)) });
   });
 
   // ---- a collection's own fields (e.g. "Country", "Year"): shown in the item form, and as table columns if chosen
   const fieldName = plain(40).pipe(z.string().min(1, "Give the field a name."));
   r.post("/collections/:id/fields", (req, res) => {
     const db = getDb();
-    const c = getCollection(db, idParam(req, "id"));
+    const c = getCollection(db, res, idParam(req, "id"));
     const b = parseBody(z.object({ name: fieldName }).strict(), req.body);
     const fields = fieldsOf(c);
     if (fields.length >= MAX_FIELDS) throw new HttpError(409, "too_many", `A collection has at most ${MAX_FIELDS} fields of its own.`);
@@ -177,24 +185,24 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     db.prepare("UPDATE collections SET fields = ?, columns = ?, updated_at = ? WHERE id = ?")
       .run(JSON.stringify([...fields, { id, name: b.name }]), JSON.stringify([...columnsOf(c), `f:${id}`]), Date.now(), c.id);
     logSecurityEvent(db, "collection_field_added", ctx(req, res), { collectionId: c.id, fieldId: id });
-    res.status(201).json({ collection: collectionView(getCollection(db, c.id)) });
+    res.status(201).json({ collection: collectionView(getCollection(db, res, c.id)) });
   });
   const fieldParam = (req: Request) => { const f = String(req.params.fieldId ?? ""); if (!FIELD_ID.test(f)) throw notFound(); return f; };
   r.patch("/collections/:id/fields/:fieldId", (req, res) => {
     const db = getDb();
-    const c = getCollection(db, idParam(req, "id"));
+    const c = getCollection(db, res, idParam(req, "id"));
     const fid = fieldParam(req);
     const b = parseBody(z.object({ name: fieldName }).strict(), req.body);
     const fields = fieldsOf(c);
     if (!fields.some((f) => f.id === fid)) throw notFound();
     if (fields.some((f) => f.id !== fid && f.name.toLowerCase() === b.name.toLowerCase())) throw badRequest("This collection already has a field with that name.");
     db.prepare("UPDATE collections SET fields = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(fields.map((f) => (f.id === fid ? { id: f.id, name: b.name } : f))), Date.now(), c.id);
-    res.json({ collection: collectionView(getCollection(db, c.id)) });
+    res.json({ collection: collectionView(getCollection(db, res, c.id)) });
   });
   /** Removing a field removes its values from every item of the collection too. */
   r.delete("/collections/:id/fields/:fieldId", (req, res) => {
     const db = getDb();
-    const c = getCollection(db, idParam(req, "id"));
+    const c = getCollection(db, res, idParam(req, "id"));
     const fid = fieldParam(req);
     if (!fieldsOf(c).some((f) => f.id === fid)) throw notFound();
     tx(db, () => {
@@ -206,12 +214,12 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
       }
     });
     logSecurityEvent(db, "delete", ctx(req, res), { what: "collection_field", collectionId: c.id, fieldId: fid });
-    res.json({ collection: collectionView(getCollection(db, c.id)) });
+    res.json({ collection: collectionView(getCollection(db, res, c.id)) });
   });
   /** Deleting a collection deletes its items and photos: confirm with your password. */
   r.delete("/collections/:id", requireRecentAuth, (req, res) => {
     const db = getDb();
-    const c = getCollection(db, idParam(req, "id"));
+    const c = getCollection(db, res, idParam(req, "id"));
     const names = (db.prepare("SELECT p.stored_name FROM photos p JOIN items i ON i.id = p.item_id WHERE i.collection_id = ?").all(c.id) as { stored_name: string }[]).map((x) => x.stored_name);
     db.prepare("DELETE FROM collections WHERE id = ?").run(c.id);
     removeFiles(names);
@@ -221,14 +229,14 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   r.put("/collections-order", (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({ ids: z.array(z.string().max(64)).max(200) }).strict(), req.body);
-    tx(db, () => b.ids.forEach((id, i) => db.prepare("UPDATE collections SET position = ? WHERE id = ?").run(i, id)));
+    tx(db, () => b.ids.forEach((id, i) => db.prepare("UPDATE collections SET position = ? WHERE id = ? AND owner_id = ?").run(i, id, me(res))));
     res.json({ ok: true });
   });
 
   // ---- items
   r.get("/collections/:id/items", (req, res) => {
     const db = getDb();
-    const c = getCollection(db, idParam(req, "id"));
+    const c = getCollection(db, res, idParam(req, "id"));
     const wish = req.query.wishlist === "1" ? 1 : 0;
     const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase().slice(0, 80) : "";
     const tag = typeof req.query.tag === "string" ? req.query.tag.slice(0, 40) : "";
@@ -242,26 +250,26 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   });
   r.post("/collections/:id/items", (req, res) => {
     const db = getDb();
-    const c = getCollection(db, idParam(req, "id"));
+    const c = getCollection(db, res, idParam(req, "id"));
     const b = parseBody(itemInput, req.body);
-    if ((db.prepare("SELECT COUNT(*) AS n FROM items").get() as { n: number }).n >= 50_000) throw new HttpError(409, "too_many", "That's the most items this app keeps (50,000).");
+    if ((db.prepare("SELECT COUNT(*) AS n FROM items i JOIN collections c ON c.id = i.collection_id WHERE c.owner_id = ?").get(me(res)) as { n: number }).n >= 50_000) throw new HttpError(409, "too_many", "That's the most items this app keeps (50,000).");
     const id = newId(), now = Date.now();
     db.prepare(`INSERT INTO items (id, collection_id, name, description, tags, acquired_on, how, price_cents, condition, kept_at, notes, wishlist, created_at, updated_at, rarity, value_cents, extra, ai_report)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, c.id, b.name, b.description, JSON.stringify([...new Set(b.tags)]), b.acquiredOn, b.how, b.priceCents, b.condition, b.keptAt, b.notes, b.wishlist ? 1 : 0, now, now,
       b.rarity, b.valueCents, JSON.stringify(cleanExtra(c, b.extra)), b.aiReport);
     logSecurityEvent(db, "item_added", ctx(req, res), { itemId: id });
-    res.status(201).json({ item: itemView(getItem(db, id), []) });
+    res.status(201).json({ item: itemView(getItem(db, res, id), []) });
   });
   r.get("/items/:id", (req, res) => {
     const db = getDb();
-    const i = getItem(db, idParam(req, "id"));
-    res.json({ item: itemView(i, photosOf(db, i.id)), collection: { id: i.collection_id, name: getCollection(db, i.collection_id).name } });
+    const i = getItem(db, res, idParam(req, "id"));
+    res.json({ item: itemView(i, photosOf(db, i.id)), collection: { id: i.collection_id, name: getCollection(db, res, i.collection_id).name } });
   });
   r.patch("/items/:id", (req, res) => {
     const db = getDb();
-    const i = getItem(db, idParam(req, "id"));
+    const i = getItem(db, res, idParam(req, "id"));
     const b = parseBody(itemPatch, req.body);
-    const target = getCollection(db, b.collectionId ?? i.collection_id);
+    const target = getCollection(db, res, b.collectionId ?? i.collection_id);
     // values only for fields the (new) collection has: moving to another collection drops the others
     const extra = cleanExtra(target, b.extra ?? extraOf(i.extra));
     db.prepare(`UPDATE items SET collection_id = ?, name = ?, description = ?, tags = ?, acquired_on = ?, how = ?, price_cents = ?, condition = ?, kept_at = ?, notes = ?, wishlist = ?, updated_at = ?,
@@ -269,11 +277,11 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
       target.id, b.name ?? i.name, b.description ?? i.description, b.tags ? JSON.stringify([...new Set(b.tags)]) : i.tags, b.acquiredOn ?? i.acquired_on, b.how ?? i.how,
       b.priceCents !== undefined ? b.priceCents : i.price_cents, b.condition ?? i.condition, b.keptAt ?? i.kept_at, b.notes ?? i.notes,
       b.wishlist !== undefined ? (b.wishlist ? 1 : 0) : i.wishlist, Date.now(), b.rarity ?? i.rarity, b.valueCents !== undefined ? b.valueCents : i.value_cents, JSON.stringify(extra), b.aiReport ?? i.ai_report, i.id);
-    res.json({ item: itemView(getItem(db, i.id), photosOf(db, i.id)) });
+    res.json({ item: itemView(getItem(db, res, i.id), photosOf(db, i.id)) });
   });
   r.delete("/items/:id", (req, res) => {
     const db = getDb();
-    const i = getItem(db, idParam(req, "id"));
+    const i = getItem(db, res, idParam(req, "id"));
     const names = (db.prepare("SELECT stored_name FROM photos WHERE item_id = ?").all(i.id) as { stored_name: string }[]).map((x) => x.stored_name);
     db.prepare("DELETE FROM items WHERE id = ?").run(i.id);
     removeFiles(names);
@@ -284,7 +292,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   // ---- photos
   r.post("/items/:id/photos", photoLimit, (req: Request, res) => {
     const db = getDb();
-    const i = getItem(db, idParam(req, "id"));
+    const i = getItem(db, res, idParam(req, "id"));
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(415, "unsupported_type", "Send the photo as JPEG, PNG or WebP.");
     const buf = req.body as Buffer;
     if (buf.length > MAX_PHOTO_BYTES) throw new HttpError(413, "too_large", "The photo is too large (12 MB at most).");
@@ -304,8 +312,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   });
   r.get("/photos/:id", (req, res) => {
     const db = getDb();
-    const p = db.prepare("SELECT * FROM photos WHERE id = ?").get(idParam(req, "id")) as PhotoRow | undefined;
-    if (!p) throw notFound();
+    const p = getPhoto(db, res, idParam(req, "id"));
     res.setHeader("Content-Type", p.mime);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
@@ -314,8 +321,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   });
   r.delete("/photos/:id", (req, res) => {
     const db = getDb();
-    const p = db.prepare("SELECT * FROM photos WHERE id = ?").get(idParam(req, "id")) as PhotoRow | undefined;
-    if (!p) throw notFound();
+    const p = getPhoto(db, res, idParam(req, "id"));
     tx(db, () => {
       db.prepare("DELETE FROM photos WHERE id = ?").run(p.id);
       const rest = db.prepare("SELECT id FROM photos WHERE item_id = ? ORDER BY position, created_at").all(p.item_id) as { id: string }[];
@@ -327,7 +333,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   /** The first photo is the item's cover. */
   r.put("/items/:id/photos-order", (req, res) => {
     const db = getDb();
-    const i = getItem(db, idParam(req, "id"));
+    const i = getItem(db, res, idParam(req, "id"));
     const b = parseBody(z.object({ ids: z.array(z.string().max(64)).max(MAX_PHOTOS) }).strict(), req.body);
     tx(db, () => b.ids.forEach((id, n) => db.prepare("UPDATE photos SET position = ? WHERE id = ? AND item_id = ?").run(n, id, i.id)));
     res.json({ photos: photosOf(db, i.id) });
@@ -340,14 +346,13 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
    * POST starts it and answers 202 with a job id; GET /describe-jobs/:id tells how it went. Jobs live in
    * memory for 30 minutes; at most 2 run at once (Raspberry Pi CPU).
    */
-  const jobs = new Map<string, { status: "running" | "done" | "failed"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; expected: number | null }>();
+  const jobs = new Map<string, { owner: string; status: "running" | "done" | "failed"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; expected: number | null }>();
   const sweep = () => { const old = Date.now() - 30 * 60_000; for (const [k, j] of jobs) if (j.at < old) jobs.delete(k); };
   r.post("/photos/:id/describe", aiLimit, (req, res) => {
     const db = getDb();
-    const p = db.prepare("SELECT * FROM photos WHERE id = ?").get(idParam(req, "id")) as PhotoRow | undefined;
-    if (!p) throw notFound();
+    const p = getPhoto(db, res, idParam(req, "id"));
     const b = parseBody(z.object({ lang: z.enum(["en", "pt"]).default("en") }).strict(), req.body ?? {});
-    const i = getItem(db, p.item_id), c = getCollection(db, i.collection_id);
+    const i = getItem(db, res, p.item_id), c = getCollection(db, res, i.collection_id);
     sweep();
     if ([...jobs.values()].filter((j) => j.status === "running").length >= 2) throw new HttpError(429, "ai_busy", "The AI is still working on other photos. Try again in a moment.");
     // the chosen photo first, then the item's others: different sides of the same item help the identification
@@ -355,7 +360,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const pics = [p, ...others].map((x) => ({ bytes: fs.readFileSync(photoPath(x.stored_name)), mime: x.mime }));
     const id = newId();
     const timing = describeTiming(db);
-    const job: { status: "running" | "done" | "failed"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; expected: number | null } = { status: "running", at: Date.now(), expected: timing.expected };
+    const job: { owner: string; status: "running" | "done" | "failed"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; expected: number | null } = { owner: me(res), status: "running", at: Date.now(), expected: timing.expected };
     jobs.set(id, job);
     const where = ctx(req, res);
     describeItem(db, settingsKey, pics, c.name, b.lang, aiFetch).then((out) => {
@@ -371,7 +376,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   });
   r.get("/describe-jobs/:id", (req, res) => {
     const j = jobs.get(idParam(req, "id"));
-    if (!j) throw notFound();
+    if (!j || j.owner !== me(res)) throw notFound();
     if (j.status === "failed") { res.json({ status: "failed", error: j.error!.message, code: j.error!.code }); return; }
     res.json(j.status === "done" ? { status: "done", ...(j.result as object) } : { status: "running", seconds: Math.round((Date.now() - j.at) / 1000), expected: j.expected });
   });
@@ -379,27 +384,30 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   // ---- across collections
   r.get("/wishlist", (_req, res) => {
     const db = getDb();
-    const rows = db.prepare("SELECT * FROM items WHERE wishlist = 1 ORDER BY created_at DESC LIMIT 2000").all() as unknown as ItemRow[];
-    const names = new Map((db.prepare("SELECT id, name FROM collections").all() as { id: string; name: string }[]).map((c) => [c.id, c.name]));
+    const rows = db.prepare("SELECT i.* FROM items i JOIN collections c ON c.id = i.collection_id WHERE c.owner_id = ? AND i.wishlist = 1 ORDER BY i.created_at DESC LIMIT 2000").all(me(res)) as unknown as ItemRow[];
+    const names = new Map((db.prepare("SELECT id, name FROM collections WHERE owner_id = ?").all(me(res)) as { id: string; name: string }[]).map((c) => [c.id, c.name]));
     res.json({ items: many(db, rows).map((x) => ({ ...x, collectionName: names.get(x.collectionId) ?? "" })) });
   });
   r.get("/search", (req, res) => {
     const db = getDb();
     const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase().slice(0, 80) : "";
     if (!q) throw badRequest("Type something to search for.");
-    const rows = (db.prepare("SELECT * FROM items ORDER BY created_at DESC LIMIT 20000").all() as unknown as ItemRow[])
+    const rows = (db.prepare("SELECT i.* FROM items i JOIN collections c ON c.id = i.collection_id WHERE c.owner_id = ? ORDER BY i.created_at DESC LIMIT 20000").all(me(res)) as unknown as ItemRow[])
       .filter((i) => `${i.name} ${i.description} ${i.notes} ${i.tags}`.toLowerCase().includes(q)).slice(0, 200);
     res.json({ items: many(db, rows) });
   });
   r.get("/stats", (_req, res) => {
     const db = getDb();
+    const mine = me(res);
+    // only your own: items through your collections
+    const own = "collection_id IN (SELECT id FROM collections WHERE owner_id = ?)";
     const per = db.prepare(`SELECT c.id, c.name, COUNT(i.id) AS owned, COALESCE(SUM(i.price_cents), 0) AS spent FROM collections c
-      LEFT JOIN items i ON i.collection_id = c.id AND i.wishlist = 0 GROUP BY c.id ORDER BY owned DESC`).all() as { id: string; name: string; owned: number; spent: number }[];
+      LEFT JOIN items i ON i.collection_id = c.id AND i.wishlist = 0 WHERE c.owner_id = ? GROUP BY c.id ORDER BY owned DESC`).all(mine) as { id: string; name: string; owned: number; spent: number }[];
     const years = db.prepare(`SELECT substr(acquired_on, 1, 4) AS year, COUNT(*) AS n, COALESCE(SUM(price_cents), 0) AS spent FROM items
-      WHERE wishlist = 0 AND acquired_on <> '' GROUP BY year ORDER BY year`).all() as { year: string; n: number; spent: number }[];
-    const how = db.prepare("SELECT how, COUNT(*) AS n FROM items WHERE wishlist = 0 GROUP BY how ORDER BY n DESC").all() as { how: string; n: number }[];
-    const totals = db.prepare("SELECT SUM(wishlist = 0) AS owned, SUM(wishlist = 1) AS wished, COALESCE(SUM(CASE WHEN wishlist = 0 THEN price_cents END), 0) AS spent FROM items").get() as { owned: number | null; wished: number | null; spent: number };
-    const photos = (db.prepare("SELECT COUNT(*) AS n FROM photos").get() as { n: number }).n;
+      WHERE ${own} AND wishlist = 0 AND acquired_on <> '' GROUP BY year ORDER BY year`).all(mine) as { year: string; n: number; spent: number }[];
+    const how = db.prepare(`SELECT how, COUNT(*) AS n FROM items WHERE ${own} AND wishlist = 0 GROUP BY how ORDER BY n DESC`).all(mine) as { how: string; n: number }[];
+    const totals = db.prepare(`SELECT SUM(wishlist = 0) AS owned, SUM(wishlist = 1) AS wished, COALESCE(SUM(CASE WHEN wishlist = 0 THEN price_cents END), 0) AS spent FROM items WHERE ${own}`).get(mine) as { owned: number | null; wished: number | null; spent: number };
+    const photos = (db.prepare(`SELECT COUNT(*) AS n FROM photos WHERE item_id IN (SELECT id FROM items WHERE ${own})`).get(mine) as { n: number }).n;
     res.json({ owned: totals.owned ?? 0, wished: totals.wished ?? 0, spentCents: totals.spent, photos,
       perCollection: per.map((x) => ({ id: x.id, name: x.name, owned: x.owned, spentCents: x.spent })), perYear: years.map((y) => ({ year: y.year, owned: y.n, spentCents: y.spent })), how });
   });

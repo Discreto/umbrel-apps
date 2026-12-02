@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { withSignal } from "../ai/client.js";
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
 import { adjustRatings, runAssessment, suggestCriteria, type AssessmentResult, type Criterion } from "../ai/assess.js";
@@ -20,6 +20,10 @@ import type { AiFactory } from "../settings.js";
 import { idParam, pagination, parseBody } from "../validation.js";
 import { aiTiming, recordAiRun } from "../ai/timing.js";
 
+
+/** Per person, so one account can't fill the disk or the AI queue. */
+const MAX_JOBS = 500;
+const MAX_CVS = 200;
 
 const criterionInput = z.object({
   text: z.string().trim().min(3).max(300),
@@ -43,6 +47,7 @@ interface JobRow {
   company: string;
   location: string;
   url: string;
+  owner_id: string;
   created_at: number;
   updated_at: number;
 }
@@ -55,6 +60,7 @@ interface CandidateRow {
   file_size: number;
   cv_text: string;
   text_truncated: number;
+  owner_id: string;
   created_at: number;
 }
 interface AssessmentRow {
@@ -76,8 +82,11 @@ interface AssessmentRow {
   reviewed_at: number | null;
 }
 
-function getJob(db: DB, id: string): JobRow {
-  const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(id) as JobRow | undefined;
+/** The signed-in person: every job, CV and assessment belongs to one person, and others' are "not found". */
+const me = (res: Response) => String(res.locals.userId);
+
+function getJob(db: DB, id: string, owner: string): JobRow {
+  const job = db.prepare("SELECT * FROM jobs WHERE id = ? AND owner_id = ?").get(id, owner) as JobRow | undefined;
   if (!job) throw notFound();
   return job;
 }
@@ -93,8 +102,8 @@ function getCriteria(db: DB, jobId: string): Criterion[] {
   ).map((c) => ({ id: c.id, text: c.text, weight: c.weight, mustHave: c.must_have === 1 }));
 }
 
-function getCandidate(db: DB, id: string): CandidateRow {
-  const c = db.prepare("SELECT * FROM candidates WHERE id = ?").get(id) as CandidateRow | undefined;
+function getCandidate(db: DB, id: string, owner: string): CandidateRow {
+  const c = db.prepare("SELECT * FROM candidates WHERE id = ? AND owner_id = ?").get(id, owner) as CandidateRow | undefined;
   if (!c) throw notFound();
   return c;
 }
@@ -115,6 +124,11 @@ function assessmentSummary(a: AssessmentRow | undefined) {
     reviewedBy: a.reviewed_by,
     reviewedAt: a.reviewed_at,
   };
+}
+
+/** An assessment of one of your jobs (a job and its CVs always have the same owner). */
+function ownAssessment(db: DB, id: string, owner: string): AssessmentRow | undefined {
+  return db.prepare("SELECT a.* FROM assessments a JOIN jobs j ON j.id = a.job_id WHERE a.id = ? AND j.owner_id = ?").get(id, owner) as AssessmentRow | undefined;
 }
 
 function latestAssessment(db: DB, candidateId: string, jobId: string): AssessmentRow | undefined {
@@ -153,10 +167,10 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
         `SELECT j.id, j.title, j.updated_at, j.source, j.company, j.location, j.url, j.posting_id,
           (SELECT COUNT(*) FROM criteria c WHERE c.job_id = j.id) AS criteria_count,
           (SELECT COUNT(DISTINCT a.candidate_id) FROM assessments a WHERE a.job_id = j.id) AS candidate_count
-         FROM jobs j ORDER BY j.updated_at DESC LIMIT ? OFFSET ?`,
+         FROM jobs j WHERE j.owner_id = ? ORDER BY j.updated_at DESC LIMIT ? OFFSET ?`,
       )
-      .all(limit, offset) as { id: string; title: string; updated_at: number; source: string; company: string; location: string; url: string; posting_id: string | null; criteria_count: number; candidate_count: number }[];
-    const total = (db.prepare("SELECT COUNT(*) AS n FROM jobs").get() as { n: number }).n;
+      .all(me(res), limit, offset) as { id: string; title: string; updated_at: number; source: string; company: string; location: string; url: string; posting_id: string | null; criteria_count: number; candidate_count: number }[];
+    const total = (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE owner_id = ?").get(me(res)) as { n: number }).n;
     // the best CV for each job: highest score among each CV's latest assessment
     const best = db.prepare(`SELECT a.id, a.candidate_id, a.ai_score, a.ai_confidence, a.result_json, c.label FROM assessments a JOIN candidates c ON c.id = a.candidate_id
       WHERE a.job_id = ? AND a.created_at = (SELECT MAX(b.created_at) FROM assessments b WHERE b.candidate_id = a.candidate_id AND b.job_id = a.job_id)
@@ -181,9 +195,10 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const p = db.prepare("SELECT * FROM job_postings WHERE id = ? AND suspicious = 0").get(postingId) as
       { id: string; source: string; title: string; company: string; location: string; url: string; description: string } | undefined;
     if (!p) throw notFound();
-    const existing = db.prepare("SELECT id FROM jobs WHERE posting_id = ?").get(p.id) as { id: string } | undefined;
+    const existing = db.prepare("SELECT id FROM jobs WHERE posting_id = ? AND owner_id = ?").get(p.id, me(res)) as { id: string } | undefined;
     if (existing) return res.json({ id: existing.id, existed: true });
-    const match = db.prepare("SELECT candidate_id, score, confidence, result_json, model, created_at FROM posting_matches WHERE posting_id = ? ORDER BY score DESC, confidence DESC LIMIT 1").get(p.id) as
+    const match = db.prepare(`SELECT m.candidate_id, m.score, m.confidence, m.result_json, m.model, m.created_at FROM posting_matches m JOIN candidates c ON c.id = m.candidate_id
+      WHERE m.posting_id = ? AND c.owner_id = ? ORDER BY m.score DESC, m.confidence DESC LIMIT 1`).get(p.id, me(res)) as
       { candidate_id: string; score: number; confidence: number; result_json: string; model: string; created_at: number } | undefined;
     const result = match ? (JSON.parse(match.result_json) as AssessmentResult) : null;
     const criteria = (result?.criteria ?? []).map((c) => ({ text: c.text.trim().slice(0, 300), weight: Math.min(5, Math.max(1, Math.round(c.weight))), mustHave: !!c.mustHave }))
@@ -192,8 +207,8 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const now = Date.now();
     const posting = `${p.title}\n${[p.company, p.location].filter(Boolean).join(" · ")}\n\n${p.description}`.slice(0, 30_000);
     tx(db, () => {
-      db.prepare("INSERT INTO jobs (id, title, posting_text, created_at, updated_at, posting_id, source, company, location, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(id, p.title.slice(0, 200), posting, now, now, p.id, p.source, p.company.slice(0, 200), p.location.slice(0, 200), p.url);
+      db.prepare("INSERT INTO jobs (id, owner_id, title, posting_text, created_at, updated_at, posting_id, source, company, location, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(id, me(res), p.title.slice(0, 200), posting, now, now, p.id, p.source, p.company.slice(0, 200), p.location.slice(0, 200), p.url);
       const ids = criteria.map((c, i) => {
         const cid = newId();
         db.prepare("INSERT INTO criteria (id, job_id, position, text, weight, must_have) VALUES (?, ?, ?, ?, ?, ?)").run(cid, id, i, c.text, c.weight, c.mustHave ? 1 : 0);
@@ -216,20 +231,21 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const body = parseBody(jobInput, req.body);
     const id = newId();
     const now = Date.now();
-    db.prepare("INSERT INTO jobs (id, title, posting_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(id, body.title, body.postingText, now, now);
+    if ((db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE owner_id = ?").get(me(res)) as { n: number }).n >= MAX_JOBS) throw new HttpError(409, "limit", `You can have up to ${MAX_JOBS} jobs. Remove one first.`);
+    db.prepare("INSERT INTO jobs (id, owner_id, title, posting_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, me(res), body.title, body.postingText, now, now);
     res.status(201).json({ id });
   });
 
   r.get("/jobs/:jobId", (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
+    const job = getJob(db, idParam(req, "jobId"), me(res));
     res.json({ id: job.id, title: job.title, postingText: job.posting_text, createdAt: job.created_at, updatedAt: job.updated_at, criteria: getCriteria(db, job.id),
       source: job.source, company: job.company, location: job.location, url: job.url, fromFeed: !!job.posting_id });
   });
 
   r.put("/jobs/:jobId", (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
+    const job = getJob(db, idParam(req, "jobId"), me(res));
     const body = parseBody(jobUpdate, req.body);
     tx(db, () => {
       db.prepare("UPDATE jobs SET title = ?, posting_text = ?, updated_at = ? WHERE id = ?").run(body.title, body.postingText, Date.now(), job.id);
@@ -243,7 +259,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   r.delete("/jobs/:jobId", (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
+    const job = getJob(db, idParam(req, "jobId"), me(res));
     // its criteria, assessments and CV help go with it; the CVs themselves stay in your library
     db.prepare("DELETE FROM jobs WHERE id = ?").run(job.id);
     logSecurityEvent(db, "delete", ctx(req, res), { what: "job", jobId: job.id });
@@ -252,7 +268,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   r.post("/jobs/:jobId/suggest-criteria", aiLimit, async (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
+    const job = getJob(db, idParam(req, "jobId"), me(res));
     const posting = parseBody(z.object({ postingText: z.string().trim().min(50).max(30_000) }), req.body).postingText;
     const suggestions = await suggestCriteria(aiFactory(db), posting);
     res.json({ suggestions, note: "AI suggestions. Review and edit them before saving.", jobId: job.id });
@@ -264,7 +280,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   r.get("/candidates", (req, res) => {
     const db = getDb();
-    const rows = db.prepare("SELECT id, label, original_name, file_type, text_truncated, created_at FROM candidates ORDER BY created_at DESC LIMIT 200").all() as
+    const rows = db.prepare("SELECT id, label, original_name, file_type, text_truncated, created_at FROM candidates WHERE owner_id = ? ORDER BY created_at DESC LIMIT 200").all(me(res)) as
       { id: string; label: string; original_name: string; file_type: string; text_truncated: number; created_at: number }[];
     const best = db.prepare(`SELECT a.ai_score, a.job_id, j.title FROM assessments a JOIN jobs j ON j.id = a.job_id
       WHERE a.candidate_id = ? AND a.created_at = (SELECT MAX(b.created_at) FROM assessments b WHERE b.candidate_id = a.candidate_id AND b.job_id = a.job_id)
@@ -296,14 +312,15 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
       throw err;
     }
     const { text, truncated } = await extractCvText(buf, type);
-    const same = db.prepare("SELECT label FROM candidates WHERE cv_text = ?").get(text) as { label: string } | undefined;
+    const same = db.prepare("SELECT label FROM candidates WHERE cv_text = ? AND owner_id = ?").get(text, me(res)) as { label: string } | undefined;
     if (same) throw new HttpError(409, "conflict", `This CV is already in your list as "${same.label}".`);
+    if ((db.prepare("SELECT COUNT(*) AS n FROM candidates WHERE owner_id = ?").get(me(res)) as { n: number }).n >= MAX_CVS) throw new HttpError(409, "limit", `You can have up to ${MAX_CVS} CVs. Remove one first.`);
     const stored = storeUpload(dataDir, buf);
     const id = newId();
     try {
       db.prepare(
-        "INSERT INTO candidates (id, label, original_name, stored_name, file_type, file_size, cv_text, text_truncated, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      ).run(id, label, originalName, stored, type, buf.length, text, truncated ? 1 : 0, Date.now());
+        "INSERT INTO candidates (id, owner_id, label, original_name, stored_name, file_type, file_size, cv_text, text_truncated, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).run(id, me(res), label, originalName, stored, type, buf.length, text, truncated ? 1 : 0, Date.now());
     } catch (err) {
       removeUpload(dataDir, stored);
       throw err;
@@ -313,7 +330,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   r.patch("/candidates/:candidateId", (req, res) => {
     const db = getDb();
-    const c = getCandidate(db, idParam(req, "candidateId"));
+    const c = getCandidate(db, idParam(req, "candidateId"), me(res));
     const { label } = parseBody(z.object({ label: z.string().trim().min(1).max(120) }).strict(), req.body);
     db.prepare("UPDATE candidates SET label = ? WHERE id = ?").run(label, c.id);
     res.json({ ok: true });
@@ -321,6 +338,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   /** Overview: every CV with its best match, and the 10 best matches over your own opportunities and the job feed. */
   r.get("/overview", (_req, res) => {
+    const owner = me(res);
     const db = getDb();
     const fs_ = readJobSettings(db);
     type Res = { summary?: string; criteria?: { rating: number }[] };
@@ -331,13 +349,13 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const parse = (t: string): Res => { try { return JSON.parse(t) as Res; } catch { return {}; } };
     const own = db.prepare(`SELECT a.id, a.candidate_id, a.job_id, a.ai_score, a.ai_confidence, a.result_json, a.created_at, j.title, j.company, j.location, j.url, j.source
       FROM assessments a JOIN jobs j ON j.id = a.job_id
-      WHERE a.created_at = (SELECT MAX(b.created_at) FROM assessments b WHERE b.candidate_id = a.candidate_id AND b.job_id = a.job_id)`).all() as
+      WHERE j.owner_id = ? AND a.created_at = (SELECT MAX(b.created_at) FROM assessments b WHERE b.candidate_id = a.candidate_id AND b.job_id = a.job_id)`).all(owner) as
       { id: string; candidate_id: string; job_id: string; ai_score: number; ai_confidence: number; result_json: string; created_at: number; title: string; company: string; location: string; url: string; source: string }[];
     const feed = db.prepare(`SELECT m.candidate_id, m.score, m.confidence, m.result_json, m.created_at, p.id AS posting_id, p.title, p.company, p.location, p.url, p.source
-      FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id
-      WHERE p.suspicious = 0 AND m.score >= ? AND m.confidence >= ? AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.posting_id = p.id)`).all(fs_.minScore, fs_.minConfidence) as
+      FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id JOIN candidates c ON c.id = m.candidate_id
+      WHERE c.owner_id = ? AND p.suspicious = 0 AND m.score >= ? AND m.confidence >= ? AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.posting_id = p.id AND j.owner_id = ?)`).all(owner, fs_.minScore, fs_.minConfidence, owner) as
       { candidate_id: string; score: number; confidence: number; result_json: string; created_at: number; posting_id: string; title: string; company: string; location: string; url: string; source: string }[];
-    const cvs = db.prepare("SELECT id, label, original_name, file_type, cv_text, created_at FROM candidates ORDER BY created_at DESC LIMIT 200").all() as
+    const cvs = db.prepare("SELECT id, label, original_name, file_type, cv_text, created_at FROM candidates WHERE owner_id = ? ORDER BY created_at DESC LIMIT 200").all(owner) as
       { id: string; label: string; original_name: string; file_type: string; cv_text: string; created_at: number }[];
     const label = new Map(cvs.map((c) => [c.id, c.label]));
     const matches = [
@@ -363,15 +381,15 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   /** The CV's text, to read in the app (the file itself is only ever a download). */
   r.get("/candidates/:candidateId/text", (req, res) => {
-    const c = getCandidate(getDb(), idParam(req, "candidateId"));
+    const c = getCandidate(getDb(), idParam(req, "candidateId"), me(res));
     res.json({ id: c.id, label: c.label, fileName: c.original_name, fileType: c.file_type, text: c.cv_text, truncated: c.text_truncated === 1 });
   });
 
   /** Every CV with its latest assessment for this job. */
   r.get("/jobs/:jobId/candidates", (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
-    const rows = db.prepare("SELECT id, label, original_name, file_type, created_at FROM candidates ORDER BY created_at DESC LIMIT 200").all() as
+    const job = getJob(db, idParam(req, "jobId"), me(res));
+    const rows = db.prepare("SELECT id, label, original_name, file_type, created_at FROM candidates WHERE owner_id = ? ORDER BY created_at DESC LIMIT 200").all(me(res)) as
       { id: string; label: string; original_name: string; file_type: string; created_at: number }[];
     res.json({
       total: rows.length,
@@ -380,7 +398,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
         latest: assessmentSummary(latestAssessment(db, c.id, job.id)),
       })),
       work: workFor(job.id),
-      busy: busyNow(),
+      busy: busyNow(me(res)),
       expected: expectedNow(),
     });
   });
@@ -389,7 +407,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   // are offered as criteria. The file itself is read in memory and not kept.
   r.post("/jobs/:jobId/requirements-file", uploadLimit, async (req, res) => {
     const db = getDb();
-    getJob(db, idParam(req, "jobId"));
+    getJob(db, idParam(req, "jobId"), me(res));
     if (!Buffer.isBuffer(req.body)) throw new HttpError(415, "unsupported_type", "Send the file as application/octet-stream.");
     const buf = req.body as Buffer;
     if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) throw new HttpError(413, "too_large", "The upload is empty or too large.");
@@ -406,7 +424,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   r.get("/candidates/:candidateId", (req, res) => {
     const db = getDb();
-    const c = getCandidate(db, idParam(req, "candidateId"));
+    const c = getCandidate(db, idParam(req, "candidateId"), me(res));
     const assessments = (db.prepare("SELECT * FROM assessments WHERE candidate_id = ? ORDER BY created_at DESC LIMIT 50").all(c.id) as unknown as AssessmentRow[]).map(assessmentSummary);
     res.json({
       id: c.id,
@@ -423,7 +441,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   r.get("/candidates/:candidateId/file", (req, res) => {
     const db = getDb();
-    const c = getCandidate(db, idParam(req, "candidateId"));
+    const c = getCandidate(db, idParam(req, "candidateId"), me(res));
     const ext = c.file_type === "docx" ? "docx" : c.file_type === "pdf" ? "pdf" : "txt";
     const name = c.original_name.replace(/\.[^.]*$/, "") + "." + ext;
     // Always a download, never rendered inline, so a crafted file can't run in our origin.
@@ -441,7 +459,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
    * only by this app. Word and text CVs have no PDF: the app offers a print view instead.
    */
   r.get("/candidates/:candidateId/view", (req, res) => {
-    const c = getCandidate(getDb(), idParam(req, "candidateId"));
+    const c = getCandidate(getDb(), idParam(req, "candidateId"), me(res));
     if (c.file_type !== "pdf") throw new HttpError(404, "not_found", "This CV isn't a PDF.");
     const file = uploadPath(dataDir, c.stored_name);
     let head = Buffer.alloc(0);
@@ -459,7 +477,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   r.delete("/candidates/:candidateId", (req, res) => {
     const db = getDb();
-    const c = getCandidate(db, idParam(req, "candidateId"));
+    const c = getCandidate(db, idParam(req, "candidateId"), me(res));
     tx(db, () => {
       db.prepare("DELETE FROM candidates WHERE id = ?").run(c.id);
     });
@@ -474,7 +492,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   // need minutes on a CPU, and "assess all CVs") runs in the background, one item at a time, and the
   // page asks GET /jobs/:id/candidates for its state, also after you leave and come back.
   type WorkKind = "assess" | "tips" | "interview";
-  interface Work { kind: WorkKind; jobId: string; cvId: string; label: string; status: "queued" | "running" | "done" | "failed" | "stopped"; id?: string; error?: string; queuedAt: number; startedAt?: number; finishedAt?: number; abort?: AbortController }
+  interface Work { kind: WorkKind; owner: string; jobId: string; cvId: string; label: string; status: "queued" | "running" | "done" | "failed" | "stopped"; id?: string; error?: string; queuedAt: number; startedAt?: number; finishedAt?: number; abort?: AbortController }
   const work = new Map<string, Work>();
   const queue: string[] = [];
   let working = false;
@@ -496,8 +514,10 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     return out;
   };
   /** What the AI works on now, for the "busy" notice: queue or job feed. */
-  const busyNow = () => {
+  const busyNow = (owner: string) => {
     const running = [...work.values()].find((w) => w.status === "running");
+    // someone else's work shows only as "busy", without their CV or job
+    if (running && running.owner !== owner) return { what: running.kind, label: "", jobId: "", cvId: "", queued: queue.length, seconds: Math.round((Date.now() - (running.startedAt ?? Date.now())) / 1000), expected: aiTiming(getDb(), running.kind).expected };
     if (running) return { what: running.kind, label: running.label, jobId: running.jobId, cvId: running.cvId, queued: queue.length, seconds: Math.round((Date.now() - (running.startedAt ?? Date.now())) / 1000), expected: aiTiming(getDb(), running.kind).expected };
     if (isFeedRunning()) return { what: "feed" as const, label: "", jobId: "", cvId: "", queued: queue.length, seconds: 0, expected: null };
     return null;
@@ -529,7 +549,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
         w.abort = new AbortController();
         try {
           const db = getDb();
-          const c = getCandidate(db, w.cvId);
+          const c = getCandidate(db, w.cvId, w.owner);
           const ai = withSignal(aiFactory(db), w.abort.signal);
           if (w.kind === "assess") w.id = await timed(db, "assess", () => assess(db, ai, c, w.jobId, log));
           else { const kind = w.kind; await timed(db, kind, () => makeHelp(db, ai, c, w.jobId, kind, log)); }
@@ -556,7 +576,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const cur = work.get(key);
     if (cur && (cur.status === "queued" || cur.status === "running")) return false;
     if (queue.length >= 200) throw new HttpError(429, "queue_full", "There is already a lot of work waiting. Try again later.");
-    work.set(key, { kind, jobId, cvId: c.id, label: c.label, status: "queued", queuedAt: Date.now() });
+    work.set(key, { kind, owner: c.owner_id, jobId, cvId: c.id, label: c.label, status: "queued", queuedAt: Date.now() });
     queue.push(key);
     void runNext(log);
     return true;
@@ -564,8 +584,8 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   r.post("/jobs/:jobId/candidates/:candidateId/assess", aiLimit, async (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
-    const c = getCandidate(db, idParam(req, "candidateId"));
+    const job = getJob(db, idParam(req, "jobId"), me(res));
+    const c = getCandidate(db, idParam(req, "candidateId"), me(res));
     if (!getCriteria(db, job.id).length) throw badRequest("This job has no saved criteria yet.");
     const ai = aiFactory(db);
     if (!ai.local && !working && !queue.length) return res.status(201).json({ id: await timed(db, "assess", () => assess(db, ai, c, job.id, ctx(req, res))) });
@@ -576,7 +596,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   /** Stop an assessment, CV tips or interview prep: a waiting one is taken off the queue, a running one is abandoned. */
   r.post("/jobs/:jobId/work/stop", (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
+    const job = getJob(db, idParam(req, "jobId"), me(res));
     const b = parseBody(z.object({ kind: z.enum(["assess", "tips", "interview"]), cvId: z.string().max(64) }).strict(), req.body);
     const w = work.get(keyOf(b.kind, job.id, b.cvId));
     if (!w || (w.status !== "queued" && w.status !== "running")) return void res.json({ stopped: false });
@@ -591,7 +611,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   /** Stop everything waiting for this job ("assess all CVs"), and the one running now. */
   r.post("/jobs/:jobId/work/stop-all", (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
+    const job = getJob(db, idParam(req, "jobId"), me(res));
     let n = 0;
     for (const [key, w] of work) {
       if (w.jobId !== job.id) continue;
@@ -605,10 +625,10 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   /** Checks every CV against this job, one after another in the background. */
   r.post("/jobs/:jobId/assess-all", aiLimit, (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
+    const job = getJob(db, idParam(req, "jobId"), me(res));
     if (!getCriteria(db, job.id).length) throw badRequest("This job has no saved criteria yet.");
     const { onlyNew } = parseBody(z.object({ onlyNew: z.boolean().default(false) }).strict(), req.body ?? {});
-    const cvs = db.prepare("SELECT * FROM candidates ORDER BY created_at DESC LIMIT 200").all() as unknown as CandidateRow[];
+    const cvs = db.prepare("SELECT * FROM candidates WHERE owner_id = ? ORDER BY created_at DESC LIMIT 200").all(me(res)) as unknown as CandidateRow[];
     const log = ctx(req, res);
     let queued = 0;
     for (const c of cvs) {
@@ -620,10 +640,10 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   r.get("/assessments/:assessmentId", (req, res) => {
     const db = getDb();
-    const a = db.prepare("SELECT * FROM assessments WHERE id = ?").get(idParam(req, "assessmentId")) as AssessmentRow | undefined;
+    const a = ownAssessment(db, idParam(req, "assessmentId"), me(res));
     if (!a) throw notFound();
-    const c = getCandidate(db, a.candidate_id);
-    const job = getJob(db, a.job_id);
+    const c = getCandidate(db, a.candidate_id, me(res));
+    const job = getJob(db, a.job_id, me(res));
     res.json({
       ...assessmentSummary(a),
       model: a.model,
@@ -638,7 +658,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   // Your own rating per requirement, when the AI got it wrong. The score is worked out again.
   r.put("/assessments/:assessmentId/ratings", (req, res) => {
     const db = getDb();
-    const a = db.prepare("SELECT * FROM assessments WHERE id = ?").get(idParam(req, "assessmentId")) as AssessmentRow | undefined;
+    const a = ownAssessment(db, idParam(req, "assessmentId"), me(res));
     if (!a) throw notFound();
     if (a.status !== "ai_draft") throw new HttpError(409, "already_signed", "This assessment was signed off and can't be changed.");
     const { ratings } = parseBody(z.object({ ratings: z.record(z.string().max(64), z.number().int().min(0).max(4)) }).strict(), req.body);
@@ -673,7 +693,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     return out;
   };
   async function makeHelp(db: DB, ai: ReturnType<AiFactory>, c: CandidateRow, jobId: string, kind: Kind, log: ReturnType<typeof ctx>) {
-    const job = getJob(db, jobId);
+    const job = getJob(db, jobId, c.owner_id);
     const criteria = getCriteria(db, job.id);
     const weak = weakIds(db, c.id, job.id);
     const result = kind === "tips" ? await cvTips(ai, criteria, job.posting_text, c.cv_text, weak) : await interviewPrep(ai, criteria, job.posting_text, c.cv_text, weak);
@@ -686,8 +706,8 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
 
   r.get("/jobs/:jobId/candidates/:candidateId/improve", (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
-    const c = getCandidate(db, idParam(req, "candidateId"));
+    const job = getJob(db, idParam(req, "jobId"), me(res));
+    const c = getCandidate(db, idParam(req, "candidateId"), me(res));
     const criteria = getCriteria(db, job.id);
     const mine = workFor(job.id).filter((w) => w.cvId === c.id);
     const status: Record<string, unknown> = {};
@@ -699,15 +719,15 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
       latest: assessmentSummary(latestAssessment(db, c.id, job.id)),
       insights: insights(db, c.id, job.id),
       status,
-      busy: busyNow(),
+      busy: busyNow(me(res)),
       expected: expectedNow(),
     });
   });
 
   r.post("/jobs/:jobId/candidates/:candidateId/improve/:kind", aiLimit, async (req, res) => {
     const db = getDb();
-    const job = getJob(db, idParam(req, "jobId"));
-    const c = getCandidate(db, idParam(req, "candidateId"));
+    const job = getJob(db, idParam(req, "jobId"), me(res));
+    const c = getCandidate(db, idParam(req, "candidateId"), me(res));
     const kind = kindParam(req.params.kind);
     const ai = aiFactory(db);
     const log = ctx(req, res);

@@ -11,4 +11,8 @@ export const APP = {
   icon: iconUrl,
   /** Shown under the sign-in card. */
   footnote: "Your photos and videos stay on your Umbrel.",
+  /** Under "Create your account" at first run. */
+  setupNote: "This account protects your photos, even when someone reaches the app without your Umbrel login.",
+  /** The app's folder in Umbrel's Files app (Apps → this → data), for the owner password reset. */
+  dataFolder: "umbrel-apps-mypictures",
 };

@@ -16,12 +16,13 @@ async function upload(c: Client, buf: Buffer, headers: Record<string, string> = 
 }
 /** The admin adds a second person, who then signs in on their own client. */
 async function second(admin: Client, name = "bruno") {
-  const r = await admin.post("/api/users", { username: name, password: OTHER_PW });
+  const r = await admin.post("/api/admin/users", { username: name, password: OTHER_PW });
   expect(r.status).toBe(201);
-  expect(r.data.recoveryCodes).toHaveLength(10);
   const c = new Client(app.base);
-  expect((await c.post("/api/auth/login", { username: name, password: OTHER_PW })).status).toBe(200);
-  return { client: c, id: r.data.id as string };
+  const login = await c.post("/api/auth/login", { username: name, password: OTHER_PW });
+  expect(login.status).toBe(200);
+  expect(login.data.recoveryCodes).toHaveLength(10); // shown once, at the first sign-in
+  return { client: c, id: r.data.user.id as string };
 }
 
 describe("uploads", () => {
@@ -113,7 +114,7 @@ describe("folders", () => {
 
   it("someone else's folders are 404, and their uploads can't land in yours", async () => {
     const { client: admin } = await setUp(app);
-    await admin.post("/api/users", { username: "bruno", password: OTHER_PW });
+    await admin.post("/api/admin/users", { username: "bruno", password: OTHER_PW });
     const other = new Client(app.base);
     await other.post("/api/auth/login", { username: "bruno", password: OTHER_PW });
     const mine = (await admin.post("/api/folders", { name: "Private" })).data.id;
@@ -188,27 +189,30 @@ describe("people", () => {
   it("only the admin adds or removes people, with a recent password; not themselves", async () => {
     const { client: admin } = await setUp(app);
     const { client: other, id: otherId } = await second(admin);
-    expect((await other.post("/api/users", { username: "carla", password: OTHER_PW })).status).toBe(403);
-    expect((await other.del(`/api/users/${otherId}`)).status).toBe(403);
-    expect((await admin.post("/api/users", { username: "bruno", password: OTHER_PW })).status).toBe(409);
-    expect((await admin.post("/api/users", { username: "carla", password: "short" })).status).toBe(400);
-    const adminId = (await admin.get("/api/users")).data.users.find((u: { admin: boolean }) => u.admin).id;
-    expect((await admin.del(`/api/users/${adminId}`)).status).toBe(400);
+    expect((await other.post("/api/admin/users", { username: "carla", password: OTHER_PW })).status).toBe(403);
+    expect((await other.del(`/api/admin/users/${otherId}`)).status).toBe(403);
+    expect((await admin.post("/api/admin/users", { username: "bruno", password: OTHER_PW })).status).toBe(409);
+    expect((await admin.post("/api/admin/users", { username: "carla", password: "short" })).status).toBe(400);
+    const adminId = (await admin.get("/api/admin/users")).data.users.find((u: { role: string }) => u.role === "admin").id;
+    expect((await admin.del(`/api/admin/users/${adminId}`)).status).toBe(400);
     app.db.prepare("UPDATE sessions SET reauth_at = ?").run(Date.now() - 6 * 60 * 1000);
-    expect((await admin.del(`/api/users/${otherId}`)).data.error).toBe("reauth");
+    expect((await admin.del(`/api/admin/users/${otherId}`)).data.error).toBe("reauth");
     expect((await admin.post("/api/auth/reauth", { password: PASSWORD })).status).toBe(200);
     await upload(other, JPEG);
-    expect((await admin.del(`/api/users/${otherId}`)).status).toBe(200);
+    expect((await admin.del(`/api/admin/users/${otherId}`)).status).toBe(200);
     expect((await other.get("/api/photos")).status).toBe(401);
     expect((app.db.prepare("SELECT COUNT(*) AS n FROM photos").get() as { n: number }).n).toBe(0);
   });
 
-  it("the activity log and the public address are the admin's", async () => {
+  it("everyone sees only their own activity; the admin sees all; the public address is the admin's", async () => {
     const { client: admin } = await setUp(app);
     const { client: other } = await second(admin);
-    expect((await other.get("/api/security/events")).status).toBe(403);
+    const theirs = (await other.get("/api/security/events")).data.events as { event: string }[];
+    expect(theirs.length).toBeGreaterThan(0);
+    expect(theirs.some((e) => e.event === "setup")).toBe(false); // the admin's own sign-up event isn't shown
     expect((await other.put("/api/settings/public-address", { url: "", redirect: false })).status).toBe(403);
-    expect((await admin.get("/api/security/events")).status).toBe(200);
+    const all = (await admin.get("/api/security/events")).data.events as { event: string }[];
+    expect(all.some((e) => e.event === "setup")).toBe(true);
   });
 });
 

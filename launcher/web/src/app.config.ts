@@ -11,4 +11,8 @@ export const APP = {
   icon: iconUrl,
   /** Shown under the sign-in card. */
   footnote: "One place to open all your apps, from anywhere.",
+  /** Under "Create your account" at first run. */
+  setupNote: "This account protects your launcher, even when someone reaches it without your Umbrel login.",
+  /** The app's folder in Umbrel's Files app (Apps → this → data), for the owner password reset. */
+  dataFolder: "umbrel-apps-launcher",
 };

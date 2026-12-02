@@ -217,6 +217,25 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE UNIQUE INDEX jobs_posting ON jobs(posting_id) WHERE posting_id IS NOT NULL;
     `,
   },
+  {
+    // People: roles and account requests (shared sign-in, security/auth.ts). The first account is the admin.
+    version: 6,
+    sql: `
+      ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user'));
+      ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('pending', 'active', 'disabled'));
+      UPDATE users SET role = 'admin' WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+      -- each person has their own jobs and CVs (with their assessments, CV help and feed matches);
+      -- what's there already belongs to the first account
+      ALTER TABLE jobs ADD COLUMN owner_id TEXT REFERENCES users(id) ON DELETE CASCADE;
+      ALTER TABLE candidates ADD COLUMN owner_id TEXT REFERENCES users(id) ON DELETE CASCADE;
+      UPDATE jobs SET owner_id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+      UPDATE candidates SET owner_id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+      DROP INDEX IF EXISTS jobs_posting;
+      CREATE UNIQUE INDEX jobs_posting ON jobs(owner_id, posting_id) WHERE posting_id IS NOT NULL;
+      CREATE INDEX jobs_owner ON jobs(owner_id, updated_at);
+      CREATE INDEX candidates_owner ON candidates(owner_id, created_at);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

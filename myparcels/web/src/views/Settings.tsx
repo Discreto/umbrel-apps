@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { currentLang, t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
+import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 
 type Provider = "pkge" | "17track";
@@ -27,6 +28,16 @@ const EVENT_TEXT: Record<string, string> = {
   settings_change: "Settings changed", export: "Data exported", delete: "Something deleted", delete_all: "All data deleted",
   parcel_added: "Package added", parcel_received: "Package received and archived", notification_sent: "Notification sent", notification_failed: "Notification failed", parcels_checked: "Packages checked automatically",
   csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused",
+  signup_requested: "Account requested",
+  user_approved: "Account request approved",
+  user_rejected: "Account request turned down",
+  user_changed: "Someone's role or access changed",
+  user_created: "Person added",
+  user_deleted: "Person removed",
+  password_reset_by_admin: "Password set by an admin",
+  owner_reset_started: "Owner password reset started",
+  password_reset_by_owner: "Password reset by the server's owner",
+  permission_denied: "Access refused",
 };
 const device = (ua: string) => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Browser";
 const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
@@ -80,16 +91,18 @@ function NotificationSettings() {
 }
 
 export default function Settings() {
+  const { isAdmin } = useAuth();
   const [s, setS] = useState<SettingsData | null>(null);
   const load = async () => { try { setS(await api<SettingsData>("GET", "/api/settings")); } catch (e) { notify(errorText(e), true); } };
   useEffect(() => { void load(); }, []);
   return <>
     <PageHeader title="Settings" />
     <div className="flex flex-col gap-4">
-      {s && <TrackSettings s={s} reload={load} />}
-      {s && <CheckingSettings s={s} reload={load} />}
+      <PeopleSettings />
+      {s && isAdmin && <TrackSettings s={s} reload={load} />}
+      {s && isAdmin && <CheckingSettings s={s} reload={load} />}
       <NotificationSettings />
-      <PublicAddressSettings />
+      {isAdmin && <PublicAddressSettings />}
       <SecuritySettings />
       <YourData />
     </div>

@@ -2,13 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
-import { authRouter, loadSession, requireSession } from "./security/auth.js";
+import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { photosRouter } from "./routes/photos.js";
 import { foldersRouter } from "./routes/folders.js";
 import { linksRouter, publicLinksRouter } from "./routes/links.js";
-import { usersRouter } from "./routes/users.js";
+import { removePersonFiles } from "./routes/users.js";
 import { settingsRouter } from "./routes/settings.js";
 
 export interface AppOptions {
@@ -37,7 +37,8 @@ export function createApp(opts: AppOptions): Express {
   app.use(publicAddressRedirect(getDb));
   app.use(csrfGuard(getDb));
   app.use(loadSession(getDb));
-  app.use(requireSession(getDb));
+  // share links: opened by anyone with the link (routes/public.ts checks the token, expiry and password)
+  app.use(requireSession(getDb, (req) => (req.method === "GET" || req.method === "POST") && req.path.startsWith("/api/public/links/")));
   app.use(bodyLimit);
 
   // Minimal health: no version, no paths [U-14].
@@ -45,12 +46,13 @@ export function createApp(opts: AppOptions): Express {
     res.json({ ok: true });
   });
 
-  app.use("/api/auth", authRouter(getDb));
+  const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts) };
+  app.use("/api/auth", authRouter(getDb, people));
+  app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", publicLinksRouter(getDb, opts.dataDir, opts.settingsKey));
   app.use("/api", foldersRouter(getDb));
   app.use("/api", photosRouter(getDb, opts.dataDir, opts.maxVideoBytes));
   app.use("/api", linksRouter(getDb));
-  app.use("/api", usersRouter(getDb, opts.dataDir));
   app.use("/api", settingsRouter(getDb, opts.dataDir));
   app.use("/api", () => {
     throw notFound();
@@ -67,4 +69,9 @@ export function createApp(opts: AppOptions): Express {
 
   app.use(errorHandler);
   return app;
+}
+
+/** What goes with a person when an admin removes them: their rows go by ON DELETE CASCADE, their files after. */
+function onDeleteUser(opts: AppOptions): AuthOptions["onDeleteUser"] {
+  return removePersonFiles(opts.dataDir);
 }

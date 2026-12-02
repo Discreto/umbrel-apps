@@ -47,7 +47,7 @@ export async function refreshFlight(db: DB, deps: Deps, f: FlightRow, now = Date
   }
   const leg = pickLeg(legs, f.dep_iata);
   if (!leg) { db.prepare("UPDATE flights SET last_error = ?, checked_at = ? WHERE id = ?").run("AeroDataBox doesn't know this flight (yet).", now, f.id); return []; }
-  const s = readSettings(db);
+  const s = readSettings(db, f.owner_id); // the delay that counts and the language are the owner's
   const next = columns(leg);
   const changes = diff(f, next, s.delayMinutes);
   tx(db, () => {
@@ -58,7 +58,7 @@ export async function refreshFlight(db: DB, deps: Deps, f: FlightRow, now = Date
     const updated = db.prepare("SELECT * FROM flights WHERE id = ?").get(f.id) as unknown as FlightRow;
     for (const c of changes) {
       const n = noteFor(updated, c, s.lang, s);
-      if (n) await sendNote(db, deps.settingsKey, n, deps.notifyFetch);
+      if (n && f.owner_id) await sendNote(db, deps.settingsKey, f.owner_id, n, deps.notifyFetch);
     }
   }
   return changes;
@@ -66,15 +66,16 @@ export async function refreshFlight(db: DB, deps: Deps, f: FlightRow, now = Date
 
 /** The day-before reminder, once per flight (no API call needed). */
 async function reminders(db: DB, deps: Deps, now: number) {
-  const s = readSettings(db);
-  if (!s.notifyReminder || !s.ntfyTopic) return;
   const rows = db.prepare(`SELECT * FROM flights WHERE notify = 1 AND act_dep IS NULL AND status NOT IN ('Canceled', 'Diverted')
     AND COALESCE(rev_dep, sched_dep) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM flight_events e WHERE e.flight_id = flights.id AND e.kind = 'reminder')`).all(now + 20 * H, now + 26 * H) as unknown as FlightRow[];
   for (const f of rows) {
+    if (!f.owner_id) continue;
+    const s = readSettings(db, f.owner_id);
+    if (!s.notifyReminder || !s.ntfyTopic) continue;
     const c: Change = { kind: "reminder", detail: {} };
     addEvents(db, f.id, [c], now);
     const n = noteFor(f, c, s.lang, s);
-    if (n) await sendNote(db, deps.settingsKey, n, deps.notifyFetch);
+    if (n) await sendNote(db, deps.settingsKey, f.owner_id, n, deps.notifyFetch);
   }
 }
 

@@ -4,18 +4,18 @@ import { tx, type DB } from "../db.js";
 import { ctx, HttpError } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
-import { requireRecentAuth } from "../security/auth.js";
+import { isAdmin, requireAdmin, requireRecentAuth } from "../security/auth.js";
 import { pagination, parseBody } from "../validation.js";
 import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 import { checkNtfyServer, sendNote, TOPIC_RE, type NotifyFetch } from "../flights/notify.js";
-import { readSettings, saveKey, saveNtfyToken, saveOptions } from "../settings.js";
+import { readSettings, saveAutoCheck, saveKey, saveNtfyToken, saveOptions } from "../settings.js";
 
 export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch?: NotifyFetch): Router {
   const r = Router();
 
   // ---- Flight data (AeroDataBox key) and notifications (ntfy)
   r.get("/settings/flights", (_req, res) => {
-    res.json(readSettings(getDb()));
+    res.json(readSettings(getDb(), res.locals.userId));
   });
   /** Saving a key or the ntfy server needs your password again: they decide where data goes. */
   r.put("/settings/flights", requireRecentAuth, async (req, res) => {
@@ -31,19 +31,26 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
       notifyReminder: z.boolean(),
       lang: z.enum(["en", "pt"]),
     }).strict(), req.body);
+    // the RapidAPI key and automatic checks are the same for everyone: only an admin changes them
+    const admin = isAdmin(res);
+    if (!admin && (b.key !== undefined || b.autoCheck !== readSettings(db).autoCheck)) {
+      logSecurityEvent(db, "permission_denied", ctx(req, res), { what: "flight_data_settings" });
+      throw new HttpError(403, "forbidden", "Only an admin can change the flight data key or automatic checks.");
+    }
     const server = await checkNtfyServer(b.ntfyServer || "https://ntfy.sh");
     tx(db, () => {
-      saveOptions(db, { ...b, ntfyServer: server });
+      saveOptions(db, res.locals.userId, { ...b, ntfyServer: server });
+      if (admin) saveAutoCheck(db, b.autoCheck);
       if (b.key !== undefined) saveKey(db, settingsKey, b.key);
-      if (b.ntfyToken !== undefined) saveNtfyToken(db, settingsKey, b.ntfyToken);
+      if (b.ntfyToken !== undefined) saveNtfyToken(db, settingsKey, res.locals.userId, b.ntfyToken);
     });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["flight_options", ...(b.key !== undefined ? ["rapidapi_key"] : []), ...(b.ntfyToken !== undefined ? ["ntfy_token"] : [])] });
-    res.json(readSettings(db));
+    res.json(readSettings(db, res.locals.userId));
   });
   r.post("/settings/ntfy/test", rateLimit("ntfy-test", 10, 10 * 60_000), async (_req, res) => {
     const db = getDb();
-    const pt = readSettings(db).lang === "pt";
-    await sendNote(db, settingsKey, { title: "MyFlights", message: pt ? "As notificações funcionam. Vai recebê-las aqui quando um voo mudar." : "Notifications work. You'll get them here when a flight changes.", tags: ["airplane"] }, notifyFetch, true);
+    const pt = readSettings(db, res.locals.userId).lang === "pt";
+    await sendNote(db, settingsKey, res.locals.userId, { title: "MyFlights", message: pt ? "As notificações funcionam. Vai recebê-las aqui quando um voo mudar." : "Notifications work. You'll get them here when a flight changes.", tags: ["airplane"] }, notifyFetch, true);
     res.json({ ok: true });
   });
 
@@ -51,7 +58,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
   r.get("/settings/public-address", (_req, res) => {
     res.json(readPublicAddress(getDb()));
   });
-  r.put("/settings/public-address", requireRecentAuth, (req, res) => {
+  r.put("/settings/public-address", requireAdmin(getDb), requireRecentAuth, (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({ url: z.string().max(300), redirect: z.boolean() }).strict(), req.body);
     const url = cleanPublicAddress(b.url);
@@ -63,9 +70,11 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
 
   r.get("/security/events", (req, res) => {
     const { limit, offset } = pagination(req);
+    // admins see everyone's sign-in activity; everyone else sees their own [A01-2]
+    const mine = isAdmin(res) ? null : (res.locals.userId as string);
     const rows = getDb()
-      .prepare("SELECT ts, event, ip, request_id, detail FROM security_events ORDER BY id DESC LIMIT ? OFFSET ?")
-      .all(limit, offset) as { ts: number; event: string; ip: string; request_id: string; detail: string }[];
+      .prepare("SELECT ts, event, ip, request_id, detail FROM security_events WHERE (? IS NULL OR user_id = ?) ORDER BY id DESC LIMIT ? OFFSET ?")
+      .all(mine, mine, limit, offset) as { ts: number; event: string; ip: string; request_id: string; detail: string }[];
     res.json({ events: rows.map((e) => ({ ts: e.ts, event: e.event, ip: e.ip, requestId: e.request_id, detail: JSON.parse(e.detail) })) });
   });
 
@@ -74,8 +83,8 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
     const db = getDb();
     const data = {
       exportedAt: new Date().toISOString(),
-      flights: db.prepare("SELECT * FROM flights ORDER BY sched_dep").all(),
-      events: db.prepare("SELECT flight_id, at, kind, detail FROM flight_events ORDER BY at").all(),
+      flights: db.prepare("SELECT * FROM flights WHERE owner_id = ? ORDER BY sched_dep").all(res.locals.userId),
+      events: db.prepare("SELECT e.flight_id, e.at, e.kind, e.detail FROM flight_events e JOIN flights f ON f.id = e.flight_id WHERE f.owner_id = ? ORDER BY e.at").all(res.locals.userId),
     };
     logSecurityEvent(db, "export", ctx(req, res), { what: "all" });
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -86,7 +95,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
   r.post("/data/delete-all", requireRecentAuth, (req, res) => {
     const db = getDb();
     parseBody(z.object({ confirm: z.literal("DELETE") }).strict(), req.body);
-    tx(db, () => { db.exec("DELETE FROM flights;"); });
+    tx(db, () => { db.prepare("DELETE FROM flights WHERE owner_id = ?").run(res.locals.userId); });
     logSecurityEvent(db, "delete_all", ctx(req, res));
     res.json({ ok: true });
   });

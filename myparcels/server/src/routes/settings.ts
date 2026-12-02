@@ -4,7 +4,7 @@ import { tx, type DB } from "../db.js";
 import { ctx, HttpError } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
-import { requireRecentAuth } from "../security/auth.js";
+import { isAdmin, requireAdmin, requireRecentAuth } from "../security/auth.js";
 import { activeProvider, makeTracker, PROVIDERS, readSettings, removeKey, saveChecking, saveKey, setProvider, type Provider } from "../settings.js";
 import { defaultTrackerFactory } from "../settings.js";
 import type { TrackFetch } from "../track/seventeen.js";
@@ -22,6 +22,8 @@ const providerParam = (v: unknown): Provider => {
 export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases: { track: string; pkge: string } | string, fetcher?: TrackFetch, notifyFetch?: NotifyFetch): Router {
   const r = Router();
   const testLimit = rateLimit("track-test", 10, 60 * 60_000);
+  // the tracking service, its key and how often it checks are the same for everyone: an admin sets them
+  const admin = requireAdmin(getDb);
   const bases = typeof trackBases === "string" ? { track: trackBases, pkge: "https://api.pkge.net/v1" } : trackBases;
 
   r.get("/settings", (_req, res) => {
@@ -29,7 +31,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
   });
 
   /** Which tracking service to use. Packages on the way are added to the new one at the next check. */
-  r.put("/settings/provider", requireRecentAuth, (req, res) => {
+  r.put("/settings/provider", admin, requireRecentAuth, (req, res) => {
     const db = getDb();
     const { provider } = parseBody(z.object({ provider: z.enum(PROVIDERS) }).strict(), req.body);
     const before = activeProvider(db);
@@ -38,7 +40,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
     res.json({ ok: true, ...readSettings(db) });
   });
 
-  r.put("/settings/keys/:provider", requireRecentAuth, (req, res) => {
+  r.put("/settings/keys/:provider", admin, requireRecentAuth, (req, res) => {
     const db = getDb();
     const provider = providerParam(req.params.provider);
     const { key } = parseBody(z.object({ key: keyField }).strict(), req.body);
@@ -47,7 +49,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
     res.json({ ok: true, ...readSettings(db) });
   });
 
-  r.delete("/settings/keys/:provider", requireRecentAuth, (req, res) => {
+  r.delete("/settings/keys/:provider", admin, requireRecentAuth, (req, res) => {
     const db = getDb();
     const provider = providerParam(req.params.provider);
     removeKey(db, provider);
@@ -56,7 +58,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
   });
 
   /** Checks a key before saving it, with a request that uses none of your quota. */
-  r.post("/settings/keys/:provider/test", testLimit, async (req, res) => {
+  r.post("/settings/keys/:provider/test", admin, testLimit, async (req, res) => {
     const provider = providerParam(req.params.provider);
     const { key } = parseBody(z.object({ key: keyField }).strict(), req.body);
     res.json({ ok: true, quota: await makeTracker(provider, key, bases, fetcher).quota() });
@@ -68,7 +70,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
     res.json({ quota: await defaultTrackerFactory(settingsKey, bases, fetcher)(db).quota() });
   });
 
-  r.put("/settings/checking", (req, res) => {
+  r.put("/settings/checking", admin, (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({ checkEveryHours: z.number().int().min(2).max(48), autoCheck: z.boolean() }).strict(), req.body);
     saveChecking(db, b.checkEveryHours, b.autoCheck);
@@ -78,7 +80,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
 
   // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
   // ---- phone notifications: ntfy and/or a Home Assistant webhook
-  r.get("/settings/notifications", (_req, res) => { res.json(readNotify(getDb())); });
+  r.get("/settings/notifications", (_req, res) => { res.json(readNotify(getDb(), res.locals.userId)); });
   /** Where notifications go decides who reads them: needs the password again. */
   r.put("/settings/notifications", requireRecentAuth, async (req, res) => {
     const db = getDb();
@@ -91,21 +93,22 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
     }).strict(), req.body);
     const server = await checkNtfyServer(b.ntfyServer || DEFAULT_NTFY);
     const webhook = b.haWebhook ? await checkWebhook(b.haWebhook) : b.haWebhook;
-    saveNotify(db, settingsKey, { ntfyServer: server, ntfyTopic: b.ntfyTopic, lang: b.lang, ntfyToken: b.ntfyToken, haWebhook: webhook });
+    saveNotify(db, settingsKey, res.locals.userId, { ntfyServer: server, ntfyTopic: b.ntfyTopic, lang: b.lang, ntfyToken: b.ntfyToken, haWebhook: webhook });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["notifications", ...(b.ntfyToken !== undefined ? ["ntfy_token"] : []), ...(b.haWebhook !== undefined ? ["ha_webhook"] : [])] });
-    res.json(readNotify(db));
+    res.json(readNotify(db, res.locals.userId));
   });
   r.post("/settings/notifications/test", rateLimit("notify-test", 10, 10 * 60_000), async (_req, res) => {
+    const owner = res.locals.userId as string;
     const db = getDb();
-    const pt = readNotify(db).lang === "pt";
-    const n = await sendNote(db, settingsKey, { title: "MyParcels", message: pt ? "As notificações funcionam. Vai recebê-las quando uma encomenda mudar." : "Notifications work. You'll get them when a package changes.", tags: ["package"] }, notifyFetch, true);
+    const pt = readNotify(db, owner).lang === "pt";
+    const n = await sendNote(db, settingsKey, owner, { title: "MyParcels", message: pt ? "As notificações funcionam. Vai recebê-las quando uma encomenda mudar." : "Notifications work. You'll get them when a package changes.", tags: ["package"] }, notifyFetch, true);
     res.json({ sent: n });
   });
 
   r.get("/settings/public-address", (_req, res) => {
     res.json(readPublicAddress(getDb()));
   });
-  r.put("/settings/public-address", requireRecentAuth, (req, res) => {
+  r.put("/settings/public-address", requireAdmin(getDb), requireRecentAuth, (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({ url: z.string().max(300), redirect: z.boolean() }).strict(), req.body);
     const url = cleanPublicAddress(b.url);
@@ -117,9 +120,11 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
 
   r.get("/security/events", (req, res) => {
     const { limit, offset } = pagination(req);
+    // admins see everyone's sign-in activity; everyone else sees their own [A01-2]
+    const mine = isAdmin(res) ? null : (res.locals.userId as string);
     const rows = getDb()
-      .prepare("SELECT ts, event, ip, request_id, detail FROM security_events ORDER BY id DESC LIMIT ? OFFSET ?")
-      .all(limit, offset) as { ts: number; event: string; ip: string; request_id: string; detail: string }[];
+      .prepare("SELECT ts, event, ip, request_id, detail FROM security_events WHERE (? IS NULL OR user_id = ?) ORDER BY id DESC LIMIT ? OFFSET ?")
+      .all(mine, mine, limit, offset) as { ts: number; event: string; ip: string; request_id: string; detail: string }[];
     res.json({ events: rows.map((e) => ({ ts: e.ts, event: e.event, ip: e.ip, requestId: e.request_id, detail: JSON.parse(e.detail) })) });
   });
 
@@ -128,7 +133,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
     const db = getDb();
     const data = {
       exportedAt: new Date().toISOString(),
-      parcels: db.prepare("SELECT id, number, carrier_name, name, shop, postcode, status, sub_status, last_event_at, last_event_text, last_event_place, eta_from, eta_to, events_json, created_at, checked_at, delivered_at, received_at FROM parcels").all(),
+      parcels: db.prepare("SELECT id, number, carrier_name, name, shop, postcode, status, sub_status, last_event_at, last_event_text, last_event_place, eta_from, eta_to, events_json, created_at, checked_at, delivered_at, received_at FROM parcels WHERE owner_id = ?").all(res.locals.userId),
     };
     logSecurityEvent(db, "export", ctx(req, res), { what: "all" });
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -139,7 +144,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
   r.post("/data/delete-all", requireRecentAuth, (req, res) => {
     const db = getDb();
     parseBody(z.object({ confirm: z.literal("DELETE") }).strict(), req.body);
-    tx(db, () => { db.exec("DELETE FROM parcels;"); });
+    tx(db, () => { db.prepare("DELETE FROM parcels WHERE owner_id = ?").run(res.locals.userId); });
     logSecurityEvent(db, "delete_all", ctx(req, res));
     res.json({ ok: true });
   });

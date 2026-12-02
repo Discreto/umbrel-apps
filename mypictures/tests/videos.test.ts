@@ -67,7 +67,7 @@ describe("videos", () => {
 
   it("someone else can't add pieces to, finish or cancel your upload (404)", async () => {
     const { client: admin } = await setUp(app);
-    await admin.post("/api/users", { username: "bruno", password: "copper lantern meadow sixteen" });
+    await admin.post("/api/admin/users", { username: "bruno", password: "copper lantern meadow sixteen" });
     const other = new Client(app.base);
     await other.post("/api/auth/login", { username: "bruno", password: "copper lantern meadow sixteen" });
     const s = await admin.post("/api/videos", { size: MP4.length });

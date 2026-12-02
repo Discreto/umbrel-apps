@@ -21,15 +21,15 @@ export const CATALOGUE: readonly KnownApp[] = [
 export const ICONS = ["", ...CATALOGUE.map((a) => a.icon)] as const;
 
 /** Which apps were added automatically before (so a tile you removed isn't added again), and whether to do it. */
-export function readCatalogueState(db: DB): { autoAdd: boolean; seen: string[] } {
+export function readCatalogueState(db: DB, userId: string): { autoAdd: boolean; seen: string[] } {
   let seen: string[] = [];
-  try { const v = JSON.parse(getSetting(db, "auto_added")?.value ?? "[]"); if (Array.isArray(v)) seen = v.filter((x): x is string => typeof x === "string"); } catch { /* start fresh */ }
-  return { autoAdd: getSetting(db, "auto_add")?.value !== "0", seen };
+  try { const v = JSON.parse(getSetting(db, `auto_added:${userId}`)?.value ?? "[]"); if (Array.isArray(v)) seen = v.filter((x): x is string => typeof x === "string"); } catch { /* start fresh */ }
+  return { autoAdd: getSetting(db, `auto_add:${userId}`)?.value !== "0", seen };
 }
-export function markSeen(db: DB, subs: string[]) {
+export function markSeen(db: DB, userId: string, subs: string[]) {
   // an app that moved address counts as seen under both names
   subs = subs.flatMap((x) => [x, ...CATALOGUE.filter((a) => a.formerlySub === x || a.sub === x).flatMap((a) => [a.sub, a.formerlySub ?? a.sub])]);
-  const s = readCatalogueState(db);
-  setSetting(db, "auto_added", JSON.stringify([...new Set([...s.seen, ...subs])].filter((x) => CATALOGUE.some((a) => a.sub === x))));
+  const s = readCatalogueState(db, userId);
+  setSetting(db, `auto_added:${userId}`, JSON.stringify([...new Set([...s.seen, ...subs])].filter((x) => CATALOGUE.some((a) => a.sub === x))));
 }
-export const setAutoAdd = (db: DB, on: boolean) => setSetting(db, "auto_add", on ? "1" : "0");
+export const setAutoAdd = (db: DB, userId: string, on: boolean) => setSetting(db, `auto_add:${userId}`, on ? "1" : "0");

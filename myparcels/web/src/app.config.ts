@@ -11,4 +11,8 @@ export const APP = {
   icon: iconUrl,
   /** Shown under the sign-in card. */
   footnote: "Your packages stay on your Umbrel. Only tracking numbers are sent to your tracking service.",
+  /** Under "Create your account" at first run. */
+  setupNote: "This account protects your packages, even when someone reaches the app without your Umbrel login.",
+  /** The app's folder in Umbrel's Files app (Apps → this → data), for the owner password reset. */
+  dataFolder: "umbrel-apps-myparcels",
 };

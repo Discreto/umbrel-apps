@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
-import { authRouter, loadSession, requireSession } from "./security/auth.js";
+import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { screeningRouter } from "./routes/screening.js";
@@ -10,6 +10,7 @@ import { settingsRouter } from "./routes/settings.js";
 import { jobFeedRouter } from "./routes/jobfeed.js";
 import { defaultJobFetch, type JobFetch } from "./jobs/sources.js";
 import type { AiFactory } from "./settings.js";
+import { removeUpload } from "./security/uploads.js";
 
 export interface AppOptions {
   db: DB;
@@ -47,7 +48,9 @@ export function createApp(opts: AppOptions): Express {
     res.json({ ok: true });
   });
 
-  app.use("/api/auth", authRouter(getDb));
+  const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts) };
+  app.use("/api/auth", authRouter(getDb, people));
+  app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", screeningRouter(getDb, opts.dataDir, opts.aiFactory));
   app.use("/api", settingsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiBaseUrl));
   app.use("/api", jobFeedRouter(getDb, opts.settingsKey, opts.aiFactory, opts.jobFetch ?? defaultJobFetch));
@@ -66,4 +69,13 @@ export function createApp(opts: AppOptions): Express {
 
   app.use(errorHandler);
   return app;
+}
+
+/** What goes with a person when an admin removes them: their rows go by ON DELETE CASCADE. */
+/** Removing a person deletes their jobs and CVs (by cascade); their CV files go once that is committed. */
+function onDeleteUser(opts: AppOptions): AuthOptions["onDeleteUser"] {
+  return (db, userId) => {
+    const files = (db.prepare("SELECT stored_name FROM candidates WHERE owner_id = ?").all(userId) as { stored_name: string }[]).map((r) => r.stored_name);
+    return () => { for (const f of files) removeUpload(opts.dataDir, f); };
+  };
 }

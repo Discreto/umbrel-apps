@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ToolCall } from "../server/src/ai/client.js";
 import type { JobFetch } from "../server/src/jobs/sources.js";
 import { htmlToText } from "../server/src/jobs/sources.js";
-import { setUp, startApp, type Client, type TestApp } from "./helpers.js";
+import { addPerson, setUp, startApp, type Client, type TestApp } from "./helpers.js";
 
 // A CV long enough (over 1,500 characters) for full text confidence. Fictional [C-05].
 const CV = [
@@ -288,3 +288,26 @@ function strip(s: any) {
   const { fantasticKeySet: _f, ...rest } = s;
   return rest;
 }
+
+describe("job feed with several people", () => {
+  it("shows each person only the matches of their own CVs, and keeps the settings for admins", async () => {
+    await addCv("Senior Backend Developer", "Admin CV");
+    const { client: other } = await addPerson(app, client);
+    await other.post("/api/jobs", { title: "Secret Platform Role" });
+    await other.upload(Buffer.from(`${CV}\nReference: Bruno`), "cv.txt", "Bruno CV");
+    const s = (await client.get("/api/jobfeed")).data.settings;
+    expect((await other.put("/api/jobfeed/settings", strip(s))).status).toBe(403);
+    expect((await other.put("/api/jobfeed/keys", { fantasticKey: null })).status).toBe(403);
+    await runAndWait();
+    const mine = (await client.get("/api/jobfeed")).data;
+    const theirs = (await other.get("/api/jobfeed")).data;
+    expect(mine.groups.map((g: any) => g.candidate.label)).toEqual(["Admin CV"]);
+    expect(theirs.groups.map((g: any) => g.candidate.label)).toEqual(["Bruno CV"]);
+    expect(theirs.canChange).toBe(false);
+    for (const p of theirs.postings) for (const sc of p.scores) expect(sc.label).toBe("Bruno CV");
+    // my job titles aren't shown to them as search words, and theirs not to me
+    expect(theirs.terms).toEqual(["Secret Platform Role"]);
+    expect(theirs.lastRun.terms).toEqual(["Secret Platform Role"]);
+    expect(mine.terms).toEqual(["Senior Backend Developer"]);
+  });
+});

@@ -11,6 +11,7 @@ import { api, download, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
+import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 
 interface SessionRow { current: boolean; createdAt: number; lastSeenAt: number; ip: string; userAgent: string }
@@ -23,16 +24,28 @@ const EVENT_TEXT: Record<string, string> = {
   settings_change: "Settings changed", export: "Data exported", delete: "Something deleted", delete_all: "All data deleted",
   link_added: "Tile added",
   csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused",
+  signup_requested: "Account requested",
+  user_approved: "Account request approved",
+  user_rejected: "Account request turned down",
+  user_changed: "Someone's role or access changed",
+  user_created: "Person added",
+  user_deleted: "Person removed",
+  password_reset_by_admin: "Password set by an admin",
+  owner_reset_started: "Owner password reset started",
+  password_reset_by_owner: "Password reset by the server's owner",
+  permission_denied: "Access refused",
 };
 const device = (ua: string) => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Browser";
 const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
 
 export default function Settings() {
+  const { isAdmin } = useAuth();
   return <>
     <PageHeader title="Settings" />
     <div className="flex flex-col gap-4">
+      <PeopleSettings />
       <AutoAdd />
-      <PublicAddressSettings />
+      {isAdmin && <PublicAddressSettings />}
       <SecuritySettings />
       <YourData />
     </div>

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 (2026-12-02)
+
+- Several people can use the app: on the sign-in page anyone can ask for an account, and an admin approves or turns it down in Settings → People. Admins can also switch requests off.
+- Admins and regular users: the first account is the admin. Admins add people, make others admin, turn accounts off or on, set new passwords and look after the settings that are the same for everyone.
+- Each person has their own collections and sees only those. What was already in the app now belongs to the first account.
+- Lost your password and your recovery codes? The Umbrel's owner can still get in: the app gives a folder name to create in its data folder with Umbrel's Files app, then you choose a new password.
+- AI settings are for admins.
+- The AI model list shows every model installed in Ollama, also ones added later or by another app.
+
 ## 0.4.0 (2026-12-02)
 
 - “Suggest from the photo” uses your new cataloguing prompt word for word: identification, country of origin, value with sold and asking prices, rarity on your scale, confidence and sources, with the description in English and Portuguese.

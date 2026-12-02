@@ -3,7 +3,7 @@
  * (moves it to the archive and stops tracking), restore, delete. Every route is behind app auth and
  * CSRF; ids are validated; text is length-capped and stored as data only.
  */
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { z } from "zod";
 import type { DB } from "../db.js";
 import { newId } from "../security/crypto.js";
@@ -70,19 +70,23 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
   });
   const addLimit = rateLimit("parcel-add", 60, 60 * 60_000);
   const checkLimit = rateLimit("parcel-check", 30, 60 * 60_000);
-  const get = (db: DB, id: string) => {
-    const p = db.prepare("SELECT * FROM parcels WHERE id = ?").get(id) as ParcelRow | undefined;
+  /** Everyone has their own packages: every query is scoped to the signed-in person; others' are 404 [A01-2]. */
+  const me = (res: Response) => res.locals.userId as string;
+  const get = (db: DB, res: Response, id: string) => {
+    const p = db.prepare("SELECT * FROM parcels WHERE id = ? AND owner_id = ?").get(id, me(res)) as ParcelRow | undefined;
     if (!p) throw notFound();
     return p;
   };
+  /** The tracking service follows a number once for everyone: stop it only when nobody else follows it. */
+  const stillFollowed = (db: DB, p: ParcelRow) => !!db.prepare("SELECT 1 FROM parcels WHERE number = ? AND received_at IS NULL AND id <> ?").get(p.number, p.id);
 
   r.get("/parcels", (req, res) => {
     const db = getDb();
     const archived = req.query.view === "archived";
     const rows = db.prepare(archived
-      ? "SELECT * FROM parcels WHERE received_at IS NOT NULL ORDER BY received_at DESC LIMIT 200"
-      : "SELECT * FROM parcels WHERE received_at IS NULL ORDER BY COALESCE(last_event_at, created_at) DESC LIMIT 500").all() as unknown as ParcelRow[];
-    const counts = db.prepare("SELECT SUM(received_at IS NULL) AS active, SUM(received_at IS NOT NULL) AS archived FROM parcels").get() as { active: number | null; archived: number | null };
+      ? "SELECT * FROM parcels WHERE owner_id = ? AND received_at IS NOT NULL ORDER BY received_at DESC LIMIT 200"
+      : "SELECT * FROM parcels WHERE owner_id = ? AND received_at IS NULL ORDER BY COALESCE(last_event_at, created_at) DESC LIMIT 500").all(me(res)) as unknown as ParcelRow[];
+    const counts = db.prepare("SELECT SUM(received_at IS NULL) AS active, SUM(received_at IS NOT NULL) AS archived FROM parcels WHERE owner_id = ?").get(me(res)) as { active: number | null; archived: number | null };
     res.json({ parcels: rows.map((p) => view(p)), counts: { active: counts.active ?? 0, archived: counts.archived ?? 0 }, refreshing: isRefreshing() });
   });
 
@@ -93,10 +97,10 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
     if (!number) throw badRequest("That doesn't look like a tracking number (6-40 letters and digits).");
     const postcode = cleanPostcode(b.postcode);
     if (postcode === null) throw badRequest("Enter the postcode like 1234AB, or leave it empty.");
-    if (db.prepare("SELECT 1 FROM parcels WHERE number = ? AND received_at IS NULL").get(number)) throw new HttpError(409, "conflict", "You're already following this package.");
+    if (db.prepare("SELECT 1 FROM parcels WHERE owner_id = ? AND number = ? AND received_at IS NULL").get(me(res), number)) throw new HttpError(409, "conflict", "You're already following this package.");
     const id = newId(), now = Date.now();
-    db.prepare("INSERT INTO parcels (id, number, carrier_name, carrier_custom, name, shop, postcode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, number, guessCarrier(number).name, b.carrier, b.name, b.shop, postcode, now, now);
+    db.prepare("INSERT INTO parcels (id, owner_id, number, carrier_name, carrier_custom, name, shop, postcode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, me(res), number, guessCarrier(number).name, b.carrier, b.name, b.shop, postcode, now, now);
     logSecurityEvent(db, "parcel_added", ctx(req, res), { parcelId: id });
     // fetch its tracking right away when 17TRACK is set up; the package is saved either way
     let warning = "";
@@ -106,11 +110,11 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
     } catch (e) {
       warning = e instanceof HttpError ? e.message : "The tracking couldn't be fetched yet.";
     }
-    res.status(201).json({ parcel: view(get(db, id)), warning });
+    res.status(201).json({ parcel: view(get(db, res, id)), warning });
   });
 
   r.get("/parcels/:id", (req, res) => {
-    const p = get(getDb(), idParam(req, "id"));
+    const p = get(getDb(), res, idParam(req, "id"));
     let events: TrackEvent[] = [];
     try { events = JSON.parse(p.events_json) as TrackEvent[]; } catch { /* none */ }
     res.json({ ...view(p), events });
@@ -118,7 +122,7 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
 
   r.patch("/parcels/:id", async (req, res) => {
     const db = getDb();
-    const p = get(db, idParam(req, "id"));
+    const p = get(db, res, idParam(req, "id"));
     const b = parseBody(parcelUpdate, req.body);
     const postcode = cleanPostcode(b.postcode);
     if (postcode === null) throw badRequest("Enter the postcode like 1234AB, or leave it empty.");
@@ -126,24 +130,24 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
     // the postcode only reaches the tracking service when a package is added (PostNL shares nothing without it):
     // a new postcode means taking the package off the service and adding it again, at once
     if (postcode !== p.postcode && p.registered && !p.received_at) {
-      try { await tracker(db).stop([{ number: p.number, carrier: p.carrier_code }]); } catch { /* re-added anyway; the service keeps or drops the old one */ }
+      if (!stillFollowed(db, p)) try { await tracker(db).stop([{ number: p.number, carrier: p.carrier_code }]); } catch { /* re-added anyway; the service keeps or drops the old one */ }
       db.prepare("UPDATE parcels SET registered = 0, checked_at = NULL, followup_at = NULL, last_error = '' WHERE id = ?").run(p.id);
       await refreshParcels(db, tracker, { ids: [p.id] }).catch(() => undefined);
     }
-    res.json({ parcel: view(get(db, p.id)) });
+    res.json({ parcel: view(get(db, res, p.id)) });
   });
 
   /** Check one package now, or every package on the way. */
   r.post("/parcels/:id/check", checkLimit, async (req, res) => {
     const db = getDb();
-    const p = get(db, idParam(req, "id"));
+    const p = get(db, res, idParam(req, "id"));
     if (p.received_at) throw new HttpError(409, "archived", "This package is in the archive and isn't tracked any more.");
     const out = await refreshParcels(db, tracker, { ids: [p.id] });
-    res.json({ parcel: view(get(db, p.id)), warning: out.errors[0] ?? "" });
+    res.json({ parcel: view(get(db, res, p.id)), warning: out.errors[0] ?? "" });
   });
   r.post("/parcels-check-all", checkLimit, async (req, res) => {
     const db = getDb();
-    const ids = (db.prepare("SELECT id FROM parcels WHERE received_at IS NULL LIMIT 200").all() as { id: string }[]).map((x) => x.id);
+    const ids = (db.prepare("SELECT id FROM parcels WHERE owner_id = ? AND received_at IS NULL LIMIT 200").all(me(res)) as { id: string }[]).map((x) => x.id);
     const out = ids.length ? await refreshParcels(db, tracker, { ids }) : { updated: 0, errors: [] };
     res.json(out);
   });
@@ -151,32 +155,32 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
   /** You confirm you have it: into the archive, and 17TRACK stops tracking it. */
   r.post("/parcels/:id/received", async (req, res) => {
     const db = getDb();
-    const p = get(db, idParam(req, "id"));
+    const p = get(db, res, idParam(req, "id"));
     if (p.received_at) return res.json({ parcel: view(p) });
     const now = Date.now();
     db.prepare("UPDATE parcels SET received_at = ?, updated_at = ? WHERE id = ?").run(now, now, p.id);
-    if (p.registered) {
+    if (p.registered && !stillFollowed(db, p)) {
       try { await tracker(db).stop([{ number: p.number, carrier: p.carrier_code }]); } catch { /* archived anyway; 17TRACK stops by itself later */ }
     }
     logSecurityEvent(db, "parcel_received", ctx(req, res), { parcelId: p.id });
-    res.json({ parcel: view(get(db, p.id)) });
+    res.json({ parcel: view(get(db, res, p.id)) });
   });
 
   /** Back from the archive (e.g. confirmed by mistake). */
   r.post("/parcels/:id/restore", (req, res) => {
     const db = getDb();
-    const p = get(db, idParam(req, "id"));
+    const p = get(db, res, idParam(req, "id"));
     if (!p.received_at) return res.json({ parcel: view(p) });
-    if (db.prepare("SELECT 1 FROM parcels WHERE number = ? AND received_at IS NULL").get(p.number)) throw new HttpError(409, "conflict", "You're already following another package with this number.");
+    if (db.prepare("SELECT 1 FROM parcels WHERE owner_id = ? AND number = ? AND received_at IS NULL").get(me(res), p.number)) throw new HttpError(409, "conflict", "You're already following another package with this number.");
     db.prepare("UPDATE parcels SET received_at = NULL, registered = 0, checked_at = NULL, updated_at = ? WHERE id = ?").run(Date.now(), p.id);
-    res.json({ parcel: view(get(db, p.id)) });
+    res.json({ parcel: view(get(db, res, p.id)) });
   });
 
   r.delete("/parcels/:id", async (req, res) => {
     const db = getDb();
-    const p = get(db, idParam(req, "id"));
+    const p = get(db, res, idParam(req, "id"));
     db.prepare("DELETE FROM parcels WHERE id = ?").run(p.id);
-    if (p.registered && !p.received_at) {
+    if (p.registered && !p.received_at && !stillFollowed(db, p)) {
       try { await tracker(db).stop([{ number: p.number, carrier: p.carrier_code }]); } catch { /* deleted anyway */ }
     }
     logSecurityEvent(db, "delete", ctx(req, res), { what: "parcel", parcelId: p.id });

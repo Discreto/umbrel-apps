@@ -350,7 +350,7 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
   // ---- sharing with people on this app
   /** Everyone you can share with: the other accounts here (name only). */
   r.get("/people", (_req, res) => {
-    res.json({ people: (getDb().prepare("SELECT id, username FROM users WHERE id <> ? ORDER BY username").all(me(res)) as { id: string; username: string }[]).map((u) => ({ id: u.id, name: u.username })) });
+    res.json({ people: (getDb().prepare("SELECT id, username FROM users WHERE id <> ? AND status = 'active' ORDER BY username").all(me(res)) as { id: string; username: string }[]).map((u) => ({ id: u.id, name: u.username })) });
   });
   r.post("/photos/share", (req, res) => {
     const db = getDb();

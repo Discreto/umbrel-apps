@@ -61,7 +61,7 @@ describe("deny by default", () => {
 
   it("the public route list is exactly the expected set", () => {
     expect(PUBLIC_API_ROUTES.map((r) => `${r.method} ${r.path}`).sort()).toEqual(
-      ["GET /api/auth/status", "POST /api/auth/login", "POST /api/auth/recover", "POST /api/auth/setup"].sort(),
+      ["GET /api/auth/status", "POST /api/auth/login", "POST /api/auth/recover", "POST /api/auth/setup", "POST /api/auth/signup", "POST /api/auth/owner-reset/start", "POST /api/auth/owner-reset/finish"].sort(),
     );
   });
 

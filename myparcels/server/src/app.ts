@@ -2,17 +2,19 @@ import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
-import { authRouter, loadSession, requireSession } from "./security/auth.js";
+import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { parcelsRouter } from "./routes/parcels.js";
-import { noteFor, readNotify, sendNote, type NotifyFetch } from "./notify.js";
+import { noteFor, NOTIFY_KEYS, readNotify, sendNote, type NotifyFetch } from "./notify.js";
 import { setChangeHook } from "./track/refresh.js";
 import { settingsRouter } from "./routes/settings.js";
 import type { TrackerFactory } from "./settings.js";
 import type { TrackFetch } from "./track/seventeen.js";
 
 export interface AppOptions {
+  /** The data folder: turns on the owner password reset (security/auth.ts). */
+  dataDir?: string;
   db: DB;
   settingsKey: Buffer;
   tracker: TrackerFactory;
@@ -32,12 +34,13 @@ export interface AppOptions {
  * requestId → securityHeaders → csrfGuard → requireSession → bodyLimit → routes → errorHandler
  */
 export function createApp(opts: AppOptions): Express {
-  // status changes found by any check (scheduled or "check now") go to your phone
+  // status changes found by any check go to the phone of the person who follows the package
   setChangeHook(async (db, changes) => {
-    const lang = readNotify(db).lang;
     for (const c of changes) {
+      const owner = c.parcel.owner_id;
+      if (!owner) continue;
       const carrier = c.parcel.carrier_custom || c.parcel.carrier_name;
-      await sendNote(db, opts.settingsKey, noteFor({ name: c.parcel.name, carrier, latest: c.parcel.last_event_text }, c.status, lang), opts.notifyFetch);
+      await sendNote(db, opts.settingsKey, owner, noteFor({ name: c.parcel.name, carrier, latest: c.parcel.last_event_text }, c.status, readNotify(db, owner).lang), opts.notifyFetch);
     }
   });
   const app = express();
@@ -59,7 +62,9 @@ export function createApp(opts: AppOptions): Express {
     res.json({ ok: true });
   });
 
-  app.use("/api/auth", authRouter(getDb));
+  const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts) };
+  app.use("/api/auth", authRouter(getDb, people));
+  app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", parcelsRouter(getDb, opts.tracker, opts.carrierLogo));
   app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.trackBases, opts.trackFetch, opts.notifyFetch));
   app.use("/api", () => {
@@ -77,4 +82,10 @@ export function createApp(opts: AppOptions): Express {
 
   app.use(errorHandler);
   return app;
+}
+
+/** What goes with a person when an admin removes them: their rows go by ON DELETE CASCADE. */
+function onDeleteUser(_opts: AppOptions): AuthOptions["onDeleteUser"] {
+  // their phone-notification settings live in settings as "<key>:<user id>"
+  return (db, userId) => { for (const n of NOTIFY_KEYS) db.prepare("DELETE FROM settings WHERE key = ?").run(`${n}:${userId}`); };
 }

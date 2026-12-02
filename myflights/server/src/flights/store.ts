@@ -13,7 +13,7 @@ export interface FlightRow {
   sched_dep: number | null; rev_dep: number | null; act_dep: number | null; sched_arr: number | null; rev_arr: number | null; act_arr: number | null;
   dep_terminal: string; dep_gate: string; dep_checkin: string; arr_terminal: string; arr_gate: string; baggage: string;
   aircraft: string; distance_km: number | null; seat: string; booking_ref: string; note: string; notify: number; source: string;
-  last_error: string; checked_at: number | null; created_at: number; updated_at: number;
+  last_error: string; checked_at: number | null; created_at: number; updated_at: number; owner_id: string | null;
 }
 export interface Change { kind: "delay" | "status" | "gate" | "terminal" | "baggage" | "departed" | "arrived" | "reminder"; detail: Record<string, string | number | null> }
 

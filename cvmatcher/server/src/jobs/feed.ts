@@ -145,10 +145,16 @@ export function termsFor(terms: string[], title: string, description: string): s
     return need.length ? need.every((w) => have.has(w)) : lowerTitle.includes(t.trim().toLowerCase());
   });
 }
-/** Your search words, or the titles of your jobs when you haven't set any. */
-export function searchTerms(db: DB): string[] {
+/**
+ * The search words set in the job feed settings, or else the titles of the latest jobs: everyone's for the
+ * run itself (owner undefined), one person's own when showing them the feed.
+ */
+export function searchTerms(db: DB, owner?: string): string[] {
   const own = readJobSettings(db).keywords.split(",").map((k) => k.trim()).filter(Boolean);
-  const terms = own.length ? own : (db.prepare("SELECT title FROM jobs ORDER BY updated_at DESC LIMIT 5").all() as { title: string }[]).map((r) => r.title);
+  const titles = owner === undefined
+    ? db.prepare("SELECT title FROM jobs ORDER BY updated_at DESC LIMIT 5").all()
+    : db.prepare("SELECT title FROM jobs WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 5").all(owner);
+  const terms = own.length ? own : (titles as { title: string }[]).map((r) => r.title);
   return [...new Set(terms.map((t) => t.slice(0, 80)))].slice(0, 5);
 }
 
@@ -288,14 +294,14 @@ export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; m
   return summary;
 }
 
-/** Matches worth showing, per CV (a posting can appear under several CVs), with the search words each fits. */
-export function feedGroups(db: DB) {
+/** One person's matches worth showing, per CV (a posting can appear under several CVs), with the search words each fits. */
+export function feedGroups(db: DB, owner: string) {
   const s = readJobSettings(db);
-  const terms = searchTerms(db);
+  const terms = searchTerms(db, owner);
   const rows = db.prepare(`SELECT m.candidate_id, m.score, m.confidence, m.result_json, m.created_at, p.id AS posting_id, p.source, p.title, p.company, p.location, p.url, p.posted_at, p.description,
-      c.label, c.original_name AS file_name, (SELECT j.id FROM jobs j WHERE j.posting_id = p.id) AS selected_job_id
+      c.label, c.original_name AS file_name, (SELECT j.id FROM jobs j WHERE j.posting_id = p.id AND j.owner_id = c.owner_id) AS selected_job_id
     FROM posting_matches m JOIN job_postings p ON p.id = m.posting_id JOIN candidates c ON c.id = m.candidate_id
-    WHERE m.score >= ? AND m.confidence >= ? AND p.suspicious = 0 ORDER BY c.created_at DESC, m.score DESC, m.confidence DESC`).all(s.minScore, s.minConfidence) as Record<string, unknown>[];
+    WHERE c.owner_id = ? AND m.score >= ? AND m.confidence >= ? AND p.suspicious = 0 ORDER BY c.created_at DESC, m.score DESC, m.confidence DESC`).all(owner, s.minScore, s.minConfidence) as Record<string, unknown>[];
   const groups = new Map<string, { candidate: { id: string; label: string; fileName: string }; matches: unknown[] }>();
   for (const r of rows) {
     const key = String(r.candidate_id);
@@ -312,13 +318,13 @@ export function feedGroups(db: DB) {
   return [...groups.values()];
 }
 
-/** Every posting fetched in the last 14 days (newest first), with how each CV scored on it. */
-export function recentPostings(db: DB, now = Date.now()) {
+/** Every posting fetched in the last 14 days (newest first), with how each of this person's CVs scored on it. */
+export function recentPostings(db: DB, owner: string, now = Date.now()) {
   const s = readJobSettings(db);
-  const terms = searchTerms(db);
-  const posts = db.prepare(`SELECT id, source, title, company, location, url, posted_at, fetched_at, description, (SELECT j.id FROM jobs j WHERE j.posting_id = job_postings.id) AS selected_job_id FROM job_postings
-    WHERE suspicious = 0 AND fetched_at >= ? ORDER BY COALESCE(posted_at, fetched_at) DESC LIMIT 200`).all(now - 14 * 86400e3) as Record<string, unknown>[];
-  const scores = db.prepare(`SELECT m.posting_id, m.score, m.confidence, c.id AS candidate_id, c.label FROM posting_matches m JOIN candidates c ON c.id = m.candidate_id`).all() as Record<string, unknown>[];
+  const terms = searchTerms(db, owner);
+  const posts = db.prepare(`SELECT id, source, title, company, location, url, posted_at, fetched_at, description, (SELECT j.id FROM jobs j WHERE j.posting_id = job_postings.id AND j.owner_id = ?) AS selected_job_id FROM job_postings
+    WHERE suspicious = 0 AND fetched_at >= ? ORDER BY COALESCE(posted_at, fetched_at) DESC LIMIT 200`).all(owner, now - 14 * 86400e3) as Record<string, unknown>[];
+  const scores = db.prepare(`SELECT m.posting_id, m.score, m.confidence, c.id AS candidate_id, c.label FROM posting_matches m JOIN candidates c ON c.id = m.candidate_id WHERE c.owner_id = ?`).all(owner) as Record<string, unknown>[];
   const byPosting = new Map<string, { candidateId: string; label: string; score: number; confidence: number; shown: boolean }[]>();
   for (const r of scores) {
     const list = byPosting.get(String(r.posting_id)) ?? [];

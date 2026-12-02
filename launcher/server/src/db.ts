@@ -67,6 +67,21 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE INDEX links_position ON links(position);
     `,
   },
+  {
+    // People: roles and account requests (shared sign-in, security/auth.ts). The first account is the admin.
+    version: 2,
+    sql: `
+      ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user'));
+      ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('pending', 'active', 'disabled'));
+      UPDATE users SET role = 'admin' WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+      -- each person their own tiles and catalogue choices; what exists now is the admin's
+      ALTER TABLE links ADD COLUMN owner_id TEXT REFERENCES users(id) ON DELETE CASCADE;
+      UPDATE links SET owner_id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+      CREATE INDEX links_owner ON links(owner_id, position);
+      UPDATE settings SET key = key || ':' || (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1)
+        WHERE key IN ('auto_add', 'auto_added') AND EXISTS (SELECT 1 FROM users);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

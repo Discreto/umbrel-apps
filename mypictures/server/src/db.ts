@@ -161,6 +161,15 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       ALTER TABLE share_links ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE CASCADE;
     `,
   },
+  {
+    // People: roles and account requests (shared sign-in, security/auth.ts). The first account is the admin.
+    version: 6,
+    sql: `
+      ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user'));
+      ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('pending', 'active', 'disabled'));
+      UPDATE users SET role = 'admin' WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

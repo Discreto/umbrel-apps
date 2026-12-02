@@ -94,6 +94,23 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
     sql: `ALTER TABLE parcels ADD COLUMN track_note TEXT NOT NULL DEFAULT '';
       ALTER TABLE parcels ADD COLUMN followup_at INTEGER;`,
   },
+  {
+    // People: roles and account requests (shared sign-in, security/auth.ts). The first account is the admin.
+    version: 4,
+    sql: `
+      ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user'));
+      ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('pending', 'active', 'disabled'));
+      UPDATE users SET role = 'admin' WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+      -- each person their own packages and phone notifications; what exists now is the admin's
+      ALTER TABLE parcels ADD COLUMN owner_id TEXT REFERENCES users(id) ON DELETE CASCADE;
+      UPDATE parcels SET owner_id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+      DROP INDEX parcels_active_number;
+      CREATE UNIQUE INDEX parcels_active_number ON parcels(owner_id, number) WHERE received_at IS NULL;
+      CREATE INDEX parcels_owner ON parcels(owner_id, received_at);
+      UPDATE settings SET key = key || ':' || (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1)
+        WHERE key IN ('ntfy_server', 'ntfy_topic', 'ntfy_token', 'ha_webhook', 'ha_webhook_hint', 'notify_lang') AND EXISTS (SELECT 1 FROM users);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

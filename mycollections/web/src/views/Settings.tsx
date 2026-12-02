@@ -10,6 +10,7 @@ import { api, download, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
+import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 
 interface SessionRow { current: boolean; createdAt: number; lastSeenAt: number; ip: string; userAgent: string }
@@ -22,16 +23,28 @@ const EVENT_TEXT: Record<string, string> = {
   settings_change: "Settings changed", export: "Data exported", delete: "Something deleted", delete_all: "All data deleted",
   collection_added: "Collection added", item_added: "Item added", photo_added: "Photo added", photo_rejected: "Photo refused (not an image)", ai_description: "AI description suggested",
   csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused",
+  signup_requested: "Account requested",
+  user_approved: "Account request approved",
+  user_rejected: "Account request turned down",
+  user_changed: "Someone's role or access changed",
+  user_created: "Person added",
+  user_deleted: "Person removed",
+  password_reset_by_admin: "Password set by an admin",
+  owner_reset_started: "Owner password reset started",
+  password_reset_by_owner: "Password reset by the server's owner",
+  permission_denied: "Access refused",
 };
 const device = (ua: string) => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Browser";
 const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
 
 export default function Settings() {
+  const { isAdmin } = useAuth();
   return <>
     <PageHeader title="Settings" />
     <div className="flex flex-col gap-4">
-      <AiSettings />
-      <PublicAddressSettings />
+      <PeopleSettings />
+      {isAdmin && <AiSettings />}
+      {isAdmin && <PublicAddressSettings />}
       <SecuritySettings />
       <YourData />
     </div>
@@ -76,11 +89,15 @@ function AiSettings() {
         <Field label="Vision model" hint={have ? (installed ? "Downloaded in Ollama" : "Not in Ollama yet: download it below") : haveErr || " "}>
           <Input value={f.ollamaModel} onChange={(e) => setF({ ...f, ollamaModel: e.target.value })} spellCheck={false} list="vision-models" /></Field>
       </FormGrid>
-      <datalist id="vision-models">{ai.visionModels.map((m) => <option key={m.name} value={m.name} />)}</datalist>
-      <div className="flex flex-col divide-y rounded-lg border text-sm">{ai.visionModels.map((m) => {
+      {/* every model in Ollama (also ones downloaded later, by any app), then the suggested vision models not downloaded yet */}
+      <datalist id="vision-models">{[...new Set([...(have ?? []), ...ai.visionModels.map((m) => m.name)])].map((n) => <option key={n} value={n} />)}</datalist>
+      <div className="flex flex-col divide-y rounded-lg border text-sm">{[
+        ...(have ?? []).map((name) => { const known = ai.visionModels.find((m) => m.name === name); return { name, size: known?.size ?? "", note: known ? known.note : "Installed in Ollama. Only vision models can read photos." }; }),
+        ...ai.visionModels.filter((m) => !have?.includes(m.name)),
+      ].map((m) => {
         const p = ai.pulls.find((x) => x.model === m.name), here = !!have?.some((x) => x === m.name);
         return <div key={m.name} className="flex flex-wrap items-center gap-3 px-3 py-2">
-          <span className="min-w-0 flex-1"><span className="font-medium">{m.name}</span> <span className="text-muted-foreground">· {m.size} · {m.note}</span></span>
+          <span className="min-w-0 flex-1"><span className="font-medium" translate="no">{m.name}</span> <span className="text-muted-foreground">{[m.size, m.note].filter(Boolean).map((x) => `· ${x}`).join(" ")}</span></span>
           {here ? <span className="text-xs text-positive">Downloaded</span>
             : p && !p.error && p.status !== "success" ? <span className="text-xs text-muted-foreground tabular-nums">{p.percent !== null ? `${p.percent}%` : p.status}</span>
             : <Button size="sm" variant="outline" onClick={() => void pull(m.name)}><Download />Download</Button>}

@@ -45,22 +45,22 @@ const header = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffe
 export interface Note { title: string; message: string; tags?: string[]; priority?: 1 | 2 | 3 | 4 | 5; click?: string }
 
 /** Sends one notification. Returns false (and logs) when ntfy isn't set up or fails; throws only when `strict`. */
-export async function sendNote(db: DB, settingsKey: Buffer, note: Note, fetcher: NotifyFetch = defaultNotifyFetch, strict = false): Promise<boolean> {
-  const s = readSettings(db);
+export async function sendNote(db: DB, settingsKey: Buffer, owner: string, note: Note, fetcher: NotifyFetch = defaultNotifyFetch, strict = false): Promise<boolean> {
+  const s = readSettings(db, owner);
   if (!s.ntfyTopic) { if (strict) throw new HttpError(409, "ntfy_not_configured", "Choose an ntfy topic in Settings → Notifications first."); return false; }
   try {
     const base = await checkNtfyServer(s.ntfyServer);
-    const token = readNtfyToken(db, settingsKey);
+    const token = readNtfyToken(db, settingsKey, owner);
     const headers: Record<string, string> = { Title: header(note.title.slice(0, 200)), Priority: String(note.priority ?? 3), "Content-Type": "text/plain; charset=utf-8" };
     if (note.tags?.length) headers.Tags = note.tags.join(",");
     if (note.click && /^https?:\/\//.test(note.click)) headers.Click = note.click;
     if (token) headers.Authorization = `Bearer ${token}`;
     const r = await fetcher(`${base}/${encodeURIComponent(s.ntfyTopic)}`, { method: "POST", headers, body: note.message.slice(0, 2000), redirect: "error", signal: AbortSignal.timeout(15_000) });
     if (r.status >= 400) throw new HttpError(502, "ntfy_error", r.status === 401 || r.status === 403 ? "ntfy refused the access token for this topic." : `ntfy answered with an error (${r.status}).`);
-    logSecurityEvent(db, "notification_sent", { ip: "system", requestId: "notify" }, { status: r.status });
+    logSecurityEvent(db, "notification_sent", { ip: "system", requestId: "notify", userId: owner }, { status: r.status });
     return true;
   } catch (e) {
-    logSecurityEvent(db, "notification_failed", { ip: "system", requestId: "notify" }, { error: e instanceof HttpError ? e.code : "network" });
+    logSecurityEvent(db, "notification_failed", { ip: "system", requestId: "notify", userId: owner }, { error: e instanceof HttpError ? e.code : "network" });
     if (!(e instanceof HttpError)) logError("notify_failed", e);
     if (strict) throw e instanceof HttpError ? e : new HttpError(503, "ntfy_unreachable", "The ntfy server can't be reached.");
     return false;

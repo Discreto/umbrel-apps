@@ -41,7 +41,7 @@ async function boot(attempt = 1): Promise<void> {
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
     const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
-    handler = createApp({ db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir });
+    handler = createApp({ db, dataDir: config.DATA_DIR, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir });
     logInfo("ready");
   } catch (err) {
     const wait = Math.min(30, 2 ** Math.min(attempt, 5));

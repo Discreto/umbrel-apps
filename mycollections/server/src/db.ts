@@ -109,6 +109,19 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
     version: 3,
     sql: `ALTER TABLE items ADD COLUMN ai_report TEXT NOT NULL DEFAULT '';`,
   },
+  {
+    // People: roles and account requests (shared sign-in, security/auth.ts). The first account is the admin.
+    version: 4,
+    sql: `
+      ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user'));
+      ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('pending', 'active', 'disabled'));
+      UPDATE users SET role = 'admin' WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+      -- each person their own collections (with their items and photos); what exists now is the admin's
+      ALTER TABLE collections ADD COLUMN owner_id TEXT REFERENCES users(id) ON DELETE CASCADE;
+      UPDATE collections SET owner_id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+      CREATE INDEX collections_owner ON collections(owner_id, position);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

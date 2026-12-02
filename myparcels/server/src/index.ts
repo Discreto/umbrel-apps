@@ -45,7 +45,7 @@ async function boot(attempt = 1): Promise<void> {
     const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
     const tracker = defaultTrackerFactory(encryption, { track: config.TRACK_API_BASE, pkge: config.PKGE_API_BASE });
-    handler = createApp({ db, settingsKey: encryption, carrierLogo: makeLogoFetcher(config.DATA_DIR), tracker, trackBases: { track: config.TRACK_API_BASE, pkge: config.PKGE_API_BASE }, trustProxy: config.TRUST_PROXY, webDir });
+    handler = createApp({ db, dataDir: config.DATA_DIR, settingsKey: encryption, carrierLogo: makeLogoFetcher(config.DATA_DIR), tracker, trackBases: { track: config.TRACK_API_BASE, pkge: config.PKGE_API_BASE }, trustProxy: config.TRUST_PROXY, webDir });
     scheduleRefresh(() => db, tracker);
     logInfo("ready");
   } catch (err) {

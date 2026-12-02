@@ -4,7 +4,7 @@
  * booking PDF or e-mail text. Every route is behind the session and CSRF middleware (app.ts). Single-owner
  * app: every id is looked up and is 404 when unknown or malformed.
  */
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
 import { newId } from "../security/crypto.js";
@@ -40,18 +40,20 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
   const r = Router();
   const lookupLimit = rateLimit("flight-lookup", 60, 60 * 60_000);
   const key = (db: DB) => { const k = readKey(db, settingsKey); if (!k) throw new HttpError(409, "flight_key_missing", "Add your RapidAPI key in Settings → Flight data first, or add the flight by hand."); return k; };
-  const load = (db: DB, id: string) => { const f = db.prepare("SELECT * FROM flights WHERE id = ?").get(id) as FlightRow | undefined; if (!f) throw notFound(); return f; };
+  /** Everyone has their own flights: every query is scoped to the signed-in person; others' are 404 [A01-2]. */
+  const me = (res: Response) => res.locals.userId as string;
+  const load = (db: DB, res: Response, id: string) => { const f = db.prepare("SELECT * FROM flights WHERE id = ? AND owner_id = ?").get(id, me(res)) as FlightRow | undefined; if (!f) throw notFound(); return f; };
   const full = (db: DB, f: FlightRow) => ({
     ...view(f),
     events: (db.prepare("SELECT at, kind, detail FROM flight_events WHERE flight_id = ? ORDER BY at DESC, id DESC LIMIT 100").all(f.id) as { at: number; kind: string; detail: string }[])
       .map((e) => ({ at: e.at, kind: e.kind, detail: JSON.parse(e.detail) as Record<string, unknown> })),
   });
-  const room = (db: DB) => { if ((db.prepare("SELECT COUNT(*) AS n FROM flights").get() as { n: number }).n >= MAX_FLIGHTS) throw new HttpError(409, "too_many", "That's the most flights this app keeps. Delete old ones first."); };
+  const room = (db: DB, res: Response) => { if ((db.prepare("SELECT COUNT(*) AS n FROM flights WHERE owner_id = ?").get(me(res)) as { n: number }).n >= MAX_FLIGHTS) throw new HttpError(409, "too_many", "That's the most flights this app keeps. Delete old ones first."); };
 
   /** Upcoming (not landed, cancelled or diverted; soonest first) or past (newest first). */
   r.get("/flights", (req, res) => {
     const past = req.query.scope === "past";
-    const rows = getDb().prepare("SELECT * FROM flights ORDER BY COALESCE(sched_dep, 0)").all() as unknown as FlightRow[];
+    const rows = getDb().prepare("SELECT * FROM flights WHERE owner_id = ? ORDER BY COALESCE(sched_dep, 0)").all(me(res)) as unknown as FlightRow[];
     const dayAgo = Date.now() - 24 * 3600e3;
     // a flight stays under Upcoming until a day after it lands
     const isPast = (f: FlightRow) => isOver(f) && ((f.act_arr ?? f.rev_arr ?? f.sched_arr ?? f.sched_dep ?? 0) < dayAgo || f.status === "Canceled") || (!f.act_dep && (f.sched_arr ?? f.sched_dep ?? Infinity) < dayAgo - 24 * 3600e3);
@@ -73,7 +75,7 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
   r.post("/flights", lookupLimit, async (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({ number: numberSchema, date: dateSchema, from: iata.optional(), seat: plain(10).default(""), bookingRef: plain(20).default("") }).strict(), req.body);
-    room(db);
+    room(db, res);
     const k = key(db);
     countCall(db);
     const legs = await lookupFlight(k, b.number, b.date, fetcher);
@@ -81,11 +83,11 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
     if (!leg) throw new HttpError(404, "flight_not_found", "AeroDataBox doesn't know this flight on that date. Check the number and date, or add it by hand.");
     const id = newId(), now = Date.now();
     tx(db, () => {
-      db.prepare("INSERT INTO flights (id, number, flight_date, seat, booking_ref, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'api', ?, ?)").run(id, leg.number, b.date, b.seat, b.bookingRef, now, now);
+      db.prepare("INSERT INTO flights (id, owner_id, number, flight_date, seat, booking_ref, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'api', ?, ?)").run(id, me(res), leg.number, b.date, b.seat, b.bookingRef, now, now);
       saveColumns(db, id, columns(leg), now);
     });
     logSecurityEvent(db, "flight_added", ctx(req, res), { flightId: id, source: "api" });
-    res.status(201).json({ flight: full(db, load(db, id)) });
+    res.status(201).json({ flight: full(db, load(db, res, id)) });
   });
 
   /** By hand (no key needed): times are local at each airport, with that airport's UTC offset. */
@@ -97,43 +99,43 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
       number: numberSchema, date: dateSchema, from: iata, to: iata, departs: time, arrives: time, arrivesNextDay: z.boolean().default(false),
       depOffset: offset, arrOffset: offset, airline: plain(80).default(""), seat: plain(10).default(""), bookingRef: plain(20).default(""),
     }).strict(), req.body);
-    room(db);
+    room(db, res);
     const at = (date: string, hm: string, off: number, plusDay = 0) => Date.parse(`${date}T${hm}:00Z`) + plusDay * 86400e3 - off * 60_000;
     const dep = at(b.date, b.departs, b.depOffset), arr = at(b.date, b.arrives, b.arrOffset, b.arrivesNextDay ? 1 : 0);
     if (arr <= dep) throw new HttpError(400, "bad_request", "The arrival must be after the departure (tick “next day” if it lands the day after).");
     const id = newId(), now = Date.now();
-    db.prepare(`INSERT INTO flights (id, number, flight_date, airline, status, dep_iata, arr_iata, dep_offset, arr_offset, sched_dep, sched_arr, seat, booking_ref, source, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 'Expected', ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`).run(id, b.number, b.date, b.airline, b.from, b.to, b.depOffset, b.arrOffset, dep, arr, b.seat, b.bookingRef, now, now);
+    db.prepare(`INSERT INTO flights (id, owner_id, number, flight_date, airline, status, dep_iata, arr_iata, dep_offset, arr_offset, sched_dep, sched_arr, seat, booking_ref, source, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'Expected', ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`).run(id, me(res), b.number, b.date, b.airline, b.from, b.to, b.depOffset, b.arrOffset, dep, arr, b.seat, b.bookingRef, now, now);
     logSecurityEvent(db, "flight_added", ctx(req, res), { flightId: id, source: "manual" });
-    res.status(201).json({ flight: full(db, load(db, id)) });
+    res.status(201).json({ flight: full(db, load(db, res, id)) });
   });
 
   r.get("/flights/:id", (req, res) => {
     const db = getDb();
-    res.json({ flight: full(db, load(db, idParam(req, "id"))) });
+    res.json({ flight: full(db, load(db, res, idParam(req, "id"))) });
   });
 
   r.patch("/flights/:id", (req, res) => {
     const db = getDb();
-    const f = load(db, idParam(req, "id"));
+    const f = load(db, res, idParam(req, "id"));
     const b = parseBody(z.object({ seat: plain(10).optional(), bookingRef: plain(20).optional(), note: plain(1000).optional(), notify: z.boolean().optional() }).strict(), req.body);
     db.prepare("UPDATE flights SET seat = ?, booking_ref = ?, note = ?, notify = ?, updated_at = ? WHERE id = ?")
       .run(b.seat ?? f.seat, b.bookingRef ?? f.booking_ref, b.note ?? f.note, b.notify === undefined ? f.notify : b.notify ? 1 : 0, Date.now(), f.id);
-    res.json({ flight: full(db, load(db, f.id)) });
+    res.json({ flight: full(db, load(db, res, f.id)) });
   });
 
   r.post("/flights/:id/refresh", rateLimit("flight-refresh", 30, 60 * 60_000), async (req, res) => {
     const db = getDb();
-    const f = load(db, idParam(req, "id"));
+    const f = load(db, res, idParam(req, "id"));
     if (f.source === "manual") throw new HttpError(409, "manual_flight", "This flight was added by hand, so there's nothing to check.");
     const changes = await refreshFlight(db, { settingsKey, fetcher, notifyFetch }, f);
-    res.json({ changes: changes.length, flight: full(db, load(db, f.id)) });
+    res.json({ changes: changes.length, flight: full(db, load(db, res, f.id)) });
   });
 
   r.delete("/flights/:id", (req, res) => {
     const db = getDb();
-    const f = load(db, idParam(req, "id"));
-    db.prepare("DELETE FROM flights WHERE id = ?").run(f.id);
+    const f = load(db, res, idParam(req, "id"));
+    db.prepare("DELETE FROM flights WHERE id = ? AND owner_id = ?").run(f.id, me(res));
     logSecurityEvent(db, "delete", ctx(req, res), { what: "flight", flightId: f.id });
     res.json({ ok: true });
   });

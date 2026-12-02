@@ -18,6 +18,7 @@ import { api, download, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
+import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 
 interface SettingsData { provider: "anthropic" | "ollama"; ollamaUrl: string; ollamaModel: string | null; ollamaUseGpu: boolean; aiKeySet: boolean; aiKeyHint: string | null; model: string; allowedModels: string[];
@@ -32,20 +33,32 @@ const EVENT_TEXT: Record<string, string> = {
   settings_change: "Settings changed", export: "Data exported", delete: "Something deleted", delete_all: "All data deleted", retention_purge: "Old CVs removed automatically",
   ai_assessment: "AI assessment run", ai_injection_suspected: "CV may contain instructions aimed at the AI", review_signed_off: "Decision signed off", assessment_adjusted: "Ratings set by you", cv_copied: "CV added from another job", cv_help: "CV tips or interview preparation made",
   csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused",
+  signup_requested: "Account requested",
+  user_approved: "Account request approved",
+  user_rejected: "Account request turned down",
+  user_changed: "Someone's role or access changed",
+  user_created: "Person added",
+  user_deleted: "Person removed",
+  password_reset_by_admin: "Password set by an admin",
+  owner_reset_started: "Owner password reset started",
+  password_reset_by_owner: "Password reset by the server's owner",
+  permission_denied: "Access refused",
 };
 const device = (ua: string) => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Browser";
 const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
 
 export default function Settings() {
+  const { isAdmin } = useAuth();
   const [s, setS] = useState<SettingsData | null>(null);
   const load = async () => { try { setS(await api<SettingsData>("GET", "/api/settings")); } catch (e) { notify(errorText(e), true); } };
   useEffect(() => { void load(); }, []);
   return <>
     <PageHeader title="Settings" />
     <div className="flex flex-col gap-4">
-      {s && <AiSettings s={s} reload={load} />}
-      <JobFeedSettings />
-      <PublicAddressSettings />
+      <PeopleSettings />
+      {isAdmin && s && <AiSettings s={s} reload={load} />}
+      {isAdmin && <JobFeedSettings />}
+      {isAdmin && <PublicAddressSettings />}
       <SecuritySettings />
       <YourData />
     </div>
@@ -326,14 +339,14 @@ function SecuritySettings() {
 function YourData() {
   const [confirm, setConfirm] = useState("");
   return <Section title="Your data" contentClassName="flex flex-col gap-4"
-    description="Export gives you everything CV Matcher holds (jobs, your CVs, assessments, job feed matches) as one JSON file. Everything is stored in a SQLite database on your Umbrel, included in Umbrel backups.">
+    description="Export gives you everything of yours in CV Matcher (your jobs, CVs, assessments, job feed matches) as one JSON file. Everything is stored in a SQLite database on your Umbrel, included in Umbrel backups.">
     <div><Button onClick={() => void download("/api/export/all", "cv-matcher-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {
       e.preventDefault();
-      try { await api("POST", "/api/data/delete-all", { confirm }); setConfirm(""); jobsChanged(); notify("All jobs, CVs and assessments were deleted"); } catch (err) { notify(errorText(err), true); }
+      try { await api("POST", "/api/data/delete-all", { confirm }); setConfirm(""); jobsChanged(); notify("Your jobs, CVs and assessments were deleted"); } catch (err) { notify(errorText(err), true); }
     }}>
-      <Field label="Type DELETE to confirm" hint="This removes all jobs, CVs and assessments. It can't be undone." className="w-full sm:w-96"><Input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></Field>
-      <Button type="submit" variant="destructive" disabled={confirm !== "DELETE"}><Trash2 />Delete all data</Button>
+      <Field label="Type DELETE to confirm" hint="This removes your jobs, CVs and assessments. Other people's stay. It can't be undone." className="w-full sm:w-96"><Input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></Field>
+      <Button type="submit" variant="destructive" disabled={confirm !== "DELETE"}><Trash2 />Delete all my data</Button>
     </form>
   </Section>;
 }

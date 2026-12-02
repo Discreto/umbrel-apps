@@ -14,6 +14,7 @@ import { dayLabel } from "@/lib/format";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { jobsChanged } from "@/components/jobs-sidebar";
+import { useAuth } from "@/lib/auth";
 
 export interface JobSettings { sources: Record<"fantastic" | "arbeitnow" | "remotive", boolean>; keywords: string; location: string; countries: string[]; dailyBudget: number; perCv: number; auto: boolean; fantasticMaxJobs: number; fantasticBoards: boolean; fantasticKeySet: boolean; minScore: number; minConfidence: number }
 interface FeedData {
@@ -45,6 +46,7 @@ function SelectButton({ postingId, selectedJobId, onDone }: { postingId: string;
 
 export default function Feed() {
   const { go } = useNav();
+  const { isAdmin } = useAuth();
   const [data, setData] = useState<FeedData | null>(null);
   const [error, setError] = useState("");
   const [sort, setSort] = useState<"newest" | "score">(() => { try { return localStorage.getItem("cvmatcher.feedSort") === "newest" ? "newest" : "score"; } catch { return "score"; } });
@@ -79,7 +81,7 @@ export default function Feed() {
   return <>
     <PageHeader title="Job feed" description="Postings from the job sites, with how well each of your CVs fits. Add the ones you like to your selected jobs."
       action={<>
-        <Button variant="outline" onClick={() => go("settings")}><Settings2 />Feed settings</Button>
+        {isAdmin && <Button variant="outline" onClick={() => go("settings")}><Settings2 />Feed settings</Button>}
         {data.running
           ? <Button variant="destructive" onClick={() => void stop()} disabled={stopping || !!data.progress?.stopping}><Square />{data.progress?.stopping ? "Stopping…" : "Stop"}</Button>
           : <Button onClick={() => void run()}><RefreshCw />Look for new jobs</Button>}
@@ -88,7 +90,8 @@ export default function Feed() {
       <Notice tone={data.ai ? undefined : "warn"}>{data.ai?.provider === "ollama"
         ? <>Each likely fit is scored against the CV by {data.ai.model}, running on your Umbrel with Ollama: nothing is sent outside your network. On a CPU each posting takes several minutes.</>
         : data.ai ? <>Each likely fit is scored against the CV by Claude ({data.ai.model}) with your Anthropic key: the CV text (contact details masked) and the posting are sent to Anthropic.</>
-        : <>No AI is set up yet: choose Claude or a local model with Ollama in Settings → AI provider to score postings.</>}{" "}
+        : isAdmin ? <>No AI is set up yet: choose Claude or a local model with Ollama in Settings → AI provider to score postings.</>
+        : <>No AI is set up yet. Ask an admin to choose one in Settings.</>}{" "}
         At most {data.settings.dailyBudget} AI check{data.settings.dailyBudget === 1 ? "" : "s"} a day ({data.aiUsedToday} used today).</Notice>
       {data.running && data.progress && <Section title={data.progress.phase === "fetching" ? "Fetching new postings…" : `Scoring ${Math.min(data.progress.done + 1, data.progress.total)} of ${data.progress.total}`}
         description={data.progress.phase === "fetching" ? "Asking the job sites. The AI starts as soon as the postings are in." : "Each match shows below as soon as it's scored; you don't have to wait for the end."}

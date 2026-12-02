@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanLink } from "../server/src/routes/links.js";
-import { setUp, startApp, type Client, type TestApp } from "./helpers.js";
+import { migrate } from "../server/src/db.js";
+import { addPerson, setUp, startApp, type Client, type TestApp } from "./helpers.js";
 
 describe("tiles", () => {
   it("accepts only plain http(s) links", () => {
@@ -59,5 +60,37 @@ describe("tiles", () => {
     expect(ex.text).toContain("files.example.com");
     expect((await client.post("/api/data/delete-all", { confirm: "DELETE" })).status).toBe(200);
     expect((await client.get("/api/links")).data.links).toEqual([]);
+  });
+});
+
+describe("each person their own tiles", () => {
+  let app: TestApp;
+  beforeEach(async () => { app = await startApp(); });
+  afterEach(async () => { await app.close(); });
+
+  it("someone else's tiles are invisible and untouchable (404), and delete-all only deletes yours", async () => {
+    const { client: admin } = await setUp(app);
+    const { client: other } = await addPerson(app, admin);
+    const mine = (await admin.post("/api/links", { name: "Mine", url: "https://mine.example.com" })).data.link.id as string;
+    expect((await other.get("/api/links")).data.links).toEqual([]);
+    expect((await other.req("PATCH", `/api/links/${mine}`, { json: { name: "Taken" } })).status).toBe(404);
+    expect((await other.del(`/api/links/${mine}`)).status).toBe(404);
+    expect((await other.put("/api/links-order", { ids: [mine] })).status).toBe(400);
+    // the same address is fine for someone else
+    expect((await other.post("/api/links", { name: "Theirs", url: "https://mine.example.com" })).status).toBe(201);
+    expect((await other.post("/api/data/delete-all", { confirm: "DELETE" })).status).toBe(200);
+    expect((await admin.get("/api/links")).data.links.map((l: { name: string }) => l.name)).toEqual(["Mine"]);
+    // catalogue choices are per person too
+    expect((await other.put("/api/catalogue/auto-add", { autoAdd: false })).status).toBe(200);
+    expect((await admin.get("/api/catalogue")).data.autoAdd).toBe(true);
+  });
+
+  it("existing tiles go to the admin when updating from a single-person version", async () => {
+    const { client: admin } = await setUp(app);
+    await admin.post("/api/links", { name: "Old", url: "https://old.example.com" });
+    app.db.exec("UPDATE links SET owner_id = NULL; DELETE FROM schema_migrations WHERE version = 2; ALTER TABLE users DROP COLUMN role; ALTER TABLE users DROP COLUMN status; DROP INDEX links_owner; ALTER TABLE links DROP COLUMN owner_id;");
+    migrate(app.db);
+    expect((await admin.get("/api/links")).data.links).toHaveLength(1);
+    expect((await admin.get("/api/auth/status")).data.user.role).toBe("admin");
   });
 });

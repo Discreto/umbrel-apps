@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Keeps the shared UI kit identical in every app of the umbrel-apps store.
+// Keeps the shared UI kit (and the Express apps' shared sign-in, below) identical in every app of the umbrel-apps store.
 // MyFinances (app/web) is the source; CV Matcher, StreamScout and MyParcels get exact copies.
 //   node scripts/sync-ui-kit.mjs          copy the kit from app/web into the other apps
 //   node scripts/sync-ui-kit.mjs --check  fail (exit 1) when a copy differs or is missing (CI)
@@ -60,6 +60,21 @@ for (const item of ["src/components/kit/ai-countdown.tsx"]) {
     if (!existsSync(dst)) problems.push(`${MODULE}/${item} is missing`);
     else if (!readFileSync(src).equals(readFileSync(dst))) problems.push(`${MODULE}/${item} differs from ${SOURCE}`);
   } else { mkdirSync(dirname(dst), { recursive: true }); cpSync(src, dst); }
+}
+
+// The shared sign-in of the Express apps (people, roles, account requests, owner reset): CV Matcher is the
+// source. Each app keeps its own security/log.ts event list, db.ts migrations and app.ts wiring.
+const SIGNIN_SOURCE = "cvmatcher";
+const SIGNIN_TARGETS = ["myparcels", "myflights", "mycollections", "launcher", "mypictures"];
+const SIGNIN = ["server/src/security/auth.ts", "tests/people.test.ts", "web/src/lib/auth.tsx", "web/src/components/people.tsx"];
+for (const target of SIGNIN_TARGETS) {
+  for (const item of SIGNIN) {
+    const src = join(root, SIGNIN_SOURCE, item), dst = join(root, target, item);
+    if (check) {
+      if (!existsSync(dst)) problems.push(`${target}/${item} is missing`);
+      else if (!readFileSync(src).equals(readFileSync(dst))) problems.push(`${target}/${item} differs from ${SIGNIN_SOURCE}`);
+    } else { mkdirSync(dirname(dst), { recursive: true }); cpSync(src, dst); }
+  }
 }
 
 if (problems.length) {

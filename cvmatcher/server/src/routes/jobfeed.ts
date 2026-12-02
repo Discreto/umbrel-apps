@@ -1,8 +1,12 @@
-/** Job feed routes. All need a session (deny by default in app.ts); key changes need a recent password [A06-4]. */
+/**
+ * Job feed routes. All need a session (deny by default in app.ts). The feed is one for the whole app: its
+ * settings and keys (which spend credits and AI calls) are for admins, key changes need a recent password
+ * [A06-4]. Anyone can start or stop a run; everyone sees only the matches of their own CVs.
+ */
 import { Router } from "express";
 import { z } from "zod";
 import type { DB } from "../db.js";
-import { requireRecentAuth } from "../security/auth.js";
+import { isAdmin, requireAdmin, requireRecentAuth } from "../security/auth.js";
 import { ctx } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
@@ -20,12 +24,19 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
 
   r.get("/jobfeed", (_req, res) => {
     const db = getDb();
+    const owner = String(res.locals.userId);
+    const admin = isAdmin(res);
+    // the last run's search words can be other people's job titles: others see their own
+    const run = lastRun(db);
+    const last = run && !admin ? { ...run, terms: searchTerms(db, owner) } : run;
     const ai = readSettings(db);
     const provider = ai.provider === "ollama" ? (ai.ollamaModel ? { provider: "ollama", model: ai.ollamaModel } : null) : ai.aiKeySet ? { provider: "anthropic", model: ai.model } : null;
-    res.json({ ai: provider, settings: readJobSettings(db), lastRun: lastRun(db), running: isRunning(), progress: feedProgressNow(), aiUsedToday: aiUsedToday(db), terms: searchTerms(db), groups: feedGroups(db), postings: recentPostings(db) });
+    const progress = feedProgressNow();
+    res.json({ ai: provider, settings: readJobSettings(db), canChange: admin, lastRun: last, running: isRunning(), progress: progress && !admin ? { ...progress, current: "" } : progress,
+      aiUsedToday: aiUsedToday(db), terms: searchTerms(db, owner), groups: feedGroups(db, owner), postings: recentPostings(db, owner) });
   });
 
-  r.put("/jobfeed/settings", (req, res) => {
+  r.put("/jobfeed/settings", requireAdmin(getDb), (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({
       sources: z.object(Object.fromEntries(SOURCES.map((s) => [s, z.boolean()])) as Record<(typeof SOURCES)[number], z.ZodBoolean>).strict(),
@@ -45,7 +56,7 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
     res.json({ settings: readJobSettings(db) });
   });
 
-  r.put("/jobfeed/keys", requireRecentAuth, (req, res) => {
+  r.put("/jobfeed/keys", requireAdmin(getDb), requireRecentAuth, (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({
       fantasticKey: z.string().trim().regex(/^[A-Za-z0-9_-]{16,200}$/, "The fantastic.jobs key is letters, digits and underscores (it starts with zpka_).").nullable().optional(),

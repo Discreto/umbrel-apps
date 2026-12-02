@@ -2,13 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
-import { authRouter, loadSession, requireSession } from "./security/auth.js";
+import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { linksRouter } from "./routes/links.js";
 import { settingsRouter } from "./routes/settings.js";
 
 export interface AppOptions {
+  /** The data folder: turns on the owner password reset (security/auth.ts). */
+  dataDir?: string;
   db: DB;
   settingsKey: Buffer;
   trustProxy: number;
@@ -39,7 +41,9 @@ export function createApp(opts: AppOptions): Express {
     res.json({ ok: true });
   });
 
-  app.use("/api/auth", authRouter(getDb));
+  const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts) };
+  app.use("/api/auth", authRouter(getDb, people));
+  app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", linksRouter(getDb));
   app.use("/api", settingsRouter(getDb));
   app.use("/api", () => {
@@ -57,4 +61,10 @@ export function createApp(opts: AppOptions): Express {
 
   app.use(errorHandler);
   return app;
+}
+
+/** What goes with a person when an admin removes them: their rows go by ON DELETE CASCADE. */
+function onDeleteUser(_opts: AppOptions): AuthOptions["onDeleteUser"] {
+  // their own catalogue choices live in settings as "<key>:<user id>"
+  return (db, userId) => { db.prepare("DELETE FROM settings WHERE key IN (?, ?)").run(`auto_add:${userId}`, `auto_added:${userId}`); };
 }

@@ -12,6 +12,7 @@ import { api, download, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
+import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 
 interface SessionRow { current: boolean; createdAt: number; lastSeenAt: number; ip: string; userAgent: string }
@@ -24,16 +25,28 @@ const EVENT_TEXT: Record<string, string> = {
   settings_change: "Settings changed", export: "Data exported", delete: "Something deleted", delete_all: "All data deleted",
   flight_added: "Flight added", flights_checked: "Flights checked", flight_file_read: "Booking file read", notification_sent: "Notification sent", notification_failed: "Notification failed",
   csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused",
+  signup_requested: "Account requested",
+  user_approved: "Account request approved",
+  user_rejected: "Account request turned down",
+  user_changed: "Someone's role or access changed",
+  user_created: "Person added",
+  user_deleted: "Person removed",
+  password_reset_by_admin: "Password set by an admin",
+  owner_reset_started: "Owner password reset started",
+  password_reset_by_owner: "Password reset by the server's owner",
+  permission_denied: "Access refused",
 };
 const device = (ua: string) => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Browser";
 const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
 
 export default function Settings() {
+  const { isAdmin } = useAuth();
   return <>
     <PageHeader title="Settings" />
     <div className="flex flex-col gap-4">
+      <PeopleSettings />
       <FlightSettings />
-      <PublicAddressSettings />
+      {isAdmin && <PublicAddressSettings />}
       <SecuritySettings />
       <YourData />
     </div>
@@ -42,8 +55,9 @@ export default function Settings() {
 
 interface FS { keySet: boolean; keyHint: string | null; autoCheck: boolean; ntfyServer: string; ntfyTopic: string; ntfyTokenSet: boolean; delayMinutes: number; notifyGate: boolean; notifyReminder: boolean; lang: "en" | "pt"; callsThisMonth: number }
 
-/** AeroDataBox key, how flights are checked, and ntfy notifications. */
+/** AeroDataBox key and how flights are checked (admins: the same for everyone), and your own ntfy notifications. */
 function FlightSettings() {
+  const { isAdmin } = useAuth();
   const [s, setS] = useState<FS | null>(null);
   const [f, setF] = useState({ key: "", autoCheck: true, ntfyServer: "", ntfyTopic: "", ntfyToken: "", delayMinutes: "15", notifyGate: true, notifyReminder: true });
   const [busy, setBusy] = useState(false);
@@ -62,7 +76,7 @@ function FlightSettings() {
   const test = async () => { try { await api("POST", "/api/settings/ntfy/test"); notify(t("Test notification sent")); } catch (e) { notify(errorText(e), true); } };
   const randomTopic = () => setF({ ...f, ntfyTopic: `myflights-${crypto.getRandomValues(new Uint32Array(2)).reduce((a, n) => a + n.toString(36), "")}` });
   return <>
-    <Section title={<><Plane className="size-4" />Flight data</>} contentClassName="flex flex-col gap-4"
+    {isAdmin && <Section title={<><Plane className="size-4" />Flight data</>} contentClassName="flex flex-col gap-4"
       description="Flights are looked up and checked at AeroDataBox, through RapidAPI. Subscribe to AeroDataBox's free Basic plan on rapidapi.com and paste your key here.">
       <FormGrid className="lg:grid-cols-2">
         <Field label={s.keySet ? `${t("RapidAPI key")} (${t("saved {x}", { x: s.keyHint ?? "" })})` : t("RapidAPI key")} hint="Stored encrypted; never shown again.">
@@ -72,7 +86,7 @@ function FlightSettings() {
       <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.autoCheck} onCheckedChange={(v) => setF({ ...f, autoCheck: v === true })} />{t("Check flights automatically: daily, every 3 hours in the last 2 days, every 20 minutes from 6 hours before departure until landing")}</label>
       <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button>
         {s.keySet && <Button variant="ghost" disabled={busy} onClick={() => void save({ key: null })}>Remove key</Button>}</div>
-    </Section>
+    </Section>}
     <Section title={<><Bell className="size-4" />Notifications</>} contentClassName="flex flex-col gap-4"
       description="Delays, cancellations, gate changes and a reminder the day before, sent with ntfy. Install the ntfy app on your phone and subscribe to the same topic. Anyone who knows the topic on ntfy.sh can read it: use a long random one, or your own ntfy server.">
       <FormGrid className="lg:grid-cols-2">

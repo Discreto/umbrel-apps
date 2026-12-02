@@ -91,6 +91,21 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE INDEX flight_events_flight ON flight_events(flight_id, at);
     `,
   },
+  {
+    // People: roles and account requests (shared sign-in, security/auth.ts). The first account is the admin.
+    version: 2,
+    sql: `
+      ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user'));
+      ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('pending', 'active', 'disabled'));
+      UPDATE users SET role = 'admin' WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+      -- each person their own flights and notifications; what exists now is the admin's
+      ALTER TABLE flights ADD COLUMN owner_id TEXT REFERENCES users(id) ON DELETE CASCADE;
+      UPDATE flights SET owner_id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+      CREATE INDEX flights_owner ON flights(owner_id, sched_dep);
+      UPDATE settings SET key = key || ':' || (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1)
+        WHERE key IN ('ntfy_server', 'ntfy_topic', 'ntfy_token', 'ntfy_token_hint', 'delay_minutes', 'notify_gate', 'notify_reminder', 'lang') AND EXISTS (SELECT 1 FROM users);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

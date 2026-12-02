@@ -4,7 +4,7 @@ import { tx, type DB } from "../db.js";
 import { ctx, HttpError } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
-import { requireRecentAuth } from "../security/auth.js";
+import { isAdmin, requireAdmin, requireRecentAuth } from "../security/auth.js";
 import { pagination, parseBody } from "../validation.js";
 import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 
@@ -15,7 +15,7 @@ export function settingsRouter(getDb: () => DB): Router {
   r.get("/settings/public-address", (_req, res) => {
     res.json(readPublicAddress(getDb()));
   });
-  r.put("/settings/public-address", requireRecentAuth, (req, res) => {
+  r.put("/settings/public-address", requireAdmin(getDb), requireRecentAuth, (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({ url: z.string().max(300), redirect: z.boolean() }).strict(), req.body);
     const url = cleanPublicAddress(b.url);
@@ -27,9 +27,11 @@ export function settingsRouter(getDb: () => DB): Router {
 
   r.get("/security/events", (req, res) => {
     const { limit, offset } = pagination(req);
+    // admins see everyone's sign-in activity; everyone else sees their own [A01-2]
+    const mine = isAdmin(res) ? null : (res.locals.userId as string);
     const rows = getDb()
-      .prepare("SELECT ts, event, ip, request_id, detail FROM security_events ORDER BY id DESC LIMIT ? OFFSET ?")
-      .all(limit, offset) as { ts: number; event: string; ip: string; request_id: string; detail: string }[];
+      .prepare("SELECT ts, event, ip, request_id, detail FROM security_events WHERE (? IS NULL OR user_id = ?) ORDER BY id DESC LIMIT ? OFFSET ?")
+      .all(mine, mine, limit, offset) as { ts: number; event: string; ip: string; request_id: string; detail: string }[];
     res.json({ events: rows.map((e) => ({ ts: e.ts, event: e.event, ip: e.ip, requestId: e.request_id, detail: JSON.parse(e.detail) })) });
   });
 
@@ -38,7 +40,7 @@ export function settingsRouter(getDb: () => DB): Router {
     const db = getDb();
     const data = {
       exportedAt: new Date().toISOString(),
-      links: db.prepare("SELECT id, name, url, note, icon, position, created_at FROM links ORDER BY position").all(),
+      links: db.prepare("SELECT id, name, url, note, icon, position, created_at FROM links WHERE owner_id = ? ORDER BY position").all(res.locals.userId),
     };
     logSecurityEvent(db, "export", ctx(req, res), { what: "all" });
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -49,7 +51,7 @@ export function settingsRouter(getDb: () => DB): Router {
   r.post("/data/delete-all", requireRecentAuth, (req, res) => {
     const db = getDb();
     parseBody(z.object({ confirm: z.literal("DELETE") }).strict(), req.body);
-    tx(db, () => { db.exec("DELETE FROM links;"); });
+    tx(db, () => { db.prepare("DELETE FROM links WHERE owner_id = ?").run(res.locals.userId); });
     logSecurityEvent(db, "delete_all", ctx(req, res));
     res.json({ ok: true });
   });

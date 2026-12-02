@@ -15,7 +15,7 @@ export interface ParcelRow {
   status: string; sub_status: string; last_event_at: number | null; last_event_text: string; last_event_place: string;
   eta_from: number | null; eta_to: number | null; events_json: string; registered: number; last_error: string;
   created_at: number; updated_at: number; checked_at: number | null; delivered_at: number | null; received_at: number | null; carrier_custom: string;
-  track_note: string; followup_at: number | null;
+  track_note: string; followup_at: number | null; owner_id: string | null;
 }
 
 let running = false;

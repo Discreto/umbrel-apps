@@ -10,6 +10,7 @@ import { jobsChanged, type JobItem } from "@/components/jobs-sidebar";
 import { api, errorText } from "@/lib/api";
 import { dayLabel } from "@/lib/format";
 import { useNav } from "@/lib/router";
+import { useAuth } from "@/lib/auth";
 import { SOURCE_NAMES } from "./Feed";
 
 const PAGE = 48;
@@ -52,6 +53,7 @@ export default function Jobs() {
 /** The selected jobs as cards (best CV for each), with a form to add one: on Home. */
 export function SelectedJobs() {
   const { go } = useNav();
+  const { isAdmin } = useAuth();
   const [jobs, setJobs] = useState<JobItem[] | null>(null);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -69,8 +71,9 @@ export function SelectedJobs() {
 
   return <>
     <div className="flex flex-col gap-4">
-      {!aiReady && <Notice tone="warn" title="AI isn't set up yet" action={<Button size="sm" variant="outline" onClick={() => go("settings")}><KeyRound />Set up AI</Button>}>
-        Choose an AI provider in Settings to run assessments: an Anthropic API key, or a local model with Ollama. You can add jobs and CVs already.</Notice>}
+      {!aiReady && <Notice tone="warn" title="AI isn't set up yet" action={isAdmin ? <Button size="sm" variant="outline" onClick={() => go("settings")}><KeyRound />Set up AI</Button> : undefined}>
+        {isAdmin ? "Choose an AI provider in Settings to run assessments: an Anthropic API key, or a local model with Ollama. You can add jobs and CVs already."
+          : "Ask an admin to choose an AI provider in Settings to run assessments. You can add jobs and CVs already."}</Notice>}
       <Section title={total ? `${total} selected job${total === 1 ? "" : "s"}` : "Selected jobs"} description="Most recently changed first. Each card shows your best CV for that job.">
         {jobs === null ? <Loading />
           : !jobs.length ? <EmptyState icon={BriefcaseBusiness} title="No selected jobs yet" action={<Button onClick={() => go("feed")}>Go to the job feed</Button>}>Press "Add to selected jobs" on a posting in the job feed, or add a job you found yourself below.</EmptyState>

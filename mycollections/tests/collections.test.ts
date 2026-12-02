@@ -2,7 +2,7 @@ import { OWNER_PROMPT } from "../server/src/ai.js";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aiCalls, Client, setUp, startApp, type TestApp } from "./helpers.js";
+import { addPerson, aiCalls, Client, setUp, startApp, type TestApp } from "./helpers.js";
 
 // The smallest real images: a 1×1 PNG and the first bytes of a JPEG / WebP.
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c40000000049454e44ae426082", "hex");
@@ -200,5 +200,42 @@ describe("reading the AI's report without its JSON summary", () => {
     expect(s).toMatchObject({ name: "Paris 2024 mascot pin", country: "", descriptionEn: "A Phryge mascot pin.", descriptionPt: "Um pin da mascote Phryge.",
       rarity: "very rare", valueLowCents: 1200, valueHighCents: 2000, confidence: "medium" });
     expect(parseSuggestion("**Rarity:** Unknown / Insufficient Evidence\n**Item name:** X")!.rarity).toBe("unknown");
+  });
+});
+
+describe("each person their own collections", () => {
+  let app: TestApp;
+  beforeEach(async () => { app = await startApp(); });
+  afterEach(async () => { await app.close(); });
+
+  it("someone else's collections, items and photos are invisible and untouchable (404)", async () => {
+    const { client: admin } = await setUp(app);
+    const { client: other } = await addPerson(app, admin);
+    const c = (await admin.post("/api/collections", { name: "Coins" })).data.id as string;
+    const item = (await admin.post(`/api/collections/${c}/items`, { name: "2 euro 2007", wishlist: false })).data.item.id as string;
+    const photo = (await admin.req("POST", `/api/items/${item}/photos`, { body: JPEG, headers: { "content-type": "image/jpeg" } })).data.id as string;
+    const mine = (await other.post("/api/collections", { name: "Stamps" })).data.id as string;
+    expect((await other.get("/api/collections")).data.collections.map((x: { name: string }) => x.name)).toEqual(["Stamps"]);
+    for (const [m, url, body] of [
+      ["GET", `/api/collections/${c}/items`], ["PATCH", `/api/collections/${c}`, { name: "Taken" }], ["POST", `/api/collections/${c}/items`, { name: "x" }],
+      ["POST", `/api/collections/${c}/fields`, { name: "Year" }], ["DELETE", `/api/collections/${c}`],
+      ["GET", `/api/items/${item}`], ["PATCH", `/api/items/${item}`, { name: "Mine" }], ["DELETE", `/api/items/${item}`],
+      ["GET", `/api/photos/${photo}`], ["DELETE", `/api/photos/${photo}`], ["POST", `/api/photos/${photo}/describe`, {}],
+    ] as const) expect((await other.req(m, url, m === "GET" ? {} : { json: body ?? {} })).status, `${m} ${url}`).toBe(404);
+    // nor can an item be moved into someone else's collection
+    const own = (await other.post(`/api/collections/${mine}/items`, { name: "Penny Black" })).data.item.id as string;
+    expect((await other.req("PATCH", `/api/items/${own}`, { json: { collectionId: c } })).status).toBe(404);
+    expect((await other.get("/api/search?q=euro")).data.items).toEqual([]);
+    expect((await other.get("/api/stats")).data).toMatchObject({ owned: 1, photos: 0 });
+    expect((await other.post("/api/data/delete-all", { confirm: "DELETE" })).status).toBe(200);
+    expect((await admin.get(`/api/items/${item}`)).status).toBe(200);
+    expect((await admin.get(`/api/photos/${photo}`)).status).toBe(200);
+  });
+
+  it("the AI settings are the admin's", async () => {
+    const { client: admin } = await setUp(app);
+    const { client: other } = await addPerson(app, admin);
+    expect((await other.put("/api/settings/ai", { provider: "ollama", ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "x", claudeModel: "y" })).status).toBe(403);
+    expect((await other.post("/api/settings/ai/pull", { model: "qwen2.5vl:3b" })).status).toBe(403);
   });
 });

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (2026-12-02)
+
+- Several people can use the app: on the sign-in page anyone can ask for an account, and an admin approves or turns it down in Settings → People. Admins can also switch requests off.
+- Admins and regular users: the first account is the admin. Admins add people, make others admin, turn accounts off or on, set new passwords and look after the settings that are the same for everyone.
+- Each person has their own flights and sees only those. What was already in the app now belongs to the first account.
+- Lost your password and your recovery codes? The Umbrel's owner can still get in: the app gives a folder name to create in its data folder with Umbrel's Files app, then you choose a new password.
+- The flight data key and how flights are checked are for admins; notifications and reminders are set per person.
+
 ## 0.2.2 (2026-12-02)
 
 - A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.

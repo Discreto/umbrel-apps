@@ -9,10 +9,10 @@ afterEach(async () => { await app.close(); });
 
 async function two() {
   const { client: admin } = await setUp(app);
-  await admin.post("/api/users", { username: "bruno", password: OTHER_PW });
+  await admin.post("/api/admin/users", { username: "bruno", password: OTHER_PW });
   const other = new Client(app.base);
   await other.post("/api/auth/login", { username: "bruno", password: OTHER_PW });
-  const otherId = (await admin.get("/api/users")).data.users.find((u: { name: string }) => u.name === "bruno").id as string;
+  const otherId = (await admin.get("/api/admin/users")).data.users.find((u: { username: string }) => u.username === "bruno").id as string;
   return { admin, other, otherId };
 }
 const upload = (c: Client, buf: Buffer, folder = "") => c.req("POST", "/api/photos", { body: buf, headers: { "content-type": "image/jpeg", "x-folder": folder } });

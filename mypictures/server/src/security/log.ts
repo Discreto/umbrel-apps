@@ -1,6 +1,14 @@
 import type { DB } from "../db.js";
 
 export type SecurityEventName =
+  // shared sign-in (security/auth.ts)
+  | "signup_requested"
+  | "user_approved"
+  | "user_rejected"
+  | "user_changed"
+  | "password_reset_by_admin"
+  | "owner_reset_started"
+  | "password_reset_by_owner"
   | "setup"
   | "login_ok"
   | "login_failed"
