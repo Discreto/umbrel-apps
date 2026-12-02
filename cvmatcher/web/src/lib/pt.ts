@@ -283,4 +283,9 @@ export const PT: Record<string, string> = {
   "Can't reach the app right now. Check your connection and try again.": "Não é possível contactar a aplicação agora. Verifique a ligação e tente de novo.",
   "Assessments, CV tips and interview preparation keep updating through short connection drops instead of stopping.": "As avaliações, dicas de CV e preparação de entrevistas continuam a atualizar durante quebras curtas de ligação em vez de pararem.",
   "A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.": "Uma ligação perdida diz agora isso claramente (“Não é possível contactar a aplicação agora…”) em vez de “Failed to fetch”, igual em todas as aplicações.",
+  "View CV on phones": "Ver CV no telemóvel",
+  "CVs as PDF now show on phones too.": "Os CVs em PDF aparecem agora também no telemóvel.",
+  "This PDF can't be shown here. Use Download original, or the other tab for its text.": "Este PDF não pode ser mostrado aqui. Use Transferir original, ou o outro separador para ver o texto.",
+  "View CV works on phones: the PDF is drawn page by page in the app, instead of relying on the browser's PDF viewer (phone browsers showed a broken-file icon).": "Ver CV funciona no telemóvel: o PDF é desenhado página a página na aplicação, em vez de depender do visualizador de PDF do navegador (no telemóvel aparecia um ícone de ficheiro danificado).",
+  "If a PDF can't be drawn, the window says so and points to Download original and the text tab.": "Se um PDF não puder ser desenhado, a janela diz isso e indica Transferir original e o separador de texto.",
 };

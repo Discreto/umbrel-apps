@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorText } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { PdfPages } from "@/components/pdf-pages";
 
 /** Same colours as ScoreBadge: green from 70, amber from 45, red below. */
 export const scoreTone = (score: number) => (score >= 70 ? "text-positive" : score >= 45 ? "text-amber-500 dark:text-amber-400" : "text-negative");
@@ -74,7 +75,7 @@ export function CvDialog({ cvId, onClose }: { cvId: string; onClose: () => void 
       <div className="min-h-0 flex-1 overflow-hidden rounded-lg border">
         {error ? <p className="p-4 text-sm text-negative">{error}</p>
           : !cv ? <Loader2 className="mx-auto mt-6 animate-spin text-muted-foreground" />
-          : isPdf && tab === "pdf" ? <iframe title={`${cv.label} (PDF)`} src={`/api/candidates/${cvId}/view`} className="size-full bg-white" />
+          : isPdf && tab === "pdf" ? <PdfPages url={`/api/candidates/${cvId}/view`} title={cv.label} />
           : <div className="print-area h-full overflow-y-auto bg-white p-8 text-black dark:bg-white">
             <h1 className="mb-4 text-xl font-semibold" translate="no">{cv.label}</h1>
             <p className="text-sm leading-relaxed whitespace-pre-wrap" translate="no">{cv.text}</p>

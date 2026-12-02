@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.15.3", date: "2026-12-02", title: "View CV on phones",
+    summary: "CVs as PDF now show on phones too.",
+    items: [
+      "View CV works on phones: the PDF is drawn page by page in the app, instead of relying on the browser's PDF viewer (phone browsers showed a broken-file icon).",
+      "If a PDF can't be drawn, the window says so and points to Download original and the text tab.",
+    ],
+  },
+  {
     version: "1.15.2", date: "2026-12-02", title: "Steadier through connection drops",
     summary: "Short connection drops no longer stop things.",
     items: [

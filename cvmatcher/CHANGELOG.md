@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.15.3 (2026-12-02)
+
+- View CV works on phones: the PDF is drawn page by page in the app, instead of relying on the browser's PDF viewer (phone browsers showed a broken-file icon).
+- If a PDF can't be drawn, the window says so and points to Download original and the text tab.
+
 ## 1.15.2 (2026-12-02)
 
 - Assessments, CV tips and interview preparation keep updating through short connection drops instead of stopping.
