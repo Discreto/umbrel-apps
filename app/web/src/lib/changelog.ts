@@ -5,6 +5,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.18.0", date: "2026-12-02", title: "A view per loan part",
+    summary: "See each loan part on its own, or all of them together.",
+    items: [
+      "Mortgage: with more than one loan part, switch between all parts together and each part on its own. Each part gets its own summary, charts, loan part card and month-by-month table.",
+      "Mortgage: with all parts together, “Balance over time” stacks each loan part in its own colour.",
+    ],
+  },
+  {
     version: "0.17.0", date: "2026-12-02", title: "Mortgage summary, first payment rate",
     summary: "The mortgage summary shows everything at a glance.",
     items: [

@@ -87,6 +87,8 @@ export interface MortgagePartSummary extends MortgagePart {
   interestPaidCents: Cents; interestRemainingCents: Cents; interestTotalCents: Cents; interestTotalNetCents: Cents;
   interestWithoutExtrasCents: Cents; interestWithoutExtrasNetCents: Cents; extrasTotalCents: Cents;
   endMonth: string | null; endWithoutExtras: string | null; monthsLeft: number; events: MortgageEventSummary[];
+  /** what's left of this part at the end of each calendar year (for a chart per loan part) */
+  balanceByYear: Record<string, Cents>;
 }
 /** Extra repayments per calendar year against the penalty-free limit (limitCents 0 = no limit). */
 export interface ExtraYear { year: string; extraCents: Cents; limitCents: Cents; leftCents: Cents | null; overCents: Cents }
@@ -136,6 +138,7 @@ export function mortgageOverview(parts: MortgagePart[], events: MortgageEvent[],
       interestWithoutExtrasCents: sum(base, (r) => r.interestCents), interestWithoutExtrasNetCents: sum(base, (r) => r.interestCents - r.reliefCents),
       extrasTotalCents: sum(rows, (r) => r.extraCents), endMonth: rows.at(-1)?.month ?? null, endWithoutExtras: base.at(-1)?.month ?? null,
       monthsLeft: todo.length,
+      balanceByYear: Object.fromEntries(rows.map((r) => [r.month.slice(0, 4), r.balanceCents])),
       events: sorted.map((e) => ({ ...e, savedCents: e.type === "rate" ? interestOf(schedule(p, evs.filter((x) => x !== e))) - interest : null })),
     });
     scheds.push([p, new Map(rows.map((r) => [r.month, r])), rows[0]?.month ?? now, new Map(base.map((r) => [r.month, r.balanceCents]))]);

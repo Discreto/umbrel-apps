@@ -29,20 +29,33 @@ const num = "text-right tabular-nums";
 
 export default function Mortgage() {
   const toast = useToast();
-  const [m, setM] = useState<Overview | null>(null);
+  const [overview, setM] = useState<Overview | null>(null);
+  let m = overview;
   const { go } = useNav();
   const { catByName } = useData();
   const seePayments = () => go("transactions", { category: String(catByName("Mortgage")?.id ?? "") });
   const [form, setForm] = useState<Partial<MortgagePartSummary> | null>(null);
   const [extra, setExtra] = useState(false);
   const [openYears, setOpenYears] = useState<Set<string>>(new Set([String(new Date().getFullYear())]));
-  const load = () => api<Overview>("/mortgage").then(setM);
+  // which loan part the page is about: null = all of them together
+  const [sel, setSel] = useState<number | null>(() => { try { const v = Number(localStorage.getItem(`${APP.id}.mortgage.part`)); return v > 0 ? v : null; } catch { return null; } });
+  const [scoped, setScoped] = useState<Overview | null>(null);
+  const pick = (id: number | null) => { setSel(id); try { localStorage.setItem(`${APP.id}.mortgage.part`, id ? String(id) : ""); } catch { /* per-viewer convenience only */ } };
+  const load = () => api<Overview>("/mortgage").then((o) => { setM(o); if (sel && !o.parts.some((p) => p.id === sel)) pick(null); });
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    setScoped(null);
+    if (sel && m?.parts.some((p) => p.id === sel)) api<Overview>(`/mortgage?part=${sel}`).then(setScoped, () => pick(null));
+  }, [sel, m]);
   if (!m) return null;
   if (!m.parts.length) return <><PageHeader title="Mortgage" description="Add your mortgage to see what's left, how much interest you'll pay and how extra repayments help." />
     {m.bank && <FoundInBank bank={m.bank} onSee={seePayments} />}
     <PartForm onSaved={load} suggestedName={m.bank?.lender} />
     <p className="mt-3 text-sm text-muted-foreground">Tip: Dutch mortgages often have several loan parts (leningdelen). Add each part separately; they're on your yearly mortgage statement.</p></>;
+  const all = m;
+  const one = sel ? all.parts.find((p) => p.id === sel) ?? null : null;
+  if (one && !scoped) return null;
+  if (one && scoped) m = scoped;
   const t = m.totals as Record<string, any>;
   const paidPct = t.originalCents ? (t.repaidCents / t.originalCents) * 100 : 0;
   const hasTax = m.parts.some((p) => p.taxReliefBp > 0);
@@ -52,18 +65,24 @@ export default function Mortgage() {
   m.months.forEach((r) => byYear.set(r.month.slice(0, 4), [...(byYear.get(r.month.slice(0, 4)) || []), r]));
   const bankDiff = m.months.reduce((a, r) => a + (r.differenceCents ?? 0), 0);
   const nowYear = m.today.slice(0, 4);
-  const limitCents = Number(t.extraLimitCents) || 0;
-  const thisYear = m.extraYears.find((y) => y.year === nowYear);
-  const overYears = m.extraYears.filter((y) => y.overCents > 0);
+  const limitCents = Number(all.totals.extraLimitCents) || 0;
+  const thisYear = all.extraYears.find((y) => y.year === nowYear);
+  const overYears = all.extraYears.filter((y) => y.overCents > 0);
+  const stacked = !one && m.parts.length > 1;
+  const PART_COLOURS = [BLUE, "#7a5af8", "#06aed4", "#ee46bc", "#16b364", "#ef6820"];
+  const partBalance = (p: MortgagePartSummary, y: string) => p.balanceByYear[y] ?? (y < p.startDate.slice(0, 4) ? p.principalCents : 0);
   const balanceCfg: ChartConfiguration = {
     type: "line",
-    data: { labels: m.years.map((y) => y.year), datasets: [
+    data: { labels: m.years.map((y) => y.year), datasets: stacked ? [
+      ...m.parts.map((p, i) => ({ label: p.name, data: m!.years.map((y) => partBalance(p, y.year)), borderColor: PART_COLOURS[i % PART_COLOURS.length], backgroundColor: `${PART_COLOURS[i % PART_COLOURS.length]}33`,
+        fill: i === 0 ? "origin" : "-1", stack: "parts", pointRadius: 0, tension: 0.2, borderWidth: 2 }) as any),
+    ] : [
       { label: "With your extra repayments", data: m.years.map((y) => y.balanceCents), borderColor: BLUE, backgroundColor: "rgba(59, 130, 246, 0.14)", fill: true, pointRadius: 0, tension: 0.2, borderWidth: 2,
         segment: { borderDash: (ctx: any) => (m.years[ctx.p0DataIndex].year >= nowYear ? [5, 4] : undefined) } } as any,
       ...(t.extrasTotalCents ? [{ label: "Without them", data: m.years.map((y) => y.baseBalanceCents), borderColor: "#71717b", pointRadius: 0, tension: 0.2, borderWidth: 2, borderDash: [3, 3] }] : []),
     ] },
-    options: { maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, plugins: { legend: { display: !!t.extrasTotalCents, position: "bottom" }, tooltip: { callbacks: { label: euroLabel } } },
-      scales: { y: { beginAtZero: true, ticks: { callback: euroTick }, grid: { color: GRID }, border: { display: false } }, x: { grid: { display: false }, border: { display: false }, ticks: { maxTicksLimit: 8 } } } },
+    options: { maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, plugins: { legend: { display: stacked || !!t.extrasTotalCents, position: "bottom" }, tooltip: { callbacks: { label: euroLabel } } },
+      scales: { y: { stacked, beginAtZero: true, ticks: { callback: euroTick }, grid: { color: GRID }, border: { display: false } }, x: { grid: { display: false }, border: { display: false }, ticks: { maxTicksLimit: 8 } } } },
   };
   const yearCfg: ChartConfiguration = {
     type: "bar",
@@ -80,16 +99,21 @@ export default function Mortgage() {
     <FoldProvider storageKey={`${APP.id}.mortgage.folded`}>
       <PageHeader title="Mortgage" action={<div className="flex flex-wrap gap-2"><FoldAllButton /><Button onClick={() => setExtra(true)}><Plus />Extra repayment</Button><Button variant="outline" onClick={() => setForm({})}><Plus />Loan part</Button></div>} />
       <div className="flex flex-col gap-4">
-        {extra && <ExtraForm parts={m.parts} roomCents={(year) => (limitCents ? Math.max(0, limitCents - (m.extraYears.find((y) => y.year === year)?.extraCents ?? 0)) : null)}
+        {all.parts.length > 1 && <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="segmented max-w-full" role="group" aria-label="Loan parts">
+            <button type="button" aria-pressed={!one} onClick={() => pick(null)}>All loan parts</button>
+            {all.parts.map((p) => <button key={p.id} type="button" aria-pressed={one?.id === p.id} onClick={() => pick(p.id)} translate="no">{p.name}</button>)}
+          </div></div>}
+        {extra && <ExtraForm parts={all.parts} roomCents={(year) => (limitCents ? Math.max(0, limitCents - (all.extraYears.find((y) => y.year === year)?.extraCents ?? 0)) : null)}
           onClose={() => setExtra(false)} onSaved={() => { setExtra(false); load(); }} />}
         {form && <PartForm dialog part={form.id ? form : undefined} onSaved={() => { setForm(null); load(); }} onCancel={() => setForm(null)} />}
         <section className="flex flex-col gap-4" aria-label="Summary">
-          <h2 className="text-sm font-medium text-muted-foreground">Summary</h2>
+          <h2 className="text-sm font-medium text-muted-foreground">{one ? <span translate="no">{one.name}</span> : "Summary"}</h2>
           <div className="stats grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Stat label="Borrowed" value={money(t.originalCents, true)} hint={`${m.parts.length} loan part${m.parts.length > 1 ? "s" : ""}`} />
+          <Stat label="Borrowed" value={money(t.originalCents, true)} hint={one ? TYPE_LABEL[one.type] : `${m.parts.length} loan part${m.parts.length > 1 ? "s" : ""}`} />
           <Stat label="Repaid" valueClass="text-positive" value={money(t.repaidCents, true)} hint={t.extrasTotalCents ? `Incl. ${money(t.extrasTotalCents, true)} extra` : pct(paidPct)} />
-          <Stat label="Still to repay" value={money(t.balanceCents, true)} hint={t.ltvPercent !== null ? `Loan-to-value ${pct(t.ltvPercent)}` : "Add home value in Settings for LTV"} />
-          <Stat label="Mortgage-free" value={monthLong(t.endMonth)} hint={t.monthsSaved > 0 ? `${monthsToText(t.monthsSaved)} sooner thanks to extra repayments` : `${Math.max(...m.parts.map((p) => p.monthsLeft))} payments left`} />
+          <Stat label="Still to repay" value={money(t.balanceCents, true)} hint={one ? `At ${bpLabel(one.currentRateBp)} now` : t.ltvPercent !== null ? `Loan-to-value ${pct(t.ltvPercent)}` : "Add home value in Settings for LTV"} />
+          <Stat label={one ? "Paid off" : "Mortgage-free"} value={monthLong(t.endMonth)} hint={t.monthsSaved > 0 ? `${monthsToText(t.monthsSaved)} sooner thanks to extra repayments` : `${Math.max(...m.parts.map((p) => p.monthsLeft))} payments left`} />
           <Stat label="This month (gross)" value={money(t.monthlyPaymentCents)} hint="Interest + repayment" />
           <Stat label="This month (net)" value={money(t.monthlyNetCents)} hint={hasTax ? "After tax relief" : "Set tax relief on the loan part"} />
           <Stat label="Interest" value={money(t.interestTotalCents, true)} hint={`${money(t.interestPaidCents, true)} paid · ${money(t.interestRemainingCents, true)} to come${hasTax ? ` · ${money(t.interestTotalNetCents, true)} after tax` : ""}`} />
@@ -97,24 +121,24 @@ export default function Mortgage() {
           </div>
           <Section title="Repaid so far" action={<span className="text-lg font-medium tabular-nums">{pct(paidPct)}</span>} contentClassName="space-y-2">
           <Progress value={paidPct} className="h-2.5" />
-          <div className="privacy-sensitive flex flex-wrap justify-between gap-2 text-sm text-muted-foreground tabular-nums"><span>{money(t.repaidCents, true)} of {money(t.originalCents, true)}</span>{t.equityCents !== null && <span>Home equity {money(t.equityCents, true)}</span>}</div>
+          <div className="privacy-sensitive flex flex-wrap justify-between gap-2 text-sm text-muted-foreground tabular-nums"><span>{money(t.repaidCents, true)} of {money(t.originalCents, true)}</span>{!one && t.equityCents !== null && <span>Home equity {money(t.equityCents, true)}</span>}</div>
           </Section>
           <div className="grid items-start gap-4 lg:grid-cols-2">
-            <Section title="Balance over time" description="Dashed: the months still to come"><ChartCanvas config={balanceCfg} /></Section>
+            <Section title="Balance over time" description={stacked ? "Each loan part stacked; together they're what you still owe" : "Dashed: the months still to come"}><ChartCanvas config={balanceCfg} /></Section>
             <Section title="Interest vs. repayment per year"><ChartCanvas config={yearCfg} /></Section>
           </div>
         </section>
-        <FoldSection id="parts" title="Loan parts" description="Interest is worked out per month and rounded to the cent, as banks charge it." contentClassName="flex flex-col gap-4">
-          {m.parts.map((p) => <PartCard key={p.id} p={p} soon={soon(p.currentFixedUntil)} onEdit={() => setForm(p)} onChanged={load} toast={toast}
-            roomCents={(year) => (limitCents ? Math.max(0, limitCents - (m.extraYears.find((y) => y.year === year)?.extraCents ?? 0)) : null)} />)}</FoldSection>
-        <FoldSection id="limit" title="Penalty-free extra repayments" description={limitCents ? `Up to ${pctLabel(Number(t.extraLimitBp))} of what you borrowed, ${money(limitCents, true)}, per calendar year.` : "No yearly limit set."}
+        <FoldSection id="parts" title={one ? "Loan part" : "Loan parts"} description="Interest is worked out per month and rounded to the cent, as banks charge it." contentClassName="flex flex-col gap-4">
+          {(one ? all.parts.filter((p) => p.id === one.id) : all.parts).map((p) => <PartCard key={p.id} p={p} soon={soon(p.currentFixedUntil)} onEdit={() => setForm(p)} onChanged={load} toast={toast}
+            roomCents={(year) => (limitCents ? Math.max(0, limitCents - (all.extraYears.find((y) => y.year === year)?.extraCents ?? 0)) : null)} />)}</FoldSection>
+        {!one && <FoldSection id="limit" title="Penalty-free extra repayments" description={limitCents ? `Up to ${pctLabel(Number(t.extraLimitBp))} of what you borrowed, ${money(limitCents, true)}, per calendar year.` : "No yearly limit set."}
           action={<Button size="sm" variant="outline" onClick={() => go("settings")}>Change the limit</Button>} contentClassName="flex flex-col gap-3">
           {limitCents > 0 && thisYear && <><Progress value={Math.min(100, (thisYear.extraCents / limitCents) * 100)} className="h-2.5" />
             <div className="privacy-sensitive flex flex-wrap justify-between gap-2 text-sm text-muted-foreground tabular-nums"><span>{money(thisYear.extraCents, true)} repaid extra in {nowYear}</span><span>{money(thisYear.leftCents ?? 0, true)} left this year</span></div></>}
           {overYears.length > 0 && <Alert className="border-amber-500/40 [&>svg]:text-amber-500"><AlarmClock /><AlertDescription className="text-foreground">Over the limit in {overYears.map((y) => `${y.year} (${money(y.overCents, true)} too much)`).join(", ")}. Your bank may charge a fee (boete) on that part.</AlertDescription></Alert>}
-        </FoldSection>
-        <MortgageSimulator m={m} onSettings={() => go("settings")} />
-        {hasBank && <FoldSection id="bank" title="Check against your bank" description={<>{m.bank ? `${m.bank.count} payments to ${m.bank.lender} found in your bank files since ${dateLabel(m.bank.first)}, ` : "Payments "}compared with the schedule month by month. The interest per year also goes to Taxes.</>}
+        </FoldSection>}
+        {!one && <MortgageSimulator m={m} onSettings={() => go("settings")} />}
+        {!one && hasBank && <FoldSection id="bank" title="Check against your bank" description={<>{m.bank ? `${m.bank.count} payments to ${m.bank.lender} found in your bank files since ${dateLabel(m.bank.first)}, ` : "Payments "}compared with the schedule month by month. The interest per year also goes to Taxes.</>}
           action={<Button size="sm" variant="outline" onClick={seePayments}>See the payments</Button>}>
           <div className="flex flex-wrap gap-10"><div><div className="text-sm text-muted-foreground">Paid according to your bank</div><div className="text-xl font-medium tabular-nums">{money(t.bankPaidTotalCents, true)}</div></div>
             <div><div className="text-sm text-muted-foreground">Difference with the schedule</div><div className={cn("text-xl font-medium tabular-nums", Math.abs(bankDiff) < 100 ? "text-positive" : "text-negative")}>{money(bankDiff)}</div></div></div></FoldSection>}

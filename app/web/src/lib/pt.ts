@@ -566,4 +566,12 @@ export const PT: Record<string, string> = {
   "Mortgage: the summary is always open and now holds the “Repaid so far” bar and the “Balance over time” and “Interest vs. repayment per year” charts.": "Crédito à habitação: o resumo está sempre aberto e inclui agora a barra “Reembolsado até agora” e os gráficos “Saldo ao longo do tempo” e “Juros vs. amortização por ano”.",
   "Mortgage: the first payment is set as a rate (as on your bank statement) instead of an amount.": "Crédito à habitação: a primeira prestação é indicada como taxa (como no extrato do banco) em vez de um valor.",
   "Amounts no longer break across two lines.": "Os valores já não se partem em duas linhas.",
+  "All loan parts": "Todas as partes",
+  "Paid off": "Liquidado",
+  "At {x} now": "A {x} agora",
+  "Each loan part stacked; together they're what you still owe": "Cada parte empilhada; juntas são o que ainda deve",
+  "A view per loan part": "Uma vista por parte do empréstimo",
+  "See each loan part on its own, or all of them together.": "Veja cada parte do empréstimo à parte, ou todas juntas.",
+  "Mortgage: with more than one loan part, switch between all parts together and each part on its own. Each part gets its own summary, charts, loan part card and month-by-month table.": "Crédito habitação: com mais de uma parte do empréstimo, alterne entre todas as partes juntas e cada parte à parte. Cada parte tem o seu próprio resumo, gráficos, cartão e tabela mês a mês.",
+  "Mortgage: with all parts together, “Balance over time” stacks each loan part in its own colour.": "Crédito habitação: com todas as partes juntas, “Saldo ao longo do tempo” empilha cada parte do empréstimo com a sua própria cor.",
 };

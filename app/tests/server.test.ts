@@ -147,6 +147,24 @@ describe("money in cents end to end", () => {
     expect(r.status).toBe(400);
     expect((await send("PUT", "/accounts", { account: "Savings", manualBalanceCents: 10.5 })).status).toBe(400);
   });
+  it("shows each loan part on its own (?part=) and rejects bad or unknown parts", async () => {
+    const a = (await send("POST", "/mortgage/parts", { name: "A", principalCents: 20000000, rateBp: 400, type: "annuity", startDate: "2024-01-01", termMonths: 360 })).body.id;
+    const b = (await send("POST", "/mortgage/parts", { name: "B", principalCents: 10000000, rateBp: 300, type: "linear", startDate: "2024-01-01", termMonths: 120 })).body.id;
+    await send("POST", "/mortgage/events", { partId: b, type: "extra", date: "2025-03-01", valueCents: 500000, note: "" });
+    const all = (await json("/mortgage")).body, one = (await json(`/mortgage?part=${b}`)).body;
+    expect(all.parts).toHaveLength(2);
+    expect(one.parts.map((p: any) => p.name)).toEqual(["B"]);
+    expect(one.totals.originalCents).toBe(10000000);
+    expect(one.totals.extrasTotalCents).toBe(500000);
+    expect(one.bank).toBeNull();
+    // the parts add up to the whole
+    const allA = all.parts.find((p: any) => p.id === a), allB = all.parts.find((p: any) => p.id === b);
+    expect(allA.balanceCents + allB.balanceCents).toBe(all.totals.balanceCents);
+    expect(Object.keys(allB.balanceByYear)[0]).toBe("2024");
+    expect((await json("/mortgage?part=abc")).status).toBe(400);
+    expect((await json("/mortgage?part=0")).status).toBe(400);
+    expect((await json("/mortgage?part=99999")).status).toBe(404);
+  });
   it("net worth = balances + home − mortgage", async () => {
     await upload("ing.csv");
     await send("PUT", "/accounts", { account: "Savings", name: "Oranje Spaarrekening", kind: "savings", manualBalanceCents: 1000000 });

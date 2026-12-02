@@ -425,6 +425,15 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     return mortgageOverview(db.select().from(S.mortgageParts).all(), db.select().from(S.mortgageEvents).all(), today(), pv ? Number(pv) : null, bankPaid, extraLimitBp());
   };
   app.get("/mortgage", (c) => {
+    // ?part=<id>: the same overview for one loan part only (its own schedule, charts and months; no bank check)
+    if (c.req.query("part") !== undefined) {
+      const id = Number(c.req.query("part"));
+      if (!Number.isInteger(id) || id < 1) throw bad("Bad loan part");
+      const part = db.select().from(S.mortgageParts).where(eq(S.mortgageParts.id, id)).get();
+      if (!part) return c.json({ detail: "Not found" }, 404);
+      const pv = getSettings().property_value_cents;
+      return c.json({ ...mortgageOverview([part], db.select().from(S.mortgageEvents).where(eq(S.mortgageEvents.partId, id)).all(), today(), pv ? Number(pv) : null, {}, 0), bank: null });
+    }
     const o = mortgageNow();
     // what the bank files show, also before any loan part is entered: who's paid, how much a month, since when
     const pays = mortgagePayments().sort((a, b) => (a.date < b.date ? -1 : 1));
