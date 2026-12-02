@@ -2,8 +2,10 @@ import { dayShort, monthShort } from "@/lib/i18n";
 import { formatEuro, parseCents, parseTypedCents } from "@finances/shared";
 
 /** € 1.234,56 from integer cents. */
-export const money = (cents: number | null | undefined, round = false) => formatEuro(Math.round(cents || 0), { round });
-export const moneySigned = (cents: number, round = false) => formatEuro(cents, { round, sign: true });
+/** "€ 1.234" with a non-breaking space, so an amount never splits across two lines. */
+const keep = (s: string) => s.replace("€ ", "€\u00a0");
+export const money = (cents: number | null | undefined, round = false) => keep(formatEuro(Math.round(cents || 0), { round }));
+export const moneySigned = (cents: number, round = false) => keep(formatEuro(cents, { round, sign: true }));
 export const pct = (n: number | null | undefined) => `${(n || 0).toFixed(1)}%`;
 export const monthLabel = (ym: string) => `${monthShort(+ym.slice(5, 7) - 1)} ${ym.slice(2, 4)}`;
 export const monthLong = (ym: string | null | undefined) => (ym ? `${monthShort(+ym.slice(5, 7) - 1)} ${ym.slice(0, 4)}` : "–");

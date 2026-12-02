@@ -5,6 +5,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.17.0", date: "2026-12-02", title: "Mortgage summary, first payment rate",
+    summary: "The mortgage summary shows everything at a glance.",
+    items: [
+      "Mortgage: the summary is always open and now holds the “Repaid so far” bar and the “Balance over time” and “Interest vs. repayment per year” charts.",
+      "Mortgage: the first payment is set as a rate (as on your bank statement) instead of an amount.",
+      "Amounts no longer break across two lines.",
+    ],
+  },
+  {
     version: "0.16.0", date: "2026-12-01", title: "Holidays across countries, cash expenses, and Portuguese",
     summary: "Holidays show every country they went through, take cash and earlier payments (like flights), and the app speaks Portuguese.",
     items: [

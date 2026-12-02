@@ -13,13 +13,13 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AMBER, BLUE, ChartCanvas, ConfirmButton, Field, FormGrid, FormPanel, GRID, PageHeader, POSITIVE, Stat, euroLabel, euroTick } from "@/components/finance";
+import { AMBER, BLUE, ChartCanvas, ConfirmButton, Field, FormGrid, FormPanel, GRID, PageHeader, POSITIVE, Section, Stat, euroLabel, euroTick } from "@/components/finance";
 import { api } from "@/lib/api";
 import { bpInput, bpLabel, bpToInput, centsToInput, dateLabel, euroInput, money, monthLong, pct } from "@/lib/format";
-import { monthShort } from "@/lib/i18n";
+import { locale, monthShort } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import { FoldAllButton, FoldBlock, FoldProvider, FoldSection } from "@/components/fold";
+import { FoldAllButton, FoldProvider, FoldSection } from "@/components/fold";
 import { APP } from "@/app.config";
 import { MortgageSimulator, pctLabel } from "./mortgage-simulator";
 
@@ -83,7 +83,9 @@ export default function Mortgage() {
         {extra && <ExtraForm parts={m.parts} roomCents={(year) => (limitCents ? Math.max(0, limitCents - (m.extraYears.find((y) => y.year === year)?.extraCents ?? 0)) : null)}
           onClose={() => setExtra(false)} onSaved={() => { setExtra(false); load(); }} />}
         {form && <PartForm dialog part={form.id ? form : undefined} onSaved={() => { setForm(null); load(); }} onCancel={() => setForm(null)} />}
-        <FoldBlock id="summary" title="Summary"><div className="stats grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="flex flex-col gap-4" aria-label="Summary">
+          <h2 className="text-sm font-medium text-muted-foreground">Summary</h2>
+          <div className="stats grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="Borrowed" value={money(t.originalCents, true)} hint={`${m.parts.length} loan part${m.parts.length > 1 ? "s" : ""}`} />
           <Stat label="Repaid" valueClass="text-positive" value={money(t.repaidCents, true)} hint={t.extrasTotalCents ? `Incl. ${money(t.extrasTotalCents, true)} extra` : pct(paidPct)} />
           <Stat label="Still to repay" value={money(t.balanceCents, true)} hint={t.ltvPercent !== null ? `Loan-to-value ${pct(t.ltvPercent)}` : "Add home value in Settings for LTV"} />
@@ -92,15 +94,16 @@ export default function Mortgage() {
           <Stat label="This month (net)" value={money(t.monthlyNetCents)} hint={hasTax ? "After tax relief" : "Set tax relief on the loan part"} />
           <Stat label="Interest" value={money(t.interestTotalCents, true)} hint={`${money(t.interestPaidCents, true)} paid · ${money(t.interestRemainingCents, true)} to come${hasTax ? ` · ${money(t.interestTotalNetCents, true)} after tax` : ""}`} />
           <Stat className="from-positive/10" label="Saved by extra repayments" valueClass="text-positive" value={money(t.interestSavedCents, true)} hint={`${hasTax ? `${money(t.interestSavedNetCents, true)} after tax · ` : ""}less interest than without them`} />
-        </div></FoldBlock>
-        <FoldSection id="repaid" title="Repaid so far" action={<span className="text-lg font-medium tabular-nums">{pct(paidPct)}</span>} contentClassName="space-y-2">
+          </div>
+          <Section title="Repaid so far" action={<span className="text-lg font-medium tabular-nums">{pct(paidPct)}</span>} contentClassName="space-y-2">
           <Progress value={paidPct} className="h-2.5" />
           <div className="privacy-sensitive flex flex-wrap justify-between gap-2 text-sm text-muted-foreground tabular-nums"><span>{money(t.repaidCents, true)} of {money(t.originalCents, true)}</span>{t.equityCents !== null && <span>Home equity {money(t.equityCents, true)}</span>}</div>
-        </FoldSection>
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-          <FoldSection id="balance" title="Balance over time" description="Dashed: the months still to come"><ChartCanvas config={balanceCfg} /></FoldSection>
-          <FoldSection id="per-year" title="Interest vs. repayment per year"><ChartCanvas config={yearCfg} /></FoldSection>
-        </div>
+          </Section>
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <Section title="Balance over time" description="Dashed: the months still to come"><ChartCanvas config={balanceCfg} /></Section>
+            <Section title="Interest vs. repayment per year"><ChartCanvas config={yearCfg} /></Section>
+          </div>
+        </section>
         <FoldSection id="parts" title="Loan parts" description="Interest is worked out per month and rounded to the cent, as banks charge it." contentClassName="flex flex-col gap-4">
           {m.parts.map((p) => <PartCard key={p.id} p={p} soon={soon(p.currentFixedUntil)} onEdit={() => setForm(p)} onChanged={load} toast={toast}
             roomCents={(year) => (limitCents ? Math.max(0, limitCents - (m.extraYears.find((y) => y.year === year)?.extraCents ?? 0)) : null)} />)}</FoldSection>
@@ -148,28 +151,38 @@ export default function Mortgage() {
 }
 
 /** The first month's interest, as the bank charged it (often a partial month); empty = worked out like any month. */
+/**
+ * The first payment's rate, as on the bank's statement (it can differ from the loan's rate, e.g. a partial
+ * first month). Stored as the first month's interest, worked out from the rate and the amount borrowed.
+ */
 function FirstInterest({ p, onChanged, toast }: { p: MortgagePartSummary; onChanged: () => void; toast: (m: string, e?: boolean) => void }) {
   const [edit, setEdit] = useState<string | null>(null);
+  const rateOf = (cents: number) => (cents * 12 * 100) / p.principalCents;
+  const shown = p.firstInterestCents !== null && p.principalCents > 0 ? rateOf(p.firstInterestCents) : null;
   const save = async () => {
-    const cents = edit!.trim() ? euroInput(edit!) : null;
-    if (edit!.trim() && (cents === null || cents < 0)) return toast("Enter an amount like 412,35, or leave it empty", true);
+    const raw = edit!.trim().replace("%", "").replace(",", ".").trim();
+    const rate = raw ? Number(raw) : null;
+    if (rate !== null && (!Number.isFinite(rate) || rate < 0 || rate > 25)) return toast("Enter a rate like 4,10, or leave it empty", true);
+    const cents = rate === null ? null : Math.round((p.principalCents * rate) / 100 / 12);
     const { id, name, type, principalCents, rateBp, startDate, termMonths, fixedUntil, taxReliefBp, extraMode } = p;
     try {
       await api(`/mortgage/parts/${id}`, { method: "PUT", json: { name, type, principalCents, rateBp, startDate, termMonths, fixedUntil, taxReliefBp, extraMode, firstInterestCents: cents } });
-      toast(cents === null ? "First month worked out from the rate" : "First month's interest saved"); setEdit(null); onChanged();
+      toast(cents === null ? "First payment uses the loan's rate" : "First payment rate saved"); setEdit(null); onChanged();
     } catch (e) { toast((e as Error).message, true); }
   };
+  const rateText = (r: number) => `${r.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 3 })} %`;
   if (edit !== null) return <div className="first-interest-edit col-span-full flex flex-col gap-1.5">
-    <dt className="text-muted-foreground">Interest of the first payment ({dateLabel(p.startDate)})</dt>
+    <dt className="text-muted-foreground">First payment rate ({dateLabel(p.startDate)})</dt>
     <dd className="flex flex-wrap items-center gap-2">
-      <Input type="text" inputMode="decimal" autoFocus value={edit} onChange={(e) => setEdit(e.target.value)} placeholder="e.g. 412,35" className="w-40"
-        onKeyDown={(e) => { if (e.key === "Enter") void save(); if (e.key === "Escape") setEdit(null); }} />
+      <Input type="text" inputMode="decimal" autoFocus value={edit} onChange={(e) => setEdit(e.target.value)} placeholder="e.g. 4,10" className="w-28"
+        onKeyDown={(e) => { if (e.key === "Enter") void save(); if (e.key === "Escape") setEdit(null); }} /><span className="text-sm">%</span>
       <Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
-      <span className="text-xs text-muted-foreground">As on your bank statement (often a partial month). Leave empty to work it out from the rate.</span></dd>
+      <span className="text-xs text-muted-foreground">As on your bank statement. Leave empty to use the loan's rate.</span></dd>
   </div>;
-  return <div className="first-interest"><dt className="text-muted-foreground">First payment's interest</dt>
-    <dd className="flex items-center gap-1 font-medium tabular-nums"><span className="privacy-sensitive">{p.firstInterestCents !== null ? money(p.firstInterestCents) : "from the rate"}</span>
-      <Button size="icon" variant="ghost" className="size-6" title="Change the first payment's interest" aria-label="Change the first payment's interest" onClick={() => setEdit(centsToInput(p.firstInterestCents))}><Pencil className="size-3.5" /></Button></dd></div>;
+  return <div className="first-interest"><dt className="text-muted-foreground">First payment rate</dt>
+    <dd className="flex items-center gap-1 font-medium tabular-nums"><span className="privacy-sensitive">{shown !== null ? rateText(shown) : "the loan's rate"}</span>
+      <Button size="icon" variant="ghost" className="size-6" title="Change the first payment rate" aria-label="Change the first payment rate"
+        onClick={() => setEdit(shown !== null ? shown.toLocaleString(locale(), { maximumFractionDigits: 3 }) : "")}><Pencil className="size-3.5" /></Button></dd></div>;
 }
 
 function PartCard({ p, soon, onEdit, onChanged, toast, roomCents }: { p: MortgagePartSummary; soon: boolean; onEdit: () => void; onChanged: () => void; toast: (m: string, e?: boolean) => void; roomCents: (year: string) => number | null }) {
@@ -260,12 +273,20 @@ function PartForm({ part, onSaved, onCancel, dialog = false, suggestedName }: { 
   const toast = useToast();
   const [f, setF] = useState({ name: part?.name || (suggestedName ? `${suggestedName} loan part 1` : "Loan part 1"), type: part?.type || "annuity", principal: centsToInput(part?.principalCents), rate: bpToInput(part?.rateBp),
     startDate: part?.startDate || "", termYears: String(part ? (part.termMonths || 360) / 12 : 30), fixedUntil: part?.fixedUntil || "", taxRelief: bpToInput(part?.taxReliefBp ?? 0),
-    extraMode: part?.extraMode || "term", firstInterest: centsToInput(part?.firstInterestCents) });
+    extraMode: part?.extraMode || "term",
+    // shown and entered as a rate; stored as the first month's interest (amount borrowed × rate / 12)
+    firstRate: part?.firstInterestCents != null && part.principalCents ? ((part.firstInterestCents * 12 * 100) / part.principalCents).toLocaleString(locale(), { maximumFractionDigits: 3 }) : "" });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const save = async () => {
     const body = { name: f.name || "Loan part", type: f.type, principalCents: euroInput(f.principal), rateBp: bpInput(f.rate), startDate: f.startDate,
       termMonths: Math.round(Number(f.termYears.replace(",", ".")) * 12), fixedUntil: f.fixedUntil || null, taxReliefBp: bpInput(f.taxRelief) ?? 0,
-      extraMode: f.extraMode, firstInterestCents: euroInput(f.firstInterest) };
+      extraMode: f.extraMode, firstInterestCents: null as number | null };
+    const fr = f.firstRate.trim().replace("%", "").replace(",", ".").trim();
+    if (fr) {
+      const rate = Number(fr);
+      if (!Number.isFinite(rate) || rate < 0 || rate > 25) return toast("Enter the first payment rate like 4,10, or leave it empty", true);
+      if (body.principalCents !== null) body.firstInterestCents = Math.round((body.principalCents * rate) / 100 / 12);
+    }
     if (body.principalCents === null || body.rateBp === null || !body.startDate || !body.termMonths) return toast("Fill in amount, rate, first payment and term", true);
     try { await api(part?.id ? `/mortgage/parts/${part.id}` : "/mortgage/parts", { method: part?.id ? "PUT" : "POST", json: body }); toast("Loan part saved"); onSaved(); }
     catch (e) { toast((e as Error).message, true); }
@@ -283,7 +304,7 @@ function PartForm({ part, onSaved, onCancel, dialog = false, suggestedName }: { 
       <Field label="Tax relief (% of interest)"><Input type="text" inputMode="decimal" value={f.taxRelief} onChange={set("taxRelief")} placeholder="e.g. 40" /></Field>
       <Field label="Extra repayments…"><NativeSelect value={f.extraMode} onChange={set("extraMode")}>
         <NativeSelectOption value="term">shorten the term (same payment)</NativeSelectOption><NativeSelectOption value="payment">lower the payment (same end date)</NativeSelectOption></NativeSelect></Field>
-      <Field label="First month's interest (optional)"><Input type="text" inputMode="decimal" value={f.firstInterest} onChange={set("firstInterest")} placeholder="if it was a partial month" /></Field>
+      <Field label="First payment rate % (optional)"><Input type="text" inputMode="decimal" value={f.firstRate} onChange={set("firstRate")} placeholder="if it differs from the loan's rate" /></Field>
     </FormGrid>
   </FormPanel>;
 }
