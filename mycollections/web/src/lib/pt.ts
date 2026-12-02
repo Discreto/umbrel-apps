@@ -153,4 +153,7 @@ export const PT: Record<string, string> = {
   "“Suggest from the photo” no longer fails with “Request failed (502)”: a local model often needs more than two minutes, and the request was cut off. The AI now works in the background and the suggestion appears when it's ready, also through your tunnel.": "“Sugerir a partir da fotografia” já não falha com “Request failed (502)”: um modelo local precisa muitas vezes de mais de dois minutos e o pedido era cortado. A IA trabalha agora em segundo plano e a sugestão aparece quando estiver pronta, também através do túnel.",
   "AI suggestions fixed": "Sugestões da IA corrigidas",
   "Suggest from the photo works with slow local models.": "Sugerir a partir da fotografia funciona com modelos locais lentos.",
+  "“Suggest from the photo” works on Umbrels whose graphics chip Ollama can't use (“Unsupported device”): the model now runs on the processor.": "“Sugerir a partir da fotografia” funciona em Umbrels cujo chip gráfico o Ollama não consegue usar (“Unsupported device”): o modelo corre agora no processador.",
+  "AI on the processor": "IA no processador",
+  "Suggestions work on Umbrels without a usable graphics chip.": "As sugestões funcionam em Umbrels sem um chip gráfico utilizável.",
 };

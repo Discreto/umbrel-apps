@@ -123,7 +123,9 @@ export async function describePhoto(db: DB, settingsKey: Buffer, photo: { bytes:
     res = await fetcher(`${base}/api/chat`, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(10 * 60_000),
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: s.ollamaModel, stream: false, options: { temperature: 0.2, num_predict: 300 }, messages: [{ role: "user", content: PROMPT(collection, lang), images: [b64] }] }),
+      // num_gpu 0: keep the whole model on the CPU. Many home servers (Umbrel Home included) have an integrated
+      // GPU that Ollama detects but can't load models on ("error loading model: Unsupported device").
+      body: JSON.stringify({ model: s.ollamaModel, stream: false, options: { temperature: 0.2, num_predict: 300, num_gpu: 0 }, messages: [{ role: "user", content: PROMPT(collection, lang), images: [b64] }] }),
     });
   } catch (e) {
     if ((e as Error).name === "TimeoutError") throw new HttpError(504, "ai_timeout", "The local model took too long. Try a smaller vision model in Settings → AI.");

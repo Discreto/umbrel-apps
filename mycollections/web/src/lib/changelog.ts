@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.1.3", date: "2026-12-02", title: "AI on the processor",
+    summary: "Suggestions work on Umbrels without a usable graphics chip.",
+    items: [
+      "“Suggest from the photo” works on Umbrels whose graphics chip Ollama can't use (“Unsupported device”): the model now runs on the processor.",
+    ],
+  },
+  {
     version: "0.1.2", date: "2026-12-02", title: "AI suggestions fixed",
     summary: "Suggest from the photo works with slow local models.",
     items: [

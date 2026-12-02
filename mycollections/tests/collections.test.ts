@@ -102,6 +102,7 @@ describe("collections, items and photos", () => {
     const sent = aiCalls[0]!.body as any;
     expect(sent.messages[0].images[0]).toBe(PNG.toString("base64"));
     expect(sent.messages[0].content).toContain("European Portuguese");
+    expect(sent.options.num_gpu).toBe(0); // CPU only: integrated GPUs fail with "Unsupported device"
         expect((await client.post(`/api/photos/${ph}/describe`, { lang: "fr" })).status).toBe(400);
     expect((await client.post("/api/photos/nope/describe", {})).status).toBe(404);
     // the AI settings: link-local / metadata addresses are refused, a key needs the sk-ant- shape
