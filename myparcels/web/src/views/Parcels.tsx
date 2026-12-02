@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { EmptyState, ErrorText, Field, FormGrid, FormPanel, Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CarrierLogo, StatusChip, eta, statusEdge, when, type Parcel } from "@/components/parcel";
+import { CARRIERS, CarrierLogo, StatusChip, eta, statusEdge, when, type Parcel } from "@/components/parcel";
 import { api, errorText } from "@/lib/api";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
@@ -19,7 +19,7 @@ const GROUPS: { key: Parcel["group"]; title: string; description: string }[] = [
 ];
 
 export function AddParcel({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
-  const [f, setF] = useState({ number: "", name: "", shop: "", postcode: "" });
+  const [f, setF] = useState({ number: "", name: "", shop: "", postcode: "", carrier: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const save = async (e?: FormEvent) => {
@@ -38,7 +38,9 @@ export function AddParcel({ onClose, onAdded }: { onClose: () => void; onAdded: 
         <Field label="What is it?"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. New headphones" maxLength={80} /></Field>
         <Field label="Shop (optional)"><Input value={f.shop} onChange={(e) => setF({ ...f, shop: e.target.value })} placeholder="e.g. Coolblue" maxLength={80} /></Field>
         <Field label="Your postcode (optional)"><Input value={f.postcode} onChange={(e) => setF({ ...f, postcode: e.target.value })} placeholder="1234AB" maxLength={10} /></Field>
+        <Field label="Carrier (optional)" hint="Only when it isn't recognised."><Input value={f.carrier} onChange={(e) => setF({ ...f, carrier: e.target.value })} list="carriers-add" placeholder="e.g. GLS" maxLength={60} /></Field>
       </FormGrid>
+      <datalist id="carriers-add">{CARRIERS.map((c) => <option key={c} value={c} />)}</datalist>
       <ErrorText msg={error} />
       <button type="submit" className="hidden" />
     </form>

@@ -105,6 +105,8 @@ export interface TestApp {
   track: FakeTrack;
   pkge: FakePkge;
   settingsKey: Buffer;
+  /** notifications "sent" (ntfy and Home Assistant) */
+  notes: { url: string; headers: Record<string, string>; body: string }[];
   close(): Promise<void>;
 }
 
@@ -116,7 +118,9 @@ export async function startApp(opts: { withKey?: boolean; carrierLogo?: (domain:
   const pkge = new FakePkge();
   const fetcher: TrackFetch = (url, init) => (url.startsWith(PKGE_BASE) ? pkge.fetch(url, init) : track.fetch(url, init));
   if (opts.withKey !== false) saveTrackKey(db, settingsKey, "fake17token_000000000000");
+  const notes: TestApp["notes"] = [];
   const app = createApp({
+    notifyFetch: async (url, init) => { notes.push({ url, headers: init.headers, body: init.body }); return { status: 200 }; },
     db,
     settingsKey,
     tracker: defaultTrackerFactory(settingsKey, BASES, fetcher),
@@ -136,6 +140,7 @@ export async function startApp(opts: { withKey?: boolean; carrierLogo?: (domain:
     track,
     pkge,
     settingsKey,
+    notes,
     async close() {
       await new Promise<void>((r) => server.close(() => r()));
       db.close();

@@ -105,19 +105,23 @@ export class PkgeTrack implements Tracker {
     return { accepted, rejected };
   }
 
-  /** Asks pkge.net to refresh each package (it does so in the background) and reads what it has now. */
+  /**
+   * Reads what pkge.net found since the last check, then asks it to look again (it refreshes in the
+   * background, often for a minute or more). Reading right after asking only ever saw "being updated",
+   * so the order matters: read first, refresh second; the next check reads the fresh result.
+   */
   async trackInfo(items: { number: string; carrier?: number | null }[]) {
     const infos: TrackInfo[] = [];
     const rejected: Rejected[] = [];
     for (const i of items.slice(0, 40)) {
       const q = `?trackNumber=${encodeURIComponent(i.number)}`;
-      // 903 (too soon / already delivered) and 909 (busy) only mean "not now": the current info still counts
-      const up = await this.call("POST", `/packages/update${q}`);
-      if (up.code === 404) { rejected.push({ number: i.number, code: 404, message: "pkge.net doesn't know this package any more; it will be added again." }); continue; }
       const r = await this.call("GET", `/packages${q}`);
+      if (r.code === 404) { rejected.push({ number: i.number, code: 404, message: "pkge.net doesn't know this package any more; it will be added again." }); continue; }
       const info = r.code === 200 ? parsePkgePackage(r.payload) : null;
       if (info) infos.push({ ...info, number: i.number });
       else rejected.push({ number: i.number, code: r.code, message: PkgeTrack.message(r.payload, "No tracking information yet.") });
+      // 903 (too soon / already delivered) and 909 (busy) only mean "not now"
+      await this.call("POST", `/packages/update${q}`).catch(() => undefined);
     }
     return { infos, rejected };
   }

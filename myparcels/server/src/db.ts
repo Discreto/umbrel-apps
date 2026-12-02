@@ -83,6 +83,11 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE INDEX parcels_received ON parcels(received_at, updated_at);
     `,
   },
+  {
+    // 0.6.0: the carrier as you name it, when the tracking service doesn't know it
+    version: 2,
+    sql: `ALTER TABLE parcels ADD COLUMN carrier_custom TEXT NOT NULL DEFAULT '';`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

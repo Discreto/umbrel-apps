@@ -39,3 +39,31 @@ export function cleanPostcode(raw: string): string | null {
   if (!p) return "";
   return p.length === 6 && allDigits(p.slice(0, 4)) && allLetters(p.slice(4)) ? p : null;
 }
+
+/**
+ * The carrier's own tracking page for a number. Carriers build these links differently; the number is
+ * already cleaned (A-Z, 0-9) and the postcode is a Dutch postcode or empty, so nothing else gets into the
+ * link. Unknown carriers get 17TRACK's page, which looks the number up itself.
+ */
+export function trackingUrl(carrier: string, number: string, postcode = ""): string {
+  const c = carrier.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const n = encodeURIComponent(number), pc = encodeURIComponent(postcode);
+  if (c.includes("postnl")) return postcode ? `https://jouw.postnl.nl/track-and-trace/${n}-NL-${pc}` : `https://jouw.postnl.nl/track-and-trace/${n}`;
+  if (c.includes("dhl")) {
+    if (c.includes("express") || (/^\d{10}$/.test(number))) return `https://www.dhl.com/nl-en/home/tracking/tracking-express.html?submit=1&tracking-id=${n}`;
+    // DHL eCommerce / Parcel NL (JVGL…, JJD…, 3S… from DHL): the Dutch "my" page
+    return `https://my.dhlecommerce.nl/home/tracktrace/${n}`;
+  }
+  if (c.includes("dpd")) return `https://tracking.dpd.de/status/nl_NL/parcel/${n}`;
+  if (c.includes("gls")) return `https://gls-group.com/NL/nl/pakket-volgen?match=${n}`;
+  if (c.includes("ups")) return `https://www.ups.com/track?loc=nl_NL&tracknum=${n}`;
+  if (c.includes("fedex") || c.includes("tnt")) return `https://www.fedex.com/fedextrack/?trknbr=${n}`;
+  if (c.includes("amazon") || number.startsWith("TBA")) return `https://track.amazon.com/tracking/${n}`;
+  if (c.includes("budbee")) return `https://tracking.budbee.com/${n}`;
+  if (c.includes("bpost")) return `https://track.bpost.cloud/btr/web/#/search?itemCode=${n}&lang=nl`;
+  if (c.includes("royalmail")) return `https://www.royalmail.com/track-your-item#/tracking-results/${n}`;
+  if (c.includes("ctt")) return `https://www.ctt.pt/feapl_2/app/open/objectSearch/objectSearch.jspx?objects=${n}`;
+  if (c.includes("deutschepost") || c.includes("dhlpaket")) return `https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=${n}`;
+  if (c.includes("cainiao") || c.includes("aliexpress")) return `https://global.cainiao.com/newDetail.htm?mailNoList=${n}`;
+  return `https://t.17track.net/en#nums=${n}`;
+}

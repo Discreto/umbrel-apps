@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.6.0", date: "2026-12-02", title: "Updates fixed, notifications, carrier links",
+    summary: "Packages update again, and you can hear about them on your phone.",
+    items: [
+      "Packages update again: the app asked pkge.net to refresh and read the answer straight away, while the refresh was still running, so it kept seeing “being updated”. Now it reads the finished result first, and never replaces what it knew with “being updated”.",
+      "Phone notifications when a package is on its way, out for delivery, ready to pick up, delivered or has a problem: with the ntfy app, and/or Home Assistant (a webhook automation sends it to the Home Assistant app).",
+      "Name the carrier yourself when it isn't recognised (when adding, or on the package).",
+      "“Track at …” opens the carrier's own tracking page for the package (PostNL, DHL eCommerce, DHL Express, DPD, GLS, UPS, FedEx, Amazon and more; others via 17TRACK).",
+    ],
+  },
+  {
     version: "0.5.0", date: "2026-12-01", title: "Portuguese",
     summary: "MyParcels now speaks Portuguese (Portugal) as well as English.",
     items: [

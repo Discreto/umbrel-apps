@@ -14,19 +14,32 @@ export interface ParcelRow {
   id: string; number: string; carrier_code: number | null; carrier_name: string; name: string; shop: string; postcode: string;
   status: string; sub_status: string; last_event_at: number | null; last_event_text: string; last_event_place: string;
   eta_from: number | null; eta_to: number | null; events_json: string; registered: number; last_error: string;
-  created_at: number; updated_at: number; checked_at: number | null; delivered_at: number | null; received_at: number | null;
+  created_at: number; updated_at: number; checked_at: number | null; delivered_at: number | null; received_at: number | null; carrier_custom: string;
 }
 
 let running = false;
+/** Told about packages whose status changed (app.ts sends the phone notifications). */
+export type ChangeHook = (db: DB, changes: { parcel: ParcelRow; status: string }[]) => Promise<void>;
+let onChange: ChangeHook | null = null;
+export const setChangeHook = (fn: ChangeHook | null) => { onChange = fn; };
 export const isRefreshing = () => running;
 
-function apply(db: DB, p: ParcelRow, info: TrackInfo, now: number) {
+/** Saves fresh tracking. Returns the new status when it changed in a way worth telling you. */
+function apply(db: DB, p: ParcelRow, info: TrackInfo, now: number): string | null {
+  // "being updated" with nothing new: keep what we knew (status, events), only note the check
+  if (info.status === "pending" && !info.events.length && p.status !== "pending") {
+    db.prepare("UPDATE parcels SET checked_at = ?, last_error = '' WHERE id = ?").run(now, p.id);
+    return null;
+  }
   const deliveredAt = info.status === "Delivered" ? p.delivered_at ?? info.latest?.at ?? now : null;
   db.prepare(`UPDATE parcels SET carrier_code = COALESCE(?, carrier_code), carrier_name = CASE WHEN ? <> '' THEN ? ELSE carrier_name END, status = ?, sub_status = ?,
       last_event_at = ?, last_event_text = ?, last_event_place = ?, eta_from = ?, eta_to = ?, events_json = ?, last_error = '', checked_at = ?, updated_at = ?, delivered_at = ?
     WHERE id = ?`).run(info.carrierCode, info.carrierName, info.carrierName, info.status, info.subStatus, info.latest?.at ?? null, info.latest?.text ?? "", info.latest?.place ?? "",
     info.etaFrom, info.etaTo, JSON.stringify(info.events), now, now, deliveredAt, p.id);
+  return info.status !== p.status && NOTIFY_STATUSES.has(info.status) ? info.status : null;
 }
+/** Statuses you hear about on your phone. */
+export const NOTIFY_STATUSES = new Set(["InTransit", "OutForDelivery", "AvailableForPickup", "Delivered", "DeliveryFailure", "Exception"]);
 
 /** Refreshes the given packages (all due ones when none are given). Returns how many were updated. */
 export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { ids?: string[]; now?: number } = {}): Promise<{ updated: number; errors: string[] }> {
@@ -35,6 +48,7 @@ export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { id
   const now = opts.now ?? Date.now();
   const errors: string[] = [];
   let updated = 0;
+  const changes: { parcel: ParcelRow; status: string }[] = [];
   try {
     const every = readSettings(db).checkEveryHours * 3600e3;
     const rows = (opts.ids?.length
@@ -62,7 +76,7 @@ export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { id
       tx(db, () => {
         for (const info of r.infos) {
           const p = batch.find((b) => b.number === info.number);
-          if (p) { apply(db, p, info, now); updated++; }
+          if (p) { const changed = apply(db, p, info, now); updated++; if (changed) changes.push({ parcel: p, status: changed }); }
         }
         for (const x of r.rejected) {
           // the service forgot the package (404): add it again at the next check
@@ -77,6 +91,10 @@ export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { id
     else if (opts.ids?.length) throw e;
   } finally {
     running = false;
+  }
+  if (changes.length && onChange) {
+    const fresh = changes.map((c) => ({ parcel: (db.prepare("SELECT * FROM parcels WHERE id = ?").get(c.parcel.id) as ParcelRow | undefined) ?? c.parcel, status: c.status }));
+    await onChange(db, fresh).catch((e) => logError("notify_failed", e));
   }
   return { updated, errors: [...new Set(errors)].slice(0, 5) };
 }

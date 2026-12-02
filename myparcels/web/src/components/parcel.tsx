@@ -5,7 +5,7 @@ import { locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export interface Parcel {
-  id: string; number: string; name: string; shop: string; postcode: string; carrier: string; logo: string; status: string; subStatus: string;
+  id: string; number: string; name: string; shop: string; postcode: string; carrier: string; carrierCustom: string; trackUrl: string; logo: string; status: string; subStatus: string;
   group: "today" | "problem" | "waiting" | "transit" | "delivered" | "archived";
   latest: { at: number | null; text: string; place: string } | null;
   etaFrom: number | null; etaTo: number | null; eventCount: number; error: string;
@@ -69,3 +69,6 @@ export function eta(from: number | null, to: number | null): string {
   if (from && to && new Date(from).toDateString() !== new Date(to).toDateString()) return `${day(from)} – ${day(to)}`;
   return day((to ?? from)!);
 }
+
+/** Carriers to pick from when the tracking service doesn't name one (any other name can be typed). */
+export const CARRIERS = ["PostNL", "DHL", "DHL Express", "DPD", "GLS", "UPS", "FedEx", "Amazon", "Budbee", "bpost", "CTT", "Royal Mail", "Deutsche Post", "Cainiao"];

@@ -63,3 +63,14 @@ request id. Tracking numbers, postcodes, names and shops are redacted from logs.
 ## 5. Export and delete
 
 `GET /api/export/all` (re-auth, 5 per 10 min) and `POST /api/data/delete-all` (re-auth plus typing DELETE).
+
+## Notifications and carrier links (0.6.0)
+
+- ntfy server and Home Assistant webhook are owner-chosen outbound URLs: http(s) only, no credentials, fixed
+  shapes (ntfy: server only; Home Assistant: `/api/webhook/<id>`), unspecified/link-local/metadata/multicast
+  addresses refused after DNS and checked again before every send; LAN allowed on purpose; redirects refused;
+  15 s timeout. The ntfy token and the webhook address (its id is a secret) are AES-256-GCM encrypted; saving
+  either needs the password again. Notes hold the package name, carrier and latest event only.
+- Carrier tracking links are built from a fixed table; the number is A-Z/0-9 and the postcode a Dutch
+  postcode, both URL-encoded; links open in a new tab with `noopener noreferrer`. The custom carrier name is
+  plain text (60 characters) and only selects a table entry.

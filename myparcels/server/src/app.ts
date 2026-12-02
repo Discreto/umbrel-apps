@@ -6,6 +6,8 @@ import { authRouter, loadSession, requireSession } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { parcelsRouter } from "./routes/parcels.js";
+import { noteFor, readNotify, sendNote, type NotifyFetch } from "./notify.js";
+import { setChangeHook } from "./track/refresh.js";
 import { settingsRouter } from "./routes/settings.js";
 import type { TrackerFactory } from "./settings.js";
 import type { TrackFetch } from "./track/seventeen.js";
@@ -21,6 +23,8 @@ export interface AppOptions {
   trackFetch?: TrackFetch;
   /** Carrier logo by key (track/logos.ts); without it the app shows initials. */
   carrierLogo?: (key: string) => Promise<{ bytes: Uint8Array; type: string } | null>;
+  /** Notification transport (ntfy, Home Assistant); tests pass a fake. */
+  notifyFetch?: NotifyFetch;
 }
 
 /**
@@ -28,6 +32,14 @@ export interface AppOptions {
  * requestId → securityHeaders → csrfGuard → requireSession → bodyLimit → routes → errorHandler
  */
 export function createApp(opts: AppOptions): Express {
+  // status changes found by any check (scheduled or "check now") go to your phone
+  setChangeHook(async (db, changes) => {
+    const lang = readNotify(db).lang;
+    for (const c of changes) {
+      const carrier = c.parcel.carrier_custom || c.parcel.carrier_name;
+      await sendNote(db, opts.settingsKey, noteFor({ name: c.parcel.name, carrier, latest: c.parcel.last_event_text }, c.status, lang), opts.notifyFetch);
+    }
+  });
   const app = express();
   const getDb = () => opts.db;
   app.set("trust proxy", opts.trustProxy);
@@ -49,7 +61,7 @@ export function createApp(opts: AppOptions): Express {
 
   app.use("/api/auth", authRouter(getDb));
   app.use("/api", parcelsRouter(getDb, opts.tracker, opts.carrierLogo));
-  app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.trackBases, opts.trackFetch));
+  app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.trackBases, opts.trackFetch, opts.notifyFetch));
   app.use("/api", () => {
     throw notFound();
   });

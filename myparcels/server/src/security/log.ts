@@ -22,7 +22,9 @@ export type SecurityEventName =
   | "auth_refused"
   | "parcel_added"
   | "parcel_received"
-  | "parcels_checked";
+  | "parcels_checked"
+  | "notification_sent"
+  | "notification_failed";
 
 const SENSITIVE_KEY = /pass|token|cookie|secret|key|auth|session|code|number|postcode|address|shop|text|label|name|email|phone|body/i;
 

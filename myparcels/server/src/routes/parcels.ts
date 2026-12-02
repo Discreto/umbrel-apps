@@ -11,7 +11,7 @@ import { HttpError, badRequest, ctx, notFound } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import type { TrackerFactory } from "../settings.js";
-import { cleanNumber, cleanPostcode, guessCarrier } from "../track/carriers.js";
+import { cleanNumber, cleanPostcode, guessCarrier, trackingUrl } from "../track/carriers.js";
 import { isRefreshing, refreshParcels, type ParcelRow } from "../track/refresh.js";
 import { carrierDomain, carrierLogoKey } from "../track/logos.js";
 import type { TrackEvent } from "../track/seventeen.js";
@@ -20,11 +20,12 @@ import { idParam, parseBody } from "../validation.js";
 const text = (max: number) => z.string().trim().max(max).refine((s) => ![...s].some((c) => c < " " || c === "<" || c === ">"), "Use plain text.");
 const parcelInput = z.object({
   number: z.string().min(1).max(80),
+  carrier: text(60).default(""),
   name: text(80).pipe(z.string().min(1, "Give the package a name.")),
   shop: text(80).default(""),
   postcode: z.string().max(10).default(""),
 }).strict();
-const parcelUpdate = z.object({ name: text(80).pipe(z.string().min(1)), shop: text(80), postcode: z.string().max(10) }).strict();
+const parcelUpdate = z.object({ name: text(80).pipe(z.string().min(1)), shop: text(80), postcode: z.string().max(10), carrier: text(60).optional() }).strict();
 
 /** On the way: what you'd look at first. */
 export type Group = "today" | "problem" | "waiting" | "transit" | "delivered" | "archived";
@@ -43,10 +44,10 @@ function view(p: ParcelRow, now = Date.now()) {
   let events: TrackEvent[] = [];
   try { events = JSON.parse(p.events_json) as TrackEvent[]; } catch { /* shown as no events */ }
   const hint = guessCarrier(p.number);
-  const carrier = p.carrier_name || hint.name;
+  const carrier = p.carrier_custom || p.carrier_name || hint.name;
   return {
     id: p.id, number: p.number, name: p.name, shop: p.shop, postcode: p.postcode,
-    carrier, logo: carrierLogoKey(carrier), status: p.status, subStatus: p.sub_status, group: groupOf(p, now),
+    carrier, carrierCustom: p.carrier_custom, trackUrl: trackingUrl(carrier, p.number, p.postcode), logo: carrierLogoKey(carrier), status: p.status, subStatus: p.sub_status, group: groupOf(p, now),
     latest: p.last_event_text || p.last_event_place ? { at: p.last_event_at, text: p.last_event_text, place: p.last_event_place } : null,
     etaFrom: p.eta_from, etaTo: p.eta_to, eventCount: events.length, error: p.last_error,
     createdAt: p.created_at, checkedAt: p.checked_at, deliveredAt: p.delivered_at, receivedAt: p.received_at,
@@ -94,8 +95,8 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
     if (postcode === null) throw badRequest("Enter the postcode like 1234AB, or leave it empty.");
     if (db.prepare("SELECT 1 FROM parcels WHERE number = ? AND received_at IS NULL").get(number)) throw new HttpError(409, "conflict", "You're already following this package.");
     const id = newId(), now = Date.now();
-    db.prepare("INSERT INTO parcels (id, number, carrier_name, name, shop, postcode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, number, guessCarrier(number).name, b.name, b.shop, postcode, now, now);
+    db.prepare("INSERT INTO parcels (id, number, carrier_name, carrier_custom, name, shop, postcode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, number, guessCarrier(number).name, b.carrier, b.name, b.shop, postcode, now, now);
     logSecurityEvent(db, "parcel_added", ctx(req, res), { parcelId: id });
     // fetch its tracking right away when 17TRACK is set up; the package is saved either way
     let warning = "";
@@ -121,7 +122,7 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
     const b = parseBody(parcelUpdate, req.body);
     const postcode = cleanPostcode(b.postcode);
     if (postcode === null) throw badRequest("Enter the postcode like 1234AB, or leave it empty.");
-    db.prepare("UPDATE parcels SET name = ?, shop = ?, postcode = ?, updated_at = ? WHERE id = ?").run(b.name, b.shop, postcode, Date.now(), p.id);
+    db.prepare("UPDATE parcels SET name = ?, shop = ?, postcode = ?, carrier_custom = ?, updated_at = ? WHERE id = ?").run(b.name, b.shop, postcode, b.carrier ?? p.carrier_custom, Date.now(), p.id);
     res.json({ parcel: view(get(db, p.id)) });
   });
 

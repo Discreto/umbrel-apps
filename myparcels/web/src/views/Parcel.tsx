@@ -1,13 +1,14 @@
 /** One package: status, expected delivery, every tracking update in order, edit, check now, received, delete. */
-import { ArchiveRestore, Copy, Loader2, PackageCheck, RefreshCw, Save, Trash2 } from "lucide-react";
+import { ArchiveRestore, Copy, ExternalLink, Loader2, PackageCheck, RefreshCw, Save, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ConfirmButton, ErrorText, Field, Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CarrierLogo, StatusChip, eta, statusLabel, when, type Parcel } from "@/components/parcel";
+import { CARRIERS, CarrierLogo, StatusChip, eta, statusLabel, when, type Parcel } from "@/components/parcel";
 import { api, errorText } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { fmtDate } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -17,10 +18,10 @@ interface Detail extends Parcel { events: { at: number | null; text: string; pla
 export default function ParcelView({ id }: { id: string }) {
   const { go } = useNav();
   const [p, setP] = useState<Detail | null>(null);
-  const [f, setF] = useState({ name: "", shop: "", postcode: "" });
+  const [f, setF] = useState({ name: "", shop: "", postcode: "", carrier: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
-  const load = () => api<Detail>("GET", `/api/parcels/${id}`).then((d) => { setP(d); setF({ name: d.name, shop: d.shop, postcode: d.postcode }); }, (e) => setError(errorText(e)));
+  const load = () => api<Detail>("GET", `/api/parcels/${id}`).then((d) => { setP(d); setF({ name: d.name, shop: d.shop, postcode: d.postcode, carrier: d.carrierCustom }); }, (e) => setError(errorText(e)));
   useEffect(() => { void load(); }, [id]);
   useCrumbs(p ? (p.receivedAt ? [{ label: "Archive", onClick: () => go("archive") }, { label: p.name }] : [{ label: p.name }]) : [{ label: "Package" }], [p?.id, p?.name, p?.receivedAt]);
 
@@ -30,7 +31,7 @@ export default function ParcelView({ id }: { id: string }) {
     setBusy(what);
     try { await fn(); notify(done); await load(); } catch (e) { notify(errorText(e), true); } finally { setBusy(""); }
   };
-  const changed = f.name !== p.name || f.shop !== p.shop || f.postcode !== p.postcode;
+  const changed = f.name !== p.name || f.shop !== p.shop || f.postcode !== p.postcode || f.carrier !== p.carrierCustom;
   const expected = eta(p.etaFrom, p.etaTo);
 
   return <>
@@ -40,6 +41,7 @@ export default function ParcelView({ id }: { id: string }) {
       action={p.receivedAt
         ? <Button variant="outline" disabled={busy !== ""} onClick={() => void act("restore", () => api("POST", `/api/parcels/${p.id}/restore`), "Back in your packages")}><ArchiveRestore />Back to my packages</Button>
         : <>
+          {p.trackUrl && <Button variant="outline" asChild><a href={p.trackUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />{p.carrier ? t("Track at {x}", { x: p.carrier }) : t("Track online")}</a></Button>}
           <Button variant="outline" disabled={busy !== ""} onClick={() => void act("check", async () => { const r = await api<{ warning: string }>("POST", `/api/parcels/${p.id}/check`); if (r.warning) throw new Error(r.warning); }, "Checked")}>
             {busy === "check" ? <Loader2 className="animate-spin" /> : <RefreshCw />}Check now</Button>
           <Button variant={p.status === "Delivered" ? "default" : "outline"} disabled={busy !== ""} onClick={() => void act("received", () => api("POST", `/api/parcels/${p.id}/received`), "Moved to the archive")}><PackageCheck />I received it</Button>
@@ -66,6 +68,9 @@ export default function ParcelView({ id }: { id: string }) {
             <div className="flex flex-col gap-3">
               <Field label="What is it?"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} /></Field>
               <Field label="Shop"><Input value={f.shop} onChange={(e) => setF({ ...f, shop: e.target.value })} maxLength={80} /></Field>
+              <Field label="Carrier" hint="When the tracking service doesn't know it, or names it wrongly.">
+                <Input value={f.carrier} onChange={(e) => setF({ ...f, carrier: e.target.value })} maxLength={60} list="carriers" placeholder={p.carrier || "e.g. GLS"} /></Field>
+              <datalist id="carriers">{CARRIERS.map((c) => <option key={c} value={c} />)}</datalist>
               <Field label="Your postcode" hint="PostNL shows full details only with it."><Input value={f.postcode} onChange={(e) => setF({ ...f, postcode: e.target.value })} maxLength={10} placeholder="1234AB" /></Field>
               <ErrorText msg={error} />
               <div><Button variant="secondary" disabled={!changed || !f.name.trim() || busy !== ""} onClick={() => void act("save", () => api("PATCH", `/api/parcels/${p.id}`, f), "Saved")}><Save />Save</Button></div>
