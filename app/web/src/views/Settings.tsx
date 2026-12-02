@@ -13,6 +13,8 @@ import { Badge, ConfirmButton, Field, FormGrid, Icon, PageHeader, Section } from
 import { RemoveExampleButton, ShowExampleButton } from "@/components/example";
 import { SecuritySettings } from "@/components/security-settings";
 import { PublicAddressSettings } from "@/components/public-address";
+import { PeopleSettings } from "@/components/people";
+import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { CATEGORY_ICONS } from "@/lib/assets";
 import { useData, type CategoryWithCount } from "@/lib/data";
@@ -27,6 +29,7 @@ const head = "bg-container-inset";
 
 export default function Settings() {
   const { settings, countries, sortedCategories, reload } = useData();
+  const { isAdmin } = useAuth();
   const toast = useToast();
   const [rules, setRules] = useState<RuleRow[]>([]);
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
@@ -73,7 +76,8 @@ export default function Settings() {
           }}>Save</Button></div>
         </Section>
 
-        <PublicAddressSettings />
+        <PeopleSettings description="Everyone has their own finances and sees only those. Admins approve account requests and manage people." />
+        {isAdmin && <PublicAddressSettings />}
         <SecuritySettings />
 
         <Section title="Your accounts" action={<Button size="sm" variant="outline" onClick={async () => {

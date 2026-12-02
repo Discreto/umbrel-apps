@@ -5,6 +5,18 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.21.0", date: "2026-12-02", title: "People and admins",
+    summary: "Others can ask for an account; each person has their own finances.",
+    items: [
+      "Sign-in page: “Request an account”. The request waits until an admin approves it in Settings → People (switch requests on there first).",
+      "Each person has their own finances, kept in a separate database: nobody sees anyone else's accounts, transactions, holidays, mortgage or taxes. Your existing finances stay yours.",
+      "Admins and regular users: the first account is the admin. Admins approve or turn down requests, add people, make someone an admin, turn an account off, set a new password or remove someone (with their finances). The public address is for admins only.",
+      "Someone an admin added or approved gets their own recovery codes at their first sign-in.",
+      "Lost your password and your recovery codes? The Umbrel's owner can still reset it with a folder in Files, now for any account by its username.",
+      "Settings → Security: admins see everyone's activity, with who did what.",
+    ],
+  },
+  {
     version: "0.20.1", date: "2026-12-02", title: "Steadier through connection drops",
     summary: "Short connection drops no longer stop things.",
     items: [

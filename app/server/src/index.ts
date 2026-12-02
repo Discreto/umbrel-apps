@@ -4,7 +4,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { publicAddressRedirect } from "./security/public-address";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Hono } from "hono";
 import { createApp } from "./app";
@@ -12,6 +12,7 @@ import { orderedMigrations, runMigrations } from "./db/migrate";
 import * as schema from "./db/schema";
 import { seed } from "./db/seed";
 import { makeLogoFetcher } from "./logos";
+import { DATA_KEY, peopleData } from "./people-data";
 import { keyFromHex, randomBytes } from "./security/crypto";
 import { securityHeaders } from "./security/http";
 import { log } from "./security/log";
@@ -42,17 +43,40 @@ function loadSecretKey(): Uint8Array {
 }
 const secretKey = loadSecretKey();
 
-const sqlite = new Database(join(DATA_DIR, "finances.db"));
-sqlite.pragma("journal_mode = WAL");
-sqlite.pragma("foreign_keys = ON");
-sqlite.pragma("busy_timeout = 5000");
-const db = drizzle(sqlite, { schema });
-
 const journal = JSON.parse(readFileSync(join(MIGRATIONS_DIR, "meta/_journal.json"), "utf8"));
 const files = Object.fromEntries(readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith(".sql")).map((f) => [f.replace(/\.sql$/, ""), readFileSync(join(MIGRATIONS_DIR, f), "utf8")]));
-const applied = runMigrations(db, orderedMigrations(journal, files));
-if (applied.length) log("info", "migrations_applied", { migrations: applied });
-seed(db);
+const migrations = orderedMigrations(journal, files);
+/** Opens a database file, brings it up to date (automatic, idempotent: U-11) and adds the defaults. */
+function openDb(file: string) {
+  const sqlite = new Database(file);
+  sqlite.pragma("journal_mode = WAL");
+  sqlite.pragma("foreign_keys = ON");
+  sqlite.pragma("busy_timeout = 5000");
+  const db = drizzle(sqlite, { schema });
+  const applied = runMigrations(db, migrations);
+  if (applied.length) log("info", "migrations_applied", { file: file.slice(DATA_DIR.length + 1), migrations: applied });
+  seed(db);
+  return { sqlite, db };
+}
+const { sqlite, db } = openDb(join(DATA_DIR, "finances.db"));
+
+// everyone but the first account: their own database in DATA_DIR/people (see people-data.ts)
+const PEOPLE_DIR = join(DATA_DIR, "people");
+const personFiles = new Map<string, ReturnType<typeof openDb>>();
+const people = peopleData({
+  open(key) {
+    mkdirSync(PEOPLE_DIR, { recursive: true });
+    const p = openDb(join(PEOPLE_DIR, `${key}.db`));
+    personFiles.set(key, p);
+    return p.db;
+  },
+  remove(key) {
+    if (!DATA_KEY.test(key)) return;
+    try { personFiles.get(key)?.sqlite.close(); } catch { /* already closed */ }
+    personFiles.delete(key);
+    for (const ext of ["db", "db-wal", "db-shm"]) rmSync(join(PEOPLE_DIR, `${key}.${ext}`), { force: true });
+  },
+});
 
 const root = new Hono();
 root.use("*", securityHeaders());
@@ -61,7 +85,7 @@ root.use("*", publicAddressRedirect(() => {
   const rows = Object.fromEntries(db.select().from(schema.settings).all().filter((r) => r.key.startsWith("public_address")).map((r) => [r.key, r.value]));
   return { url: rows.public_address ?? "", redirect: rows.public_address_redirect === "1" };
 }));
-root.route("/", createApp({ db, fetchLogo: makeLogoFetcher(DATA_DIR), secretKey, ownerFolder: {
+root.route("/", createApp({ db, people, fetchLogo: makeLogoFetcher(DATA_DIR), secretKey, ownerFolder: {
   // names are made by the server ("reset-" + 8 letters/digits), never taken from a request
   exists: (name) => /^reset-[a-z0-9]{8}$/.test(name) && (() => { try { return statSync(join(DATA_DIR, name)).isDirectory(); } catch { return false; } })(),
   remove: (name) => { if (/^reset-[a-z0-9]{8}$/.test(name)) try { rmdirSync(join(DATA_DIR, name)); } catch { /* not empty: harmless, can be deleted in Files */ } },
@@ -71,4 +95,4 @@ root.get("*", serveStatic({ path: join(STATIC_DIR, "index.html") })); // single-
 const server = serve({ fetch: root.fetch, port: PORT, hostname: "0.0.0.0" }, (i) => log("info", "listening", { port: i.port, dataDir: DATA_DIR }));
 
 // Clean shutdown so SQLite's WAL is checkpointed (A10-4)
-for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => { server.close(); try { sqlite.close(); } catch { /* already closed */ } process.exit(0); });
+for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => { server.close(); for (const s of [sqlite, ...[...personFiles.values()].map((p) => p.sqlite)]) try { s.close(); } catch { /* already closed */ } process.exit(0); });

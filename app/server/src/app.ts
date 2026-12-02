@@ -18,7 +18,7 @@ import type { DB } from "./db/types";
 import { seed } from "./db/seed";
 import { bodyLimit } from "hono/body-limit";
 import { taxRouter } from "./tax";
-import { createAuth, type OwnerFolder } from "./security/auth";
+import { createAuth, type Me, type OwnerFolder } from "./security/auth";
 import { randomBytes } from "./security/crypto";
 import { clientIp, csrfGuard, securityHeaders } from "./security/http";
 import { log } from "./security/log";
@@ -41,6 +41,14 @@ export interface AppOptions {
   onSessionCookie?: (cookie: string) => void;
   /** For the owner reset: a folder created in the data folder proves control of the server. */
   ownerFolder?: OwnerFolder;
+  /** Everyone but the first account has their own database (people-data.ts, Node only). Without it only
+   *  people whose finances are in the main database can use the app (the browser preview). */
+  people?: {
+    run<T>(db: DB, fn: () => T): T;
+    current(): DB | undefined;
+    open(key: string): DB;
+    remove(key: string): void;
+  };
 }
 
 class HttpError extends Error { constructor(public status: 400 | 404 | 409 | 413, message: string) { super(message); } }
@@ -57,9 +65,31 @@ const reqCents = (v: unknown, field: string): number => { const c = optCents(v, 
 /** Text input, capped at 500 characters (A05-4). */
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v.slice(0, 500) : fallback);
 
-export function createApp({ db, today = () => new Date().toISOString().slice(0, 10), fetchLogo, taxCanExtract = true, secretKey = randomBytes(32), now = Date.now, onSessionCookie, ownerFolder }: AppOptions) {
+/** Data tables of a person's finances, children first (for wiping them). */
+const DATA_TABLES = [S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories];
+/** Settings that belong to the whole app (kept in the main database, never part of someone's finances). */
+const APP_SETTINGS = new Set(["public_address", "public_address_redirect", "signup_open"]);
+
+export function createApp({ db: mainDb, today = () => new Date().toISOString().slice(0, 10), fetchLogo, taxCanExtract = true, secretKey = randomBytes(32), now = Date.now, onSessionCookie, ownerFolder, people }: AppOptions) {
   const app = new Hono().basePath("/api");
-  const auth = createAuth(db, now, onSessionCookie, ownerFolder);
+  /** Removing the first account (whose finances are in the main database) empties those finances. */
+  const wipeMainFinances = () => {
+    mainDb.transaction((tx) => {
+      for (const t of [...DATA_TABLES, S.taxKv, S.taxBlobs]) tx.delete(t).run();
+      for (const r of tx.select().from(S.settings).all()) if (!APP_SETTINGS.has(r.key)) tx.delete(S.settings).where(eq(S.settings.key, r.key)).run();
+    });
+    seed(mainDb);
+  };
+  const auth = createAuth(mainDb, now, onSessionCookie, ownerFolder, {
+    onDeleteUser: (u) => { if (u.dataKey) people?.remove(u.dataKey); else wipeMainFinances(); },
+  });
+  /**
+   * The signed-in person's database. Every data route below uses `db`, which is always the current
+   * request's own database: the main one for the first account, their own file for everyone else.
+   */
+  const db: DB = people
+    ? new Proxy(mainDb, { get(_t, prop) { const d = people.current() ?? mainDb; const v = Reflect.get(d as object, prop, d); return typeof v === "function" ? v.bind(d) : v; } })
+    : mainDb;
 
   // Global error handler (A10-2): generic message to the browser, details only in the log.
   app.onError((err, c) => {
@@ -74,6 +104,13 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
   app.use("*", securityHeaders());
   app.use("*", csrfGuard());
   app.use("*", auth.requireSession);   // no request body is read before the session check
+  // the signed-in person's own database for the rest of the request; fail closed when it can't be chosen
+  app.use("*", async (c, next) => {
+    const me = c.get("me" as never) as Me | undefined;
+    if (!me?.dataKey) return next();
+    if (!people) return c.json({ detail: "This account can't be used here." }, 503);
+    return people.run(people.open(me.dataKey), () => next());
+  });
   app.use("*", bodyLimit({ maxSize: 16 * 1024 * 1024, onError: (c) => c.json({ detail: "That's too large (16 MB at most)." }, 413) }));
   /** Per-IP limits on expensive operations (A06-2, A06-3). */
   const limit = (max: number, windowMs: number) => { const rl = new RateLimiter(max, windowMs); return async (c: Context, next: () => Promise<void>) => {
@@ -87,6 +124,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
   app.use("/logo/*", limit(300, 60_000));
   app.use("/tax/files/:id/extract", limit(10, 10 * 60_000));
   app.route("/auth", auth.routes);
+  app.route("/admin", auth.admin); // people and account requests (admins only)
   app.route("/tax", taxRouter(db, { canExtract: taxCanExtract, secretKey, onEvent: (c, name, detail) => auth.event(c, name, detail) })); // Dutch Tax Helper module
 
   // ---------------------------------------------------------------- data access helpers
@@ -685,8 +723,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
   app.delete("/example", auth.requireRecentAuth, (c) => {
     if (getSettings().example_data !== "1") throw new HttpError(409, "There is no example data to remove.");
     db.transaction((tx) => {
-      for (const t of [S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories])
-        tx.delete(t).run();
+      for (const t of DATA_TABLES) tx.delete(t).run();
       tx.delete(S.settings).where(eq(S.settings.key, "example_data")).run();
       tx.update(S.settings).set({ value: "" }).where(eq(S.settings.key, "property_value_cents")).run();
       for (const k of ["own_names", "transfer_dismissed"]) tx.update(S.settings).set({ value: "" }).where(eq(S.settings.key, k)).run();
@@ -716,20 +753,22 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
   });
 
   // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
-  const publicAddress = () => { const s = getSettings(); return { url: s.public_address ?? "", redirect: s.public_address_redirect === "1" }; };
+  // One for the whole app: kept in the main database, changed by admins.
+  const publicAddress = () => { const s = Object.fromEntries(mainDb.select().from(S.settings).all().map((r) => [r.key, r.value])); return { url: s.public_address ?? "", redirect: s.public_address_redirect === "1" }; };
   app.get("/settings/public-address", (c) => c.json(publicAddress()));
-  app.put("/settings/public-address", auth.requireRecentAuth, async (c) => {
+  app.put("/settings/public-address", auth.requireAdmin, auth.requireRecentAuth, async (c) => {
     const b = await body(c);
     if (typeof b.url !== "string" || typeof b.redirect !== "boolean" || Object.keys(b).some((k) => k !== "url" && k !== "redirect")) throw bad("Send url (text) and redirect (true or false).");
     const url = cleanPublicAddress(b.url);
     if (url === null) throw bad("Enter an https address like https://app.example.com (no path).");
-    const set = (key: string, value: string) => db.insert(S.settings).values({ key, value }).onConflictDoUpdate({ target: S.settings.key, set: { value } }).run();
+    const set = (key: string, value: string) => mainDb.insert(S.settings).values({ key, value }).onConflictDoUpdate({ target: S.settings.key, set: { value } }).run();
     set("public_address", url);
     set("public_address_redirect", url && b.redirect ? "1" : "0");
     auth.event(c, "settings_changed", { settingKeys: ["public_address", "public_address_redirect"], redirect: !!url && b.redirect });
     return c.json(publicAddress());
   });
-  app.get("/settings", (c) => c.json({ ...getSettings(), mortgage_extra_limit_bp: String(extraLimitBp()), transaction_count: allTx().length }));
+  const ownSettings = () => Object.fromEntries(Object.entries(getSettings()).filter(([k]) => !APP_SETTINGS.has(k)));
+  app.get("/settings", (c) => c.json({ ...ownSettings(), mortgage_extra_limit_bp: String(extraLimitBp()), transaction_count: allTx().length }));
   app.put("/settings", async (c) => {
     const b = await body(c);
     if ("home_country" in b && !(typeof b.home_country === "string" && countryList().some((x) => x.code === b.home_country))) throw bad("Unknown country");
@@ -792,7 +831,7 @@ export function createApp({ db, today = () => new Date().toISOString().slice(0, 
     auth.event(c, "data_exported", { table: "all" });
     const dump = {
       format: "my-finances-export", version: 1, exportedAt: new Date().toISOString(), moneyUnit: "cents", rateUnit: "basis points",
-      settings: getSettings(), accounts: db.select().from(S.accounts).all(), categories: allCategories(), rules: allRules(),
+      settings: ownSettings(), accounts: db.select().from(S.accounts).all(), categories: allCategories(), rules: allRules(),
       imports: db.select().from(S.imports).all(), transactions: allTx(), trips: allTrips(), tripExtras: allExtras(), merchantDomains: db.select().from(S.merchantDomains).all(),
       mortgageParts: db.select().from(S.mortgageParts).all(), mortgageEvents: db.select().from(S.mortgageEvents).all(),
       subscriptions: db.select().from(S.subscriptions).all(), subscriptionPayers: db.select().from(S.subscriptionPayers).all(), subscriptionLinkDismissals: db.select().from(S.subscriptionLinkDismissals).all(),

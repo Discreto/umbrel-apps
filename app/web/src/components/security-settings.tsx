@@ -5,12 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import { RecoveryCodes } from "@/lib/auth";
+import { RecoveryCodes, useAuth } from "@/lib/auth";
 import { useToast } from "@/lib/toast";
 import { Field, FormGrid, Section } from "./finance";
 
 interface Sessions { sessions: { id: number; current: boolean; createdAt: string; lastSeenAt: string; ip: string; userAgent: string }[]; recoveryCodesLeft: number; passwordChangedAt: string | null }
-interface SecEvent { id: number; at: string; event: string; ip: string; detail: string }
+interface SecEvent { id: number; at: string; event: string; ip: string; detail: string; userId: number | null; username: string }
 
 const EVENT_TEXT: Record<string, string> = {
   account_created: "Account created", login: "Signed in", login_failed: "Wrong password", lockout: "Sign-in paused after wrong passwords", logout: "Signed out",
@@ -20,6 +20,9 @@ const EVENT_TEXT: Record<string, string> = {
   setup_refused: "Second account creation refused", settings_changed: "Settings changed", data_exported: "Data exported", upload_removed: "Upload removed",
   example_data_removed: "Example data removed", tax_settings_changed: "Tax settings changed", tax_document_uploaded: "Tax document uploaded",
   tax_document_sent_to_anthropic: "Tax document sent to Anthropic to read",
+  signup_requested: "Account requested", user_created: "Person added", user_approved: "Account request approved", user_rejected: "Account request turned down",
+  user_changed: "Person's rights changed", user_deleted: "Person removed", password_reset_by_admin: "Password set by an admin",
+  permission_denied: "Admin-only action refused", owner_reset_started: "Owner reset started", password_reset_by_owner: "Password reset by the Umbrel's owner", username_set: "Username chosen",
 };
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const device = (ua: string) => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Browser";
@@ -27,6 +30,7 @@ const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua)
 
 export function SecuritySettings() {
   const toast = useToast();
+  const { isAdmin } = useAuth();
   const [info, setInfo] = useState<Sessions | null>(null);
   const [events, setEvents] = useState<SecEvent[]>([]);
   const [pw, setPw] = useState({ current: "", next: "", again: "" });
@@ -78,14 +82,15 @@ export function SecuritySettings() {
     </div>
 
     <div className="flex flex-col gap-3 border-t pt-5">
-      <div className="text-sm font-medium">Activity</div>
+      <div className="text-sm font-medium">Activity{isAdmin && <span className="font-normal text-muted-foreground"> · everyone's</span>}</div>
       <div className="activity-log max-h-80 overflow-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible"><Table>
-        <TableHeader className="sticky top-0 bg-container-inset [&_th]:bg-container-inset"><TableRow><TableHead>When</TableHead><TableHead>What</TableHead><TableHead>From</TableHead></TableRow></TableHeader>
+        <TableHeader className="sticky top-0 bg-container-inset [&_th]:bg-container-inset"><TableRow><TableHead>When</TableHead>{isAdmin && <TableHead>Who</TableHead>}<TableHead>What</TableHead><TableHead>From</TableHead></TableRow></TableHeader>
         <TableBody>{events.length ? events.slice(0, 100).map((e) => <TableRow key={e.id}>
           <TableCell className="text-muted-foreground">{when(e.at)}</TableCell>
+          {isAdmin && <TableCell translate="no">{e.username || "—"}</TableCell>}
           <TableCell className={/failed|lockout|refused/.test(e.event) ? "text-negative" : ""}>{EVENT_TEXT[e.event] || e.event}</TableCell>
           <TableCell className="text-muted-foreground">{e.ip}</TableCell></TableRow>)
-          : <TableRow><TableCell colSpan={3} className="h-14 text-center text-muted-foreground">Nothing yet.</TableCell></TableRow>}</TableBody>
+          : <TableRow><TableCell colSpan={isAdmin ? 4 : 3} className="h-14 text-center text-muted-foreground">Nothing yet.</TableCell></TableRow>}</TableBody>
       </Table></div>
     </div>
   </Section>;

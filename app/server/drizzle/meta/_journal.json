@@ -64,6 +64,13 @@
       "when": 1796145461561,
       "tag": "0008_trip_extras",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796248679790,
+      "tag": "0009_people",
+      "breakpoints": true
     }
   ]
 }

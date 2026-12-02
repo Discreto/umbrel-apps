@@ -70,7 +70,7 @@ describe("authentication: deny by default (A01-1, U-06)", () => {
 
 describe("first-run setup (A07-1, A07-2)", () => {
   it("reports no account, creates it once, then locks permanently", async () => {
-    expect(await (await call("/auth/status")).json()).toEqual({ hasAccount: false, signedIn: false, needsUsername: false });
+    expect(await (await call("/auth/status")).json()).toMatchObject({ hasAccount: false, signedIn: false, needsUsername: false, user: null, signupOpen: false });
     const { res, body } = await setup();
     expect(res.status).toBe(200);
     expect(body.recoveryCodes).toHaveLength(10);

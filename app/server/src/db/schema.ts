@@ -166,7 +166,10 @@ export const taxBlobs = sqliteTable("tax_blobs", {
 });
 
 // ---------------------------------------------------------------- the app's own login (CLAUDE.md U-06, A07)
-/** The one household account. password_hash is Argon2id (encoded string). */
+/**
+ * The people who use the app. password_hash is Argon2id (encoded string). The first account (id 1) is an
+ * admin and its finances are in this database; everyone else's are in a database of their own (data_key).
+ */
 export const authUser = sqliteTable("auth_user", {
   id: integer("id").primaryKey(),
   /** Sign-in name (lower case). Null for accounts made before 0.13: chosen at the next sign-in. */
@@ -174,10 +177,17 @@ export const authUser = sqliteTable("auth_user", {
   passwordHash: text("password_hash").notNull(),
   createdAt: text("created_at").notNull(),
   passwordChangedAt: text("password_changed_at").notNull(),
+  /** admin: approves account requests and manages people and app-wide settings; user: their own finances. */
+  role: text("role", { enum: ["admin", "user"] }).notNull().default("user"),
+  /** pending: asked for an account on the sign-in page, not approved yet; disabled: turned off by an admin. */
+  status: text("status", { enum: ["pending", "active", "disabled"] }).notNull().default("active"),
+  /** Random name of this person's own database (people/<key>.db); null: their finances are in this database. */
+  dataKey: text("data_key"),
 });
 /** Recovery codes (A07-7): SHA-256 of 128-bit random codes, single use. */
 export const authRecoveryCodes = sqliteTable("auth_recovery_codes", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id").notNull().default(1),
   codeHash: text("code_hash").notNull().unique(),
   usedAt: text("used_at"),
   createdAt: text("created_at").notNull(),
@@ -185,6 +195,7 @@ export const authRecoveryCodes = sqliteTable("auth_recovery_codes", {
 /** Sessions (A07-3): only the SHA-256 of the cookie token is stored. Times in epoch milliseconds. */
 export const authSessions = sqliteTable("auth_sessions", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id").notNull().default(1),
   tokenHash: text("token_hash").notNull().unique(),
   createdAt: integer("created_at").notNull(),
   lastSeenAt: integer("last_seen_at").notNull(),
@@ -200,4 +211,6 @@ export const securityEvents = sqliteTable("security_events", {
   ip: text("ip").notNull().default(""),
   requestId: text("request_id").notNull().default(""),
   detail: text("detail").notNull().default(""),
+  /** Whose event it is (null: nobody signed in). Admins see everyone's, others their own. */
+  userId: integer("user_id"),
 }, (t) => [index("security_events_at").on(t.at)]);
