@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.1.2", date: "2026-12-02", title: "AI suggestions fixed",
+    summary: "Suggest from the photo works with slow local models.",
+    items: [
+      "“Suggest from the photo” no longer fails with “Request failed (502)”: a local model often needs more than two minutes, and the request was cut off. The AI now works in the background and the suggestion appears when it's ready, also through your tunnel.",
+    ],
+  },
+  {
     version: "0.1.1", date: "2026-12-01", title: "Small fixes",
     summary: "Portuguese texts and dates.",
     items: [

@@ -7,6 +7,18 @@ import { aiCalls, Client, setUp, startApp, type TestApp } from "./helpers.js";
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c40000000049454e44ae426082", "hex");
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
 
+/** Starts a description and waits for the background job. */
+async function describeNow(c: Client, photo: string, body: object = {}) {
+  const start = await c.post(`/api/photos/${photo}/describe`, body);
+  if (start.status !== 202) return start;
+  for (let i = 0; i < 50; i++) {
+    const r = await c.get(`/api/describe-jobs/${start.data.job}`);
+    if (r.data.status !== "running") return r;
+    await new Promise((ok) => setTimeout(ok, 20));
+  }
+  throw new Error("job never finished");
+}
+
 describe("collections, items and photos", () => {
   let app: TestApp, client: Client;
   beforeEach(async () => { app = await startApp(); ({ client } = await setUp(app)); });
@@ -81,9 +93,9 @@ describe("collections, items and photos", () => {
     const ph = (await upload(item.id, PNG)).data.id;
     aiCalls.length = 0;
     app.db.prepare("INSERT INTO settings (key, value) VALUES ('ollama_url', 'http://127.0.0.1:11434')").run(); // the test can't resolve Umbrel's ollama_ollama_1
-    const r = await client.post(`/api/photos/${ph}/describe`, { lang: "pt" });
+    const r = await describeNow(client, ph, { lang: "pt" });
     expect(r.status).toBe(200);
-    expect(r.data).toMatchObject({ provider: "ollama", text: "Round enamel pin with a yellow tram. LISBOA 2025" });
+    expect(r.data).toMatchObject({ status: "done", provider: "ollama", text: "Round enamel pin with a yellow tram. LISBOA 2025" });
     // and it can be saved as the item's description as it is
     expect((await client.req("PATCH", `/api/items/${item.id}`, { json: { description: r.data.text } })).status).toBe(200);
     expect(aiCalls[0]!.url).toBe("http://127.0.0.1:11434/api/chat");
@@ -101,7 +113,19 @@ describe("collections, items and photos", () => {
     expect(ok.data).toMatchObject({ provider: "anthropic", keySet: true, keyHint: "…aaaa" });
     expect(JSON.stringify((await client.get("/api/settings/ai")).data)).not.toContain("a".repeat(40));
     aiCalls.length = 0;
-    expect((await client.post(`/api/photos/${ph}/describe`, {})).data).toMatchObject({ provider: "anthropic", text: "A blue lanyard." });
+    expect((await describeNow(client, ph)).data).toMatchObject({ provider: "anthropic", text: "A blue lanyard." });
     expect((aiCalls[0]!.body as any).messages[0].content[0]).toMatchObject({ type: "image", source: { type: "base64", media_type: "image/png" } });
+  });
+
+  it("a failing AI reports its message through the job, and unknown jobs are 404", async () => {
+    const c = (await client.post("/api/collections", { name: "Pins" })).data.id;
+    const item = (await client.post(`/api/collections/${c}/items`, { name: "X" })).data.item;
+    const ph = (await upload(item.id, PNG)).data.id;
+    app.db.prepare("INSERT INTO settings (key, value) VALUES ('ollama_url', 'http://127.0.0.1:11434')").run();
+    app.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('ollama_model', 'missing-model')").run();
+    const r = await describeNow(client, ph);
+    expect(r.data.status).toBe("failed");
+    expect(typeof r.data.error).toBe("string");
+    expect((await client.get("/api/describe-jobs/00000000-0000-4000-8000-000000000000")).status).toBe(404);
   });
 });

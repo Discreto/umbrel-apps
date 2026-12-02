@@ -68,7 +68,17 @@ export function ItemDialog({ item, collectionId, collections, wishlist = false, 
   const suggest = async () => {
     if (!photos[0]) return;
     setError(""); setBusy("ai"); setSuggestion(null);
-    try { setSuggestion(await api("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`, { lang: currentLang() === "pt-PT" ? "pt" : "en" })); }
+    try {
+      // the AI works in the background (a local model can take minutes); ask how it's going every few seconds
+      const { job } = await api<{ job: string }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`, { lang: currentLang() === "pt-PT" ? "pt" : "en" });
+      for (let i = 0; i < 300; i++) {
+        await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 4000));
+        const r = await api<{ status: string; text?: string; model?: string; provider?: string; error?: string }>("GET", `/api/describe-jobs/${encodeURIComponent(job)}`);
+        if (r.status === "done") { setSuggestion({ text: r.text ?? "", model: r.model ?? "", provider: r.provider ?? "" }); return; }
+        if (r.status === "failed") throw new Error(r.error || t("The AI couldn't describe the photo."));
+      }
+      throw new Error(t("The AI took too long. Try a smaller vision model in Settings → AI."));
+    }
     catch (e) { setError(errorText(e)); } finally { setBusy(""); }
   };
   const makeCover = async (pid: string) => {

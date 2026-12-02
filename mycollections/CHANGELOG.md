@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 (2026-12-02)
+
+- “Suggest from the photo” no longer fails with “Request failed (502)”: a local model often needs more than two minutes, and the request was cut off. The AI now works in the background and the suggestion appears when it's ready, also through your tunnel.
+
 ## 0.1.1 (2026-12-01)
 
 - Dates in Settings and the activity log use Portuguese month names when Portuguese is chosen.

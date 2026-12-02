@@ -21,6 +21,7 @@ export const aiCalls: { url: string; body: unknown }[] = [];
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
   aiCalls.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
+  if (url.endsWith("/api/chat") && (aiCalls.at(-1)!.body as { model?: string }).model === "missing-model") return new Response(JSON.stringify({ error: "model 'missing-model' not found, try pulling it first" }), { status: 404 });
   if (url.endsWith("/api/chat")) return new Response(JSON.stringify({ message: { content: "Round **enamel** pin with a yellow tram.\u0007 <b>LISBOA 2025</b>" } }), { status: 200 });
   if (url.endsWith("/v1/messages")) return new Response(JSON.stringify({ content: [{ type: "text", text: "A blue lanyard." }] }), { status: 200 });
   if (url.endsWith("/api/tags")) return new Response(JSON.stringify({ models: [{ name: "qwen2.5vl:3b" }] }), { status: 200 });

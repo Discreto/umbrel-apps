@@ -13,7 +13,7 @@ import { tx, type DB } from "../db.js";
 import { describePhoto, type AiFetch } from "../ai.js";
 import { newId } from "../security/crypto.js";
 import { badRequest, ctx, HttpError, notFound } from "../security/http.js";
-import { logSecurityEvent } from "../security/log.js";
+import { logError, logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { requireRecentAuth } from "../security/auth.js";
 import { idParam, parseBody } from "../validation.js";
@@ -231,16 +231,42 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   });
 
   /** "Suggest a description" from one photo, by the AI chosen in Settings. Nothing is saved until you use it. */
-  r.post("/photos/:id/describe", aiLimit, async (req, res) => {
+  /**
+   * "Suggest from the photo" runs in the background: a local model can take minutes, longer than a request
+   * may stay open (the app's own limit, and Cloudflare's 100 s through a tunnel), which showed as a bare 502.
+   * POST starts it and answers 202 with a job id; GET /describe-jobs/:id tells how it went. Jobs live in
+   * memory for 30 minutes; at most 2 run at once (Raspberry Pi CPU).
+   */
+  const jobs = new Map<string, { status: "running" | "done" | "failed"; result?: unknown; error?: { status: number; code: string; message: string }; at: number }>();
+  const sweep = () => { const old = Date.now() - 30 * 60_000; for (const [k, j] of jobs) if (j.at < old) jobs.delete(k); };
+  r.post("/photos/:id/describe", aiLimit, (req, res) => {
     const db = getDb();
     const p = db.prepare("SELECT * FROM photos WHERE id = ?").get(idParam(req, "id")) as PhotoRow | undefined;
     if (!p) throw notFound();
     const b = parseBody(z.object({ lang: z.enum(["en", "pt"]).default("en") }).strict(), req.body ?? {});
     const i = getItem(db, p.item_id), c = getCollection(db, i.collection_id);
+    sweep();
+    if ([...jobs.values()].filter((j) => j.status === "running").length >= 2) throw new HttpError(429, "ai_busy", "The AI is still working on other photos. Try again in a moment.");
     const bytes = fs.readFileSync(photoPath(p.stored_name));
-    const out = await describePhoto(db, settingsKey, { bytes, mime: p.mime }, c.name, b.lang, aiFetch);
-    logSecurityEvent(db, "ai_description", ctx(req, res), { itemId: i.id, provider: out.provider, model: out.model });
-    res.json(out);
+    const id = newId();
+    const job: { status: "running" | "done" | "failed"; result?: unknown; error?: { status: number; code: string; message: string }; at: number } = { status: "running", at: Date.now() };
+    jobs.set(id, job);
+    const where = ctx(req, res);
+    describePhoto(db, settingsKey, { bytes, mime: p.mime }, c.name, b.lang, aiFetch).then((out) => {
+      job.status = "done"; job.result = out; job.at = Date.now();
+      logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model });
+    }, (e) => {
+      job.status = "failed"; job.at = Date.now();
+      job.error = e instanceof HttpError ? { status: e.status, code: e.code, message: e.publicMessage } : { status: 500, code: "ai_error", message: "The AI couldn't describe the photo." };
+      if (!(e instanceof HttpError)) logError("ai_describe_failed", e);
+    });
+    res.status(202).json({ job: id });
+  });
+  r.get("/describe-jobs/:id", (req, res) => {
+    const j = jobs.get(idParam(req, "id"));
+    if (!j) throw notFound();
+    if (j.status === "failed") { res.json({ status: "failed", error: j.error!.message, code: j.error!.code }); return; }
+    res.json(j.status === "done" ? { status: "done", ...(j.result as object) } : { status: "running", seconds: Math.round((Date.now() - j.at) / 1000) });
   });
 
   // ---- across collections

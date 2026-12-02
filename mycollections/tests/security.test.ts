@@ -30,6 +30,7 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["GET", `/api/photos/${ID}`],
   ["DELETE", `/api/photos/${ID}`],
   ["POST", `/api/photos/${ID}/describe`],
+  ["GET", `/api/describe-jobs/${ID}`],
   ["GET", "/api/wishlist"],
   ["GET", "/api/stats"],
   ["GET", "/api/search?q=x"],
