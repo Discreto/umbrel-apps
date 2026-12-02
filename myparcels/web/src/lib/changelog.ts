@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.7.1", date: "2026-12-02", title: "Postcode reaches the tracking service",
+    summary: "A postcode added later now counts, and silent packages explain themselves.",
+    items: [
+      "A postcode added or corrected after the package was added now reaches pkge.net: the package is added again with it. Before, it was only kept in MyParcels, and PostNL shares nothing without it.",
+      "When the carrier hasn't sent anything for a few hours, the package says so and what usually helps (the postcode for PostNL, checking the number and carrier, or the carrier's own tracking page).",
+      "The tracking service's answer now names the carrier it asked, and when a refresh is possible again is shown in full.",
+    ],
+  },
+  {
     version: "0.7.0", date: "2026-12-02", title: "Updates that keep coming",
     summary: "Packages no longer get stuck: placeholder answers are ignored and news is read sooner.",
     items: [

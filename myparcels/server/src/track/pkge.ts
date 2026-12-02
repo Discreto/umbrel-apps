@@ -55,7 +55,7 @@ export function parsePkgePackage(p: unknown): TrackInfo | null {
     carrierName: str(courier.name, 80),
     status,
     inProgress: o.updating === true || code === -1 || code === 0 || code === 1,
-    note: `status ${code ?? "?"}${o.updating === true ? ", updating" : ""}${tracked ? `, carrier last checked ${tracked}` : ", carrier not checked yet"}`,
+    note: `status ${code ?? "?"}${code === 2 ? " (nothing from the carrier)" : ""}${o.updating === true ? ", updating" : ""}${str(courier.name, 60) ? `, carrier ${str(courier.name, 60)}` : ", carrier not recognised"}${tracked ? `, carrier last asked ${tracked}` : ", carrier not asked yet"}`,
     subStatus: code === 9 ? "Tracking ended at the border" : "",
     latest: events[0] ?? (o.last_status ? { at: time(o.last_status_date), text: str(o.last_status, 300), place: "" } : null),
     etaFrom: time(o.est_delivery_date_from),
@@ -131,7 +131,8 @@ export class PkgeTrack implements Tracker {
       const info = r.code === 200 ? parsePkgePackage(r.payload) : null;
       // 903 (too soon / already delivered, payload = when it can be next) and 909 (busy) only mean "not now"
       const u = await this.call("POST", `/packages/update${q}`).catch((e: unknown) => ({ code: e instanceof HttpError ? e.status : 0, payload: null }));
-      const asked = u.code === 200 ? "refresh asked" : u.code === 903 ? `refresh not possible yet${str(u.payload, 40) ? ` (next ${str(u.payload, 40)})` : ""}` : u.code === 909 ? "pkge.net busy, refresh later" : `refresh answer ${u.code}`;
+      const later = str(u.payload, 100).replace(/[\r\n]+/g, " ").trim();
+      const asked = u.code === 200 ? "refresh asked" : u.code === 903 ? `refresh not possible yet${later ? ` (${later})` : ""}` : u.code === 909 ? "pkge.net busy, refresh later" : `refresh answer ${u.code}`;
       if (info) infos.push({ ...info, number: i.number, note: `${info.note}; ${asked}`, refreshAsked: u.code === 200 });
       else rejected.push({ number: i.number, code: r.code, message: PkgeTrack.message(r.payload, "No tracking information yet.") });
     }

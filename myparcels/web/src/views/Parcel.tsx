@@ -47,7 +47,7 @@ export default function ParcelView({ id }: { id: string }) {
           <Button variant={p.status === "Delivered" ? "default" : "outline"} disabled={busy !== ""} onClick={() => void act("received", () => api("POST", `/api/parcels/${p.id}/received`), "Moved to the archive")}><PackageCheck />I received it</Button>
         </>} />
     <div className="flex flex-col gap-4">
-      {p.error && <Notice tone="warn">{p.error}</Notice>}
+      {p.error && <Notice tone="warn">{p.error.split(/(?<=[.!?])\s+/).map((x, i) => <span key={i}>{i ? " " : ""}{x}</span>)}</Notice>}
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Status" value={<StatusChip status={p.status} className="text-sm" />} hint={p.carrier ? `as reported by ${p.carrier}` : statusLabel(p.status)} />
         <Stat label={p.deliveredAt ? "Delivered" : "Expected"} value={p.deliveredAt ? when(p.deliveredAt) : expected || "Not known yet"} valueClass="text-xl @[250px]/card:text-xl" hint={p.receivedAt ? `Received ${fmtDate(p.receivedAt)}` : "as told by the carrier"} />

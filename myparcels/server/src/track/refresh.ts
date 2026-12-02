@@ -28,6 +28,9 @@ export const isRefreshing = () => running;
 /** After asking the service to fetch fresh news, read again this much later (instead of at the next regular check). */
 export const FOLLOW_UP_MS = 15 * 60e3;
 
+/** How long a package may stay without any news from the carrier before the app explains why. */
+export const SILENT_AFTER_MS = 6 * 3600e3;
+
 /** Saves fresh tracking. Returns the new status when it changed in a way worth telling you. */
 function apply(db: DB, p: ParcelRow, info: TrackInfo, now: number): string | null {
   db.prepare("UPDATE parcels SET followup_at = ? WHERE id = ?").run(info.refreshAsked ? now + FOLLOW_UP_MS : null, p.id);
@@ -38,10 +41,18 @@ function apply(db: DB, p: ParcelRow, info: TrackInfo, now: number): string | nul
     return null;
   }
   const deliveredAt = info.status === "Delivered" ? p.delivered_at ?? info.latest?.at ?? now : null;
+  // the service asked the carrier and got nothing back: after a few hours, say so and what usually helps
+  const silent = info.status === "NotFound" && !info.events.length && now - p.created_at > SILENT_AFTER_MS;
+  const carrier = p.carrier_custom || info.carrierName || p.carrier_name;
+  const hint = !silent ? "" : [
+    `The tracking service asked ${carrier || "the carrier"} but gets nothing back for this number.`,
+    /postnl/i.test(carrier) && !p.postcode ? "PostNL only shares the details with your postcode: add it under Details." : "Check the number and the carrier under Details.",
+    "“Track at …” shows the package on the carrier's own site.",
+  ].join(" ");
   db.prepare(`UPDATE parcels SET carrier_code = COALESCE(?, carrier_code), carrier_name = CASE WHEN ? <> '' THEN ? ELSE carrier_name END, status = ?, sub_status = ?,
-      last_event_at = ?, last_event_text = ?, last_event_place = ?, eta_from = ?, eta_to = ?, events_json = ?, last_error = '', checked_at = ?, updated_at = ?, delivered_at = ?, track_note = ?
+      last_event_at = ?, last_event_text = ?, last_event_place = ?, eta_from = ?, eta_to = ?, events_json = ?, last_error = ?, checked_at = ?, updated_at = ?, delivered_at = ?, track_note = ?
     WHERE id = ?`).run(info.carrierCode, info.carrierName, info.carrierName, info.status, info.subStatus, info.latest?.at ?? null, info.latest?.text ?? "", info.latest?.place ?? "",
-    info.etaFrom, info.etaTo, JSON.stringify(info.events), now, now, deliveredAt, info.note ?? "", p.id);
+    info.etaFrom, info.etaTo, JSON.stringify(info.events), hint, now, now, deliveredAt, info.note ?? "", p.id);
   return info.status !== p.status && NOTIFY_STATUSES.has(info.status) ? info.status : null;
 }
 /** Statuses you hear about on your phone. */

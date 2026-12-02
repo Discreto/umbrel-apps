@@ -101,6 +101,31 @@ describe("packages with pkge.net", () => {
     expect(row().status).toBe("Delivered");
   });
 
+  it("a postcode added later reaches pkge.net: the package is added again with it", async () => {
+    const r = await client.post("/api/parcels", { number: "3SPOST123456789", name: "Chair" });
+    expect(app.pkge.calls.filter((c) => c.method === "POST" && c.path === "/packages").at(-1)!.form).toEqual({});
+    app.pkge.calls.length = 0;
+    expect((await client.req("PATCH", `/api/parcels/${r.data.parcel.id}`, { json: { name: "Chair", shop: "", postcode: "1234 AB" } })).status).toBe(200);
+    expect(app.pkge.calls.some((c) => c.method === "DELETE" && c.path === "/packages")).toBe(true);
+    expect(app.pkge.calls.filter((c) => c.method === "POST" && c.path === "/packages").at(-1)!.form).toEqual({ zip: "1234AB", destinationCountry: "NL" });
+    // the same postcode again changes nothing at the service
+    app.pkge.calls.length = 0;
+    await client.req("PATCH", `/api/parcels/${r.data.parcel.id}`, { json: { name: "Chair!", shop: "", postcode: "1234AB" } });
+    expect(app.pkge.calls).toEqual([]);
+  });
+
+  it("after hours without news from the carrier, the package says why and what helps", async () => {
+    const { refreshParcels, SILENT_AFTER_MS } = await import("../server/src/track/refresh.js");
+    app.pkge.packages.set("3SSILN123456789", { status: 2, courier: { id: 1, name: "PostNL" }, checkpoints: [] });
+    const r = await client.post("/api/parcels", { number: "3SSILN123456789", name: "Desk" });
+    expect(r.data.parcel.error).toBe("");                       // too early to worry
+    await refreshParcels(app.db, app.tracker, { ids: [r.data.parcel.id], now: Date.now() + SILENT_AFTER_MS + 60e3 });
+    const p = (await client.get(`/api/parcels/${r.data.parcel.id}`)).data;
+    expect(p.error).toMatch(/asked PostNL but gets nothing back/);
+    expect(p.error).toMatch(/postcode/);
+    expect(p.trackNote).toMatch(/status 2 \(nothing from the carrier\), carrier PostNL/);
+  });
+
   it("explains pkge.net's refusals and keeps the package", async () => {
     app.pkge.undetectable.add("XX123456789XX");
     const a = await client.post("/api/parcels", { number: "XX123456789XX", name: "Mystery" });
