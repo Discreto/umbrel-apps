@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 (2026-12-02)
+
+- “Suggest from the photo” keeps waiting through short connection drops (Wi-Fi, the tunnel, a phone locking) and shows the suggestion when the connection is back. Before, one dropped check stopped the wait with “Failed to fetch”, although the AI had finished on your Umbrel.
+- A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.
+
 ## 0.3.0 (2026-12-02)
 
 - Rarity (from Common to Unique) and an estimated value for every item.

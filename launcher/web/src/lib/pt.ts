@@ -55,4 +55,8 @@ export const PT: Record<string, string> = {
   "Forms line up in every app.": "Os formulários ficam alinhados em todas as aplicações.",
   "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).": "Os formulários ficam alinhados: uma nota por baixo de um campo já não empurra os campos ao lado, e os botões num formulário ficam ao nível das caixas (igual em todas as aplicações).",
   "Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.": "Definições → apagar tudo: uma etiqueta curta (Escreva DELETE para confirmar) com o que é removido por baixo, em vez de uma frase que mudava de linha.",
+  "Steadier through connection drops": "Mais estável com quebras de ligação",
+  "Short connection drops no longer stop things.": "Quebras curtas de ligação já não interrompem nada.",
+  "Can't reach the app right now. Check your connection and try again.": "Não é possível contactar a aplicação agora. Verifique a ligação e tente de novo.",
+  "A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.": "Uma ligação perdida diz agora isso claramente (“Não é possível contactar a aplicação agora…”) em vez de “Failed to fetch”, igual em todas as aplicações.",
 };

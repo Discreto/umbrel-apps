@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.15.2 (2026-12-02)
+
+- Assessments, CV tips and interview preparation keep updating through short connection drops instead of stopping.
+- A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.
+
 ## 1.15.1 (2026-12-02)
 
 - Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).

@@ -592,4 +592,8 @@ export const PT: Record<string, string> = {
   "The side panel lists each loan on its own line under Loans; tap one to open it on the Mortgage page.": "O painel lateral mostra cada empréstimo na sua linha em Empréstimos; toque num para o abrir na página do Crédito habitação.",
   "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).": "Os formulários ficam alinhados: uma nota por baixo de um campo já não empurra os campos ao lado, e os botões num formulário ficam ao nível das caixas (igual em todas as aplicações).",
   "Settings: shorter field labels with the details as a hint underneath, and the account and category lists wide enough for their choices. On a phone, section buttons go under the title so titles don't wrap.": "Definições: etiquetas mais curtas com os detalhes numa nota por baixo, e as listas de contas e categorias largas o suficiente para as opções. No telemóvel, os botões das secções ficam por baixo do título para os títulos não mudarem de linha.",
+  "Steadier through connection drops": "Mais estável com quebras de ligação",
+  "Short connection drops no longer stop things.": "Quebras curtas de ligação já não interrompem nada.",
+  "Can't reach the app right now. Check your connection and try again.": "Não é possível contactar a aplicação agora. Verifique a ligação e tente de novo.",
+  "A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.": "Uma ligação perdida diz agora isso claramente (“Não é possível contactar a aplicação agora…”) em vez de “Failed to fetch”, igual em todas as aplicações.",
 };

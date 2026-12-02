@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.3.1", date: "2026-12-02", title: "Steadier through connection drops",
+    summary: "Short connection drops no longer stop things.",
+    items: [
+      "“Suggest from the photo” keeps waiting through short connection drops (Wi-Fi, the tunnel, a phone locking) and shows the suggestion when the connection is back. Before, one dropped check stopped the wait with “Failed to fetch”, although the AI had finished on your Umbrel.",
+      "A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.",
+    ],
+  },
+  {
     version: "0.3.0", date: "2026-12-02", title: "Rarity, your own fields and columns",
     summary: "Rarity and value per item, fields and columns per collection, and a sharper AI.",
     items: [

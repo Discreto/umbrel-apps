@@ -80,9 +80,18 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       // the AI works in the background (a local model can take minutes); ask how it's going every few seconds
       const { job, expected } = await api<{ job: string; expected: number | null }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`, { lang: currentLang() === "pt-PT" ? "pt" : "en" });
       setAiWait({ elapsed: 0, expected });
+      let drops = 0;
       for (let i = 0; i < 300; i++) {
         await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 4000));
-        const r = await api<{ status: string; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null }>("GET", `/api/describe-jobs/${encodeURIComponent(job)}`);
+        let r: { status: string; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null };
+        // the AI keeps working on the Umbrel when the connection drops for a moment (tunnel, Wi-Fi, a phone
+        // locking): keep asking for up to 2 minutes of drops instead of giving up on the first one
+        try { r = await api("GET", `/api/describe-jobs/${encodeURIComponent(job)}`); drops = 0; }
+        catch (e) {
+          const passing = e instanceof ApiError && (e.code === "offline" || e.status === 502 || e.status === 503 || e.status === 504);
+          if (passing && ++drops < 30) continue;
+          throw e;
+        }
         if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected });
         if (r.status === "done" && r.suggestion) { setSuggestion({ s: r.suggestion, model: r.model ?? "", provider: r.provider ?? "" }); return; }
         if (r.status === "failed") throw new Error(r.error || t("The AI couldn't describe the photo."));

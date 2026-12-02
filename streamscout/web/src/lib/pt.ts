@@ -231,4 +231,8 @@ export const PT: Record<string, string> = {
   "New in cinemas: each film has Watched and Watch list buttons. Films you mark as watched leave the cinema list.": "Novidades nos cinemas: cada filme tem botões Visto e Lista para ver. Os filmes marcados como vistos saem da lista dos cinemas.",
   "Poster rows line up: a title on one line keeps the same space as a title on two, so the dates and ratings under them are level.": "As filas de cartazes ficam alinhadas: um título numa linha ocupa o mesmo espaço que um título em duas, por isso as datas e classificações por baixo ficam ao mesmo nível.",
   "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).": "Os formulários ficam alinhados: uma nota por baixo de um campo já não empurra os campos ao lado, e os botões num formulário ficam ao nível das caixas (igual em todas as aplicações).",
+  "Steadier through connection drops": "Mais estável com quebras de ligação",
+  "Short connection drops no longer stop things.": "Quebras curtas de ligação já não interrompem nada.",
+  "Can't reach the app right now. Check your connection and try again.": "Não é possível contactar a aplicação agora. Verifique a ligação e tente de novo.",
+  "A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.": "Uma ligação perdida diz agora isso claramente (“Não é possível contactar a aplicação agora…”) em vez de “Failed to fetch”, igual em todas as aplicações.",
 };

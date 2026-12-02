@@ -27,7 +27,9 @@ async function raw(method: string, url: string, body?: unknown, extra?: { header
     headers["content-type"] = "application/json";
     payload = JSON.stringify(body);
   }
-  return fetch(url, { method, headers, body: payload, credentials: "same-origin" });
+  // the connection itself failed (offline, a tunnel hiccup, a phone waking up): a clear message instead of "Failed to fetch"
+  try { return await fetch(url, { method, headers, body: payload, credentials: "same-origin" }); }
+  catch { throw new ApiError(0, "offline", "Can't reach the app right now. Check your connection and try again."); }
 }
 
 async function toError(res: Response): Promise<ApiError> {

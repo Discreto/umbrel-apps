@@ -9,7 +9,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const init: RequestInit = { method: opts.method ?? "GET", credentials: "same-origin", headers: { Accept: "application/json" } };
   if (opts.body !== undefined) { init.headers = { ...init.headers, "Content-Type": "application/json" }; init.body = JSON.stringify(opts.body); }
   let res: Response;
-  try { res = await fetch(path, init); } catch { throw new ApiError("Can't reach StreamScout. Check your connection.", 0); }
+  try { res = await fetch(path, init); } catch { throw new ApiError("Can't reach the app right now. Check your connection and try again.", 0); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && data.code === "auth") window.dispatchEvent(new Event("auth-required"));

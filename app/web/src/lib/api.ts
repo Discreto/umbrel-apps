@@ -10,7 +10,9 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
     req.body = JSON.stringify(json);
     req.headers = { "Content-Type": "application/json", ...(rest.headers || {}) };
   }
-  const res = await fetch(`/api${path}`, req);
+  let res: Response;
+  // the connection itself failed (offline, a tunnel hiccup, a phone waking up): a clear message instead of "Failed to fetch"
+  try { res = await fetch(`/api${path}`, req); } catch { throw new ApiError("Can't reach the app right now. Check your connection and try again.", 0); }
   if (!res.ok) {
     let data: { detail?: string; signIn?: boolean; reauth?: boolean } = {};
     try { data = await res.json(); } catch { /* not JSON */ }

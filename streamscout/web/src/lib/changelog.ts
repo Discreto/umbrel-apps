@@ -4,6 +4,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.11.1", date: "2026-12-02", title: "Steadier through connection drops",
+    summary: "Short connection drops no longer stop things.",
+    items: [
+      "A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.",
+    ],
+  },
+  {
     version: "2.11.0", date: "2026-12-02", title: "Cinema: watched and watch list",
     summary: "Mark cinema films as watched or save them for later.",
     items: [

@@ -13,7 +13,7 @@ import { ScoreBadge } from "@/components/cv";
 import { CvDialog } from "@/components/cv-view";
 import { SearchSelect } from "@/components/kit/multi-select";
 import { jobsChanged } from "@/components/jobs-sidebar";
-import { api, errorText, uploadCv, uploadRequirements } from "@/lib/api";
+import { ApiError, api, errorText, uploadCv, uploadRequirements } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { dayLabel } from "@/lib/format";
 import { useNav } from "@/lib/router";
@@ -175,7 +175,11 @@ function Candidates({ jobId, hasCriteria, unsaved, readyToAssess }: { jobId: str
       for (const w of r.work) if (w.kind === "assess" && w.status === "failed" && w.error && !seen.current.has(`${w.cvId}:${w.error}`)) { seen.current.add(`${w.cvId}:${w.error}`); setError(w.error); }
       if (timer.current) clearTimeout(timer.current);
       if (r.work.some((w) => w.status === "queued" || w.status === "running")) timer.current = setTimeout(() => void load(), 4000);
-    } catch (e) { setError(errorText(e)); }
+    } catch (e) {
+      // a short connection drop while the AI works: try again quietly instead of stopping the updates
+      if (e instanceof ApiError && (e.code === "offline" || e.status === 502 || e.status === 503 || e.status === 504)) { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => void load(), 4000); return; }
+      setError(errorText(e));
+    }
   };
   useEffect(() => { void load(); return () => { if (timer.current) clearTimeout(timer.current); }; }, [jobId]);
 

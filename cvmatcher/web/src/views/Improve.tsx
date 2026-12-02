@@ -6,7 +6,7 @@ import { Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blo
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScoreBadge } from "@/components/cv";
-import { api, errorText } from "@/lib/api";
+import { ApiError, api, errorText } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { fmtDate } from "@/lib/format";
 import { useNav } from "@/lib/router";
@@ -47,7 +47,11 @@ export default function Improve({ id: jobId, id2: cvId }: { id: string; id2: str
       if (timer.current) clearTimeout(timer.current);
       if (running) timer.current = setTimeout(() => void load(), 5000);
       for (const k of ["tips", "interview"] as Kind[]) if (next.status[k].status === "failed" && next.status[k].error) setError(next.status[k].error!);
-    } catch (e) { setError(errorText(e)); }
+    } catch (e) {
+      // a short connection drop while the AI works: try again quietly instead of stopping the updates
+      if (e instanceof ApiError && (e.code === "offline" || e.status === 502 || e.status === 503 || e.status === 504)) { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => void load(), 5000); return; }
+      setError(errorText(e));
+    }
   };
   useEffect(() => { void load(); return () => { if (timer.current) clearTimeout(timer.current); }; }, [jobId, cvId]);
   useCrumbs(d ? [{ label: d.job.title, onClick: () => go(`job/${d.job.id}`) }, { label: `Improve: ${d.candidate.label}` }] : [{ label: "Improve" }], [d?.candidate.id]);

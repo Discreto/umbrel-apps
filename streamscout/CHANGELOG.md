@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.1 (2026-12-02)
+
+- A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.
+
 ## 2.11.0 (2026-12-02)
 
 - New in cinemas: each film has Watched and Watch list buttons. Films you mark as watched leave the cinema list.
