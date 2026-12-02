@@ -51,6 +51,9 @@ export const fakeFlights = async (url: string, init: { headers: Record<string, s
   if (!url.includes("/flights/number/KL1693/")) return { status: 204, text: "" };
   return { status: 200, text: JSON.stringify(flightJson()) };
 };
+/** A fake tile server: a tiny PNG for any tile, counting calls. */
+export const tileCalls: string[] = [];
+export const fakeTiles = async (url: string) => { tileCalls.push(url); return { status: 200, body: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]) }; };
 export const notes: { url: string; headers: Record<string, string>; body: string }[] = [];
 export const fakeNotify = async (url: string, init: { headers: Record<string, string>; body: string }) => { notes.push({ url, headers: init.headers, body: init.body }); return { status: 200 }; };
 export function resetFakes() {
@@ -62,7 +65,7 @@ export async function startApp(): Promise<TestApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "myflights-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
-  const app = createApp({ db, settingsKey, trustProxy: 0, flightFetch: fakeFlights, notifyFetch: fakeNotify });
+  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, flightFetch: fakeFlights, notifyFetch: fakeNotify, tileFetch: fakeTiles });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });

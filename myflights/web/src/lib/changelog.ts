@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.2.0", date: "2026-12-02", title: "A real map",
+    summary: "Your route on OpenStreetMap.",
+    items: [
+      "The route is drawn on a real map (OpenStreetMap), with the estimated position while in the air. Your Umbrel fetches and keeps the map pieces, so your browser only talks to MyFlights.",
+    ],
+  },
+  {
     version: "0.1.0", date: "2026-12-01", title: "Your flights, with delays and gate changes",
     summary: "Add your flights and get told about delays, cancellations and gate changes on your phone.",
     items: [

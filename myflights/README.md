@@ -13,11 +13,15 @@ Your flights on your own Umbrel, with delays, cancellations and gate changes sen
 - **Notifications with ntfy** (ntfy.sh or your own server, e.g. the ntfy app on Umbrel): delays (from a
   threshold you choose), cancellations, diversions, gate and terminal changes, departure, landing with the
   baggage belt, and a reminder the day before; in English or Portuguese.
-- **Route map** with the estimated position while in the air (from the times, not live tracking).
+- **Route map** on OpenStreetMap (tiles fetched and cached by the Umbrel), with the estimated position while in the air (from the times, not live tracking).
 - English (UK) and Portuguese (Portugal); own account (username + password, recovery codes), Settings →
   Public address, export and delete-all, the same design and security base as the other apps of this store.
 
 Not yet: reading flights from a mailbox you forward bookings to (IMAP). Planned for a later version.
+
+**Booking codes.** There is no free API that turns a booking code (PNR) into flights: bookings live in the
+airlines' own reservation systems, and the services that read them are paid or for approved partners only.
+Paste the booking e-mail or upload its PDF instead; the flights in it are found and looked up.
 
 Install, development and release work like MyParcels (`../myparcels/README.md`), with `myflights` as the
 name and port 3969 on Umbrel.

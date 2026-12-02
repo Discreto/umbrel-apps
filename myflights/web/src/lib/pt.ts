@@ -154,4 +154,7 @@ export const PT: Record<string, string> = {
   "This flight was added by hand, so there's nothing to check.": "Este voo foi adicionado à mão, por isso não há nada para verificar.",
   "Choose an ntfy topic in Settings → Notifications first.": "Escolha primeiro um tópico ntfy em Definições → Notificações.",
   "Your own password protects the app, also when Umbrel's login is switched off or the app is opened over Tor or another device on your network.": "A sua própria palavra-passe protege a app, também quando o início de sessão do Umbrel está desligado ou a app é aberta através do Tor ou de outro dispositivo na sua rede.",
+  "A real map": "Um mapa real",
+  "Your route on OpenStreetMap.": "A sua rota no OpenStreetMap.",
+  "The route is drawn on a real map (OpenStreetMap), with the estimated position while in the air. Your Umbrel fetches and keeps the map pieces, so your browser only talks to MyFlights.": "A rota aparece num mapa real (OpenStreetMap), com a posição estimada durante o voo. O Umbrel vai buscar e guarda as partes do mapa, por isso o navegador só fala com o MyFlights.",
 };

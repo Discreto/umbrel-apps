@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 (2026-12-02)
+
+- The route is drawn on a real map (OpenStreetMap), with the estimated position while in the air. Your Umbrel fetches and keeps the map pieces, so your browser only talks to MyFlights.
+
 ## 0.1.0 (2026-12-01)
 
 - First release: flights looked up at AeroDataBox (RapidAPI key, encrypted), added by hand, or found in a

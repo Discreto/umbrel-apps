@@ -42,7 +42,7 @@ async function boot(attempt = 1): Promise<void> {
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
     const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
-    handler = createApp({ db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir });
+    handler = createApp({ db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR });
     scheduleRefresh(() => db, { settingsKey: encryption });
     logInfo("ready");
   } catch (err) {

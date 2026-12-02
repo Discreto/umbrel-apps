@@ -31,3 +31,11 @@ key and your ntfy settings.
   - Notifications contain flight number, airports and times only; the README and Settings warn that a topic
     on public ntfy.sh is readable by anyone who knows it, and offer a random topic.
   - IDOR: single owner account; every id is looked up and 404s when unknown or malformed.
+
+## Map tiles (0.2.0)
+
+- `GET /api/map-tiles/:z/:x/:y` (session + CSRF guard): z 0-10, x/y inside the grid, all three integers only;
+  fetched from the fixed host tile.openstreetmap.org with a descriptive User-Agent (OSM policy), redirects
+  refused, 10 s timeout, 512 KB cap, PNG checked by its bytes; cached under DATA_DIR/tiles/<z>/<x>/<y>.png
+  (path from the integers only, 0600) for 30 days; 600 requests per minute per user. The browser never
+  contacts the tile server.

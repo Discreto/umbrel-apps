@@ -6,6 +6,7 @@ import { authRouter, loadSession, requireSession } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { flightsRouter } from "./routes/flights.js";
+import { tilesRouter, type TileFetch } from "./routes/tiles.js";
 import type { FlightFetch } from "./flights/aerodatabox.js";
 import type { NotifyFetch } from "./flights/notify.js";
 import { settingsRouter } from "./routes/settings.js";
@@ -15,7 +16,10 @@ export interface AppOptions {
   settingsKey: Buffer;
   trustProxy: number;
   webDir?: string;
+  /** Where map tiles are cached (DATA_DIR). */
+  dataDir: string;
   /** Outbound transports (tests pass fakes). */
+  tileFetch?: TileFetch;
   flightFetch?: FlightFetch;
   notifyFetch?: NotifyFetch;
 }
@@ -47,6 +51,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api/auth", authRouter(getDb));
   app.use("/api", flightsRouter(getDb, opts.settingsKey, opts.flightFetch, opts.notifyFetch));
   app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.notifyFetch));
+  app.use("/api", tilesRouter(opts.dataDir, opts.tileFetch));
   app.use("/api", () => {
     throw notFound();
   });
