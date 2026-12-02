@@ -1,6 +1,6 @@
 /** Shared photo pieces: the month-grouped grid, the full-size viewer, and the year chips. */
-import { Check, ChevronLeft, ChevronRight, Download, Film, Play, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { Check, ChevronLeft, ChevronRight, Download, Film, Play, X, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { monthText, t } from "@/lib/i18n";
@@ -77,7 +77,7 @@ export function Viewer<P extends GridPhoto>({ photos, start, src, downloadHref, 
       <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black">
         {p.kind === "video"
           ? <video key={p.id} src={src(p)} controls autoPlay playsInline preload="metadata" className="max-h-full max-w-full" />
-          : <img key={p.id} src={src(p)} alt={p.caption ?? ""} className="max-h-full max-w-full object-contain" />}
+          : <ZoomImage key={p.id} src={src(p)} alt={p.caption ?? ""} />}
         {i > 0 && <Button size="icon" variant="secondary" className="absolute left-2 rounded-full opacity-80" aria-label={t("Previous")} onClick={() => setI(i - 1)}><ChevronLeft /></Button>}
         {i < photos.length - 1 && <Button size="icon" variant="secondary" className="absolute right-2 rounded-full opacity-80" aria-label={t("Next")} onClick={() => setI(i + 1)}><ChevronRight /></Button>}
         <div className="absolute top-2 right-2 flex gap-1">
@@ -89,6 +89,78 @@ export function Viewer<P extends GridPhoto>({ photos, start, src, downloadHref, 
       {children && <aside className="flex max-h-[38vh] w-full shrink-0 flex-col gap-4 overflow-y-auto border-t p-4 lg:max-h-none lg:w-80 lg:border-t-0 lg:border-l">{children(p)}</aside>}
     </DialogContent>
   </Dialog>;
+}
+
+/**
+ * A photo you can zoom into: mouse wheel or pinch to zoom (up to 8×), double-click or double-tap to jump
+ * between fit and 3×, drag to move around while zoomed, and + / − / fit buttons.
+ */
+export function ZoomImage({ src, alt }: { src: string; alt: string }) {
+  const [z, setZ] = useState({ s: 1, x: 0, y: 0 });
+  const box = useRef<HTMLDivElement>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; s: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; zx: number; zy: number } | null>(null);
+  const lastTap = useRef(0);
+  const clamp = (v: { s: number; x: number; y: number }) => {
+    const s = Math.min(8, Math.max(1, v.s));
+    if (s === 1) return { s, x: 0, y: 0 };
+    const r = box.current?.getBoundingClientRect();
+    const mx = r ? (r.width * (s - 1)) / 2 : 0, my = r ? (r.height * (s - 1)) / 2 : 0;
+    return { s, x: Math.max(-mx, Math.min(mx, v.x)), y: Math.max(-my, Math.min(my, v.y)) };
+  };
+  /** Zoom by `f` around a point (client coordinates), keeping that point under the finger or cursor. */
+  const zoomAt = (f: number, cx?: number, cy?: number) => setZ((v) => {
+    const r = box.current?.getBoundingClientRect();
+    const s = Math.min(8, Math.max(1, v.s * f));
+    if (!r || cx === undefined || cy === undefined) return clamp({ ...v, s });
+    const px = cx - (r.left + r.width / 2), py = cy - (r.top + r.height / 2);
+    const k = s / v.s;
+    return clamp({ s, x: px - (px - v.x) * k, y: py - (py - v.y) * k });
+  });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    // wheel needs { passive: false } to keep the page from scrolling
+    const on = (e: WheelEvent) => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); };
+    el.addEventListener("wheel", on, { passive: false });
+    return () => el.removeEventListener("wheel", on);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const dist = () => { const [a, b] = [...pointers.current.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+  return <div ref={box} className="relative flex size-full touch-none items-center justify-center overflow-hidden select-none"
+    style={{ cursor: z.s > 1 ? (drag.current ? "grabbing" : "grab") : "zoom-in" }}
+    onPointerDown={(e) => {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.current.size === 2) { pinch.current = { d: dist(), s: z.s }; drag.current = null; }
+      else drag.current = { x: e.clientX, y: e.clientY, zx: z.x, zy: z.y };
+    }}
+    onPointerMove={(e) => {
+      if (!pointers.current.has(e.pointerId)) return;
+      pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch.current && pointers.current.size === 2) { const [a, b] = [...pointers.current.values()]; const f = (pinch.current.s * dist() / pinch.current.d) / z.s; zoomAt(f, (a!.x + b!.x) / 2, (a!.y + b!.y) / 2); }
+      else if (drag.current && z.s > 1) { const d = drag.current; setZ((v) => clamp({ ...v, x: d.zx + e.clientX - d.x, y: d.zy + e.clientY - d.y })); }
+    }}
+    onPointerUp={(e) => {
+      pointers.current.delete(e.pointerId);
+      if (pointers.current.size < 2) pinch.current = null;
+      const moved = drag.current && Math.hypot(e.clientX - drag.current.x, e.clientY - drag.current.y) > 6;
+      drag.current = null;
+      if (e.pointerType === "touch" && !moved) {
+        const now = Date.now();
+        if (now - lastTap.current < 300) { if (z.s > 1) setZ({ s: 1, x: 0, y: 0 }); else zoomAt(3, e.clientX, e.clientY); lastTap.current = 0; } else lastTap.current = now;
+      }
+    }}
+    onPointerCancel={(e) => { pointers.current.delete(e.pointerId); pinch.current = null; drag.current = null; }}
+    onDoubleClick={(e) => { if (z.s > 1) setZ({ s: 1, x: 0, y: 0 }); else zoomAt(3, e.clientX, e.clientY); }}>
+    <img src={src} alt={alt} draggable={false} className="max-h-full max-w-full object-contain will-change-transform"
+      style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, transition: drag.current || pinch.current ? "none" : "transform 120ms ease-out" }} />
+    <div className="absolute bottom-2 left-2 flex gap-1" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <Button size="icon" variant="secondary" className="size-8 rounded-full opacity-80" aria-label={t("Zoom out")} disabled={z.s <= 1} onClick={() => zoomAt(1 / 1.6)}><ZoomOut /></Button>
+      <Button size="icon" variant="secondary" className="size-8 rounded-full opacity-80" aria-label={t("Zoom in")} disabled={z.s >= 8} onClick={() => zoomAt(1.6)}><ZoomIn /></Button>
+      {z.s > 1 && <Button size="sm" variant="secondary" className="h-8 rounded-full opacity-80 tabular-nums" onClick={() => setZ({ s: 1, x: 0, y: 0 })}>{Math.round(z.s * 100)}% · {t("Fit")}</Button>}
+    </div>
+  </div>;
 }
 
 /** A small filter chip (a year), with a count; active when chosen. */

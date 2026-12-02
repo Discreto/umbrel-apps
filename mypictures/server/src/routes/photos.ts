@@ -18,6 +18,7 @@ import { ctx, HttpError, notFound } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { idParam, parseBody } from "../validation.js";
+import { readExif } from "../exif.js";
 
 const idsSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).min(1).max(500);
 const MAX_PHOTOS = 200_000;
@@ -254,6 +255,17 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     const names = new Map((db.prepare("SELECT id, username FROM users").all() as { id: string; username: string }[]).map((u) => [u.id, u.username]));
     const sharedWith = p.owner_id === me(res) ? (db.prepare("SELECT u.id, u.username FROM photo_access a JOIN users u ON u.id = a.user_id WHERE a.photo_id = ?").all(p.id) as { id: string; username: string }[]) : [];
     res.json({ photo: view(db, p, me(res), (id) => names.get(id) ?? ""), sharedWith });
+  });
+  /** File and camera details (EXIF) of one photo or video you may see. */
+  r.get("/photos/:id/details", (req, res) => {
+    const db = getDb();
+    const p = visible(db, idParam(req, "id"), me(res));
+    let exif = null;
+    if (p.mime === "image/jpeg") {
+      const fd = fs.openSync(store.file(p.stored_name), "r");
+      try { const head = Buffer.alloc(Math.min(p.size, 256 * 1024)); fs.readSync(fd, head, 0, head.length, 0); exif = readExif(head); } finally { fs.closeSync(fd); }
+    }
+    res.json({ size: p.size, mime: p.mime, name: p.original_name, width: p.width, height: p.height, duration: p.duration, takenAt: p.taken_at, uploadedAt: p.uploaded_at, exif });
   });
   r.get("/photos/:id/file", (req, res) => {
     const db = getDb();

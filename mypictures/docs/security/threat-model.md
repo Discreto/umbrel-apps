@@ -62,3 +62,11 @@ Several people can use one install; each person's photos are private to them unl
   text (no `/ \ < >`, 80 characters), unique per level; no cycles (a folder can't move into itself or below
   itself); at most 6 levels and 2,000 folders per person; deleting a folder moves its contents up instead of
   deleting anything. The tags-to-folders migration only reads each owner's own tags.
+
+## Details and dates (0.4.0)
+
+- `GET /api/photos/:id/details` (session + CSRF; owner or shared-with, else 404) reads EXIF from the first
+  256 KB of the original with every offset bounds-checked (fuzz-tested), strips control characters and `< >`
+  from text fields and caps them at 200 characters; React renders them as text. GPS is shown to who may see the
+  photo, as the original (downloadable by them) holds it anyway; share-link visitors don't get this endpoint.
+- Changing the date uses the existing `PATCH /api/photos/:id` (owner only, range-checked number).

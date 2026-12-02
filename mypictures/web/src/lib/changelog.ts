@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.4.0", date: "2026-12-02", title: "Zoom, details and dates",
+    summary: "Look closer at your photos, see how they were taken, and fix their dates.",
+    items: [
+      "Zoom into photos: mouse wheel or pinch, double-click or double-tap, drag to move around, and + / − buttons.",
+      "Details: camera, lens, exposure, ISO, where the photo was taken (with a map link), file type, size and resolution.",
+      "Change the date and time of a photo or video with the pencil next to it.",
+      "New address: mygallery.pinheiroferreira.com (a Public address on mypictures. moves over by itself; the old address keeps working, so links already sent still open).",
+    ],
+  },
+  {
     version: "0.3.0", date: "2026-12-01", title: "Folders",
     summary: "Organise photos and videos in folders and subfolders instead of tags.",
     items: [

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (2026-12-02)
+
+- Zoom into photos: mouse wheel or pinch, double-click or double-tap, drag to move around, and + / − buttons.
+- Details: camera, lens, exposure, ISO, where the photo was taken (with a map link), file type, size and resolution.
+- Change the date and time of a photo or video with the pencil next to it.
+- New address: mygallery.pinheiroferreira.com (a Public address on mypictures. moves over by itself; the old address keeps working, so links already sent still open).
+
 ## 0.3.0 (2026-12-01)
 
 - Folders instead of tags: folders and subfolders (up to 6 levels), each photo or video in one folder. Upload straight into a folder, or select items and choose Move.

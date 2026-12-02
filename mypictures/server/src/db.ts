@@ -138,6 +138,13 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
         ORDER BY t.tag COLLATE NOCASE LIMIT 1);
     `,
   },
+  {
+    // 0.4.0: the app is called MyGallery; a Public address on "mypictures." moves to "mygallery." (the old
+    // address keeps working through the tunnel, so links already sent still open)
+    version: 4,
+    sql: `UPDATE settings SET value = 'https://mygallery.' || substr(value, length('https://mypictures.') + 1)
+          WHERE key = 'public_address' AND encrypted = 0 AND value LIKE 'https://mypictures.%';`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {
