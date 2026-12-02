@@ -5,7 +5,7 @@ storage:
 category: utilities
 name: MyParcels
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myparcels/icon.svg
-version: "0.6.0"
+version: "0.7.0"
 tagline: Follow all your packages in one place
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -25,7 +25,7 @@ description: >-
 
   - Export and delete-all for your data
 releaseNotes: >-
-  Packages update again (they kept reading 'being updated'); phone notifications via ntfy or Home Assistant; name the carrier yourself; 'Track at' opens the carrier's own page.
+  Packages keep updating: pkge.net's placeholder answers while it refreshes no longer replace what the app knew, news is read 15 minutes after a refresh instead of hours later, and a carrier update saying delivered marks the package delivered. Each package shows the tracking service's last answer.
 
 developer: MyParcels
 website: https://github.com/Discreto/umbrel-apps
