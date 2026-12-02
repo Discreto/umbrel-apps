@@ -192,7 +192,7 @@ describe("each person their own packages", () => {
     app.track.tracking.set("3SABCD1234567", { status: "InTransit", events: [{ time: new Date().toISOString(), text: "Sorted" }] });
     await other.post("/api/parcels", { number: "3SABCD1234567", name: "Shoes" });
     expect(app.notes.map((n) => n.url)).toEqual(["https://127.0.0.1/brunos-topic"]);
-    for (const [m, url, body] of [["PUT", "/api/settings/provider", { provider: "pkge" }], ["PUT", "/api/settings/keys/pkge", { key: "abcdefghijklmnop1234" }],
+    for (const [m, url, body] of [["PUT", "/api/settings/provider", { provider: "pkge" }], ["PUT", "/api/settings/keys/pkge", { key: "placeholder" }],
       ["DELETE", "/api/settings/keys/17track"], ["PUT", "/api/settings/checking", { checkEveryHours: 6, autoCheck: true }], ["PUT", "/api/settings/public-address", { url: "", redirect: false }]] as const)
       expect((await other.req(m, url, { json: body ?? {} })).status, `${m} ${url}`).toBe(403);
   });
