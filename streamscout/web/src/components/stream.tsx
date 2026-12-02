@@ -1,7 +1,7 @@
 /** StreamScout building blocks on top of the shared kit: provider logos, country cells, TMDB credit. */
 import { Flag } from "@/components/kit/flag";
-import { useState, type ReactNode } from "react";
-import { BookmarkPlus, Check, Loader2 } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { BookmarkCheck, BookmarkPlus, CircleCheck, Eye, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { notify } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
@@ -90,19 +90,59 @@ export function RatingBadges({ ratings, tmdb, tmdbUrl, className }: { ratings?: 
 }
 
 export interface TitleRef { type: "movie" | "tv"; id: string; name: string; poster?: string | null; year?: string; genres?: number[] }
-/** "Watched" and "Watch list" for one title, the same on Home, Search and the lists. */
+
+/** Which titles are on your lists, shared by every screen and refreshed when a list changes. */
+let lists: { watched: Set<string>; watchlist: Set<string> } | null = null;
+let loading: Promise<void> | null = null;
+const subscribers = new Set<() => void>();
+const keyOf = (t: { type: string; id: string }) => `${t.type}:${t.id}`;
+export function reloadLists(): Promise<void> {
+  loading = api<{ watched: { type: string; id: string }[]; watchlist: { type: string; id: string }[] }>("api/library").then((r) => {
+    lists = { watched: new Set(r.watched.map(keyOf)), watchlist: new Set(r.watchlist.map(keyOf)) };
+    subscribers.forEach((f) => f());
+  }, () => undefined);
+  return loading;
+}
+export function useLists() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const f = () => tick((n) => n + 1);
+    subscribers.add(f);
+    if (!lists && !loading) void reloadLists();
+    return () => { subscribers.delete(f); };
+  }, []);
+  return lists;
+}
+
+/**
+ * "Watched" and "Watch list" for one title, the same on Home, Search and the lists. Each button shows
+ * whether the title is already there (filled, coloured) and takes it off again when pressed. Marking a
+ * title on your watch list as watched moves it to Watched.
+ */
 export function TitleActions({ t, onChanged, size = "sm", compact = false }: { t: TitleRef; onChanged?: () => void; size?: "sm" | "default"; compact?: boolean }) {
   const [busy, setBusy] = useState("");
+  const l = useLists();
+  const watched = !!l?.watched.has(keyOf(t)), listed = !!l?.watchlist.has(keyOf(t));
   const body = { type: t.type, id: t.id, name: t.name, poster: t.poster ?? "", year: t.year ?? "", genres: t.genres ?? [] };
   const run = async (what: string, fn: () => Promise<unknown>, done: string) => {
     setBusy(what);
-    try { await fn(); notify(done); onChanged?.(); } catch (e) { notify((e as Error).message, true); } finally { setBusy(""); }
+    try { await fn(); notify(done); await reloadLists(); onChanged?.(); } catch (e) { notify((e as Error).message, true); } finally { setBusy(""); }
   };
   return <>
-    <Button size={size} variant="ghost" disabled={busy !== ""} title="Mark as watched" onClick={() => void run("w", () => api("api/feedback", { method: "POST", body: { ...body, kind: "watched" } }), `Marked “${t.name}” as watched`)}>
-      {busy === "w" ? <Loader2 className="animate-spin" /> : <Check />}{compact ? null : "Watched"}</Button>
-    <Button size={size} variant="ghost" disabled={busy !== ""} title="Add to your watch list" onClick={() => void run("l", () => api("api/watchlist", { method: "POST", body }), `“${t.name}” is on your watch list`)}>
-      {busy === "l" ? <Loader2 className="animate-spin" /> : <BookmarkPlus />}{compact ? null : "Watch list"}</Button>
+    {watched
+      ? <Button size={size} variant="ghost" disabled={busy !== ""} className="text-positive hover:text-positive" title="Watched · press to undo" aria-pressed
+        onClick={() => void run("w", () => api(`api/feedback/${t.type}/${t.id}`, { method: "DELETE" }), `“${t.name}” is no longer marked as watched`)}>
+        {busy === "w" ? <Loader2 className="animate-spin" /> : <CircleCheck className="fill-positive/15" />}{compact ? null : "Watched"}</Button>
+      : <Button size={size} variant="ghost" disabled={busy !== ""} title={listed ? "Watched it: move from the watch list to Watched" : "Mark as watched"} aria-pressed={false}
+        onClick={() => void run("w", () => api("api/feedback", { method: "POST", body: { ...body, kind: "watched" } }), listed ? `“${t.name}” moved to Watched` : `Marked “${t.name}” as watched`)}>
+        {busy === "w" ? <Loader2 className="animate-spin" /> : <Eye />}{compact ? null : "Mark watched"}</Button>}
+    {!watched && (listed
+      ? <Button size={size} variant="ghost" disabled={busy !== ""} className="text-sky-700 hover:text-sky-700 dark:text-sky-400" title="On your watch list · press to remove" aria-pressed
+        onClick={() => void run("l", () => api(`api/watchlist/${t.type}/${t.id}`, { method: "DELETE" }), `Removed “${t.name}” from your watch list`)}>
+        {busy === "l" ? <Loader2 className="animate-spin" /> : <BookmarkCheck className="fill-sky-500/20" />}{compact ? null : "On watch list"}</Button>
+      : <Button size={size} variant="ghost" disabled={busy !== ""} title="Add to your watch list" aria-pressed={false}
+        onClick={() => void run("l", () => api("api/watchlist", { method: "POST", body }), `“${t.name}” is on your watch list`)}>
+        {busy === "l" ? <Loader2 className="animate-spin" /> : <BookmarkPlus />}{compact ? null : "Watch list"}</Button>)}
   </>;
 }
 

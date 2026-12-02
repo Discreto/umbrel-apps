@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.10.0 (2026-12-02)
+
+- New Watch list tab, right after Search: everything you saved for later, with Watched (moves it to your Watched list) and Remove on each title.
+- The Watched tab now shows only what you watched.
+- Every movie and series shows whether it's already on a list: a green tick when watched, a blue bookmark when on your watch list. Press it again to take it off.
+- New in cinemas shows Rotten Tomatoes and IMDb scores (with your OMDb or MDBList key) next to TMDB's.
+
 ## 2.9.0 (2026-12-01)
 
 - Watch list (table, migration 3), watched list with posters, returning titles (TMDB tv next episode, movie collections), per-service regenerate.

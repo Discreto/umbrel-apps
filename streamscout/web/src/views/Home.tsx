@@ -7,7 +7,7 @@ import { Flag } from "@/components/kit/flag";
 import { SearchSelect } from "@/components/kit/multi-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { RatingBadges, ServiceLogo, TitleActions, TmdbCredit, type Ratings } from "@/components/stream";
+import { RatingBadges, reloadLists, ServiceLogo, TitleActions, TmdbCredit, type Ratings } from "@/components/stream";
 import { TastesForm } from "@/components/tastes";
 import { api, safeSrc, TEST_PAGE } from "@/lib/api";
 import { countryName, countryOptions, dateLabel } from "@/lib/countries";
@@ -165,11 +165,11 @@ function WatchList({ tick, onChanged }: { tick: number; onChanged: () => void })
   useEffect(() => { api<{ watchlist: ListItem[] }>("api/library").then((r) => setList(r.watchlist), () => setList([])); }, [tick]);
   if (!list || !list.length) return null;
   return <Section title={<span className="flex items-center gap-2"><Bookmark className="size-4" />Your watch list</span>} description="Titles you saved for later. Tap one to see where it streams."
-    action={<Button size="sm" variant="ghost" onClick={() => go("library")}>See all</Button>}>
+    action={<Button size="sm" variant="ghost" onClick={() => go("watchlist")}>See all</Button>}>
     <PosterRow>{list.map((t) => <Poster key={t.type + t.id} item={t} sub={<>{t.type === "movie" ? "Movie" : "Series"}{t.year ? ` · ${t.year}` : ""}</>}
       onOpen={() => { openInSearch(t.type, t.id, t.name); go("search"); }}
       action={<Button size="icon" variant="secondary" className="size-7" title="Remove from the watch list" aria-label="Remove from the watch list" onClick={async () => {
-        try { await api(`api/watchlist/${t.type}/${t.id}`, { method: "DELETE" }); notify("Removed from your watch list"); onChanged(); } catch (e) { notify((e as Error).message, true); }
+        try { await api(`api/watchlist/${t.type}/${t.id}`, { method: "DELETE" }); notify("Removed from your watch list"); void reloadLists(); onChanged(); } catch (e) { notify((e as Error).message, true); }
       }}><X /></Button>} />)}</PosterRow>
   </Section>;
 }
@@ -189,6 +189,12 @@ function NewSeasons({ tick }: { tick: number }) {
   </Section>;
 }
 
+/** Rotten Tomatoes and IMDb (with your OMDb / MDBList key) plus TMDB, under a cinema poster. */
+function CinemaRatings({ id, name, tmdb }: { id: string; name: string; tmdb: number | null }) {
+  const ratings = useRatings("movie", id, name);
+  return <RatingBadges ratings={ratings} tmdb={tmdb} tmdbUrl={`https://www.themoviedb.org/movie/${id}`} className="origin-left scale-90" />;
+}
+
 interface CinemaMovie { id: string; name: string; year: string; poster: string | null; rating: number | null; since: string | null; overview: string }
 
 /** Movies that came out in cinemas in your home country in the last six weeks. Tap one to see where it streams. */
@@ -203,7 +209,7 @@ function NewInCinemas() {
     description="Released in cinemas in the last six weeks, newest first (release dates from TMDB; check your local cinema for showtimes).">
     {!data ? <Loading text="Looking up cinema releases…" />
       : <PosterRow>{data.movies.map((m) => <Poster key={m.id} item={{ type: "movie", id: m.id, name: m.name, poster: m.poster, year: m.year }}
-        sub={<span className="inline-flex flex-wrap items-center gap-1">{m.since ? `since ${dateText(m.since, false)}` : m.year}{m.rating !== null && <RatingBadges tmdb={m.rating} className="scale-90 origin-left" />}</span>}
+        sub={<span className="flex flex-col gap-1">{m.since ? `since ${dateText(m.since, false)}` : m.year}<CinemaRatings id={m.id} name={m.name} tmdb={m.rating} /></span>}
         onOpen={() => { openInSearch("movie", m.id, m.name); go("search"); }} />)}</PosterRow>}
   </Section>;
 }

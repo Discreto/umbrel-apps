@@ -4,6 +4,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.10.0", date: "2026-12-02", title: "Watch list tab",
+    summary: "Your watch list gets its own tab, and every title shows which list it is on.",
+    items: [
+      "New Watch list tab, right after Search: everything you saved for later, with Watched (moves it to your Watched list) and Remove on each title.",
+      "The Watched tab now shows only what you watched.",
+      "Every movie and series shows whether it's already on a list: a green tick when watched, a blue bookmark when on your watch list. Press it again to take it off.",
+      "New in cinemas shows Rotten Tomatoes and IMDb scores (with your OMDb or MDBList key) next to TMDB's.",
+    ],
+  },
+  {
     version: "2.9.0", date: "2026-12-01", title: "Watch list, watched list and new seasons",
     summary: "Save titles to a watch list, see everything you watched, and get told about new seasons and sequels.",
     items: [
