@@ -5,8 +5,8 @@ storage:
 category: files
 name: MyGallery
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mypictures/icon.svg
-version: "0.4.0"
-tagline: Your photos and videos by month and tag, shared your way
+version: "0.5.0"
+tagline: Your photos and videos by month and folder, shared your way
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
 
@@ -23,7 +23,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Zoom into photos, see camera and file details, change a photo's date; the app now lives at mygallery. (the old address keeps working).
+  Crop and rotate photos (the original is kept, and Undo edits brings it back). Share whole folders with people on the app, including subfolders and anything added later. Share links can now point at a folder.
 
 developer: MyGallery
 website: https://github.com/Discreto/umbrel-apps
