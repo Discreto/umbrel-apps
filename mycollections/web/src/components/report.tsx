@@ -7,20 +7,37 @@ import { Fragment, type ReactNode } from "react";
 
 const safeUrl = (u: string) => { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.href : null; } catch { return null; } };
 
-/** Bold (**x**), links ([x](url)) and bare addresses inside one line. */
+/**
+ * Bold (**x**), links ([x](url)) and bare addresses inside one line. A plain left-to-right scan (no regular
+ * expression over the model's text, so no backtracking on a hostile answer); every part is bounded in length.
+ */
 function inline(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /\*\*([^*]+)\*\*|\[([^\]]{1,200})\]\(([^)\s]{1,500})\)|(https?:\/\/[^\s)]{1,500})/g;
-  let last = 0, n = 0;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    if (m.index > last) out.push(text.slice(last, m.index));
-    const k = `${key}-${n++}`;
-    if (m[1] !== undefined) out.push(<strong key={k} className="font-medium text-foreground">{m[1]}</strong>);
-    else { const href = safeUrl(m[3] ?? m[4] ?? ""); const label = m[2] ?? m[4] ?? "";
-      out.push(href ? <a key={k} href={href} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-primary underline underline-offset-2">{label}</a> : <Fragment key={k}>{label}</Fragment>); }
-    last = m.index + m[0].length;
+  let plain = "", n = 0, i = 0;
+  const flush = () => { if (plain) { out.push(plain); plain = ""; } };
+  const link = (label: string, url: string) => { flush(); const href = safeUrl(url); const k = `${key}-${n++}`;
+    out.push(href ? <a key={k} href={href} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-primary underline underline-offset-2">{label}</a> : <Fragment key={k}>{label}</Fragment>); };
+  while (i < text.length) {
+    if (text.startsWith("**", i)) {
+      const end = text.slice(i + 2, i + 300).indexOf("**") + i + 2; // a bounded window: never a scan to the end
+      if (end > i + 2) { flush(); out.push(<strong key={`${key}-${n++}`} className="font-medium text-foreground">{text.slice(i + 2, end)}</strong>); i = end + 2; continue; }
+    }
+    if (text[i] === "[") {
+      const w = text.slice(i + 1, i + 202).indexOf("](");
+      const close = w < 0 ? -1 : i + 1 + w;
+      const u = close < 0 ? -1 : text.slice(close + 2, close + 502).indexOf(")");
+      const endUrl = u < 0 ? -1 : close + 2 + u;
+      if (close > i + 1 && endUrl > close + 2 && !text.slice(close + 2, endUrl).includes(" ")) {
+        link(text.slice(i + 1, close), text.slice(close + 2, endUrl)); i = endUrl + 1; continue;
+      }
+    }
+    if (text.startsWith("http://", i) || text.startsWith("https://", i)) {
+      let j = i; while (j < text.length && j - i < 500 && text[j] !== " " && text[j] !== ")") j++;
+      link(text.slice(i, j), text.slice(i, j)); i = j; continue;
+    }
+    plain += text[i]; i++;
   }
-  if (last < text.length) out.push(text.slice(last));
+  flush();
   return out;
 }
 
