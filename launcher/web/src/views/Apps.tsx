@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 interface Link { id: string; name: string; url: string; note: string; icon: string; position: number }
 /** Apps the Launcher knows (server/src/catalogue.ts): "auto" ones are added by themselves, once each. */
-interface KnownApp { icon: string; name: string; sub: string; note: string; auto: boolean; formerly?: string[] }
+interface KnownApp { icon: string; name: string; sub: string; note: string; auto: boolean; formerly?: string[]; formerlySub?: string }
 interface Catalogue { apps: KnownApp[]; autoAdd: boolean; seen: string[] }
 const parentDomain = () => { const parts = location.hostname.split("."); return parts.length >= 3 && !/^\d+$/.test(parts.at(-1)!) ? parts.slice(1).join(".") : ""; };
 const safe = (u: string) => { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.toString() : undefined; } catch { return undefined; } };
@@ -70,6 +70,11 @@ export default function Apps() {
       const c = await api<Catalogue>("GET", "/api/catalogue").catch(() => null);
       if (!c) return;
       setCat(c);
+      // an app that moved address (mypictures → mygallery): its tile follows to the new address
+      let moved = 0;
+      for (const a of c.apps) if (a.formerlySub) for (const l of links) if (host(l.url) === `${a.formerlySub}.${domain}` && !has(links, a)) {
+        await api("PATCH", `/api/links/${l.id}`, { url: `https://${a.sub}.${domain}`, ...(a.formerly?.includes(l.name) ? { name: a.name, note: t(a.note) } : {}) }).then(() => { moved++; l.url = `https://${a.sub}.${domain}/`; }, () => undefined);
+      }
       const auto = c.apps.filter((a) => a.auto);
       const todo = c.autoAdd ? auto.filter((a) => !c.seen.includes(a.sub) && !has(links, a)) : [];
       const added: string[] = [];
@@ -82,7 +87,7 @@ export default function Apps() {
         await api("PATCH", `/api/links/${l.id}`, { name: a.name, note: t(a.note) }).then(() => renamed++, () => undefined);
       }
       if (added.length) notify(t("Added: {x}", { x: added.join(", ") }));
-      if (added.length || renamed) await load();
+      if (added.length || renamed || moved) await load();
       setCat({ ...c, seen: [...new Set([...c.seen, ...present])] });
     })();
   }, [links, domain]); // eslint-disable-line react-hooks/exhaustive-deps

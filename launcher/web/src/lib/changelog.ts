@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.4.2", date: "2026-12-02", title: "MyGallery's new address",
+    summary: "The MyGallery tile opens mygallery.",
+    items: [
+      "MyGallery has its own address now (mygallery.…): your tile moves there by itself.",
+    ],
+  },
+  {
     version: "0.4.1", date: "2026-12-01", title: "MyGallery",
     summary: "The MyPictures tile follows the app's new name.",
     items: [

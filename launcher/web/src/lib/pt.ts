@@ -46,4 +46,7 @@ export const PT: Record<string, string> = {
   "Your files on the Umbrel": "Os seus ficheiros no Umbrel",
   "The apps of this store and your Umbrel home screen are added as tiles by themselves, each once: a tile you remove stays removed. Other apps can be added with one click on the home screen.": "As apps desta loja e o ecrã inicial do Umbrel são adicionados como mosaicos automaticamente, uma vez cada: um mosaico que remova não volta. Outras apps adicionam-se com um clique no ecrã inicial.",
   "Add new apps automatically": "Adicionar novas apps automaticamente",
+  "MyGallery has its own address now (mygallery.…): your tile moves there by itself.": "O MyGallery tem agora o seu próprio endereço (mygallery.…): o seu mosaico passa para lá sozinho.",
+  "MyGallery's new address": "O novo endereço do MyGallery",
+  "The MyGallery tile opens mygallery.": "O mosaico do MyGallery abre mygallery.",
 };

@@ -5,7 +5,7 @@
  */
 import { getSetting, setSetting, type DB } from "./db.js";
 
-export interface KnownApp { icon: string; name: string; sub: string; note: string; auto: boolean; formerly?: string[] }
+export interface KnownApp { icon: string; name: string; sub: string; note: string; auto: boolean; formerly?: string[]; formerlySub?: string }
 export const CATALOGUE: readonly KnownApp[] = [
   { icon: "umbrel", name: "Umbrel", sub: "dashboard", note: "Your Umbrel home screen", auto: true },
   { icon: "myfinances", name: "MyFinances", sub: "myfinances", note: "Bank uploads, spending, mortgage and taxes", auto: true },
@@ -13,7 +13,7 @@ export const CATALOGUE: readonly KnownApp[] = [
   { icon: "cvmatcher", name: "CV Matcher", sub: "cvmatcher", note: "Your CVs against jobs", auto: true },
   { icon: "myparcels", name: "MyParcels", sub: "myparcels", note: "Your packages on their way", auto: true },
   { icon: "mycollections", name: "MyCollections", sub: "mycollections", note: "Pins, lanyards and other collections", auto: true },
-  { icon: "mypictures", name: "MyGallery", sub: "mypictures", note: "Your photos and videos", auto: true, formerly: ["MyPictures"] },
+  { icon: "mypictures", name: "MyGallery", sub: "mygallery", note: "Your photos and videos", auto: true, formerly: ["MyPictures"], formerlySub: "mypictures" },
   { icon: "myflights", name: "MyFlights", sub: "myflights", note: "Your flights, delays and gates", auto: true },
   { icon: "homeassistant", name: "Home Assistant", sub: "homeassistant", note: "Your smart home", auto: false },
   { icon: "files", name: "File Browser", sub: "files", note: "Your files on the Umbrel", auto: false },
@@ -27,6 +27,8 @@ export function readCatalogueState(db: DB): { autoAdd: boolean; seen: string[] }
   return { autoAdd: getSetting(db, "auto_add")?.value !== "0", seen };
 }
 export function markSeen(db: DB, subs: string[]) {
+  // an app that moved address counts as seen under both names
+  subs = subs.flatMap((x) => [x, ...CATALOGUE.filter((a) => a.formerlySub === x || a.sub === x).flatMap((a) => [a.sub, a.formerlySub ?? a.sub])]);
   const s = readCatalogueState(db);
   setSetting(db, "auto_added", JSON.stringify([...new Set([...s.seen, ...subs])].filter((x) => CATALOGUE.some((a) => a.sub === x))));
 }

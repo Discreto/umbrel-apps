@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 (2026-12-02)
+
+- MyGallery has its own address now (mygallery.…): your tile moves there by itself.
+
 ## 0.4.1 (2026-12-01)
 
 - MyPictures is now MyGallery (photos and videos): its tile is renamed by itself, unless you gave it your own name.
