@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 
 interface Result { id: string; type: "tv" | "movie"; name: string; year?: string; overview?: string; poster?: string | null }
 interface Elsewhere { country: string; providers: Provider[]; mine: boolean }
-interface Season { season: number | null; airDate?: string; status: "home" | "elsewhere" | "unaired" | "nowhere"; home?: { country: string; providers: Provider[] }; elsewhere: Elsewhere[] }
+interface Season { season: number | null; airDate?: string; status: "home" | "elsewhere" | "unaired" | "nowhere"; home?: { country: string; providers: Provider[] }; elsewhere?: Elsewhere[] }
 interface Report {
   id?: string; name: string; year?: string; type: "tv" | "movie"; poster?: string | null; status?: string | null; nextEpisode?: { season: number; date: string } | null; homeCountry: string;
   warning?: string; seasons: Season[]; ratings?: Ratings | null; englishChecked?: boolean; extraWarnings?: string[]; homeAny?: boolean;
@@ -117,8 +117,8 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
   const eng: EnglishFilter = settings.hasSaKey && r.englishChecked ? english : "any";
   const reserve = Boolean(r.englishChecked);
   const keep = (p: Provider) => (!onlyMine || p.mine) && englishOk(p, eng);
-  // A season your home country streams shows only that; every other season lists the countries your VPN reaches.
-  const elsewhere = r.seasons.filter((s) => s.status === "elsewhere").flatMap((s) => s.elsewhere);
+  // A season your home country streams shows that (plus your subscriptions abroad); every other season lists the countries your VPN reaches.
+  const elsewhere = r.seasons.filter((s) => s.status === "elsewhere" || s.status === "home").flatMap((s) => s.elsewhere ?? []);
   const reach = (c: string) => Boolean(vpn?.covers(c));
   // Dropdown choices come from this title's own data, so every option gives at least one row.
   const seenCc = [...new Set(elsewhere.map((x) => x.country))].sort((a, b) => countryName(a).localeCompare(countryName(b)));
@@ -129,8 +129,14 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
 
   const rows = useMemo(() => r.seasons.map((s) => {
     const label = s.season === null ? "Movie" : s.season === 0 ? "Specials" : `Season ${s.season}`;
+    // a season streaming at home also lists your subscriptions that have it only abroad (any VPN country choice)
+    if (s.status === "home") {
+      let extra = (s.elsewhere ?? []).map((x) => ({ ...x, vpn: Boolean(vpn?.covers(x.country)) }));
+      if (/^[A-Z]{2}$/.test(cc)) extra = extra.filter((x) => x.country === cc);
+      return { s, label, list: extra.map((x) => ({ ...x, providers: x.providers.filter(keep) })).filter((x) => x.providers.length) };
+    }
     if (s.status !== "elsewhere") return { s, label, list: [] as (Elsewhere & { vpn: boolean })[] };
-    let list = s.elsewhere.map((x) => ({ ...x, vpn: Boolean(vpn?.covers(x.country)) }))
+    let list = (s.elsewhere ?? []).map((x) => ({ ...x, vpn: Boolean(vpn?.covers(x.country)) }))
       .sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.vpn) - Number(a.vpn) || a.country.localeCompare(b.country));
     if (cc === "vpn") list = list.filter((x) => x.vpn);
     else if (/^[A-Z]{2}$/.test(cc)) list = list.filter((x) => x.country === cc);
@@ -175,7 +181,7 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
     </CardContent></Card>
     {r.warning && <Notice tone="warn">{r.warning}</Notice>}
     {r.extraWarnings && r.extraWarnings.length > 0 && <Notice tone="warn">{r.extraWarnings.join(" ")}</Notice>}
-    <Section title="Where to watch" description={<>Seasons <Flag code={r.homeCountry} name={countryName(r.homeCountry)} className="mx-0.5 align-[-2px]" /> {countryName(r.homeCountry)} streams show only that. For the others: the countries {vpn ? vpn.name : "a VPN"} can take you to. Your subscriptions are outlined and listed first.</>}>
+    <Section title="Where to watch" description={<>Seasons <Flag code={r.homeCountry} name={countryName(r.homeCountry)} className="mx-0.5 align-[-2px]" /> {countryName(r.homeCountry)} streams show those services, plus your subscriptions that have it only abroad. For the others: the countries {vpn ? vpn.name : "a VPN"} can take you to. Your subscriptions are outlined and listed first.</>}>
       <div className="mb-4 flex flex-col gap-3">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="You're in"><SearchSelect id="sr-home" options={countryOptions()} value={[settings.homeCountry]} searchPlaceholder="Find a country…" onChange={async (v) => {
@@ -213,33 +219,38 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
         <TableBody>{rows.flatMap(({ s, label, list }, si) => {
           const first = cn("align-top", si > 0 && "border-t-2");
           const plain = (text: string) => [<TableRow key={label}><TableCell className={cn(first, "font-medium")}>{label}</TableCell><TableCell colSpan={2} className="text-muted-foreground">{text}</TableCell></TableRow>];
+          // countries with exactly the same services (and English) share one row, listed under each other;
+          // withLabel false: rows under a home row (your subscriptions abroad), the season is named already
+          const groupRows = (withLabel: boolean) => {
+            const groups: { key: string; providers: Provider[]; vpn: boolean; countries: string[] }[] = [];
+            for (const x of list) {
+              const key = `${x.vpn}|` + x.providers.map((p) => `${p.name}/${p.type}/${p.english ? `${+p.english.audio}${+p.english.subs}` : "-"}`).join(",");
+              const g = groups.find((y) => y.key === key);
+              if (g) g.countries.push(x.country); else groups.push({ key, providers: x.providers, vpn: x.vpn, countries: [x.country] });
+            }
+            return groups.map((g, i) => <TableRow key={label + g.countries[0]} className={cn(vpn && !g.vpn && "text-muted-foreground")}>
+              <TableCell className={cn(i === 0 && withLabel ? first : "align-top", "font-medium")}>{i === 0 && <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">{withLabel && label}
+                <Badge className="bg-amber-500/15 font-normal whitespace-nowrap text-amber-700 dark:text-amber-400">{vpn ? t("VPN needed") : t("Not in {x}", { x: countryName(r.homeCountry) })}</Badge></div>}</TableCell>
+              <TableCell className="align-top"><Providers list={g.providers} reserve={reserve} /></TableCell>
+              <TableCell className="align-top"><div className="flex flex-col">{g.countries.map((c) => <div key={c} className="flex min-h-7 flex-wrap items-center gap-x-2"><Country cc={c} />
+                {vpn && !g.vpn && <span className="text-xs">{t("not on {x}", { x: vpn.name })}</span>}</div>)}</div></TableCell>
+            </TableRow>);
+          };
           if (s.status === "home" && s.home) {
             const shown = s.home.providers.filter(keep);
-            if (!shown.length) return plain(eng !== "any" && s.home.providers.some((p) => !onlyMine || p.mine)
-              ? t("In {x}, but not with the English you picked.", { x: countryName(r.homeCountry) }) : `In ${countryName(r.homeCountry)}, but not on your subscriptions.`);
+            if (!shown.length) return [...plain(eng !== "any" && s.home.providers.some((p) => !onlyMine || p.mine)
+              ? t("In {x}, but not with the English you picked.", { x: countryName(r.homeCountry) }) : `In ${countryName(r.homeCountry)}, but not on your subscriptions.`), ...groupRows(false)];
             return [<TableRow key={label} className="bg-positive/[0.04]">
             <TableCell className={cn(first, "font-medium")}><div className="flex min-h-7 items-center">{label}</div></TableCell><TableCell className="align-top"><Providers list={shown} reserve={reserve} /></TableCell>
-            <TableCell className="align-top"><div className="flex min-h-7 items-center"><Country cc={s.home.country} /></div></TableCell></TableRow>];
+            <TableCell className="align-top"><div className="flex min-h-7 items-center"><Country cc={s.home.country} /></div></TableCell></TableRow>, ...groupRows(false)];
           }
           if (s.status === "unaired") return plain(s.season === null ? "Not released yet" : `Not aired yet${s.airDate ? ` (${dateLabel(s.airDate)})` : ""}`);
           if (s.status === "nowhere") return plain("Not on any subscription service right now");
+          const total = s.elsewhere?.length ?? 0;
           if (!list.length) return plain(cc === "vpn" && vpn
-            ? `Not in ${countryName(r.homeCountry)}, and none of the ${s.elsewhere.length} countr${s.elsewhere.length === 1 ? "y" : "ies"} streaming it ${onlyMine ? "on your subscriptions " : ""}is on ${vpn.name}. Pick "All countries" to see them.`
-            : `Not in ${countryName(r.homeCountry)}. ${s.elsewhere.length} other countr${s.elsewhere.length === 1 ? "y" : "ies"}, none matching your filters.`);
-          // countries with exactly the same services (and English) share one row, listed under each other
-          const groups: { key: string; providers: Provider[]; vpn: boolean; countries: string[] }[] = [];
-          for (const x of list) {
-            const key = `${x.vpn}|` + x.providers.map((p) => `${p.name}/${p.type}/${p.english ? `${+p.english.audio}${+p.english.subs}` : "-"}`).join(",");
-            const g = groups.find((y) => y.key === key);
-            if (g) g.countries.push(x.country); else groups.push({ key, providers: x.providers, vpn: x.vpn, countries: [x.country] });
-          }
-          return groups.map((g, i) => <TableRow key={label + g.countries[0]} className={cn(vpn && !g.vpn && "text-muted-foreground")}>
-            <TableCell className={cn(i === 0 ? first : "align-top", "font-medium")}>{i === 0 && <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">{label}
-              <Badge className="bg-amber-500/15 font-normal whitespace-nowrap text-amber-700 dark:text-amber-400">{vpn ? t("VPN needed") : t("Not in {x}", { x: countryName(r.homeCountry) })}</Badge></div>}</TableCell>
-            <TableCell className="align-top"><Providers list={g.providers} reserve={reserve} /></TableCell>
-            <TableCell className="align-top"><div className="flex flex-col">{g.countries.map((c) => <div key={c} className="flex min-h-7 flex-wrap items-center gap-x-2"><Country cc={c} />
-              {vpn && !g.vpn && <span className="text-xs">{t("not on {x}", { x: vpn.name })}</span>}</div>)}</div></TableCell>
-          </TableRow>);
+            ? `Not in ${countryName(r.homeCountry)}, and none of the ${total} countr${total === 1 ? "y" : "ies"} streaming it ${onlyMine ? "on your subscriptions " : ""}is on ${vpn.name}. Pick "All countries" to see them.`
+            : `Not in ${countryName(r.homeCountry)}. ${total} other countr${total === 1 ? "y" : "ies"}, none matching your filters.`);
+          return groupRows(true);
         })}</TableBody>
       </Table></div>
     </Section>

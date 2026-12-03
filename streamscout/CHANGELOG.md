@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.5 (2026-12-03)
+
+- A season that streams where you are now also lists your subscriptions that only have it in another country (like RTP Play in Portugal, from the Netherlands), marked “VPN needed”. Before, Home could pick a title on RTP Play that Where to watch then didn't show.
+
 ## 2.13.4 (2026-12-03)
 
 - Where to watch now also lists services that TMDB records for a whole series rather than per season (like RTP Play in Portugal), for every season that has aired. Before, such a series showed on Home but not under Where to watch.

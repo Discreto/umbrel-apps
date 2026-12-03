@@ -103,6 +103,18 @@ test("search and per-season report: home country first, otherwise every country"
   assert.equal(s3.status, "unaired");
 });
 
+test("a season streaming at home still lists your subscription abroad (RTP Play in PT from NL), nothing else", async () => {
+  assert.equal((await c.post("/api/settings", { myServices: ["Netflix", "RTP Play"] })).status, 200);
+  const s1 = (await c.get("/api/title/tv/1")).json.seasons[0];
+  assert.equal(s1.status, "home");
+  assert.deepEqual(s1.home.providers.map((p) => p.name), ["Netflix", "Videoland"]);
+  assert.deepEqual(s1.elsewhere.map((e) => [e.country, e.providers.map((p) => p.name)]), [["PT", ["RTP Play"]]],
+    "only subscriptions not at home; Paramount Plus in the US is not yours");
+  assert.equal(s1.elsewhere[0].vpn, true);
+  await c.post("/api/settings", { myServices: ["Netflix"] });
+  assert.deepEqual((await c.get("/api/title/tv/1")).json.seasons[0].elsewhere, [], "not a subscription: nothing abroad");
+});
+
 test("the VPN list covers many providers, each with valid country codes", async () => {
   const r = await c.get("/api/vpns");
   assert.equal(r.status, 200);

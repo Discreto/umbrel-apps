@@ -4,6 +4,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.13.5", date: "2026-12-03", title: "Your subscriptions abroad, every season",
+    summary: "Where to watch keeps your subscriptions from other countries, also when it streams at home.",
+    items: [
+      "A season that streams where you are now also lists your subscriptions that only have it in another country (like RTP Play in Portugal, from the Netherlands), marked “VPN needed”. Before, Home could pick a title on RTP Play that Where to watch then didn't show.",
+    ],
+  },
+  {
     version: "2.13.4", date: "2026-12-03", title: "Series-wide services",
     summary: "Where to watch shows services TMDB lists for the whole series.",
     items: [

@@ -223,9 +223,17 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
       for (const [cc, list] of byCountry) for (const p of list) { p.mine = isMine(p); p.english = englishFor(en, cc, p); }
       const aired = u.airDate && Date.parse(u.airDate) <= now;
       const homeList = byCountry.get(home);
-      if (homeList) return { season: u.season, airDate: u.airDate, status: "home", home: { country: home, providers: homeList } };
-      const elsewhere = [...byCountry].map(([country, providers]) => ({ country, providers, vpn: covered(country), mine: providers.some((p) => p.mine) }))
-        .sort((a, b) => b.mine - a.mine || b.vpn - a.vpn || a.country.localeCompare(b.country));
+      const sorted = (list) => list.sort((a, b) => b.mine - a.mine || b.vpn - a.vpn || a.country.localeCompare(b.country));
+      if (homeList) {
+        // Streams at home, but one of your subscriptions has it only abroad (RTP Play in Portugal, from the
+        // Netherlands): list those countries too, with just those subscriptions, so Home's pick isn't lost here.
+        const atHome = new Set(homeList.map((p) => p.key));
+        const mineAbroad = sorted([...byCountry].filter(([country]) => country !== home)
+          .map(([country, providers]) => ({ country, providers: providers.filter((p) => p.mine && !atHome.has(p.key)), vpn: covered(country), mine: true }))
+          .filter((x) => x.providers.length));
+        return { season: u.season, airDate: u.airDate, status: "home", home: { country: home, providers: homeList }, elsewhere: mineAbroad };
+      }
+      const elsewhere = sorted([...byCountry].map(([country, providers]) => ({ country, providers, vpn: covered(country), mine: providers.some((p) => p.mine) })));
       return { season: u.season, airDate: u.airDate, status: elsewhere.length ? "elsewhere" : aired ? "nowhere" : "unaired", elsewhere };
     }));
 
