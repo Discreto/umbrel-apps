@@ -1,5 +1,7 @@
 "use strict";
-// User settings with a strict schema [A05-4]. The TMDB key is encrypted at rest and write-only [A04-2].
+// Settings with a strict schema [A05-4]. The API keys are app-wide, for admins, encrypted at rest and
+// write-only [A04-2]; everything else (home country, services, tastes…) is each person's own (user_settings),
+// read for the signed-in person (people.js) [A01-2].
 
 const HttpError = require("./security/http").HttpError;
 const transaction = require("./db").transaction;
@@ -8,6 +10,8 @@ const extractKey = require("./core").extractKey;
 const GENRES = require("./core").GENRES;
 
 const VPN = require("./vpns");
+const { currentUser } = require("./people");
+const PERSONAL_KEYS = new Set(require("./db").PERSONAL_KEYS);
 
 // Kept for the 2.0 → 2.1 migration: 2.0 stored a "nordCountries" list.
 const DEFAULT_NORD = VPN.NORD;
@@ -61,16 +65,22 @@ function makeSettings({ db, cipher, logger, defaults }) {
   });
   const q = {
     all: db.prepare("SELECT key, value, encrypted FROM settings"),
+    mine: db.prepare("SELECT key, value, 0 AS encrypted FROM user_settings WHERE user_id = ?"),
     upsert: db.prepare("INSERT INTO settings (key, value, encrypted) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, encrypted = excluded.encrypted"),
+    upsertMine: db.prepare("INSERT INTO user_settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value"),
     del: db.prepare("DELETE FROM settings WHERE key = ?"),
-    delAll: db.prepare("DELETE FROM settings"),
+    delMine: db.prepare("DELETE FROM user_settings WHERE user_id = ?"),
   };
-  let cache = null;
+  // one cached view per person (and one for "no one": app-wide keys with default preferences)
+  const cache = new Map();
 
   function load() {
-    if (cache) return cache;
+    const me = currentUser();
+    const hit = cache.get(me ?? 0);
+    if (hit) return hit;
     const s = { ...DEFAULTS };
-    const rows = q.all.all();
+    // app-wide rows give only the keys; preferences come from the person's own rows
+    const rows = [...q.all.all().filter((r) => !PERSONAL_KEYS.has(r.key)), ...(me ? q.mine.all(me) : [])];
     migrateNord(s, rows);
     for (const row of rows) {
       if (!Object.hasOwn(SCHEMA, row.key)) continue;
@@ -81,8 +91,10 @@ function makeSettings({ db, cipher, logger, defaults }) {
         logger.error("could not read setting; using default", { setting: row.key, error: e.message });
       }
     }
-    cache = Object.freeze(s);
-    return cache;
+    const out = Object.freeze(s);
+    if (cache.size > 200) cache.clear();
+    cache.set(me ?? 0, out);
+    return out;
   }
 
   // 2.0 kept only "nordCountries". An edited list becomes the custom list (and stays selected);
@@ -107,6 +119,7 @@ function makeSettings({ db, cipher, logger, defaults }) {
       return { ...rest, hasTmdbKey: Boolean(tmdbKey), hasOmdbKey: Boolean(omdbKey), hasSaKey: Boolean(saKey), hasMdblistKey: Boolean(mdblistKey) };
     },
     update(req, session, body) {
+      const me = session.userId;
       const changes = [];
       const clears = [];
       for (const [k, v] of Object.entries(body)) {
@@ -119,18 +132,26 @@ function makeSettings({ db, cipher, logger, defaults }) {
         if (!Array.isArray(body.clear) || body.clear.some((k) => !CLEARABLE.has(k))) bad("clear can only list tmdbKey, omdbKey, saKey and mdblistKey.");
         clears.push(...body.clear);
       }
+      // the API keys are the same for everyone (and cost the owner's quota): admins only [A01-1]
+      const appWide = changes.some(([k]) => SECRET_FIELDS.has(k)) || clears.length > 0;
+      if (appWide && session.role !== "admin") {
+        logger.security("permission_denied", { ip: req.ip, requestId: req.id, userId: me, detail: { what: "api keys" } });
+        throw new HttpError(403, "Only an admin can change the API keys.", "forbidden");
+      }
       transaction(db, () => {
         for (const [k, v] of changes) {
           if (SECRET_FIELDS.has(k)) q.upsert.run(k, cipher.encrypt(v), 1);
-          else q.upsert.run(k, JSON.stringify(v), 0);
+          else q.upsertMine.run(me, k, JSON.stringify(v));
         }
         for (const k of clears) q.del.run(k);
       });
-      cache = null;
+      if (appWide) cache.clear(); else { cache.delete(me); }
       logger.security("settings_change", { ip: req.ip, requestId: req.id, userId: session.userId, detail: { changed: changes.map(([k]) => k), cleared: clears } });
       return this.publicView();
     },
-    deleteAll() { q.delAll.run(); cache = null; },
+    /** Your own preferences back to the defaults (the app-wide keys stay). */
+    deleteMine(userId) { q.delMine.run(userId); cache.delete(userId); },
+    forget(userId) { cache.delete(userId); },
   };
 }
 

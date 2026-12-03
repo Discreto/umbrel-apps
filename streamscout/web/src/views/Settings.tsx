@@ -1,7 +1,7 @@
 /** Settings: where you are and your VPN, your subscriptions, the TMDB key, result options, security
  *  (same layout as MyFinances) and your data. */
 import { ChevronDown, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { CheckRow, ConfirmButton, ErrorText, Field, FormGrid, PageHeader, Section } from "@/components/kit/blocks";
 import { SearchSelect, type Option } from "@/components/kit/multi-select";
@@ -16,6 +16,7 @@ import { fmtDate } from "@/lib/countries";
 import { useData } from "@/lib/data";
 import { notify } from "@/lib/toast";
 import { PublicAddressSettings } from "@/components/public-address";
+import { PeopleSettings } from "@/components/people";
 
 interface ProviderInfo { name: string; logo: string | null; channel: boolean; regions: number }
 
@@ -25,7 +26,8 @@ export default function Settings() {
     <div className="flex flex-col gap-4">
       <Preferences />
       <Recommendations />
-      {!TEST_PAGE && <PublicAddressSettings />}
+      {!TEST_PAGE && <PeopleSettings description="Everyone has their own services, tastes and lists, and sees only those. Admins approve account requests, manage people and look after the keys." />}
+      {!TEST_PAGE && <AdminOnly><PublicAddressSettings /></AdminOnly>}
       {!TEST_PAGE && <SecuritySettings />}
       {!TEST_PAGE && <YourData />}
     </div>
@@ -33,8 +35,11 @@ export default function Settings() {
   </>;
 }
 
+function AdminOnly({ children }: { children: ReactNode }) { return useAuth().isAdmin ? <>{children}</> : null; }
+
 function Preferences() {
   const { settings: s, save } = useData();
+  const { isAdmin } = useAuth();
   const [services, setServices] = useState(s.myServices);
   const [hideChannels, setHideChannels] = useState(s.hideChannels);
   const [includeSpecials, setIncludeSpecials] = useState(s.includeSpecials);
@@ -86,7 +91,10 @@ function Preferences() {
       <p className="text-xs text-muted-foreground">Where you are and your VPN are set on Home and in Search → Where to watch.</p>
     </Section>
 
-    <Section title={<><KeyRound className="size-4" />Data sources and keys</>} description="Where StreamScout gets its data. Keys are stored encrypted and never shown again; leave a field empty to keep the saved key.">
+    {!isAdmin ? <Section title={<><KeyRound className="size-4" />Data sources and keys</>}>
+      <p className="text-sm text-muted-foreground">The keys for TMDB, ratings and audio are the same for everyone on this app. An admin looks after them.</p>
+    </Section> :
+    <Section title={<><KeyRound className="size-4" />Data sources and keys</>} description="Where StreamScout gets its data, for everyone on this app. Keys are stored encrypted and never shown again; leave a field empty to keep the saved key.">
       <div className="flex flex-col divide-y overflow-hidden rounded-lg border">
       <ApiRow name="TMDB" required saved={s.hasTmdbKey} what="Streaming data per country (powered by JustWatch), posters and cinema releases. Required."
         how="themoviedb.org → Settings → API: the API Read Access Token or the API key." value={tmdb} onChange={setTmdb} clear={clearTmdb} onClear={setClearTmdb} />
@@ -97,7 +105,7 @@ function Preferences() {
       <ApiRow name="Streaming Availability" saved={s.hasSaKey} what="English audio and subtitles per service and country."
         how="Your RapidAPI key, subscribed to the Streaming Availability API (free plan, limited calls a day)." value={saKey} onChange={setSaKey} clear={clearSa} onClear={setClearSa} />
       </div>
-    </Section>
+    </Section>}
 
     <Section title="Results" contentClassName="flex flex-col gap-3">
       <CheckRow label="Hide add-on channels (Amazon and Apple TV channels)"><Checkbox checked={hideChannels} onCheckedChange={(c) => setHideChannels(c === true)} /></CheckRow>
@@ -150,21 +158,24 @@ function Recommendations() {
 }
 
 interface SessionRow { id: number; current: boolean; device?: string; ip?: string; lastSeenAt: number; createdAt?: number }
-interface SecEvent { id: number; ts: number; event: string; ip?: string }
+interface SecEvent { id: number; ts: number; event: string; ip?: string; username?: string }
 const EVENT_TEXT: Record<string, string> = {
   setup: "Account created", login: "Signed in", login_ok: "Signed in", login_failed: "Wrong password", lockout: "Sign-in paused after wrong passwords", logout: "Signed out",
   password_changed: "Password changed", recovery_used: "Password reset with a recovery code", recovery_failed: "Invalid recovery code", recovery_codes_regenerated: "New recovery codes made",
   reauth: "Password confirmed", reauth_ok: "Password confirmed", reauth_failed: "Password confirmation failed", session_revoked: "Device signed out", sessions_revoked: "Other devices signed out",
   password_change: "Password changed", recovery_code_used: "Password reset with a recovery code", settings_change: "Settings changed",
   startup: "StreamScout started", shutdown: "StreamScout stopped", degraded: "Storage unavailable",
-  settings_changed: "Settings changed", delete_all: "All data deleted", csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused", rate_limited: "Too many requests",
+  signup_requested: "Account requested", user_created: "Person added", user_approved: "Account request approved", user_rejected: "Account request turned down",
+  user_changed: "Person's rights changed", user_deleted: "Person removed", password_reset_by_admin: "Password set by an admin", permission_denied: "Admin-only action refused",
+  owner_reset_started: "Owner reset started", password_reset_by_owner: "Password reset by the Umbrel's owner",
+  settings_changed: "Settings changed", delete_all: "All my data deleted", csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused", rate_limited: "Too many requests",
 };
 
 const device = (ua = "") => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Browser";
 const browser = (ua = "") => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
 
 function SecuritySettings() {
-  const { withReauth, signOut } = useAuth();
+  const { withReauth, signOut, isAdmin } = useAuth();
   const { me, reload } = useData();
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [events, setEvents] = useState<SecEvent[]>([]);
@@ -220,10 +231,11 @@ function SecuritySettings() {
     </div>
 
     <div className="flex flex-col gap-3 border-t pt-5">
-      <div className="text-sm font-medium">Activity</div>
+      <div className="text-sm font-medium">Activity{isAdmin && <span className="font-normal text-muted-foreground"> · everyone's</span>}</div>
       <div className="activity-log max-h-80 overflow-auto rounded-lg border">
         {events.length ? <ul className="divide-y">{events.map((e) => <li key={e.id} className="flex items-center gap-3 px-3 py-2 text-sm">
           <span className="w-40 shrink-0 text-muted-foreground">{fmtDate(e.ts)}</span>
+          {isAdmin && <span className="w-24 shrink-0 truncate" translate="no">{e.username || "—"}</span>}
           <span className={/failed|lockout|refused|limited/.test(e.event) ? "flex-1 text-negative" : "flex-1"}>{EVENT_TEXT[e.event] || e.event.replace(/_/g, " ")}</span>
           <span className="text-muted-foreground">{e.ip || "–"}</span></li>)}</ul>
           : <p className="py-4 text-center text-sm text-muted-foreground">Nothing yet.</p>}
@@ -239,10 +251,10 @@ function YourData() {
   const { withReauth } = useAuth();
   const { reload } = useData();
   return <Section title="Your data" contentClassName="flex flex-col gap-3"
-    description="Your settings, the saved TMDB key and cached images are stored in a SQLite database on your Umbrel, included in Umbrel backups. Deleting removes them; your account and the security log stay.">
+    description="Your services, tastes, watched list and watch list are stored in a SQLite database on your Umbrel, included in Umbrel backups. Deleting removes yours; your account, the app's keys, other people's lists and the security log stay.">
     <div><ConfirmButton variant="outline" size="default" confirmText="Click again to delete" onConfirm={async () => {
-      try { await withReauth(() => api("api/data/delete-all", { method: "POST", body: {} })); await reload(); notify("All data deleted"); }
+      try { await withReauth(() => api("api/data/delete-all", { method: "POST", body: {} })); await reload(); notify("All your data deleted"); }
       catch (err) { if (!(err instanceof ApiError && err.code === "cancelled")) notify((err as Error).message, true); }
-    }}><Trash2 />Delete all data</ConfirmButton></div>
+    }}><Trash2 />Delete all my data</ConfirmButton></div>
   </Section>;
 }

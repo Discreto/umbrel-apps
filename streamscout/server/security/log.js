@@ -9,6 +9,9 @@ const EVENTS = new Set([
   "reauth_ok", "reauth_failed", "sessions_revoked", "session_revoked",
   "settings_change", "delete_all", "csrf_refused", "auth_refused", "rate_limited",
   "startup", "shutdown", "degraded",
+  // several people (2.12)
+  "signup_requested", "user_created", "user_approved", "user_rejected", "user_changed", "user_deleted",
+  "password_reset_by_admin", "permission_denied", "owner_reset_started", "password_reset_by_owner",
 ]);
 
 const SECRET_KEY_RE = /pass(word)?|secret|token|cookie|session|key|code|authorization|hash/i;

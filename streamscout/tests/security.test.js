@@ -56,7 +56,8 @@ test("every private route returns 401 without a session", async () => {
 });
 
 test("the public API list is exactly the expected one", () => {
-  assert.deepEqual([...routes].sort(), ["GET /api/auth/status", "POST /api/auth/login", "POST /api/auth/recover", "POST /api/auth/setup"]);
+  assert.deepEqual([...routes].sort(), ["GET /api/auth/status", "POST /api/auth/login", "POST /api/auth/owner-reset/finish", "POST /api/auth/owner-reset/start",
+    "POST /api/auth/recover", "POST /api/auth/setup", "POST /api/auth/signup"]);
 });
 
 test("state-changing request from another origin, or without Origin/Sec-Fetch-Site, returns 403", async () => {

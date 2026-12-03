@@ -5,6 +5,10 @@
 const path = require("node:path");
 const DatabaseSync = require("node:sqlite").DatabaseSync;
 
+// Preferences that belong to each person (in user_settings since migration 4); the rest of settings is app-wide.
+const PERSONAL_KEYS = ["homeCountry", "myServices", "vpnProvider", "customVpnCountries", "includeSpecials", "hideChannels",
+  "recGenres", "recAvoid", "recMinRating", "recSince", "recOnboarded", "nordCountries"];
+
 // Each migration runs once, inside a transaction. Never edit a released migration; add a new one.
 const MIGRATIONS = [
   {
@@ -93,6 +97,77 @@ const MIGRATIONS = [
       );
     `,
   },
+  {
+    // 2.12: several people. Roles and account requests; each person's watched list, tastes, watch list and
+    // preferences are their own (what was there belongs to the first account); "seen" marks for new seasons.
+    // API keys, the public address and account requests stay app-wide in settings (admins only).
+    version: 4,
+    sql: `
+      ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user'));
+      ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('pending', 'active', 'disabled'));
+      UPDATE users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM users);
+
+      CREATE TABLE user_settings (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (user_id, key)
+      );
+      INSERT INTO user_settings (user_id, key, value)
+        SELECT (SELECT MIN(id) FROM users), key, value FROM settings
+        WHERE encrypted = 0 AND key IN (${PERSONAL_KEYS.map((k) => `'${k}'`).join(", ")}) AND (SELECT MIN(id) FROM users) IS NOT NULL;
+      DELETE FROM settings WHERE key IN (${PERSONAL_KEYS.map((k) => `'${k}'`).join(", ")});
+
+      CREATE TABLE rec_feedback_v4 (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        type TEXT NOT NULL CHECK (type IN ('tv', 'movie')),
+        tmdb_id INTEGER NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('watched', 'dislike', 'like')),
+        name TEXT NOT NULL DEFAULT '',
+        genres TEXT NOT NULL DEFAULT '[]',
+        poster TEXT NOT NULL DEFAULT '',
+        year TEXT NOT NULL DEFAULT '',
+        ts INTEGER NOT NULL,
+        PRIMARY KEY (user_id, type, tmdb_id)
+      );
+      INSERT INTO rec_feedback_v4 SELECT (SELECT MIN(id) FROM users), type, tmdb_id, kind, name, genres, poster, year, ts FROM rec_feedback WHERE (SELECT MIN(id) FROM users) IS NOT NULL;
+      DROP TABLE rec_feedback;
+      ALTER TABLE rec_feedback_v4 RENAME TO rec_feedback;
+
+      CREATE TABLE rec_shown_v4 (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        day TEXT NOT NULL,
+        type TEXT NOT NULL,
+        tmdb_id INTEGER NOT NULL,
+        PRIMARY KEY (user_id, day, type, tmdb_id)
+      );
+      INSERT INTO rec_shown_v4 SELECT (SELECT MIN(id) FROM users), day, type, tmdb_id FROM rec_shown WHERE (SELECT MIN(id) FROM users) IS NOT NULL;
+      DROP TABLE rec_shown;
+      ALTER TABLE rec_shown_v4 RENAME TO rec_shown;
+
+      CREATE TABLE watchlist_v4 (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        type TEXT NOT NULL CHECK (type IN ('tv', 'movie')),
+        tmdb_id INTEGER NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        poster TEXT NOT NULL DEFAULT '',
+        year TEXT NOT NULL DEFAULT '',
+        ts INTEGER NOT NULL,
+        PRIMARY KEY (user_id, type, tmdb_id)
+      );
+      INSERT INTO watchlist_v4 SELECT (SELECT MIN(id) FROM users), type, tmdb_id, name, poster, year, ts FROM watchlist WHERE (SELECT MIN(id) FROM users) IS NOT NULL;
+      DROP TABLE watchlist;
+      ALTER TABLE watchlist_v4 RENAME TO watchlist;
+
+      -- "seen" on New seasons: the episode date you've caught up to; a later one shows the series again
+      CREATE TABLE season_seen (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        tmdb_id INTEGER NOT NULL,
+        through TEXT NOT NULL,
+        PRIMARY KEY (user_id, tmdb_id)
+      );
+    `,
+  },
 ];
 
 function openDatabase(dataDir) {
@@ -127,4 +202,4 @@ function transaction(db, fn) {
   }
 }
 
-module.exports = { openDatabase, transaction, MIGRATIONS };
+module.exports = { openDatabase, transaction, MIGRATIONS, PERSONAL_KEYS };

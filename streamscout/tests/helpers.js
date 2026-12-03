@@ -22,6 +22,7 @@ const TMDB = {
     { media_type: "tv", id: "1; DROP TABLE", name: "bad id" },
   ] },
   "/3/tv/1": { id: 1, name: "Matlock", first_air_date: "2024-09-22", status: "Returning Series", poster_path: "/p.jpg",
+    next_episode_to_air: { air_date: "2099-02-01", season_number: 3, episode_number: 1 },
     seasons: [{ season_number: 0, air_date: "2024-01-01" }, { season_number: 1, air_date: "2024-09-22" }, { season_number: 2, air_date: "2025-10-12" }, { season_number: 3, air_date: "2099-02-01" }] },
   "/3/tv/1/season/1/watch/providers": { results: { NL: { link: "https://www.themoviedb.org/tv/1/watch?locale=NL", flatrate: [prov(8, "Netflix"), prov(72, "Videoland")], buy: [prov(2, "Apple TV")] }, US: { flatrate: [prov(531, "Paramount Plus")] } } },
   "/3/tv/1/season/2/watch/providers": { results: JSON.parse(JSON.stringify({

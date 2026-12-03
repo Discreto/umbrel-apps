@@ -4,6 +4,17 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.12.0", date: "2026-12-03", title: "People, admins and Seen",
+    summary: "Everyone gets their own account and lists; mark new seasons as seen.",
+    items: [
+      "Each person has their own account: their own services, tastes, watched list and watch list, seen only by them.",
+      "New people can ask for an account on the sign-in page. An admin approves or turns down the request in Settings → People.",
+      "Admins and regular users. The first account is the admin. Admins manage people and the keys for TMDB, ratings and audio, which are the same for everyone.",
+      "Lost both your password and your recovery codes? Reset it as the Umbrel's owner, by making a folder in the app's data folder with Umbrel's Files app.",
+      "New seasons & sequels is split into Series and Movies. Mark a series as Seen to hide it until a later episode or season; movies have Watched and Watch list buttons.",
+    ],
+  },
+  {
     version: "2.11.1", date: "2026-12-02", title: "Steadier through connection drops",
     summary: "Short connection drops no longer stop things.",
     items: [

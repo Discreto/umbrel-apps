@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useData } from "@/lib/data";
 import { GENRES, RATINGS, SINCE } from "@/lib/genres";
+import { t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +46,7 @@ export function TastesForm({ submitLabel = "Save", onSaved }: { submitLabel?: st
       <Field label="Minimum rating (TMDB)"><NativeSelect value={minRating} onChange={(e) => setMinRating(Number(e.target.value))}>
         {RATINGS.map(([v, l]) => <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>)}</NativeSelect></Field>
       <Field label="How recent"><NativeSelect value={since} onChange={(e) => setSince(Number(e.target.value))}>
-        {sinceOptions.map(([v, l]) => <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>)}</NativeSelect></Field>
+        {sinceOptions.map(([v, l]) => <NativeSelectOption key={v} value={v}>{l.startsWith("Since ") ? t("Since {x}", { x: String(v) }) : t(l)}</NativeSelectOption>)}</NativeSelect></Field>
     </div>
     <ErrorText msg={error} />
     <div><Button type="submit" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{submitLabel}</Button></div>

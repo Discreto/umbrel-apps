@@ -1,7 +1,11 @@
 "use strict";
 // The app's own login: setup, sessions, lockout, recovery codes, re-authentication [U-06, A07-*, A04-3].
+// Several people (2.12): account requests an admin approves, admin and regular users, managing people, and
+// the owner reset (a folder made in the data folder proves you own the server) [A01, A07-7].
 
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
 const HttpError = require("./http").HttpError;
 const _passwords = require("./passwords");
 const hashPassword = _passwords.hashPassword;
@@ -24,6 +28,24 @@ const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const GENERIC_LOGIN = "Wrong username or password.";
 const GENERIC_WAIT = "Too many attempts. Wait a few minutes and try again, or use a recovery code.";
+const MAX_USERS = 50, MAX_PENDING = 20;
+const OWNER_RESET_MS = 30 * 60_000;
+const OWNER_FOLDER = /^reset-[a-z2-9]{8}$/;
+const STATUS_MESSAGE = {
+  pending: "Your account request is waiting for an admin to approve it. Try again later.",
+  disabled: "This account is turned off. Ask an admin to turn it back on.",
+};
+const USERNAME_RULE = "Username: 3–32 characters, using a–z, 0–9, dot, dash or underscore.";
+
+/** The folder name the server made, checked in the data folder. Never a path from a request [A01-6]. */
+function ownerFolderExists(dataDir, name) {
+  if (!dataDir || !OWNER_FOLDER.test(name)) return false;
+  try { return fs.statSync(path.join(dataDir, name)).isDirectory(); } catch { return false; }
+}
+function removeOwnerFolder(dataDir, name) {
+  if (!dataDir || !OWNER_FOLDER.test(name)) return;
+  try { fs.rmdirSync(path.join(dataDir, name)); } catch { /* not empty: harmless, can be deleted in Files */ }
+}
 
 function parseCookies(header) {
   const out = new Map();
@@ -58,7 +80,8 @@ function validUsername(u) {
   return USERNAME_RE.test(n) ? n : null;
 }
 
-function makeAuth({ db, logger }) {
+function makeAuth({ db, logger, dataDir = null }) {
+  const ownerResets = new Map(); // sha256(ticket) -> { folder, username, expires }
   const ipFailures = makeFailureTracker({ freeTries: ACCOUNT_FREE_TRIES, baseMs: BASE_DELAY, maxMs: MAX_DELAY });
   // Failures for usernames that don't exist, so they behave exactly like real accounts (no enumeration).
   const ghostFailures = makeFailureTracker({ freeTries: ACCOUNT_FREE_TRIES, baseMs: BASE_DELAY, maxMs: MAX_DELAY });
@@ -67,7 +90,15 @@ function makeAuth({ db, logger }) {
     userCount: db.prepare("SELECT COUNT(*) AS n FROM users"),
     userByName: db.prepare("SELECT * FROM users WHERE username = ?"),
     userById: db.prepare("SELECT * FROM users WHERE id = ?"),
-    insertUser: db.prepare("INSERT INTO users (username, password_hash, created_at, password_changed_at) VALUES (?, ?, ?, ?)"),
+    insertUser: db.prepare("INSERT INTO users (username, password_hash, created_at, password_changed_at, role, status) VALUES (?, ?, ?, ?, ?, ?)"),
+    pendingCount: db.prepare("SELECT COUNT(*) AS n FROM users WHERE status = 'pending'"),
+    activeAdmins: db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND status = 'active' AND id != ?"),
+    setRoleStatus: db.prepare("UPDATE users SET role = ?, status = ? WHERE id = ?"),
+    deleteUser: db.prepare("DELETE FROM users WHERE id = ?"),
+    listUsers: db.prepare("SELECT u.id, u.username, u.role, u.status, u.locked, u.delay_until, u.created_at, (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen FROM users u ORDER BY u.id"),
+    codesEver: db.prepare("SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ?"),
+    getSetting: db.prepare("SELECT value FROM settings WHERE key = ?"),
+    putSetting: db.prepare("INSERT INTO settings (key, value, encrypted) VALUES (?, ?, 0) ON CONFLICT(key) DO UPDATE SET value = excluded.value, encrypted = 0"),
     setFailures: db.prepare("UPDATE users SET failed_count = ?, delay_until = ?, locked = ? WHERE id = ?"),
     setPassword: db.prepare("UPDATE users SET password_hash = ?, password_changed_at = ?, failed_count = 0, delay_until = 0, locked = 0 WHERE id = ?"),
     insertSession: db.prepare("INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, reauth_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)"),
@@ -111,6 +142,17 @@ function makeAuth({ db, logger }) {
     return locked && !user.locked;
   }
 
+  const signupOpen = () => (q.getSetting.get("signup_open")?.value ?? "1") !== "0"; // open unless an admin closed it
+  const userPublic = (u) => ({ id: u.id, username: u.username, role: u.role });
+
+  function requireAdmin(req, session) {
+    if (session && session.role === "admin") return;
+    logger.security("permission_denied", ctx(req, session ? session.userId : null, { path: req.pathname }));
+    throw new HttpError(403, "Only an admin can do this.", "forbidden");
+  }
+  const idOf = (raw) => { const n = Number(raw); if (!Number.isInteger(n) || n < 1) throw new HttpError(400, "Invalid person."); return n; };
+  const personOrNotFound = (id) => { const u = q.userById.get(id); if (!u) throw new HttpError(404, "Not found."); return u; };
+
   function waitError(seconds) {
     const e = new HttpError(429, GENERIC_WAIT, "wait");
     e.retryAfter = Math.max(1, seconds);
@@ -122,7 +164,9 @@ function makeAuth({ db, logger }) {
     clearCookie,
 
     status(session) {
-      return { setupDone: q.userCount.get().n > 0, signedIn: Boolean(session) };
+      const setupDone = q.userCount.get().n > 0;
+      const user = session ? q.userById.get(session.userId) : null;
+      return { setupDone, signedIn: Boolean(session), user: user ? userPublic(user) : null, signupOpen: setupDone && signupOpen(), ownerReset: Boolean(dataDir) };
     },
 
     async setup(req, body) {
@@ -136,7 +180,7 @@ function makeAuth({ db, logger }) {
       const { userId, codes, cookie } = transaction(db, () => {
         if (q.userCount.get().n > 0) throw new HttpError(403, "Setup is already done.");
         const now = Date.now();
-        const id = Number(q.insertUser.run(username, hash, now, now).lastInsertRowid);
+        const id = Number(q.insertUser.run(username, hash, now, now, "admin", "active").lastInsertRowid);
         return { userId: id, codes: writeCodes(id), cookie: issueSession(id, req) };
       });
       logger.security("setup", ctx(req, userId));
@@ -171,9 +215,18 @@ function makeAuth({ db, logger }) {
       }
       ipFailures.succeed(req.ip);
       q.setFailures.run(0, 0, 0, user.id);
-      const cookie = issueSession(user.id, req); // always a fresh session at login (rotation)
+      // waiting for approval or turned off: only someone with the right password learns that [A07-4]
+      if (user.status !== "active") {
+        logger.security("login_failed", ctx(req, user.id, { reason: user.status }));
+        throw new HttpError(403, STATUS_MESSAGE[user.status] || STATUS_MESSAGE.disabled, user.status === "pending" ? "pending" : "disabled");
+      }
+      const { cookie, codes } = transaction(db, () => ({
+        cookie: issueSession(user.id, req), // always a fresh session at login (rotation)
+        // the first sign-in of someone an admin added or approved: their own recovery codes
+        codes: q.codesEver.get(user.id).n === 0 ? writeCodes(user.id) : null,
+      }));
       logger.security("login_ok", ctx(req, user.id));
-      return { cookie };
+      return { cookie, recoveryCodes: codes };
     },
 
     // Returns the session for the request's cookie, or null. Expired sessions are deleted.
@@ -187,7 +240,9 @@ function makeAuth({ db, logger }) {
       if (now - s.last_seen_at > TOUCH_MS) q.touchSession.run(now, s.id);
       const user = q.userById.get(s.user_id);
       if (!user) return null;
-      return { id: s.id, userId: s.user_id, username: user.username, reauthAt: s.reauth_at, createdAt: s.created_at };
+      // turned off (or back to waiting) since: every session of theirs ends [A07-3]
+      if (user.status !== "active") { q.deleteUserSessions.run(user.id); return null; }
+      return { id: s.id, userId: s.user_id, username: user.username, role: user.role, reauthAt: s.reauth_at, createdAt: s.created_at };
     },
 
     logout(req, session) {
@@ -285,7 +340,162 @@ function makeAuth({ db, logger }) {
       logger.security("sessions_revoked", ctx(req, session.userId, { count: n }));
       return { signedOut: n };
     },
+
+    // ---- account requests and the owner reset (public, rate limited in app.js)
+
+    /** Ask for an account; it can't sign in until an admin approves it. Same answer whether or not the name
+     *  is taken, so the form can't be used to find out who has an account [A07-4]. */
+    async signup(req, body) {
+      const username = validUsername(body.username);
+      if (!username) throw new HttpError(400, USERNAME_RULE);
+      if (q.userCount.get().n === 0) throw new HttpError(409, "This app isn't set up yet. Create the first account instead.");
+      if (!signupOpen()) throw new HttpError(403, "This app isn't taking account requests. Ask an admin to make you an account.", "signup_closed");
+      const problem = checkPolicy(body.password, username);
+      if (problem) throw new HttpError(400, problem);
+      if (q.pendingCount.get().n >= MAX_PENDING || q.userCount.get().n >= MAX_USERS) throw new HttpError(429, "There are too many account requests waiting. Try again later.");
+      const hash = await hashPassword(body.password);
+      const now = Date.now();
+      const id = transaction(db, () => (q.userByName.get(username) ? null : Number(q.insertUser.run(username, hash, now, now, "user", "pending").lastInsertRowid)));
+      logger.security("signup_requested", ctx(req, id, { duplicate: id === null }));
+      return { ok: true };
+    },
+
+    /** Owner reset, step 1: the server makes a folder name; whoever can create that folder in the app's data
+     *  folder (Umbrel's Files app) controls the server [A07-7]. */
+    ownerResetStart(req, body) {
+      if (!dataDir) throw new HttpError(404, "Not found.");
+      const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
+      if (!username || username.length > 64) throw new HttpError(400, "Enter the username of the account to reset.");
+      const t = Date.now();
+      for (const [k, v] of ownerResets) if (v.expires < t) ownerResets.delete(k);
+      while (ownerResets.size >= 10) ownerResets.delete(ownerResets.keys().next().value);
+      const letters = "abcdefghjkmnpqrstuvwxyz23456789"; // no look-alikes (0/o, 1/l/i)
+      let folder = "reset-";
+      for (let i = 0; i < 8; i++) folder += letters[crypto.randomInt(letters.length)];
+      const ticket = randomToken(32);
+      ownerResets.set(sha256(ticket), { folder, username, expires: t + OWNER_RESET_MS });
+      logger.security("owner_reset_started", ctx(req));
+      return { folder, ticket, expiresInMinutes: OWNER_RESET_MS / 60_000 };
+    },
+
+    /** Owner reset, step 2: the folder exists → new password, unlocked and turned on, every device signed out,
+     *  new recovery codes. Whether the username exists is only told once the folder proves server ownership. */
+    async ownerResetFinish(req, body) {
+      const ticket = typeof body.ticket === "string" && body.ticket.length <= 100 ? body.ticket : "";
+      const key = ticket ? sha256(ticket) : "";
+      const pending = key ? ownerResets.get(key) : undefined;
+      if (!dataDir || !pending || pending.expires < Date.now()) {
+        logger.security("recovery_failed", ctx(req, null, { reason: "owner_reset" }));
+        throw new HttpError(401, "This reset has expired or isn't valid. Start again.", "reset_expired");
+      }
+      if (!ownerFolderExists(dataDir, pending.folder)) throw new HttpError(409, `The folder "${pending.folder}" isn't in the app's data folder yet. Create it, then try again.`);
+      const user = q.userByName.get(pending.username);
+      if (!user) {
+        ownerResets.delete(key);
+        removeOwnerFolder(dataDir, pending.folder);
+        throw new HttpError(404, `There's no account called "${pending.username}". Start again with the right username.`);
+      }
+      const problem = checkPolicy(body.newPassword, user.username);
+      if (problem) throw new HttpError(400, problem);
+      ownerResets.delete(key);
+      const hash = await hashPassword(body.newPassword);
+      const { cookie, codes } = transaction(db, () => {
+        q.setPassword.run(hash, Date.now(), user.id);
+        q.setRoleStatus.run(user.role, "active", user.id);
+        q.deleteUserSessions.run(user.id);
+        return { codes: writeCodes(user.id), cookie: issueSession(user.id, req) };
+      });
+      removeOwnerFolder(dataDir, pending.folder);
+      logger.security("password_reset_by_owner", ctx(req, user.id));
+      return { cookie, username: user.username, recoveryCodes: codes };
+    },
+
+    // ---- people (admins only; app.js routes /api/admin/*)
+
+    requireAdmin,
+
+    listUsers(req, session) {
+      requireAdmin(req, session);
+      const now = Date.now();
+      const users = q.listUsers.all().map((u) => ({ id: u.id, username: u.username, role: u.role, status: u.status, locked: Boolean(u.locked) || u.delay_until > now,
+        createdAt: u.created_at, lastSeenAt: u.last_seen ?? null }));
+      return { users, signupOpen: signupOpen(), me: session.userId };
+    },
+
+    async addUser(req, session, body) {
+      requireAdmin(req, session);
+      this.requireRecentReauth(session);
+      const username = validUsername(body.username);
+      if (!username) throw new HttpError(400, USERNAME_RULE);
+      const role = body.role === undefined || body.role === "user" ? "user" : body.role === "admin" ? "admin" : null;
+      if (!role) throw new HttpError(400, "Role: admin or user.");
+      const problem = checkPolicy(body.password, username);
+      if (problem) throw new HttpError(400, problem);
+      if (q.userCount.get().n >= MAX_USERS) throw new HttpError(409, `This app holds up to ${MAX_USERS} people.`);
+      if (q.userByName.get(username)) throw new HttpError(409, "That username is taken.");
+      const hash = await hashPassword(body.password);
+      const now = Date.now();
+      const id = Number(q.insertUser.run(username, hash, now, now, role, "active").lastInsertRowid);
+      logger.security("user_created", ctx(req, session.userId, { personId: id, role }));
+      return { user: { id, username, role, status: "active" } };
+    },
+
+    changeUser(req, session, rawId, body) {
+      requireAdmin(req, session);
+      const user = personOrNotFound(idOf(rawId));
+      const keys = Object.keys(body || {});
+      const role = body.role === undefined ? undefined : body.role === "admin" || body.role === "user" ? body.role : null;
+      const status = body.status === undefined ? undefined : body.status === "active" || body.status === "disabled" ? body.status : null;
+      if (role === null || status === null || keys.some((k) => k !== "role" && k !== "status")) throw new HttpError(400, "Send role (admin or user) and/or status (active or disabled).");
+      if (role === undefined && status === undefined) throw new HttpError(400, "Nothing to change.");
+      if (user.id === session.userId) throw new HttpError(409, "You can't change your own role or turn off your own account.");
+      const approving = user.status === "pending" && status === "active" && (role === undefined || role === user.role);
+      // approving a request is routine; anything else that changes someone's access needs your password again
+      if (!approving) this.requireRecentReauth(session);
+      const next = { role: role ?? user.role, status: status ?? user.status };
+      const losesAdmin = user.role === "admin" && user.status === "active" && (next.role !== "admin" || next.status !== "active");
+      if (losesAdmin && q.activeAdmins.get(user.id).n === 0) throw new HttpError(409, "There must always be at least one admin.");
+      transaction(db, () => {
+        q.setRoleStatus.run(next.role, next.status, user.id);
+        if (next.role !== user.role || next.status !== "active") q.deleteUserSessions.run(user.id); // new rights take effect at once
+      });
+      if (approving) logger.security("user_approved", ctx(req, session.userId, { personId: user.id }));
+      else logger.security("user_changed", ctx(req, session.userId, { personId: user.id, role: next.role, status: next.status }));
+      return { ok: true };
+    },
+
+    async setUserPassword(req, session, rawId, body) {
+      requireAdmin(req, session);
+      this.requireRecentReauth(session);
+      const user = personOrNotFound(idOf(rawId));
+      const problem = checkPolicy(body.newPassword, user.username);
+      if (problem) throw new HttpError(400, problem);
+      const hash = await hashPassword(body.newPassword);
+      transaction(db, () => { q.setPassword.run(hash, Date.now(), user.id); q.deleteUserSessions.run(user.id); });
+      logger.security("password_reset_by_admin", ctx(req, session.userId, { personId: user.id }));
+      return { ok: true };
+    },
+
+    deleteUser(req, session, rawId) {
+      requireAdmin(req, session);
+      const user = personOrNotFound(idOf(rawId));
+      if (user.id === session.userId) throw new HttpError(409, "You can't remove yourself.");
+      // turning down a request is routine; removing someone (and their lists) needs your password again
+      if (user.status !== "pending") this.requireRecentReauth(session);
+      if (user.role === "admin" && user.status === "active" && q.activeAdmins.get(user.id).n === 0) throw new HttpError(409, "There must always be at least one admin.");
+      q.deleteUser.run(user.id); // sessions, recovery codes, preferences and lists go with it (ON DELETE CASCADE)
+      logger.security(user.status === "pending" ? "user_rejected" : "user_deleted", ctx(req, session.userId, { personId: user.id }));
+      return { ok: true };
+    },
+
+    setSignupOpen(req, session, body) {
+      requireAdmin(req, session);
+      if (typeof body.open !== "boolean" || Object.keys(body).some((k) => k !== "open")) throw new HttpError(400, "Send open: true or false.");
+      q.putSetting.run("signup_open", body.open ? "1" : "0");
+      logger.security("settings_change", ctx(req, session.userId, { settingKeys: ["signup_open"], open: body.open }));
+      return { signupOpen: body.open };
+    },
   };
 }
 
-module.exports = { makeAuth, newRecoveryCode, normalizeCode, parseCookies, COOKIE, IDLE_MS, ABSOLUTE_MS, REAUTH_MS };
+module.exports = { makeAuth, MAX_USERS, MAX_PENDING, OWNER_FOLDER, newRecoveryCode, normalizeCode, parseCookies, COOKIE, IDLE_MS, ABSOLUTE_MS, REAUTH_MS };

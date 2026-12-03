@@ -12,6 +12,7 @@ const stripControl = require("./text").stripControl;
 const SCHEMA = require("./settings").SCHEMA;
 const vpnCatalog = require("./vpns").catalog;
 const { cleanPublicAddress, makePublicAddress } = require("./security/public-address");
+const { runAs } = require("./people");
 
 const { HttpError } = H;
 const BODY_LIMIT = 1024 * 1024; // 1 MB: the app has no uploads
@@ -40,7 +41,8 @@ function loadStatic(dir) {
   return map;
 }
 // Unauthenticated API paths. Keep this list short; it is tested.
-const PUBLIC_API = new Set(["GET /api/auth/status", "POST /api/auth/setup", "POST /api/auth/login", "POST /api/auth/recover"]);
+const PUBLIC_API = new Set(["GET /api/auth/status", "POST /api/auth/setup", "POST /api/auth/login", "POST /api/auth/recover",
+  "POST /api/auth/signup", "POST /api/auth/owner-reset/start", "POST /api/auth/owner-reset/finish"]);
 
 const TYPE_RE = /^(tv|movie)$/;
 const ID_RE = /^\d{1,10}$/;
@@ -56,10 +58,12 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
     img: makeRateLimiter({ windowMs: 60_000, max: 600 }),
     extras: makeRateLimiter({ windowMs: 60_000, max: 120 }),
     settings: makeRateLimiter({ windowMs: 60_000, max: 30 }),
+    signup: makeRateLimiter({ windowMs: 15 * 60_000, max: 5 }),
+    ownerReset: makeRateLimiter({ windowMs: 15 * 60_000, max: 12 }),
   };
   // per-day "new picks" counters per service (memory only: a restart brings back the day's first picks)
   const salts = { day: "", by: {} };
-  const saltsFor = (day) => { if (salts.day !== day) { salts.day = day; salts.by = {}; } return salts.by; };
+  const saltsFor = (day, userId) => { if (salts.day !== day) { salts.day = day; salts.by = {}; } return (salts.by[userId] ||= {}); }; // per person
   const limit = (name, key, req) => {
     const wait = limits[name].check(key);
     if (wait) {
@@ -79,7 +83,24 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
       const r = await auth.setup(req, req.body);
       json(res, 201, { ok: true, recoveryCodes: r.recoveryCodes }, r.cookie);
     }],
-    ["POST", "/api/auth/login", async (req, res) => { const r = await auth.login(req, req.body); json(res, 200, { ok: true }, r.cookie); }],
+    ["POST", "/api/auth/login", async (req, res) => {
+      const r = await auth.login(req, req.body);
+      json(res, 200, r.recoveryCodes ? { ok: true, recoveryCodes: r.recoveryCodes } : { ok: true }, r.cookie);
+    }],
+    ["POST", "/api/auth/signup", async (req, res) => { limit("signup", req.ip, req); json(res, 202, await auth.signup(req, req.body)); }],
+    ["POST", "/api/auth/owner-reset/start", (req, res) => { limit("ownerReset", req.ip, req); json(res, 200, auth.ownerResetStart(req, req.body)); }],
+    ["POST", "/api/auth/owner-reset/finish", async (req, res) => {
+      limit("ownerReset", req.ip, req);
+      const r = await auth.ownerResetFinish(req, req.body);
+      json(res, 200, { ok: true, username: r.username, recoveryCodes: r.recoveryCodes }, r.cookie);
+    }],
+    // ---- people: admins only (auth.js checks the role on every call)
+    ["GET", "/api/admin/users", (req, res) => json(res, 200, auth.listUsers(req, req.session))],
+    ["POST", "/api/admin/users", async (req, res) => json(res, 201, await auth.addUser(req, req.session, req.body))],
+    ["PATCH", /^\/api\/admin\/users\/(\d{1,12})$/, (req, res, m) => { json(res, 200, auth.changeUser(req, req.session, m[1], req.body)); settings.forget(Number(m[1])); }],
+    ["POST", /^\/api\/admin\/users\/(\d{1,12})\/password$/, async (req, res, m) => json(res, 200, await auth.setUserPassword(req, req.session, m[1], req.body))],
+    ["DELETE", /^\/api\/admin\/users\/(\d{1,12})$/, (req, res, m) => { json(res, 200, auth.deleteUser(req, req.session, m[1])); settings.forget(Number(m[1])); }],
+    ["PUT", "/api/admin/signup", (req, res) => json(res, 200, auth.setSignupOpen(req, req.session, req.body))],
     ["POST", "/api/auth/recover", async (req, res) => {
       const r = await auth.recover(req, req.body);
       json(res, 200, { ok: true, codesLeft: r.codesLeft }, r.cookie);
@@ -88,7 +109,7 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
     ["POST", "/api/auth/reauth", async (req, res) => json(res, 200, await auth.reauth(req, req.session, req.body))],
     ["POST", "/api/auth/password", async (req, res) => { const r = await auth.changePassword(req, req.session, req.body); json(res, 200, { ok: true }, r.cookie); }],
     ["POST", "/api/auth/recovery-codes", (req, res) => json(res, 200, auth.regenerateCodes(req, req.session))],
-    ["GET", "/api/me", (req, res) => json(res, 200, { username: req.session.username, codesLeft: auth.codesLeft(req.session) })],
+    ["GET", "/api/me", (req, res) => json(res, 200, { username: req.session.username, role: req.session.role, codesLeft: auth.codesLeft(req.session) })],
     ["GET", "/api/sessions", (req, res) => json(res, 200, { sessions: auth.listSessions(req.session) })],
     ["POST", "/api/sessions/revoke-others", (req, res) => json(res, 200, auth.revokeOthers(req, req.session))],
     ["DELETE", /^\/api\/sessions\/(\d{1,12})$/, (req, res, m) => {
@@ -99,13 +120,18 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
     ["GET", "/api/security/events", (req, res) => {
       const limitN = intParam(req.query.get("limit"), 50, 1, 100);
       const page = intParam(req.query.get("page"), 0, 0, 10000);
-      const rows = state.db.prepare("SELECT id, ts, event, ip, request_id, detail FROM security_events ORDER BY id DESC LIMIT ? OFFSET ?").all(limitN + 1, page * limitN);
-      json(res, 200, { events: rows.slice(0, limitN).map((r) => ({ id: r.id, ts: r.ts, event: r.event, ip: r.ip, requestId: r.request_id, detail: safeParse(r.detail) })), page, hasMore: rows.length > limitN });
+      // admins see everyone's activity (with who), others only their own
+      const admin = req.session.role === "admin";
+      const rows = admin
+        ? state.db.prepare("SELECT e.id, e.ts, e.event, e.ip, e.request_id, e.detail, e.user_id, u.username FROM security_events e LEFT JOIN users u ON u.id = e.user_id ORDER BY e.id DESC LIMIT ? OFFSET ?").all(limitN + 1, page * limitN)
+        : state.db.prepare("SELECT id, ts, event, ip, request_id, detail, user_id, '' AS username FROM security_events WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?").all(req.session.userId, limitN + 1, page * limitN);
+      json(res, 200, { events: rows.slice(0, limitN).map((r) => ({ id: r.id, ts: r.ts, event: r.event, ip: r.ip, requestId: r.request_id, detail: safeParse(r.detail), userId: r.user_id, username: r.username || "" })), page, hasMore: rows.length > limitN });
     }],
     ["GET", "/api/settings", (req, res) => json(res, 200, settings.publicView())],
     // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
     ["GET", "/api/settings/public-address", (req, res) => json(res, 200, publicAddress().read())],
     ["PUT", "/api/settings/public-address", (req, res) => {
+      auth.requireAdmin(req, req.session);
       auth.requireRecentReauth(req.session);
       const b = req.body;
       if (!b || typeof b.url !== "string" || typeof b.redirect !== "boolean" || Object.keys(b).some((k) => k !== "url" && k !== "redirect")) throw new HttpError(400, "Send url (text) and redirect (true or false).");
@@ -117,6 +143,8 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
     }],
     ["POST", "/api/settings", async (req, res) => {
       limit("settings", req.session.id, req);
+      // the API keys are app-wide: only admins (checked before any key is tried against its service)
+      if (["tmdbKey", "omdbKey", "mdblistKey", "saKey", "clear"].some((k) => req.body && req.body[k] !== undefined && req.body[k] !== "")) auth.requireAdmin(req, req.session);
       // New keys are tried against their service first, so a wrong key is caught right away.
       if (typeof req.body.tmdbKey === "string" && req.body.tmdbKey.trim()) {
         const key = SCHEMA.tmdbKey(req.body.tmdbKey);
@@ -142,7 +170,9 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
     }],
     ["POST", "/api/data/delete-all", (req, res) => {
       auth.requireRecentReauth(req.session);
-      settings.deleteAll(); images.clear(); recs.clearAll(); state.clearCaches();
+      // your own preferences and lists; the app-wide keys and other people's lists stay
+      settings.deleteMine(req.session.userId); recs.clearAll();
+      if (req.session.role === "admin") { images.clear(); state.clearCaches(); }
       logger.security("delete_all", { ip: req.ip, requestId: req.id, userId: req.session.userId });
       json(res, 200, { ok: true });
     }],
@@ -166,7 +196,7 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
     ["GET", "/api/home", async (req, res) => {
       limit("title", req.session.id, req);
       const day = new Date().toISOString().slice(0, 10);
-      const r = await core.recommendations({ day, feedback: recs.feedback(), recent: recs.recent(day), salts: saltsFor(day) });
+      const r = await core.recommendations({ day, feedback: recs.feedback(), recent: recs.recent(day), salts: saltsFor(day, req.session.userId) });
       recs.markShown(day, r.services.flatMap((x) => [x.movie, x.tv]).filter(Boolean));
       json(res, 200, r);
     }],
@@ -175,7 +205,7 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
       limit("title", req.session.id, req);
       const service = stripControl(String((req.body && req.body.service) || "")).slice(0, 80);
       if (!service || !settings.get().myServices.includes(service)) throw new HttpError(400, "Pick one of your services.");
-      const day = new Date().toISOString().slice(0, 10), salts = saltsFor(day);
+      const day = new Date().toISOString().slice(0, 10), salts = saltsFor(day, req.session.userId);
       const before = await core.recommendations({ day, feedback: recs.feedback(), recent: recs.recent(day), salts, only: service });
       const avoid = new Set(before.services.flatMap((x) => [x.movie, x.tv]).filter(Boolean).map((x) => `${x.type}:${x.id}`));
       salts[service] = (salts[service] || 0) + 1;
@@ -185,8 +215,12 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
     }],
     ["GET", "/api/returning", async (req, res) => {
       limit("title", req.session.id, req);
-      json(res, 200, { items: await core.returning({ feedback: recs.feedback() }) });
+      // series you marked as seen stay away until a later episode or season comes
+      const seen = recs.seasonsSeen();
+      const items = (await core.returning({ feedback: recs.feedback() })).filter((x) => x.type !== "tv" || !seen.has(x.id) || x.date > seen.get(x.id));
+      json(res, 200, { items });
     }],
+    ["POST", "/api/returning/seen", (req, res) => { recs.markSeasonSeen(req.body); json(res, 200, { ok: true }); }],
     ["GET", "/api/library", (req, res) => json(res, 200, { watched: recs.feedback().filter((f) => f.kind === "watched"), watchlist: recs.watchlist() })],
     ["POST", "/api/watchlist", (req, res) => { recs.addToWatchlist(req.body); json(res, 200, { ok: true }); }],
     ["DELETE", /^\/api\/watchlist\/(tv|movie)\/(\d{1,10})$/, (req, res, m) => { recs.removeFromWatchlist(m[1], Number(m[2])); json(res, 200, { ok: true }); }],
@@ -265,7 +299,9 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
       const r = match(req.method, req.pathname);
       if (!r) throw new HttpError(404, "Not found.");
       if (r.methodNotAllowed) throw new HttpError(405, "Method not allowed.");
-      await r.handler(req, res, r.params);
+      // personal data (preferences, lists) is read for the signed-in person only [A01-2]
+      if (req.session) await runAs(req.session.userId, () => r.handler(req, res, r.params));
+      else await r.handler(req, res, r.params);
     } catch (err) {
       // 7. errorHandler
       if (err && err.code === "reauth") err.expose = true;

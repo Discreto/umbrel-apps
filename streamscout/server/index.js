@@ -53,7 +53,7 @@ async function start(env = process.env, { silent = false } = {}) {
     const upstream = makeUpstream({ safeFetch, logger });
     const core = makeCore({ fetchJson: upstream.fetchJson, getSettings: settings.get, bases });
     const images = makeImages({ dataDir: config.dataDir, safeFetch, logger });
-    const auth = makeAuth({ db, logger });
+    const auth = makeAuth({ db, logger, dataDir: config.dataDir });
     const recs = makeRecs({ db });
     Object.assign(services, { db, settings, core, images, auth, recs });
     state.db = db;

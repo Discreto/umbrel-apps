@@ -1,27 +1,33 @@
 "use strict";
-// Recommendation feedback and history, stored in SQLite. Validation happens here [A05-4].
+// Recommendation feedback and history, stored in SQLite. Validation happens here [A05-4]. Everything here is
+// the signed-in person's own: every query is scoped to them (people.js) [A01-2].
 
 const HttpError = require("./security/http").HttpError;
 const stripControl = require("./text").stripControl;
+const { requireUser } = require("./people");
 
 const KINDS = new Set(["watched", "dislike", "like"]);
 const TYPES = new Set(["tv", "movie"]);
 
 function makeRecs({ db }) {
   const q = {
-    list: db.prepare("SELECT type, tmdb_id, kind, name, genres, poster, year, ts FROM rec_feedback ORDER BY ts DESC LIMIT 2000"),
-    upsert: db.prepare("INSERT INTO rec_feedback (type, tmdb_id, kind, name, genres, poster, year, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(type, tmdb_id) DO UPDATE SET kind = excluded.kind, name = excluded.name, genres = excluded.genres, poster = CASE WHEN excluded.poster <> '' THEN excluded.poster ELSE rec_feedback.poster END, year = CASE WHEN excluded.year <> '' THEN excluded.year ELSE rec_feedback.year END, ts = excluded.ts"),
-    wlList: db.prepare("SELECT type, tmdb_id, name, poster, year, ts FROM watchlist ORDER BY ts DESC LIMIT 500"),
-    wlAdd: db.prepare("INSERT INTO watchlist (type, tmdb_id, name, poster, year, ts) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(type, tmdb_id) DO UPDATE SET name = excluded.name, poster = excluded.poster, year = excluded.year"),
-    wlDel: db.prepare("DELETE FROM watchlist WHERE type = ? AND tmdb_id = ?"),
-    wlCount: db.prepare("SELECT COUNT(*) AS n FROM watchlist"),
-    wlClear: db.prepare("DELETE FROM watchlist"),
-    del: db.prepare("DELETE FROM rec_feedback WHERE type = ? AND tmdb_id = ?"),
-    shown: db.prepare("INSERT OR IGNORE INTO rec_shown (day, type, tmdb_id) VALUES (?, ?, ?)"),
-    recent: db.prepare("SELECT type, tmdb_id FROM rec_shown WHERE day < ? AND day >= ?"),
-    prune: db.prepare("DELETE FROM rec_shown WHERE day < ?"),
-    clearAll: db.prepare("DELETE FROM rec_feedback"),
-    clearShown: db.prepare("DELETE FROM rec_shown"),
+    list: db.prepare("SELECT type, tmdb_id, kind, name, genres, poster, year, ts FROM rec_feedback WHERE user_id = ? ORDER BY ts DESC LIMIT 2000"),
+    upsert: db.prepare("INSERT INTO rec_feedback (user_id, type, tmdb_id, kind, name, genres, poster, year, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, type, tmdb_id) DO UPDATE SET kind = excluded.kind, name = excluded.name, genres = excluded.genres, poster = CASE WHEN excluded.poster <> '' THEN excluded.poster ELSE rec_feedback.poster END, year = CASE WHEN excluded.year <> '' THEN excluded.year ELSE rec_feedback.year END, ts = excluded.ts"),
+    wlList: db.prepare("SELECT type, tmdb_id, name, poster, year, ts FROM watchlist WHERE user_id = ? ORDER BY ts DESC LIMIT 500"),
+    wlAdd: db.prepare("INSERT INTO watchlist (user_id, type, tmdb_id, name, poster, year, ts) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, type, tmdb_id) DO UPDATE SET name = excluded.name, poster = excluded.poster, year = excluded.year"),
+    wlDel: db.prepare("DELETE FROM watchlist WHERE user_id = ? AND type = ? AND tmdb_id = ?"),
+    wlCount: db.prepare("SELECT COUNT(*) AS n FROM watchlist WHERE user_id = ?"),
+    wlClear: db.prepare("DELETE FROM watchlist WHERE user_id = ?"),
+    del: db.prepare("DELETE FROM rec_feedback WHERE user_id = ? AND type = ? AND tmdb_id = ?"),
+    shown: db.prepare("INSERT OR IGNORE INTO rec_shown (user_id, day, type, tmdb_id) VALUES (?, ?, ?, ?)"),
+    recent: db.prepare("SELECT type, tmdb_id FROM rec_shown WHERE user_id = ? AND day < ? AND day >= ?"),
+    prune: db.prepare("DELETE FROM rec_shown WHERE user_id = ? AND day < ?"),
+    clearAll: db.prepare("DELETE FROM rec_feedback WHERE user_id = ?"),
+    clearShown: db.prepare("DELETE FROM rec_shown WHERE user_id = ?"),
+    seenList: db.prepare("SELECT tmdb_id, through FROM season_seen WHERE user_id = ?"),
+    seenSet: db.prepare("INSERT INTO season_seen (user_id, tmdb_id, through) VALUES (?, ?, ?) ON CONFLICT(user_id, tmdb_id) DO UPDATE SET through = excluded.through"),
+    seenCount: db.prepare("SELECT COUNT(*) AS n FROM season_seen WHERE user_id = ?"),
+    seenClear: db.prepare("DELETE FROM season_seen WHERE user_id = ?"),
   };
   // a poster is only ever a TMDB image URL (shown through the app's image proxy) [A05-3]
   const TMDB_IMG = /^https:\/\/image\.tmdb\.org\/t\/p\/w\d{2,3}\/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$/;
@@ -43,7 +49,7 @@ function makeRecs({ db }) {
 
   return {
     feedback() {
-      return q.list.all().map((r) => ({ type: r.type, id: String(r.tmdb_id), kind: r.kind, name: r.name, genres: parseGenres(r.genres), poster: r.poster || null, year: r.year, ts: r.ts }));
+      return q.list.all(requireUser()).map((r) => ({ type: r.type, id: String(r.tmdb_id), kind: r.kind, name: r.name, genres: parseGenres(r.genres), poster: r.poster || null, year: r.year, ts: r.ts }));
     },
     setFeedback(body) {
       const type = body && body.type, kind = body && body.kind, id = Number(body && body.id);
@@ -52,33 +58,48 @@ function makeRecs({ db }) {
       if (!Number.isInteger(id) || id <= 0 || id > 1e10) throw new HttpError(400, "Invalid title id.");
       const { name, poster, year } = title(body);
       const genres = Array.isArray(body.genres) ? body.genres.filter((g) => Number.isInteger(g) && g > 0 && g < 100000).slice(0, 10) : [];
-      q.upsert.run(type, id, kind, name, JSON.stringify(genres), poster, year, Date.now());
-      if (kind === "watched") q.wlDel.run(type, id); // seen it: off the watch list
+      const me = requireUser();
+      q.upsert.run(me, type, id, kind, name, JSON.stringify(genres), poster, year, Date.now());
+      if (kind === "watched") q.wlDel.run(me, type, id); // seen it: off the watch list
     },
     clearFeedback(type, id) {
       if (!TYPES.has(type) || !Number.isInteger(id) || id <= 0) throw new HttpError(400, "Invalid title.");
-      q.del.run(type, id);
+      q.del.run(requireUser(), type, id);
     },
     /** Titles shown in the 14 days before `day`, as "type:id". */
     recent(day) {
-      return new Set(q.recent.all(day, dayMinus(day, 14)).map((r) => `${r.type}:${r.tmdb_id}`));
+      return new Set(q.recent.all(requireUser(), day, dayMinus(day, 14)).map((r) => `${r.type}:${r.tmdb_id}`));
     },
     markShown(day, items) {
-      for (const it of items) q.shown.run(day, it.type, Number(it.id));
-      q.prune.run(dayMinus(day, 60));
+      const me = requireUser();
+      for (const it of items) q.shown.run(me, day, it.type, Number(it.id));
+      q.prune.run(me, dayMinus(day, 60));
     },
-    clearAll() { q.clearAll.run(); q.clearShown.run(); q.wlClear.run(); },
+    clearAll() { const me = requireUser(); q.clearAll.run(me); q.clearShown.run(me); q.wlClear.run(me); q.seenClear.run(me); },
     watchlist() {
-      return q.wlList.all().map((r) => ({ type: r.type, id: String(r.tmdb_id), name: r.name, poster: r.poster || null, year: r.year, ts: r.ts }));
+      return q.wlList.all(requireUser()).map((r) => ({ type: r.type, id: String(r.tmdb_id), name: r.name, poster: r.poster || null, year: r.year, ts: r.ts }));
     },
     addToWatchlist(body) {
       const t = title(body);
-      if (q.wlCount.get().n >= 500) throw new HttpError(409, "Your watch list is full (500 titles).");
-      q.wlAdd.run(t.type, t.id, t.name, t.poster, t.year, Date.now());
+      const me = requireUser();
+      if (q.wlCount.get(me).n >= 500) throw new HttpError(409, "Your watch list is full (500 titles).");
+      q.wlAdd.run(me, t.type, t.id, t.name, t.poster, t.year, Date.now());
     },
     removeFromWatchlist(type, id) {
       if (!TYPES.has(type) || !Number.isInteger(id) || id <= 0) throw new HttpError(400, "Invalid title.");
-      q.wlDel.run(type, id);
+      q.wlDel.run(requireUser(), type, id);
+    },
+    /** New seasons you've marked as seen: series id -> the episode date you've caught up to. */
+    seasonsSeen() {
+      return new Map(q.seenList.all(requireUser()).map((r) => [String(r.tmdb_id), r.through]));
+    },
+    markSeasonSeen(body) {
+      const id = Number(body && body.id), through = body && body.date;
+      if (!Number.isInteger(id) || id <= 0 || id > 1e10) throw new HttpError(400, "Invalid title id.");
+      if (typeof through !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(through)) throw new HttpError(400, "date must be YYYY-MM-DD.");
+      const me = requireUser();
+      if (q.seenCount.get(me).n >= 2000) throw new HttpError(409, "Too many series marked as seen.");
+      q.seenSet.run(me, id, through);
     },
   };
 }

@@ -15,6 +15,7 @@ import { Country, Providers, RatingBadges, TitleActions, TmdbCredit, type Provid
 import { SearchSelect } from "@/components/kit/multi-select";
 import { api, safeSrc, TEST_PAGE } from "@/lib/api";
 import { countryName, countryOptions, dateLabel } from "@/lib/countries";
+import { useAuth } from "@/lib/auth";
 import { useData } from "@/lib/data";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -215,6 +216,13 @@ export function Connect() {
   const [key, setKey] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // the key is the same for everyone: only an admin can add it
+  if (!useAuth().isAdmin) return <>
+    <PageHeader title="Connect TMDB" description="StreamScout gets its streaming data from TMDB (powered by JustWatch)." />
+    <Section title={<><KeyRound className="size-4" />Waiting for the TMDB key</>} className="max-w-2xl">
+      <p className="text-sm text-muted-foreground">An admin of this app needs to add the TMDB key in Settings first. Once they have, StreamScout works for everyone.</p>
+    </Section>
+  </>;
   return <>
     <PageHeader title="Connect TMDB" description="StreamScout gets its streaming data from TMDB (powered by JustWatch)." />
     <Section title={<><KeyRound className="size-4" />Your TMDB key</>} className="max-w-2xl"

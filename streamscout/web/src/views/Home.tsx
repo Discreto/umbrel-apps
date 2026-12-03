@@ -12,7 +12,7 @@ import { TastesForm } from "@/components/tastes";
 import { api, safeSrc, TEST_PAGE } from "@/lib/api";
 import { countryName, countryOptions, dateLabel } from "@/lib/countries";
 import { useData } from "@/lib/data";
-import { dateText } from "@/lib/i18n";
+import { dateText, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { Connect, openInSearch } from "./Search";
@@ -66,7 +66,7 @@ function Picks() {
   const today = dateText(new Date().toISOString().slice(0, 10), false);
 
   return <>
-    <PageHeader title="For you today" description={<>{today}. A movie and a series on each of your subscriptions, streaming in <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle"><Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} />{countryName(settings.homeCountry)}</span>.</>}
+    <PageHeader title="For you today" description={<>{today}. {t("A movie and a series on each of your subscriptions, streaming in")} <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle"><Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} />{countryName(settings.homeCountry)}</span>.</>}
       action={<div className="flex flex-wrap items-center gap-2"><WhereYouAre /><Button variant="outline" onClick={() => go("settings")}><Sparkles />Your tastes</Button></div>} />
     <div className="flex flex-col gap-4">
       {TEST_PAGE && <Notice>Recommendations need a real TMDB key; demo data has none.</Notice>}
@@ -174,18 +174,42 @@ function WatchList({ tick, onChanged }: { tick: number; onChanged: () => void })
   </Section>;
 }
 
-/** New seasons of series you watched, and sequels of movies you watched. */
+/** New seasons of series you watched, and sequels of movies you watched, in two rows. A season you've seen
+ *  can be marked so (it comes back when a later episode or season does); a sequel can be marked as watched. */
 function NewSeasons({ tick }: { tick: number }) {
   const { go } = useNav();
+  const lists = useLists();
   const [items, setItems] = useState<Returning[] | null>(null);
-  useEffect(() => { api<{ items: Returning[] }>("api/returning").then((r) => setItems(r.items), () => setItems([])); }, [tick]);
-  if (!items || !items.length) return null;
-  const sub = (x: Returning) => x.type === "tv"
-    ? <>{x.season ? `Season ${x.season}` : "New episodes"}{x.reason === "soon" ? ` · from ${dateLabel(x.date)}` : ` · out ${dateLabel(x.date)}`}</>
-    : <>{x.reason === "soon" ? `From ${dateLabel(x.date)}` : `Out ${dateLabel(x.date)}`}{x.after ? ` · after “${x.after}”` : ""}</>;
+  const [busy, setBusy] = useState("");
+  const load = useCallback(() => api<{ items: Returning[] }>("api/returning").then((r) => setItems(r.items), () => setItems([])), []);
+  useEffect(() => { void load(); }, [tick, load]);
+  if (!items) return null;
+  // sequels you've marked as watched leave the row straight away (the lists are shared across the app)
+  const series = items.filter((x) => x.type === "tv");
+  const sequels = items.filter((x) => x.type === "movie" && !lists?.watched.has(`movie:${x.id}`));
+  if (!series.length && !sequels.length) return null;
+  const open = (x: Returning) => { openInSearch(x.type, x.id, x.name); go("search"); };
+  const seen = async (x: Returning) => {
+    setBusy(x.id);
+    try { await api("api/returning/seen", { method: "POST", body: { id: Number(x.id), date: x.date } }); setItems((cur) => (cur ?? []).filter((y) => !(y.type === "tv" && y.id === x.id))); notify(`“${x.name}” marked as seen`); }
+    catch (e) { notify((e as Error).message, true); } finally { setBusy(""); }
+  };
+  const when = (x: Returning) => x.reason === "soon" ? `from ${dateLabel(x.date)}` : `out ${dateLabel(x.date)}`;
   return <Section title={<span className="flex items-center gap-2"><CalendarClock className="size-4" />New seasons &amp; sequels</span>}
-    description="New episodes of series you watched, and the next movie of a story you watched.">
-    <PosterRow>{items.map((x) => <Poster key={x.type + x.id} item={x} sub={sub(x)} onOpen={() => { openInSearch(x.type, x.id, x.name); go("search"); }} />)}</PosterRow>
+    description="New episodes of series you watched, and the next movie of a story you watched. Mark what you've already seen to take it off." contentClassName="flex flex-col gap-5">
+    {series.length > 0 && <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2 text-sm font-medium"><Tv className="size-4 text-muted-foreground" />Series</div>
+      <PosterRow>{series.map((x) => <Poster key={"tv" + x.id} item={x} onOpen={() => open(x)}
+        sub={<span className="flex flex-col items-start gap-1">{x.season ? `Season ${x.season}` : "New episodes"} · {when(x)}
+          <Button size="sm" variant="ghost" className="-ml-2 h-7 px-2" disabled={busy === x.id} onClick={() => void seen(x)}
+            title="Seen it: hide until a later episode or season"><Eye />Seen</Button></span>} />)}</PosterRow>
+    </div>}
+    {sequels.length > 0 && <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2 text-sm font-medium"><Film className="size-4 text-muted-foreground" />Movies</div>
+      <PosterRow>{sequels.map((x) => <Poster key={"movie" + x.id} item={x} onOpen={() => open(x)}
+        sub={<span className="flex flex-col gap-1">{x.reason === "soon" ? `From ${dateLabel(x.date)}` : `Out ${dateLabel(x.date)}`}{x.after ? ` · after “${x.after}”` : ""}
+          <span className="-ml-2 flex items-center"><TitleActions compact t={{ type: "movie", id: x.id, name: x.name, poster: x.poster, year: x.year }} /></span></span>} />)}</PosterRow>
+    </div>}
   </Section>;
 }
 

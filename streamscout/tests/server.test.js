@@ -140,10 +140,14 @@ test("2.0's NordVPN list migrates: an edited list becomes the custom list, the d
   const cipher = { encrypt: (v) => v, decrypt: (v) => v };
   const logger = { error() {}, security() {} };
   const make = (value) => {
+    // a 2.0 database: the old list sits in settings; migration 4 moves it to the first account's own settings
     const db = new Db(":memory:");
-    db.exec("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, encrypted INTEGER NOT NULL DEFAULT 0)");
+    const { MIGRATIONS } = require("../server/db");
+    db.exec(MIGRATIONS[0].sql);
+    db.prepare("INSERT INTO users (username, password_hash, created_at, password_changed_at) VALUES ('owner', 'x', 0, 0)").run();
     if (value !== undefined) db.prepare("INSERT INTO settings VALUES ('nordCountries', ?, 0)").run(value);
-    return makeSettings({ db, cipher, logger, defaults: { homeCountry: "NL" } }).get();
+    for (const m of MIGRATIONS.slice(1)) db.exec(m.sql);
+    return require("../server/people").runAs(1, () => makeSettings({ db, cipher, logger, defaults: { homeCountry: "NL" } }).get());
   };
   assert.equal(make(undefined).vpnProvider, "nordvpn");
   assert.equal(make(JSON.stringify(require("../server/settings").DEFAULT_NORD)).vpnProvider, "nordvpn");
@@ -221,13 +225,15 @@ test("the TMDB key is encrypted at rest and never returned", async () => {
   await c.post("/api/settings", { tmdbKey: FAKE_KEY });
 });
 
-test("delete all data needs re-auth and clears settings", async () => {
+test("delete all data needs re-auth and clears your own settings (the app-wide keys stay)", async () => {
   env.app.services.db.prepare("UPDATE sessions SET reauth_at = 0").run();
   assert.equal((await c.post("/api/data/delete-all", {})).status, 401);
   await c.post("/api/auth/reauth", { password: PASSWORD });
+  await c.post("/api/settings", { homeCountry: "FR" });
   assert.equal((await c.post("/api/data/delete-all", {})).status, 200);
-  assert.equal((await c.get("/api/settings")).json.hasTmdbKey, false);
-  await c.post("/api/settings", { tmdbKey: FAKE_KEY });
+  const after = (await c.get("/api/settings")).json;
+  assert.equal(after.hasTmdbKey, true);
+  assert.notEqual(after.homeCountry, "FR");
 });
 
 test("security events are paginated with a maximum page size", async () => {
@@ -258,7 +264,7 @@ test("data persists across a restart; migrations are idempotent", async () => {
     if (i === 0) await env.app.stop();
   }
   const db = new DatabaseSync(path.join(env.dataDir, "streamscout.db"));
-  assert.deepEqual(db.prepare("SELECT version FROM schema_migrations").all().map((r) => r.version), [1, 2, 3]);
+  assert.deepEqual(db.prepare("SELECT version FROM schema_migrations").all().map((r) => r.version), [1, 2, 3, 4]);
   db.close();
 });
 
