@@ -189,6 +189,21 @@ describe("collections, items and photos", () => {
     expect(typeof r.data.error).toBe("string");
     expect((await client.get("/api/describe-jobs/00000000-0000-4000-8000-000000000000")).status).toBe(404);
   });
+
+  it("a text-only model (like mistral) says so plainly; the model list marks which ones read photos", async () => {
+    const c = (await client.post("/api/collections", { name: "Coins" })).data.id;
+    const item = (await client.post(`/api/collections/${c}/items`, { name: "Y" })).data.item;
+    const ph = (await upload(item.id, PNG)).data.id;
+    app.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('ollama_url', 'http://127.0.0.1:11434')").run();
+    app.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('ollama_model', 'mistral:7b')").run();
+    const r = await describeNow(client, ph);
+    expect(r.data.status).toBe("failed");
+    expect(r.data.error).toMatch(/mistral:7b only reads text, not photos/);
+    expect(r.data.error).not.toMatch(/Multimodal/);
+    const m = await client.get("/api/settings/ai/models");
+    expect(m.status).toBe(200);
+    expect(m.data.vision).toEqual({ "qwen2.5vl:3b": true, "mistral:7b": false, "old:1b": null });
+  });
 });
 
 describe("reading the AI's report without its JSON summary", () => {

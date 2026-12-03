@@ -21,6 +21,7 @@ export const aiCalls: { url: string; body: unknown }[] = [];
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
   aiCalls.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
+  if (url.endsWith("/api/chat") && (aiCalls.at(-1)!.body as { model?: string }).model === "mistral:7b") return new Response(JSON.stringify({ error: "Multimodal data provided, but model does not support multimodal requests." }), { status: 500 });
   if (url.endsWith("/api/chat") && (aiCalls.at(-1)!.body as { model?: string }).model === "missing-model") return new Response(JSON.stringify({ error: "model 'missing-model' not found, try pulling it first" }), { status: 404 });
   // a report as the owner's prompt asks, then the JSON summary; with things the app must clean or refuse: HTML,
   // a control character, a rarity in the wrong case, a price range the wrong way round, too many tags, an extra key
@@ -33,7 +34,12 @@ export const fakeAi: typeof fetch = async (input, init) => {
       tags: ["Lisbon", "tram", "enamel", "pin", "Portugal", "souvenir", "extra"], run: "rm -rf /" }), "```",
   ].join("\n") } }), { status: 200 });
   if (url.endsWith("/v1/messages")) return new Response(JSON.stringify({ content: [{ type: "text", text: "A blue lanyard." }] }), { status: 200 });
-  if (url.endsWith("/api/tags")) return new Response(JSON.stringify({ models: [{ name: "qwen2.5vl:3b" }] }), { status: 200 });
+  if (url.endsWith("/api/tags")) return new Response(JSON.stringify({ models: [{ name: "qwen2.5vl:3b" }, { name: "mistral:7b" }, { name: "old:1b" }] }), { status: 200 });
+  if (url.endsWith("/api/show")) {
+    const m = (aiCalls.at(-1)!.body as { model?: string }).model;
+    if (m === "old:1b") return new Response(JSON.stringify({ details: {} }), { status: 200 }); // an older Ollama: no capabilities
+    return new Response(JSON.stringify({ capabilities: m === "qwen2.5vl:3b" ? ["completion", "vision"] : ["completion", "tools"] }), { status: 200 });
+  }
   return new Response("{}", { status: 404 });
 };
 

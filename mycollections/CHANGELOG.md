@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 (2026-12-03)
+
+- Settings → AI checks each model in Ollama and shows which ones read photos. Text-only models, like mistral, are marked “Only reads text” and listed last, without a Use button.
+- Choosing a text-only model for “Suggest from the photo” now says plainly that it can't read photos and names one that can, instead of Ollama's “Multimodal data provided…”.
+
 ## 0.5.0 (2026-12-02)
 
 - Several people can use the app: on the sign-in page anyone can ask for an account, and an admin approves or turns it down in Settings → People. Admins can also switch requests off.

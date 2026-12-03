@@ -246,6 +246,7 @@ export async function describeItem(db: DB, settingsKey: Buffer, photos: { bytes:
   if (!res.ok) {
     let msg = "";
     try { msg = String((JSON.parse(raw) as { error?: unknown }).error ?? "").slice(0, 200); } catch { /* not JSON */ }
+    if (NOT_VISION.test(msg)) throw new HttpError(409, "ai_not_vision", `${s.ollamaModel} only reads text, not photos. Pick a vision model in Settings → AI, such as ${VISION_MODELS[0].name}.`);
     if (/not found|pull/i.test(msg)) throw new HttpError(409, "ai_model_missing", `The model ${s.ollamaModel} isn't in Ollama yet. Download it in Settings → AI.`);
     throw new HttpError(502, "ai_error", msg ? `Ollama: ${cleanDescription(msg)}` : "Ollama answered with an error.");
   }
@@ -296,12 +297,27 @@ export async function pullModel(db: DB, settingsKey: Buffer, model: string, fetc
   })();
 }
 
-/** The models Ollama already has. */
-export async function ollamaModels(db: DB, settingsKey: Buffer, fetcher: AiFetch = fetch): Promise<string[]> {
+/** Ollama's refusal when a text-only model gets a photo ("Multimodal data provided, but model does not support multimodal requests"). */
+export const NOT_VISION = /multimodal|does not support (images|vision)|image input is not supported/i;
+
+/**
+ * The models Ollama already has, and whether each can read photos: Ollama lists "vision" among a model's
+ * capabilities (/api/show). null when this Ollama doesn't say (older versions).
+ */
+export async function ollamaModels(db: DB, settingsKey: Buffer, fetcher: AiFetch = fetch): Promise<{ name: string; vision: boolean | null }[]> {
   const base = await checkOllamaUrl(readAi(db, settingsKey).ollamaUrl);
+  let names: string[];
   try {
     const res = await fetcher(`${base}/api/tags`, { redirect: "error", signal: AbortSignal.timeout(10_000) });
     const j = (await res.json()) as { models?: { name?: unknown }[] };
-    return (j.models ?? []).map((m) => String(m.name ?? "")).filter((n) => OLLAMA_MODEL_RE.test(n)).slice(0, 100);
+    names = (j.models ?? []).map((m) => String(m.name ?? "")).filter((n) => OLLAMA_MODEL_RE.test(n)).slice(0, 100);
   } catch { throw new HttpError(503, "ai_unreachable", "Ollama isn't answering. Start the Ollama app on your Umbrel, or check the address."); }
+  return Promise.all(names.map(async (name) => {
+    try {
+      const res = await fetcher(`${base}/api/show`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000), headers: { "content-type": "application/json" }, body: JSON.stringify({ model: name }) });
+      if (!res.ok) return { name, vision: null };
+      const caps = ((await res.json()) as { capabilities?: unknown }).capabilities;
+      return { name, vision: Array.isArray(caps) ? caps.includes("vision") : null };
+    } catch { return { name, vision: null }; }
+  }));
 }

@@ -59,13 +59,14 @@ function AiSettings() {
   const [ai, setAi] = useState<Ai | null>(null);
   const [f, setF] = useState({ provider: "ollama", ollamaUrl: "", ollamaModel: "", claudeModel: "", key: "" });
   const [have, setHave] = useState<string[] | null>(null), [haveErr, setHaveErr] = useState("");
+  const [vision, setVision] = useState<Record<string, boolean | null>>({});
   const [busy, setBusy] = useState(false);
   const load = async () => {
     const a = await api<Ai>("GET", "/api/settings/ai");
     setAi(a); setF((x) => (x.ollamaUrl ? x : { provider: a.provider, ollamaUrl: a.ollamaUrl, ollamaModel: a.ollamaModel, claudeModel: a.claudeModel, key: "" }));
     return a;
   };
-  const check = () => api<{ models: string[] }>("GET", "/api/settings/ai/models").then((r) => { setHave(r.models); setHaveErr(""); }, (e) => { setHave(null); setHaveErr(errorText(e)); });
+  const check = () => api<{ models: string[]; vision?: Record<string, boolean | null> }>("GET", "/api/settings/ai/models").then((r) => { setHave(r.models); setVision(r.vision ?? {}); setHaveErr(""); }, (e) => { setHave(null); setHaveErr(errorText(e)); });
   useEffect(() => { void load().then((a) => { if (a.provider === "ollama") void check(); }); }, []);
   useEffect(() => { if (!ai?.pulls.some((p) => !p.error && p.status !== "success")) return; const h = setInterval(() => { void load(); void check(); }, 3000); return () => clearInterval(h); }, [ai?.pulls]);
   if (!ai) return null;
@@ -75,6 +76,7 @@ function AiSettings() {
     catch (e) { notify(errorText(e), true); } finally { setBusy(false); }
   };
   const pull = async (model: string) => { try { await api("POST", "/api/settings/ai/pull", { model }); notify("Downloading the model into Ollama"); await load(); } catch (e) { notify(errorText(e), true); } };
+  const textOnly = (name: string) => vision[name] === false;
   const installed = !!have?.some((m) => m === f.ollamaModel || m.split(":")[0] === f.ollamaModel && !f.ollamaModel.includes(":"));
   const pulling = ai.pulls.find((p) => p.model === f.ollamaModel);
   return <Section title={<><Sparkles className="size-4" />AI descriptions</>} contentClassName="flex flex-col gap-4"
@@ -86,13 +88,15 @@ function AiSettings() {
     {f.provider === "ollama" ? <>
       <FormGrid className="lg:grid-cols-2">
         <Field label="Ollama address" hint="On Umbrel, with Ollama from the App Store: http://ollama_ollama_1:11434"><Input value={f.ollamaUrl} onChange={(e) => setF({ ...f, ollamaUrl: e.target.value })} spellCheck={false} /></Field>
-        <Field label="Vision model" hint={have ? (installed ? "Downloaded in Ollama" : "Not in Ollama yet: download it below") : haveErr || " "}>
+        <Field label="Vision model" hint={have ? (!installed ? "Not in Ollama yet: download it below" : textOnly(f.ollamaModel) ? "Only reads text: it can't describe photos. Pick a model that reads photos." : "Downloaded in Ollama") : haveErr || " "}>
           <Input value={f.ollamaModel} onChange={(e) => setF({ ...f, ollamaModel: e.target.value })} spellCheck={false} list="vision-models" /></Field>
       </FormGrid>
       {/* every model in Ollama (also ones downloaded later, by any app), then the suggested vision models not downloaded yet */}
-      <datalist id="vision-models">{[...new Set([...(have ?? []), ...ai.visionModels.map((m) => m.name)])].map((n) => <option key={n} value={n} />)}</datalist>
+      <datalist id="vision-models">{[...new Set([...(have ?? []).filter((n) => !textOnly(n)), ...ai.visionModels.map((m) => m.name)])].map((n) => <option key={n} value={n} />)}</datalist>
       <div className="flex flex-col divide-y rounded-lg border text-sm">{[
-        ...(have ?? []).map((name) => { const known = ai.visionModels.find((m) => m.name === name); return { name, size: known?.size ?? "", note: known ? known.note : "Installed in Ollama. Only vision models can read photos." }; }),
+        // models that read photos first; text-only ones (like mistral) last, marked as such
+        ...[...(have ?? [])].sort((a, b) => Number(textOnly(a)) - Number(textOnly(b))).map((name) => { const known = ai.visionModels.find((m) => m.name === name);
+          return { name, size: known?.size ?? "", note: known ? known.note : vision[name] === true ? "Installed in Ollama. Reads photos." : textOnly(name) ? "Only reads text: can't describe photos." : "Installed in Ollama. Only vision models can read photos." }; }),
         ...ai.visionModels.filter((m) => !have?.includes(m.name)),
       ].map((m) => {
         const p = ai.pulls.find((x) => x.model === m.name), here = !!have?.some((x) => x === m.name);
@@ -101,7 +105,7 @@ function AiSettings() {
           {here ? <span className="text-xs text-positive">Downloaded</span>
             : p && !p.error && p.status !== "success" ? <span className="text-xs text-muted-foreground tabular-nums">{p.percent !== null ? `${p.percent}%` : p.status}</span>
             : <Button size="sm" variant="outline" onClick={() => void pull(m.name)}><Download />Download</Button>}
-          <Button size="sm" variant={f.ollamaModel === m.name ? "secondary" : "ghost"} onClick={() => setF({ ...f, ollamaModel: m.name })}>{f.ollamaModel === m.name ? "Chosen" : "Use"}</Button>
+          {!textOnly(m.name) && <Button size="sm" variant={f.ollamaModel === m.name ? "secondary" : "ghost"} onClick={() => setF({ ...f, ollamaModel: m.name })}>{f.ollamaModel === m.name ? "Chosen" : "Use"}</Button>}
         </div>;
       })}</div>
       {pulling?.error && <p className="text-sm text-destructive">{pulling.error}</p>}

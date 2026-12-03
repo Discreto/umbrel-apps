@@ -241,4 +241,11 @@ export const PT: Record<string, string> = {
   "Lost your password and your recovery codes? The Umbrel's owner can still get in: the app gives a folder name to create in its data folder with Umbrel's Files app, then you choose a new password.": "Perdeu a palavra-passe e os códigos de recuperação? O dono do Umbrel pode entrar na mesma: a app dá o nome de uma pasta para criar na sua pasta de dados com a app Ficheiros do Umbrel, e depois escolhe uma nova palavra-passe.",
   "AI settings are for admins.": "As definições de IA são para administradores.",
   "The AI model list shows every model installed in Ollama, also ones added later or by another app.": "A lista de modelos de IA mostra todos os modelos instalados no Ollama, também os adicionados mais tarde ou por outra app.",
+  "Which models read photos": "Que modelos leem fotografias",
+  "Text-only models are marked, with a clear message.": "Os modelos só de texto ficam assinalados, com uma mensagem clara.",
+  "Settings → AI checks each model in Ollama and shows which ones read photos. Text-only models, like mistral, are marked “Only reads text” and listed last, without a Use button.": "Definições → IA verifica cada modelo no Ollama e mostra quais leem fotografias. Os modelos só de texto, como o mistral, ficam marcados com “Só lê texto” e aparecem no fim, sem botão Usar.",
+  "Choosing a text-only model for “Suggest from the photo” now says plainly that it can't read photos and names one that can, instead of Ollama's “Multimodal data provided…”.": "Escolher um modelo só de texto para “Sugerir a partir da fotografia” diz agora claramente que não consegue ler fotografias e indica um que consegue, em vez do “Multimodal data provided…” do Ollama.",
+  "Only reads text: it can't describe photos. Pick a model that reads photos.": "Só lê texto: não consegue descrever fotografias. Escolha um modelo que leia fotografias.",
+  "Installed in Ollama. Reads photos.": "Instalado no Ollama. Lê fotografias.",
+  "Only reads text: can't describe photos.": "Só lê texto: não consegue descrever fotografias.",
 };

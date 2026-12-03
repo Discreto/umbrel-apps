@@ -19,7 +19,8 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     res.json({ ...readAi(getDb(), settingsKey), visionModels: VISION_MODELS, claudeModels: CLAUDE_MODELS, pulls: pullStatus() });
   });
   r.get("/settings/ai/models", async (_req, res) => {
-    res.json({ models: await ollamaModels(getDb(), settingsKey, aiFetch) });
+    const list = await ollamaModels(getDb(), settingsKey, aiFetch);
+    res.json({ models: list.map((m) => m.name), vision: Object.fromEntries(list.map((m) => [m.name, m.vision])) });
   });
   /** Saving the AI provider (and a key) needs your password again: it decides where photos are sent. */
   r.put("/settings/ai", requireAdmin(getDb), requireRecentAuth, async (req, res) => {

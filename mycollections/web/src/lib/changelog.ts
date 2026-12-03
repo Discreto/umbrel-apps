@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.6.0", date: "2026-12-03", title: "Which models read photos",
+    summary: "Text-only models are marked, with a clear message.",
+    items: [
+      "Settings → AI checks each model in Ollama and shows which ones read photos. Text-only models, like mistral, are marked “Only reads text” and listed last, without a Use button.",
+      "Choosing a text-only model for “Suggest from the photo” now says plainly that it can't read photos and names one that can, instead of Ollama's “Multimodal data provided…”.",
+    ],
+  },
+  {
     version: "0.5.0", date: "2026-12-02", title: "People and admins",
     summary: "Several people, each with their own data, approved by an admin.",
     items: [
