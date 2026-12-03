@@ -6,6 +6,7 @@
  */
 import { HttpError } from "../security/http.js";
 import { defaultTrackFetch, type Rejected, type Status, type TrackEvent, type TrackFetch, type TrackInfo, type Tracker } from "./seventeen.js";
+import { postcodeParts } from "./carriers.js";
 
 const str = (v: unknown, max = 500) => (typeof v === "string" ? v.slice(0, max) : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -106,7 +107,8 @@ export class PkgeTrack implements Tracker {
       const q = `?trackNumber=${encodeURIComponent(i.number)}&courierId=${i.carrier ?? -1}`;
       // PostNL (3S/KG numbers) needs the recipient's postcode; pkge.net calls the field "zip"
       const form: Record<string, string> = {};
-      if (i.param) { form.zip = i.param; form.destinationCountry = "NL"; }
+      const pc = i.param ? postcodeParts(i.param) : null;
+      if (pc) { form.zip = pc.code; form.destinationCountry = pc.country; }
       const r = await this.call("POST", `/packages${q}`, form);
       if (r.code === 200 || r.code === 902) accepted.push({ number: i.number, carrier: num(obj(r.payload).courier_id) ?? num(obj(obj(r.payload).courier).id) });
       else if (r.code === 904) rejected.push({ number: i.number, code: 904, message: "pkge.net couldn't recognise the carrier for this number. Check the number, or try again in a day when the carrier knows it." });

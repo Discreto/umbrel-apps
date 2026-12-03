@@ -20,9 +20,17 @@ describe("tracking numbers", () => {
     expect(guessCarrier("JJD000390007766554433").name).toBe("DHL");
     expect(guessCarrier("1234567890").name).toBe("DHL Express");
     expect(guessCarrier("1Z999AA10123456784").key).toBe("other");
-    expect(cleanPostcode("1234 ab")).toBe("1234AB");
+    expect(cleanPostcode("1234 ab")).toBe("NL-1234AB");
     expect(cleanPostcode("")).toBe("");
     expect(cleanPostcode("12345")).toBeNull();
+    // with the country, the way 17TRACK asks for it
+    expect(cleanPostcode("fr-1000 aa")).toBe("FR-1000 AA");
+    expect(cleanPostcode("FR - 75001")).toBe("FR-75001");
+    expect(cleanPostcode("gb-sw1a  1aa")).toBe("GB-SW1A 1AA");
+    expect(cleanPostcode("pt-1000-001")).toBe("PT-1000-001");
+    expect(cleanPostcode("NL-1234 ab")).toBe("NL-1234AB");
+    // refused: a Dutch-looking country with a non-Dutch postcode, no country, odd characters, too long
+    for (const bad of ["NL-75001", "75001", "FR-", "FR-<b>", "F-1000", "FR-1000AA'; --", "FR-12345678901"]) expect(cleanPostcode(bad), bad).toBeNull();
   });
 
   it("reads 17TRACK answers defensively", () => {
@@ -77,6 +85,35 @@ describe("packages the service can't place by number alone", () => {
   });
 });
 
+describe("packages that need the postcode", () => {
+  let app: TestApp; let client: Client;
+  beforeEach(async () => { app = await startApp(); ({ client } = await setUp(app)); });
+  afterEach(async () => { await app.close(); });
+
+  it("asks for country and postcode in plain words, then sends them as 17TRACK wants", async () => {
+    const params = () => app.track.calls.filter((c) => c.path === "register").map((c) => c.body as { number: string; param?: string }[]).flat().filter((r) => r.number === "CB123456789FR").map((r) => r.param);
+    app.track.needsParam.add("CB123456789FR");
+    const a = await client.post("/api/parcels", { number: "CB123456789FR", name: "Wine" });
+    expect(a.status).toBe(201);
+    expect(a.data.warning).toMatch(/needs the country and postcode/);
+    expect(a.data.warning).not.toMatch(/param/);
+    const id = a.data.parcel.id as string;
+    // a bad postcode is refused (400) and nothing is sent
+    expect((await client.req("PATCH", `/api/parcels/${id}`, { json: { name: "Wine", shop: "", postcode: "75001" } })).status).toBe(400);
+    const d = await client.req("PATCH", `/api/parcels/${id}`, { json: { name: "Wine", shop: "", postcode: "fr-1000 aa" } });
+    expect(d.status).toBe(200);
+    expect(d.data.parcel.postcode).toBe("FR-1000 AA");
+    expect(d.data.parcel.error).not.toMatch(/postcode/);
+    expect(params()).toEqual([undefined, "FR-1000 AA"]);
+  });
+
+  it("an older Dutch-only postcode is sent with NL- and shown with it", async () => {
+    const r = await client.post("/api/parcels", { number: "3SABCD7654321", name: "Lamp", postcode: "1234AB" });
+    expect(r.data.parcel.postcode).toBe("NL-1234AB");
+    expect(r.data.parcel.trackUrl).toBe("https://jouw.postnl.nl/track-and-trace/3SABCD7654321-NL-1234AB");
+  });
+});
+
 describe("packages", () => {
   let app: TestApp, client: Client;
   beforeEach(async () => { app = await startApp(); ({ client } = await setUp(app)); });
@@ -87,11 +124,11 @@ describe("packages", () => {
     const r = await client.post("/api/parcels", { number: "3SABCD 1234567", name: "Headphones", shop: "Coolblue", postcode: "1234 ab" });
     expect(r.status).toBe(201);
     expect(r.data.warning).toBe("");
-    expect(r.data.parcel).toMatchObject({ number: "3SABCD1234567", name: "Headphones", shop: "Coolblue", postcode: "1234AB", carrier: "PostNL", status: "InTransit", group: "transit",
+    expect(r.data.parcel).toMatchObject({ number: "3SABCD1234567", name: "Headphones", shop: "Coolblue", postcode: "NL-1234AB", carrier: "PostNL", status: "InTransit", group: "transit",
       latest: { text: "Sorted at the parcel centre", place: "Nieuwegein" } });
     // registered with the postcode as PostNL's extra parameter, our key as the token
     const reg = app.track.calls.find((c) => c.path === "register")!;
-    expect(reg.body).toEqual([{ number: "3SABCD1234567", param: "1234AB" }]);
+    expect(reg.body).toEqual([{ number: "3SABCD1234567", param: "NL-1234AB" }]);
     expect(reg.token).toBe("fake17token_000000000000");
     const d = (await client.get(`/api/parcels/${r.data.parcel.id}`)).data;
     expect(d.events.map((e: { text: string }) => e.text)).toEqual(["Sorted at the parcel centre", "Shipment announced"]);

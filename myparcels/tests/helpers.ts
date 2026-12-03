@@ -60,6 +60,8 @@ export class FakeTrack {
   reject = new Map<string, string>();
   /** numbers it can't place without a carrier code ("Carrier cannot be detected") */
   undetected = new Set<string>();
+  /** numbers it only takes with "country-postcode" as param (17TRACK's wording for the refusal) */
+  needsParam = new Set<string>();
   /** the carrier list (fake codes, test-only) */
   carriers: unknown = [{ key: 900001, _name: "PostNL" }, { key: 900002, _name: "PostNL International" }, { key: 900003, _name: "DPD (NL)" }, { key: 900004, _name: "DHL Paket" }];
   listCalls = 0;
@@ -72,13 +74,14 @@ export class FakeTrack {
     const body = JSON.parse(init.body) as unknown;
     this.calls.push({ path, body, token: init.headers["17token"]! });
     if (this.status !== 200) return { status: this.status, text: "" };
-    const items = (Array.isArray(body) ? body : []) as { number: string; carrier?: number }[];
+    const items = (Array.isArray(body) ? body : []) as { number: string; carrier?: number; param?: string }[];
     const ok = (data: unknown) => ({ status: 200, text: JSON.stringify({ code: 0, data }) });
     if (path === "getquota") return ok({ quota_total: 200, quota_used: this.registered.size, quota_remain: 200 - this.registered.size });
     if (path === "register") {
       const accepted: unknown[] = [], rejected: unknown[] = [];
       for (const i of items) {
-        if (this.undetected.has(i.number) && !i.carrier) rejected.push({ number: i.number, error: { code: -18019903, message: "Carrier cannot be detected." } });
+        if (this.needsParam.has(i.number) && !/^[A-Z]{2}-\S/.test(i.param ?? "")) rejected.push({ number: i.number, error: { code: -18019906, message: "The 'param' field is required for this tracking. Please provide Alpha-2 country code and postal code. Example: 'FR-1000 AA'." } });
+        else if (this.undetected.has(i.number) && !i.carrier) rejected.push({ number: i.number, error: { code: -18019903, message: "Carrier cannot be detected." } });
         else if (this.reject.has(i.number)) rejected.push({ number: i.number, error: { code: -18019909, message: this.reject.get(i.number) } });
         else if (this.registered.has(i.number)) rejected.push({ number: i.number, error: { code: -18019901, message: "The tracking number is already registered." } });
         else { this.registered.add(i.number); accepted.push({ number: i.number, carrier: 14041, origin: 1 }); }

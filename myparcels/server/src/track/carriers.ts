@@ -33,22 +33,40 @@ export function guessCarrier(n: string): CarrierHint {
   return { key: "other", name: "" };
 }
 
-/** Dutch postcode (1234AB), used by PostNL for full details; null when not a postcode. */
+const dutch = (s: string) => { const p = s.split(" ").join(""); return p.length === 6 && allDigits(p.slice(0, 4)) && allLetters(p.slice(4)) ? p : null; };
+const POSTCODE_CHARS = (s: string) => [...s].every((c) => (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c === " " || c === "-");
+
+/**
+ * The postcode the package goes to, with its country, the way 17TRACK asks for it: Alpha-2 country code, a dash,
+ * the postcode ("NL-1234AB", "FR-75001", "GB-SW1A 1AA"). A Dutch postcode on its own (1234 AB) gets "NL-".
+ * "" when empty; null when it can't be one. Only A-Z, 0-9, spaces and dashes get through.
+ */
 export function cleanPostcode(raw: string): string | null {
-  const p = raw.toUpperCase().split(" ").join("");
-  if (!p) return "";
-  return p.length === 6 && allDigits(p.slice(0, 4)) && allLetters(p.slice(4)) ? p : null;
+  const s = raw.toUpperCase().trim().split(/\s+/).join(" ");
+  if (!s) return "";
+  if (s.length > 16 || !POSTCODE_CHARS(s)) return null;
+  const m = /^([A-Z]{2}) ?- ?(.+)$/.exec(s);
+  if (!m) { const nl = dutch(s); return nl ? `NL-${nl}` : null; }
+  const country = m[1] ?? "", code = m[2] ?? "";
+  if (country === "NL") { const nl = dutch(code); return nl ? `NL-${nl}` : null; }
+  return code.length >= 2 && code.length <= 10 && /^[A-Z0-9]/.test(code) && /[A-Z0-9]$/.test(code) ? `${country}-${code}` : null;
+}
+
+/** Country and postcode of a saved postcode (also the older Dutch-only "1234AB"); null when there's none. */
+export function postcodeParts(saved: string): { country: string; code: string } | null {
+  const c = cleanPostcode(saved);
+  return c ? { country: c.slice(0, 2), code: c.slice(3) } : null;
 }
 
 /**
  * The carrier's own tracking page for a number. Carriers build these links differently; the number is
- * already cleaned (A-Z, 0-9) and the postcode is a Dutch postcode or empty, so nothing else gets into the
+ * already cleaned (A-Z, 0-9) and the postcode only has A-Z, 0-9, spaces and dashes, so nothing else gets into the
  * link. Unknown carriers get 17TRACK's page, which looks the number up itself.
  */
 export function trackingUrl(carrier: string, number: string, postcode = ""): string {
   const c = carrier.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const n = encodeURIComponent(number), pc = encodeURIComponent(postcode);
-  if (c.includes("postnl")) return postcode ? `https://jouw.postnl.nl/track-and-trace/${n}-NL-${pc}` : `https://jouw.postnl.nl/track-and-trace/${n}`;
+  const n = encodeURIComponent(number), pp = postcodeParts(postcode);
+  if (c.includes("postnl")) return pp ? `https://jouw.postnl.nl/track-and-trace/${n}-${pp.country}-${encodeURIComponent(pp.code.split(" ").join(""))}` : `https://jouw.postnl.nl/track-and-trace/${n}`;
   if (c.includes("dhl")) {
     if (c.includes("express") || (/^\d{10}$/.test(number))) return `https://www.dhl.com/nl-en/home/tracking/tracking-express.html?submit=1&tracking-id=${n}`;
     // DHL eCommerce / Parcel NL (JVGL…, JJD…, 3S… from DHL): the Dutch "my" page

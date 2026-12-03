@@ -9,7 +9,7 @@ import { logError, logInfo, logSecurityEvent } from "../security/log.js";
 import type { TrackerFactory } from "../settings.js";
 import { readSettings } from "../settings.js";
 import type { TrackInfo } from "./seventeen.js";
-import { guessCarrier } from "./carriers.js";
+import { cleanPostcode, guessCarrier } from "./carriers.js";
 
 export interface ParcelRow {
   id: string; number: string; carrier_code: number | null; carrier_name: string; name: string; shop: string; postcode: string;
@@ -59,6 +59,9 @@ function apply(db: DB, p: ParcelRow, info: TrackInfo, now: number): string | nul
 /** 17TRACK's "Carrier cannot be detected" (and the same in other words): the number alone doesn't say who carries it. */
 export const UNDETECTED = /carrier.{0,20}(cannot|can't|could not|couldn't|not|unable to) (be )?(detect|identif|determin)/i;
 
+/** 17TRACK's "The 'param' field is required for this tracking. Please provide Alpha-2 country code and postal code." */
+export const NEEDS_POSTCODE = /\bparam\b.{0,60}(required|missing|invalid)|(postal|post) ?code.{0,30}(required|missing|invalid)/i;
+
 /** Statuses you hear about on your phone. */
 export const NOTIFY_STATUSES = new Set(["InTransit", "OutForDelivery", "AvailableForPickup", "Delivered", "DeliveryFailure", "Exception"]);
 
@@ -85,7 +88,7 @@ export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { id
       // the carrier you picked goes along; the service recognises the others itself
       const code = async (name: string) => (name && t.carrierFor ? await t.carrierFor(name).catch(() => null) : null);
       const items = [];
-      for (const p of batch) items.push({ number: p.number, param: p.postcode || undefined, carrier: await code(p.carrier_custom) });
+      for (const p of batch) items.push({ number: p.number, param: cleanPostcode(p.postcode) || undefined, carrier: await code(p.carrier_custom) });
       const r = await t.register(items);
       // "carrier cannot be detected": try again with the carrier the number looks like (PostNL, DHL)
       const undetected = r.rejected.filter((x) => UNDETECTED.test(x.message));
@@ -93,7 +96,7 @@ export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { id
       for (const x of undetected) {
         const p = batch.find((b) => b.number === x.number);
         const c = p && !p.carrier_custom ? await code(guessCarrier(p.number).name) : null;
-        if (p && c) retry.push({ number: p.number, param: p.postcode || undefined, carrier: c });
+        if (p && c) retry.push({ number: p.number, param: cleanPostcode(p.postcode) || undefined, carrier: c });
       }
       if (retry.length) {
         const again = await t.register(retry);
@@ -102,6 +105,7 @@ export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { id
         r.rejected = r.rejected.filter((x) => !ok.has(x.number));
       }
       for (const x of r.rejected) {
+        if (NEEDS_POSTCODE.test(x.message)) { x.message = "This carrier needs the country and postcode the package goes to. Add them under Details, like NL-1234AB or FR-75001, then check again."; continue; }
         if (!UNDETECTED.test(x.message)) continue;
         const p = batch.find((b) => b.number === x.number);
         x.message = p?.carrier_custom

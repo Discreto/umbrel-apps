@@ -136,7 +136,7 @@ function TrackSettings({ s, reload }: { s: SettingsData; reload: () => Promise<v
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   };
   return <Section title={<><Truck className="size-4" />Tracking service</>}
-    description="Where tracking updates come from. Only tracking numbers (and the postcode you enter for PostNL) are sent to it. Keys are stored encrypted.">
+    description="Where tracking updates come from. Only tracking numbers (and the postcode you enter) are sent to it. Keys are stored encrypted.">
     <form className="flex flex-col gap-4" onSubmit={save}>
       <div className="segmented self-start" role="tablist">
         {(["pkge", "17track"] as Provider[]).map((p) => <button key={p} type="button" aria-pressed={provider === p} onClick={() => setProvider(p)}>

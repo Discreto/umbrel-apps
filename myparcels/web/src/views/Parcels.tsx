@@ -37,7 +37,7 @@ export function AddParcel({ onClose, onAdded }: { onClose: () => void; onAdded: 
         <Field label="Tracking number"><Input value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} placeholder="e.g. 3SABCD1234567" maxLength={80} autoFocus autoComplete="off" /></Field>
         <Field label="What is it?"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. New headphones" maxLength={80} /></Field>
         <Field label="Shop (optional)"><Input value={f.shop} onChange={(e) => setF({ ...f, shop: e.target.value })} placeholder="e.g. Coolblue" maxLength={80} /></Field>
-        <Field label="Your postcode (optional)"><Input value={f.postcode} onChange={(e) => setF({ ...f, postcode: e.target.value })} placeholder="1234AB" maxLength={10} /></Field>
+        <Field label="Your postcode (optional)" hint="With the country code, like NL-1234AB or FR-75001."><Input value={f.postcode} onChange={(e) => setF({ ...f, postcode: e.target.value })} placeholder="NL-1234AB" maxLength={20} /></Field>
         <Field label="Carrier (optional)" hint="Only when it isn't recognised."><Input value={f.carrier} onChange={(e) => setF({ ...f, carrier: e.target.value })} list="carriers-add" placeholder="e.g. GLS" maxLength={60} /></Field>
       </FormGrid>
       <datalist id="carriers-add">{CARRIERS.map((c) => <option key={c} value={c} />)}</datalist>

@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.10.0", date: "2026-12-03", title: "Postcode with country",
+    summary: "Postcodes from any country, for carriers that need them.",
+    items: [
+      "The postcode now takes the country code too, the way the tracking service asks for it: NL-1234AB, FR-75001, GB-SW1A 1AA. A Dutch postcode on its own still works and gets NL- added.",
+      "Packages refused with “The 'param' field is required” now say plainly that the carrier needs the country and postcode, and where to add them. Saving them under Details sends the package again straight away.",
+    ],
+  },
+  {
     version: "0.9.0", date: "2026-12-03", title: "Carrier sent along",
     summary: "Packages the service couldn't place now get their carrier.",
     items: [

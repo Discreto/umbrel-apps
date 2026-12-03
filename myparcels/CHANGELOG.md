@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 (2026-12-03)
+
+- The postcode now takes the country code too, the way the tracking service asks for it: NL-1234AB, FR-75001, GB-SW1A 1AA. A Dutch postcode on its own still works and gets NL- added.
+- Packages refused with “The 'param' field is required” now say plainly that the carrier needs the country and postcode, and where to add them. Saving them under Details sends the package again straight away.
+
 ## 0.9.0 (2026-12-03)
 
 - Packages the tracking service couldn't place (“Carrier cannot be detected”) are now sent with their carrier. The carrier you enter under Details goes along from the start; without one, the app tries the carrier the number looks like (PostNL, DHL).

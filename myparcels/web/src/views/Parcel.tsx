@@ -72,7 +72,7 @@ export default function ParcelView({ id }: { id: string }) {
               <Field label="Carrier" hint="When the tracking service doesn't know it, or names it wrongly.">
                 <Input value={f.carrier} onChange={(e) => setF({ ...f, carrier: e.target.value })} maxLength={60} list="carriers" placeholder={p.carrier || "e.g. GLS"} /></Field>
               <datalist id="carriers">{CARRIERS.map((c) => <option key={c} value={c} />)}</datalist>
-              <Field label="Your postcode" hint="PostNL shows full details only with it."><Input value={f.postcode} onChange={(e) => setF({ ...f, postcode: e.target.value })} maxLength={10} placeholder="1234AB" /></Field>
+              <Field label="Your postcode" hint="Country code and postcode, like NL-1234AB or FR-75001. Some carriers, like PostNL, only share details with it."><Input value={f.postcode} onChange={(e) => setF({ ...f, postcode: e.target.value })} maxLength={20} placeholder="NL-1234AB" /></Field>
               <ErrorText msg={error} />
               <div><Button variant="secondary" disabled={!changed || !f.name.trim() || busy !== ""} onClick={() => void act("save", () => api("PATCH", `/api/parcels/${p.id}`, f), "Saved")}><Save />Save</Button></div>
             </div>

@@ -18,14 +18,15 @@ import type { TrackEvent } from "../track/seventeen.js";
 import { idParam, parseBody } from "../validation.js";
 
 const text = (max: number) => z.string().trim().max(max).refine((s) => ![...s].some((c) => c < " " || c === "<" || c === ">"), "Use plain text.");
+const POSTCODE_RULE = "Enter the country code and postcode, like NL-1234AB or FR-75001, or leave it empty.";
 const parcelInput = z.object({
   number: z.string().min(1).max(80),
   carrier: text(60).default(""),
   name: text(80).pipe(z.string().min(1, "Give the package a name.")),
   shop: text(80).default(""),
-  postcode: z.string().max(10).default(""),
+  postcode: z.string().max(20).default(""),
 }).strict();
-const parcelUpdate = z.object({ name: text(80).pipe(z.string().min(1)), shop: text(80), postcode: z.string().max(10), carrier: text(60).optional() }).strict();
+const parcelUpdate = z.object({ name: text(80).pipe(z.string().min(1)), shop: text(80), postcode: z.string().max(20), carrier: text(60).optional() }).strict();
 
 /** On the way: what you'd look at first. */
 export type Group = "today" | "problem" | "waiting" | "transit" | "delivered" | "archived";
@@ -46,7 +47,7 @@ function view(p: ParcelRow, now = Date.now()) {
   const hint = guessCarrier(p.number);
   const carrier = p.carrier_custom || p.carrier_name || hint.name;
   return {
-    id: p.id, number: p.number, name: p.name, shop: p.shop, postcode: p.postcode,
+    id: p.id, number: p.number, name: p.name, shop: p.shop, postcode: cleanPostcode(p.postcode) ?? p.postcode,
     carrier, carrierCustom: p.carrier_custom, trackUrl: trackingUrl(carrier, p.number, p.postcode), logo: carrierLogoKey(carrier), status: p.status, subStatus: p.sub_status, group: groupOf(p, now),
     latest: p.last_event_text || p.last_event_place ? { at: p.last_event_at, text: p.last_event_text, place: p.last_event_place } : null,
     etaFrom: p.eta_from, etaTo: p.eta_to, eventCount: events.length, error: p.last_error, trackNote: p.track_note ?? "",
@@ -96,7 +97,7 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
     const number = cleanNumber(b.number);
     if (!number) throw badRequest("That doesn't look like a tracking number (6-40 letters and digits).");
     const postcode = cleanPostcode(b.postcode);
-    if (postcode === null) throw badRequest("Enter the postcode like 1234AB, or leave it empty.");
+    if (postcode === null) throw badRequest(POSTCODE_RULE);
     if (db.prepare("SELECT 1 FROM parcels WHERE owner_id = ? AND number = ? AND received_at IS NULL").get(me(res), number)) throw new HttpError(409, "conflict", "You're already following this package.");
     const id = newId(), now = Date.now();
     db.prepare("INSERT INTO parcels (id, owner_id, number, carrier_name, carrier_custom, name, shop, postcode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
@@ -125,13 +126,13 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
     const p = get(db, res, idParam(req, "id"));
     const b = parseBody(parcelUpdate, req.body);
     const postcode = cleanPostcode(b.postcode);
-    if (postcode === null) throw badRequest("Enter the postcode like 1234AB, or leave it empty.");
+    if (postcode === null) throw badRequest(POSTCODE_RULE);
     db.prepare("UPDATE parcels SET name = ?, shop = ?, postcode = ?, carrier_custom = ?, updated_at = ? WHERE id = ?").run(b.name, b.shop, postcode, b.carrier ?? p.carrier_custom, Date.now(), p.id);
     // the postcode only reaches the tracking service when a package is added (PostNL shares nothing without it):
     // a new postcode means taking the package off the service and adding it again, at once
     // the same for another carrier: the service tracks it with that carrier's code from now on
     const carrierChanged = b.carrier !== undefined && b.carrier !== p.carrier_custom;
-    if ((postcode !== p.postcode || carrierChanged) && !p.received_at) {
+    if ((postcode !== cleanPostcode(p.postcode) || carrierChanged) && !p.received_at) {
       if (p.registered && !stillFollowed(db, p)) try { await tracker(db).stop([{ number: p.number, carrier: p.carrier_code }]); } catch { /* re-added anyway; the service keeps or drops the old one */ }
       db.prepare("UPDATE parcels SET registered = 0, checked_at = NULL, followup_at = NULL, last_error = '', carrier_code = CASE WHEN ? THEN NULL ELSE carrier_code END WHERE id = ?").run(carrierChanged ? 1 : 0, p.id);
       await refreshParcels(db, tracker, { ids: [p.id] }).catch(() => undefined);
