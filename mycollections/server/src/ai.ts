@@ -12,6 +12,7 @@ import { decrypt, encrypt } from "./security/crypto.js";
 import { HttpError } from "./security/http.js";
 
 export const DEFAULT_OLLAMA_URL = "http://ollama_ollama_1:11434";
+import { longFetch } from "./ai/long-fetch.js";
 import { OWNER_PROMPT } from "./ai/owner-prompt.js";
 
 /** Vision models that fit a home server, as named in the Ollama library. */
@@ -183,7 +184,7 @@ export type AiFetch = typeof fetch;
 export const MAX_AI_PHOTOS = 4;
 
 /** Identify an item from its photos (JPEG/PNG/WebP bytes). Throws a clear HttpError when the AI isn't set up or fails. */
-export async function describeItem(db: DB, settingsKey: Buffer, photos: { bytes: Buffer; mime: string }[], collection: string, lang: "en" | "pt", fetcher: AiFetch = fetch): Promise<{ suggestion: Suggestion; model: string; provider: string }> {
+export async function describeItem(db: DB, settingsKey: Buffer, photos: { bytes: Buffer; mime: string }[], collection: string, lang: "en" | "pt", fetcher: AiFetch = longFetch): Promise<{ suggestion: Suggestion; model: string; provider: string }> {
   const s = readAi(db, settingsKey);
   const list = photos.slice(0, MAX_AI_PHOTOS).map((p) => ({ mime: p.mime, b64: p.bytes.toString("base64") }));
   const prompt = PROMPT(collection, list.length);
@@ -261,7 +262,7 @@ const pulls = new Map<string, { status: string; percent: number | null; error: s
 export const pullStatus = () => [...pulls.entries()].map(([model, p]) => ({ model, ...p }));
 
 /** Ask Ollama to download a model. The download streams in the background (closing it would cancel it). */
-export async function pullModel(db: DB, settingsKey: Buffer, model: string, fetcher: AiFetch = fetch): Promise<void> {
+export async function pullModel(db: DB, settingsKey: Buffer, model: string, fetcher: AiFetch = longFetch): Promise<void> {
   if (!OLLAMA_MODEL_RE.test(model)) throw new HttpError(400, "bad_request", "That isn't a model name.");
   const cur = pulls.get(model);
   if (cur && !cur.error && cur.status !== "success") return;
@@ -304,7 +305,7 @@ export const NOT_VISION = /multimodal|does not support (images|vision)|image inp
  * The models Ollama already has, and whether each can read photos: Ollama lists "vision" among a model's
  * capabilities (/api/show). null when this Ollama doesn't say (older versions).
  */
-export async function ollamaModels(db: DB, settingsKey: Buffer, fetcher: AiFetch = fetch): Promise<{ name: string; vision: boolean | null }[]> {
+export async function ollamaModels(db: DB, settingsKey: Buffer, fetcher: AiFetch = longFetch): Promise<{ name: string; vision: boolean | null }[]> {
   const base = await checkOllamaUrl(readAi(db, settingsKey).ollamaUrl);
   let names: string[];
   try {

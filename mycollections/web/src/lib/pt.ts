@@ -248,4 +248,7 @@ export const PT: Record<string, string> = {
   "Only reads text: it can't describe photos. Pick a model that reads photos.": "Só lê texto: não consegue descrever fotografias. Escolha um modelo que leia fotografias.",
   "Installed in Ollama. Reads photos.": "Instalado no Ollama. Lê fotografias.",
   "Only reads text: can't describe photos.": "Só lê texto: não consegue descrever fotografias.",
+  "Waits its turn in Ollama": "Espera pela sua vez no Ollama",
+  "No more “Ollama isn't answering” while another app uses it.": "Acabou o “O Ollama não está a responder” enquanto outra app o usa.",
+  "“Suggest from the photo” no longer fails with “Ollama isn't answering” when Ollama is busy with another app (like CV Matcher's job feed): it waits its turn, however long that takes, and the countdown keeps going.": "“Sugerir a partir da fotografia” já não falha com “O Ollama não está a responder” quando o Ollama está ocupado com outra app (como o feed de vagas do CV Matcher): espera pela sua vez, o tempo que for preciso, e a contagem continua.",
 };

@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.6.1", date: "2026-12-03", title: "Waits its turn in Ollama",
+    summary: "No more “Ollama isn't answering” while another app uses it.",
+    items: [
+      "“Suggest from the photo” no longer fails with “Ollama isn't answering” when Ollama is busy with another app (like CV Matcher's job feed): it waits its turn, however long that takes, and the countdown keeps going.",
+    ],
+  },
+  {
     version: "0.6.0", date: "2026-12-03", title: "Which models read photos",
     summary: "Text-only models are marked, with a clear message.",
     items: [

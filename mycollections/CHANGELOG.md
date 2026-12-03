@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 (2026-12-03)
+
+- “Suggest from the photo” no longer fails with “Ollama isn't answering” when Ollama is busy with another app (like CV Matcher's job feed): it waits its turn, however long that takes, and the countdown keeps going.
+
 ## 0.6.0 (2026-12-03)
 
 - Settings → AI checks each model in Ollama and shows which ones read photos. Text-only models, like mistral, are marked “Only reads text” and listed last, without a Use button.
