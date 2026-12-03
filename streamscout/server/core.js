@@ -381,6 +381,21 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
       const k = providerKey(want);
       return byKey.get(k) || [...byKey.entries()].find(([key]) => key.includes(k) || k.includes(key))?.[1] || null;
     };
+    // A subscription that doesn't stream in your home country (RTP Play from the Netherlands): picks come from a
+    // country where it does, preferring one your VPN reaches, then where TMDB ranks it highest.
+    const vpn = vpnFor(s);
+    let everywhere = null;
+    const findAbroad = async (want) => {
+      everywhere ??= await Promise.all(["tv", "movie"].map((t) => tmdb(`/watch/providers/${t}`, { language: "en-US" }).catch((e) => { if (e.code === "no_key") throw e; return null; })));
+      const k = providerKey(want);
+      const all = everywhere.flatMap((l) => arr(l && l.results)).filter((p) => p && Number.isInteger(p.provider_id) && str(p.provider_name, 80));
+      const p = all.find((x) => providerKey(x.provider_name) === k) || all.find((x) => { const key = providerKey(x.provider_name); return key && (key.includes(k) || k.includes(key)); });
+      if (!p) return null;
+      const regions = Object.entries(p.display_priorities && typeof p.display_priorities === "object" ? p.display_priorities : {})
+        .filter(([cc, n]) => CC_RE.test(cc) && Number.isFinite(n)).sort((a, b) => Number(Boolean(vpn && vpn.covers(b[0]))) - Number(Boolean(vpn && vpn.covers(a[0]))) || a[1] - b[1]);
+      if (!regions.length) return null;
+      return { id: p.provider_id, name: str(p.provider_name, 80), logo: tmdbImage("w92", p.logo_path), region: regions[0][0] };
+    };
     const excluded = new Set(feedback.filter((f) => f.kind !== "like").map((f) => `${f.type}:${f.id}`));
     const dislikedGenres = new Map();
     for (const f of feedback) if (f.kind === "dislike") for (const g of arr(f.genres)) dislikedGenres.set(g, (dislikedGenres.get(g) || 0) + 1);
@@ -394,7 +409,7 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
     const used = new Set();
     async function pick(type, service) {
       const params = {
-        watch_region: home, with_watch_providers: String(service.id), with_watch_monetization_types: "flatrate|free|ads",
+        watch_region: service.region || home, with_watch_providers: String(service.id), with_watch_monetization_types: "flatrate|free|ads",
         sort_by: "popularity.desc", include_adult: "false", language: "en-US", "vote_count.gte": type === "movie" ? "100" : "40",
       };
       const like = ids(type, s.recGenres), avoid = ids(type, s.recAvoid);
@@ -427,10 +442,11 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
     const services = [];
     for (const name of s.myServices.slice(0, 20)) {
       if (only && providerKey(only) !== providerKey(name)) continue;
-      const service = findService(name);
+      const service = findService(name) || await findAbroad(name);
       if (!service) { services.push({ name, missing: true, movie: null, tv: null }); continue; }
       const [movie, tv] = [await pick("movie", service), await pick("tv", service)];
-      services.push({ name: service.name, logo: service.logo, movie, tv });
+      // region: the country the picks come from when it isn't yours; vpn: whether your VPN can take you there
+      services.push({ name: service.name, logo: service.logo, movie, tv, region: service.region || null, vpn: service.region ? Boolean(vpn && vpn.covers(service.region)) : null });
     }
     return { day, homeCountry: home, services };
   }

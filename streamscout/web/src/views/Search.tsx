@@ -144,7 +144,9 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
   const streams = (s: Season) => s.status === "home" || s.status === "elsewhere";
   const waiting = r.seasons.filter((s) => s.season !== 0).find((s) => !streams(s));
   const lastSeason = Math.max(0, ...r.seasons.map((s) => s.season ?? 0), r.nextEpisode?.season ?? 0);
-  const alertFor = r.type === "movie"
+  // a series that has ended or was cancelled gets no new seasons: no bell
+  const finished = r.type === "tv" && /^(ended|canceled|cancelled)$/i.test(r.status ?? "");
+  const alertFor = finished ? null : r.type === "movie"
     ? (waiting ? { season: null, label: t("Tell me when it streams") } : null)
     : waiting && waiting.season !== null ? { season: waiting.season, label: t("Tell me when season {n} streams", { n: waiting.season }) }
     : lastSeason < 199 ? { season: lastSeason + 1, label: t("Tell me when season {n} streams", { n: lastSeason + 1 }) } : null;

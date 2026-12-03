@@ -4,6 +4,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.13.3", date: "2026-12-03", title: "Every subscription has picks",
+    summary: "Subscriptions from other countries get picks too, marked VPN needed.",
+    items: [
+      "Every subscription gets its picks on Home, also one that isn't offered where you are (like RTP Play from the Netherlands): they come from a country where it streams, preferring one your VPN reaches, marked “VPN needed” with that country's flag.",
+      "Series that have ended or were cancelled no longer show “Tell me when … streams”: no new season is coming.",
+    ],
+  },
+  {
     version: "2.13.2", date: "2026-12-03", title: "Countries grouped",
     summary: "Countries with the same services share a row.",
     items: [

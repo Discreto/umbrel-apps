@@ -18,7 +18,7 @@ import { notify } from "@/lib/toast";
 import { Connect, openInSearch } from "./Search";
 
 interface Rec { type: "movie" | "tv"; id: string; name: string; year: string; overview: string; poster: string | null; rating: number | null; genres: number[]; genreNames: string[]; service: string }
-interface ServicePicks { name: string; logo?: string | null; missing?: boolean; movie: Rec | null; tv: Rec | null }
+interface ServicePicks { name: string; logo?: string | null; missing?: boolean; movie: Rec | null; tv: Rec | null; region?: string | null; vpn?: boolean | null }
 interface HomeData { needsSetup?: boolean; day?: string; homeCountry?: string; services: ServicePicks[] }
 interface ListItem { type: "movie" | "tv"; id: string; name: string; poster: string | null; year: string }
 interface Returning extends ListItem { date: string; season: number | null; episode: number | null; reason: "out" | "soon"; after?: string }
@@ -90,8 +90,12 @@ function ServiceSection({ s, onChanged, onReplace }: { s: ServicePicks; onChange
     try { const r = await api<{ service: ServicePicks | null }>("api/home/regenerate", { method: "POST", body: { service: s.name } }); if (r.service) onReplace(r.service); }
     catch (e) { notify((e as Error).message, true); } finally { setBusy(false); }
   };
-  return <Section title={<span className="flex items-center gap-2.5"><ServiceLogo name={s.name} logo={s.logo} size="lg" />{s.name}</span>}
-    description={s.missing ? `${s.name} isn't available in ${countryName(settings.homeCountry)} according to TMDB, or has another name there.` : undefined}
+  return <Section title={<span className="flex flex-wrap items-center gap-2.5"><ServiceLogo name={s.name} logo={s.logo} size="lg" />{s.name}
+      {s.region && <Badge className="bg-amber-500/15 font-normal whitespace-nowrap text-amber-700 dark:text-amber-400">{t("VPN needed")}</Badge>}</span>}
+    description={s.missing ? `${s.name} isn't available in ${countryName(settings.homeCountry)} according to TMDB, or has another name there.`
+      : s.region ? <span className="inline-flex flex-wrap items-center gap-1.5">{t("Not offered in {x}. These picks stream in", { x: countryName(settings.homeCountry) })}
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><Flag code={s.region} name={countryName(s.region)} /><span>{countryName(s.region)}{s.vpn === false ? "" : "."}</span></span>
+        {s.vpn === false && t("(your VPN doesn't reach it).")}</span> : undefined}
     action={!s.missing && <Button size="sm" variant="outline" disabled={busy} onClick={() => void regenerate()}>{busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}New picks</Button>}>
     {!s.missing && <div className="grid gap-4 md:grid-cols-2">
       <PickCard kind="Movie" rec={s.movie} onChanged={onChanged} />

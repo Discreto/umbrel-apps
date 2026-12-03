@@ -324,4 +324,10 @@ export const PT: Record<string, string> = {
   "Where to watch: countries with exactly the same services (and the same English audio and subtitles) share one row, listed under each other.": "Onde ver: os países com exatamente os mesmos serviços (e o mesmo áudio e legendas em inglês) ficam numa só linha, uns por baixo dos outros.",
   "A season that needs a VPN says so next to its name (“VPN needed”); the “Home · no VPN needed” label is gone.": "Uma temporada que precisa de VPN diz isso ao lado do nome (“Precisa de VPN”); a etiqueta “Casa · sem VPN” desapareceu.",
   "Every row has the same height, whether or not a service has English audio and subtitle icons.": "Todas as linhas têm a mesma altura, quer um serviço tenha ícones de áudio e legendas em inglês quer não.",
+  "Not offered in {x}. These picks stream in": "Não disponível em {x}. Estas sugestões estão em streaming em",
+  "(your VPN doesn't reach it).": "(a sua VPN não chega lá).",
+  "Every subscription has picks": "Todas as subscrições têm sugestões",
+  "Subscriptions from other countries get picks too, marked VPN needed.": "As subscrições de outros países também têm sugestões, marcadas com Precisa de VPN.",
+  "Every subscription gets its picks on Home, also one that isn't offered where you are (like RTP Play from the Netherlands): they come from a country where it streams, preferring one your VPN reaches, marked “VPN needed” with that country's flag.": "Todas as subscrições têm sugestões no Início, também uma que não está disponível onde está (como a RTP Play a partir dos Países Baixos): vêm de um país onde está em streaming, de preferência um a que a sua VPN chega, marcadas com “Precisa de VPN” e a bandeira desse país.",
+  "Series that have ended or were cancelled no longer show “Tell me when … streams”: no new season is coming.": "As séries que terminaram ou foram canceladas deixam de mostrar “Avisar quando…”: não vem nenhuma temporada nova.",
 };

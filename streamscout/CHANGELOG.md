@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.13.3 (2026-12-03)
+
+- Every subscription gets its picks on Home, also one that isn't offered where you are (like RTP Play from the Netherlands): they come from a country where it streams, preferring one your VPN reaches, marked “VPN needed” with that country's flag.
+- Series that have ended or were cancelled no longer show “Tell me when … streams”: no new season is coming.
+
 ## 2.13.2 (2026-12-03)
 
 - Where to watch: countries with exactly the same services (and the same English audio and subtitles) share one row, listed under each other.

@@ -104,6 +104,9 @@ function startUpstream() {
     if (!authed) return send({ status_message: "Invalid API key" }, 401);
     const body = TMDB[u.pathname];
     if (!body) return send({ status_message: "not found" }, 404);
+    // like TMDB: the service list for one country holds only the services offered there
+    const region = u.searchParams.get("watch_region");
+    if (region && /^\/3\/watch\/providers\//.test(u.pathname)) return send({ results: body.results.filter((p) => p.display_priorities && region in p.display_priorities) });
     send(body);
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, calls, port: server.address().port })));

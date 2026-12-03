@@ -176,3 +176,15 @@ test("new picks for one service only for your own services; library and returnin
   assert.equal(r.status, 200);
   assert.ok(Array.isArray(r.json.items));
 });
+
+test("a subscription not offered at home (RTP Play from NL) still gets picks, from a country where it streams", async () => {
+  assert.equal((await c.post("/api/settings", { myServices: ["Netflix", "RTP Play"] })).status, 200);
+  const r = await c.get("/api/home");
+  assert.equal(r.status, 200);
+  const rtp = r.json.services.find((x) => x.name === "RTP Play");
+  assert.ok(rtp && !rtp.missing, "not shown as missing");
+  assert.equal(rtp.region, "PT");
+  assert.equal(r.json.services.find((x) => x.name === "Netflix").region, null, "home services need no other country");
+  const disc = up.calls.filter((x) => x.url.startsWith("/3/discover/")).map((x) => new URL(x.url, "http://x").searchParams).find((q) => q.get("with_watch_providers") === "452");
+  assert.equal(disc.get("watch_region"), "PT");
+});
