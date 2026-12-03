@@ -1,9 +1,10 @@
 /** StreamScout building blocks on top of the shared kit: provider logos, country cells, TMDB credit. */
 import { Flag } from "@/components/kit/flag";
 import { useEffect, useState, type ReactNode } from "react";
-import { BookmarkCheck, BookmarkPlus, CircleCheck, Eye, Loader2 } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, Captions, CaptionsOff, CircleCheck, Eye, Loader2, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { notify } from "@/lib/toast";
+import { t } from "@/lib/i18n";
 import { Badge } from "@/components/ui/badge";
 import { api, safeHref, safeSrc } from "@/lib/api";
 import { countryName } from "@/lib/countries";
@@ -38,9 +39,9 @@ function Logo({ p }: { p: Provider }) {
   const href = safeHref(p.link);
   return href ? <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex">{inner}</a> : inner;
 }
-/** Many logos on one line: small tiles that wrap; English audio/subtitles badges sit right after their service. */
-export const Providers = ({ list }: { list: Provider[] }) => <div className="flex flex-wrap items-center gap-1.5">{list.map((p) =>
-  <span key={p.name + p.type} className="inline-flex items-center gap-1"><Logo p={p} /><EnglishBadges english={p.english} /></span>)}</div>;
+/** Many logos on one line: small tiles that wrap; English audio and subtitles show as two small icons under each service. */
+export const Providers = ({ list }: { list: Provider[] }) => <div className="flex flex-wrap items-start gap-2">{list.map((p) =>
+  <span key={p.name + p.type} className="inline-flex flex-col items-center gap-1"><Logo p={p} /><EnglishBadges english={p.english} /></span>)}</div>;
 
 export const Country = ({ cc }: { cc: string }) => <span className="inline-flex items-center gap-2 whitespace-nowrap"><Flag code={cc} name={countryName(cc)} />{countryName(cc)}</span>;
 
@@ -84,7 +85,7 @@ export function RatingBadges({ ratings, tmdb, tmdbUrl, className }: { ratings?: 
     {tmdb !== undefined && <Pill href={tmdbUrl ? safeHref(tmdbUrl) : undefined} title="TMDB user score"><TmdbLogo />{tmdb === null ? "–" : tmdb.toFixed(1)}</Pill>}
     {ratings && <Pill href={rtHref} title={rt === null ? "No Rotten Tomatoes score" : "Tomatometer (critics) on Rotten Tomatoes"}>
       <Tomato rotten={rt !== null && rt < 60} />{rt === null ? "–" : `${rt}%`}<span className="sr-only"> Tomatometer on Rotten Tomatoes</span></Pill>}
-    {aud !== null && <Pill href={rtHref} title="Popcornmeter (audience) on Rotten Tomatoes"><span aria-hidden>🍿</span>{aud}%<span className="sr-only"> audience score on Rotten Tomatoes</span></Pill>}
+    {ratings && <Pill href={rtHref} title={aud === null ? "No Rotten Tomatoes audience score" : "Popcornmeter (audience) on Rotten Tomatoes"}><span aria-hidden>🍿</span>{aud === null ? "–" : `${aud}%`}<span className="sr-only"> audience score on Rotten Tomatoes</span></Pill>}
     {ratings && <Pill href={safeHref(ratings.imdbUrl)} title="IMDb rating"><ImdbLogo />{ratings.imdb === null ? "–" : <>{ratings.imdb.toFixed(1)}<span className="text-muted-foreground">/10</span></>}</Pill>}
   </span>;
 }
@@ -146,11 +147,16 @@ export function TitleActions({ t, onChanged, size = "sm", compact = false }: { t
   </>;
 }
 
-/** English audio / subtitles for one service in one country (from the Streaming Availability API). */
+/** English audio / subtitles for one service in one country (from the Streaming Availability API): a speaker and a
+ *  captions icon, green when it has them, crossed out and grey when it doesn't. */
 export function EnglishBadges({ english }: { english: { audio: boolean; subs: boolean } | null | undefined }) {
   if (!english) return null;
-  return <span className="inline-flex flex-wrap gap-1">
-    <Badge variant={english.audio ? "secondary" : "outline"} className={cn(!english.audio && "text-muted-foreground line-through")} title={english.audio ? "English audio" : "No English audio"}>EN audio</Badge>
-    <Badge variant={english.subs ? "secondary" : "outline"} className={cn(!english.subs && "text-muted-foreground line-through")} title={english.subs ? "English subtitles" : "No English subtitles"}>EN subs</Badge>
+  const on = "text-positive", off = "text-muted-foreground/60";
+  return <span className="inline-flex items-center gap-1">
+    <span title={t(english.audio ? "English audio" : "No English audio")} aria-label={t(english.audio ? "English audio" : "No English audio")} role="img" className={english.audio ? on : off}>{english.audio ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}</span>
+    <span title={t(english.subs ? "English subtitles" : "No English subtitles")} aria-label={t(english.subs ? "English subtitles" : "No English subtitles")} role="img" className={english.subs ? on : off}>{english.subs ? <Captions className="size-3.5" /> : <CaptionsOff className="size-3.5" />}</span>
   </span>;
 }
+/** The English filter on a title's page: which services count. */
+export type EnglishFilter = "any" | "audio" | "subs" | "either";
+export const englishOk = (p: Provider, f: EnglishFilter) => f === "any" || (!!p.english && (f === "audio" ? p.english.audio : f === "subs" ? p.english.subs : p.english.audio || p.english.subs));

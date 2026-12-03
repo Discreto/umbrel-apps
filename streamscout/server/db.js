@@ -168,6 +168,33 @@ const MIGRATIONS = [
       );
     `,
   },
+  {
+    // 2.13: "tell me when it streams" (a movie, or a season of a series, anywhere in the world) and where to send it
+    version: 5,
+    sql: `
+      CREATE TABLE notify_settings (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        ntfy_server TEXT NOT NULL DEFAULT 'https://ntfy.sh',
+        ntfy_topic TEXT NOT NULL DEFAULT '',
+        ntfy_token TEXT,
+        ha_webhook TEXT,
+        ha_hint TEXT,
+        lang TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'pt'))
+      );
+      CREATE TABLE stream_alerts (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        type TEXT NOT NULL CHECK (type IN ('tv', 'movie')),
+        tmdb_id INTEGER NOT NULL,
+        season INTEGER NOT NULL DEFAULT -1,
+        name TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        checked_at INTEGER,
+        notified_at INTEGER,
+        found TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (user_id, type, tmdb_id, season)
+      );
+    `,
+  },
 ];
 
 function openDatabase(dataDir) {

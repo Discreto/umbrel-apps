@@ -17,6 +17,7 @@ import { useData } from "@/lib/data";
 import { notify } from "@/lib/toast";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PeopleSettings } from "@/components/people";
+import { AlertList, NotificationSettings } from "@/components/alerts";
 
 interface ProviderInfo { name: string; logo: string | null; channel: boolean; regions: number }
 
@@ -26,6 +27,8 @@ export default function Settings() {
     <div className="flex flex-col gap-4">
       <Preferences />
       <Recommendations />
+      {!TEST_PAGE && <AlertList />}
+      {!TEST_PAGE && <NotificationSettings />}
       {!TEST_PAGE && <PeopleSettings description="Everyone has their own services, tastes and lists, and sees only those. Admins approve account requests, manage people and look after the keys." />}
       {!TEST_PAGE && <AdminOnly><PublicAddressSettings /></AdminOnly>}
       {!TEST_PAGE && <SecuritySettings />}

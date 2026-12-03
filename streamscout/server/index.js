@@ -16,6 +16,8 @@ const makeSafeFetch = require("./security/safefetch").makeSafeFetch;
 const makeSettings = require("./settings").makeSettings;
 const makeUpstream = require("./upstream").makeUpstream;
 const _core = require("./core");
+const { makeNotify } = require("./notify");
+const { makeAlerts } = require("./alerts");
 const makeCore = _core.makeCore;
 const API_HOSTS = _core.API_HOSTS;
 const IMAGE_HOSTS = _core.IMAGE_HOSTS;
@@ -55,7 +57,11 @@ async function start(env = process.env, { silent = false } = {}) {
     const images = makeImages({ dataDir: config.dataDir, safeFetch, logger });
     const auth = makeAuth({ db, logger, dataDir: config.dataDir });
     const recs = makeRecs({ db });
-    Object.assign(services, { db, settings, core, images, auth, recs });
+    const notify = makeNotify({ db, cipher, logger });
+    const alerts = makeAlerts({ db, core, notify, logger });
+    if (services.alerts) services.alerts.stop();
+    alerts.start();
+    Object.assign(services, { db, settings, core, images, auth, recs, notify, alerts });
     state.db = db;
     state.clearCaches = () => upstream.clear();
     state.degraded = false;
@@ -63,7 +69,7 @@ async function start(env = process.env, { silent = false } = {}) {
 
   // Lazy proxies so the HTTP server can start (and report "degraded") before storage is ready.
   const lazy = (name) => new Proxy({}, { get: (_t, prop) => { const s = services[name]; const v = s[prop]; return typeof v === "function" ? v.bind(s) : v; } });
-  const app = createApp({ config, logger, auth: lazy("auth"), settings: lazy("settings"), core: lazy("core"), images: lazy("images"), recs: lazy("recs"), state });
+  const app = createApp({ config, logger, auth: lazy("auth"), settings: lazy("settings"), core: lazy("core"), images: lazy("images"), recs: lazy("recs"), notify: lazy("notify"), alerts: lazy("alerts"), state });
 
   let attempt = 0;
   const tryInit = () => {
@@ -89,6 +95,7 @@ async function start(env = process.env, { silent = false } = {}) {
     if (stopping) return;
     stopping = true;
     clearTimeout(state.retryTimer);
+    if (services.alerts) services.alerts.stop();
     await new Promise((resolve) => { app.server.close(() => resolve()); app.server.closeAllConnections?.(); });
     if (state.db) {
       try { logger.security("shutdown", { detail: { signal } }); } catch { /* ignore */ }

@@ -11,7 +11,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Country, Providers, RatingBadges, TitleActions, TmdbCredit, type Provider, type Ratings } from "@/components/stream";
+import { Country, englishOk, Providers, RatingBadges, TitleActions, TmdbCredit, type EnglishFilter, type Provider, type Ratings } from "@/components/stream";
+import { t } from "@/lib/i18n";
+import { AlertButton } from "@/components/alerts";
 import { SearchSelect } from "@/components/kit/multi-select";
 import { api, safeSrc, TEST_PAGE } from "@/lib/api";
 import { countryName, countryOptions, dateLabel } from "@/lib/countries";
@@ -30,8 +32,8 @@ interface Report {
 }
 
 /** Kept while you move between screens (in memory only). */
-const memory: { query: string; results: Result[] | null; report: Report | null; countries: string; onlyMine: boolean; pending: { type: string; id: string; name: string } | null } =
-  { query: "", results: null, report: null, countries: "vpn", onlyMine: false, pending: null };
+const memory: { query: string; results: Result[] | null; report: Report | null; countries: string; onlyMine: boolean; english: EnglishFilter; pending: { type: string; id: string; name: string } | null } =
+  { query: "", results: null, report: null, countries: "vpn", onlyMine: false, english: "any", pending: null };
 
 /** Opens a title's where-to-watch report the next time Search is shown (used by Home). */
 export function openInSearch(type: string, id: string, name: string) { memory.pending = { type, id, name }; memory.query = name; memory.results = null; memory.report = null; }
@@ -109,7 +111,11 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
   const { settings, vpns, vpn, save } = useData();
   const [countries, setCountries] = useState(memory.countries);
   const [onlyMine, setOnlyMine] = useState(memory.onlyMine);
-  useEffect(() => { memory.countries = countries; memory.onlyMine = onlyMine; }, [countries, onlyMine]);
+  const [english, setEnglish] = useState<EnglishFilter>(memory.english);
+  useEffect(() => { memory.countries = countries; memory.onlyMine = onlyMine; memory.english = english; }, [countries, onlyMine, english]);
+  // English audio/subtitles come from the Streaming Availability key; without it the filter has nothing to go on
+  const eng: EnglishFilter = settings.hasSaKey && r.englishChecked ? english : "any";
+  const keep = (p: Provider) => (!onlyMine || p.mine) && englishOk(p, eng);
   // A season your home country streams shows only that; every other season lists the countries your VPN reaches.
   const elsewhere = r.seasons.filter((s) => s.status === "elsewhere").flatMap((s) => s.elsewhere);
   const reach = (c: string) => Boolean(vpn?.covers(c));
@@ -127,11 +133,20 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
       .sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.vpn) - Number(a.vpn) || a.country.localeCompare(b.country));
     if (cc === "vpn") list = list.filter((x) => x.vpn);
     else if (/^[A-Z]{2}$/.test(cc)) list = list.filter((x) => x.country === cc);
-    if (onlyMine) list = list.map((x) => ({ ...x, providers: x.providers.filter((p) => p.mine) })).filter((x) => x.providers.length);
+    if (onlyMine || eng !== "any") list = list.map((x) => ({ ...x, providers: x.providers.filter(keep) })).filter((x) => x.providers.length);
     return { s, label, list };
-  }), [r, vpn, cc, onlyMine]);
+  }), [r, vpn, cc, onlyMine, eng]);
 
   const poster = safeSrc(r.poster);
+  // "Tell me when it streams": a movie that streams nowhere yet; for a series, the first season that doesn't
+  // stream anywhere yet, or else the next one
+  const streams = (s: Season) => s.status === "home" || s.status === "elsewhere";
+  const waiting = r.seasons.filter((s) => s.season !== 0).find((s) => !streams(s));
+  const lastSeason = Math.max(0, ...r.seasons.map((s) => s.season ?? 0), r.nextEpisode?.season ?? 0);
+  const alertFor = r.type === "movie"
+    ? (waiting ? { season: null, label: t("Tell me when it streams") } : null)
+    : waiting && waiting.season !== null ? { season: waiting.season, label: t("Tell me when season {n} streams", { n: waiting.season }) }
+    : lastSeason < 199 ? { season: lastSeason + 1, label: t("Tell me when season {n} streams", { n: lastSeason + 1 }) } : null;
   const scoreHint = !settings.hasMdblistKey && !settings.hasOmdbKey ? "Add an MDBList key in Settings to see Rotten Tomatoes and IMDb scores."
     : r.ratings && r.ratings.rottenTomatoes === null ? (settings.hasMdblistKey ? "No Rotten Tomatoes score found; tap to look it up." : "OMDb has no Rotten Tomatoes score for this title. An MDBList key (Settings) finds many more.")
     : !r.ratings ? "No scores found for this title." : "";
@@ -141,7 +156,8 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
       {poster && <img src={poster} alt="" className="h-28 w-20 shrink-0 rounded-md object-cover shadow-border-xs" />}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2 text-base font-medium"><span translate="no">{r.name}</span>{r.year && <span className="font-normal text-muted-foreground">{r.year}</span>}</div>
-          {r.id && <span className="flex flex-wrap gap-1"><TitleActions t={{ type: r.type, id: r.id, name: r.name, poster: r.poster, year: r.year }} /></span>}</div>
+          {r.id && <span className="flex flex-wrap gap-1"><TitleActions t={{ type: r.type, id: r.id, name: r.name, poster: r.poster, year: r.year }} />
+            {!TEST_PAGE && alertFor && <AlertButton type={r.type} id={r.id} season={alertFor.season} name={r.name} label={alertFor.label} />}</span>}</div>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><Badge variant="secondary">{r.type === "movie" ? "Movie" : "Series"}</Badge>{r.status}{r.nextEpisode && <> · Next: season {r.nextEpisode.season}, {dateLabel(r.nextEpisode.date)}</>}</div>
         {r.cinema && <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge className={r.cinema.status === "now" ? "bg-positive/10 text-positive" : "bg-primary/10 text-primary"}><Clapperboard />{r.cinema.status === "now" ? "In cinemas" : "Coming to cinemas"}</Badge>
@@ -157,8 +173,8 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
     {r.warning && <Notice tone="warn">{r.warning}</Notice>}
     {r.extraWarnings && r.extraWarnings.length > 0 && <Notice tone="warn">{r.extraWarnings.join(" ")}</Notice>}
     <Section title="Where to watch" description={<>Seasons <Flag code={r.homeCountry} name={countryName(r.homeCountry)} className="mx-0.5 align-[-2px]" /> {countryName(r.homeCountry)} streams show only that. For the others: the countries {vpn ? vpn.name : "a VPN"} can take you to. Your subscriptions are outlined and listed first.</>}>
-      <div className="mb-4 flex flex-wrap items-end gap-4">
-        <div className="grid flex-1 gap-4 sm:grid-cols-3">
+      <div className="mb-4 flex flex-col gap-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="You're in"><SearchSelect id="sr-home" options={countryOptions()} value={[settings.homeCountry]} searchPlaceholder="Find a country…" onChange={async (v) => {
             const cc = v[v.length - 1]; if (!cc || cc === settings.homeCountry) return;
             try { await save({ homeCountry: cc }); notify(`Home country: ${countryName(cc)}`); onReopen(); } catch (err) { notify((err as Error).message, true); }
@@ -171,12 +187,19 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
             {vpns.special.map((v) => <NativeSelectOption key={v.id} value={v.id}>{v.name}</NativeSelectOption>)}
           </NativeSelect></Field>
           <Field label="Countries"><NativeSelect value={cc} onChange={(e) => setCountries(e.target.value)}>
-            {vpn && <NativeSelectOption value="vpn">Every country {vpn.name} reaches</NativeSelectOption>}
-            <NativeSelectOption value="all">All countries{vpn ? ", also without the VPN" : ""}</NativeSelectOption>
-            {choices.map((c) => <NativeSelectOption key={c} value={c}>{countryName(c)}{vpn && !reach(c) ? ` (not on ${vpn.name})` : ""}</NativeSelectOption>)}
+            {vpn && <NativeSelectOption value="vpn">{t("Every country {x} reaches", { x: vpn.name })}</NativeSelectOption>}
+            <NativeSelectOption value="all">{vpn ? t("All countries, also without the VPN") : t("All countries")}</NativeSelectOption>
+            {choices.map((c) => <NativeSelectOption key={c} value={c}>{vpn && !reach(c) ? t("{x} (not on {y})", { x: countryName(c), y: vpn.name }) : countryName(c)}</NativeSelectOption>)}
+          </NativeSelect></Field>
+          <Field label="English"><NativeSelect value={eng} disabled={!settings.hasSaKey || !r.englishChecked} onChange={(e) => setEnglish(e.target.value as EnglishFilter)}
+            title={!settings.hasSaKey ? t("Add a Streaming Availability key in Settings to see English audio and subtitles.") : undefined}>
+            <NativeSelectOption value="any">Any audio and subtitles</NativeSelectOption>
+            <NativeSelectOption value="either">English audio or subtitles</NativeSelectOption>
+            <NativeSelectOption value="audio">English audio</NativeSelectOption>
+            <NativeSelectOption value="subs">English subtitles</NativeSelectOption>
           </NativeSelect></Field>
         </div>
-        <CheckRow label="Only my subscriptions" className="pb-2"><Checkbox checked={onlyMine} onCheckedChange={(v) => setOnlyMine(v === true)} /></CheckRow>
+        <CheckRow label="Only my subscriptions"><Checkbox checked={onlyMine} onCheckedChange={(v) => setOnlyMine(v === true)} /></CheckRow>
       </div>
       {settings.vpnProvider === "custom" && <div className="mb-4 max-w-xl"><Field label="Countries in my VPN">
         <SearchSelect id="sr-vpn-custom" multiple options={countryOptions()} value={settings.customVpnCountries} searchPlaceholder="Find a country…"
@@ -188,8 +211,9 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
           const first = cn("align-top", si > 0 && "border-t-2");
           const plain = (text: string) => [<TableRow key={label}><TableCell className={cn(first, "font-medium")}>{label}</TableCell><TableCell colSpan={2} className="text-muted-foreground">{text}</TableCell></TableRow>];
           if (s.status === "home" && s.home) {
-            const shown = onlyMine ? s.home.providers.filter((p) => p.mine) : s.home.providers;
-            if (!shown.length) return plain(`In ${countryName(r.homeCountry)}, but not on your subscriptions.`);
+            const shown = s.home.providers.filter(keep);
+            if (!shown.length) return plain(eng !== "any" && s.home.providers.some((p) => !onlyMine || p.mine)
+              ? t("In {x}, but not with the English you picked.", { x: countryName(r.homeCountry) }) : `In ${countryName(r.homeCountry)}, but not on your subscriptions.`);
             return [<TableRow key={label} className="bg-positive/[0.04]">
             <TableCell className={cn(first, "font-medium")}>{label}</TableCell><TableCell><Providers list={shown} /></TableCell>
             <TableCell><div className="flex flex-wrap items-center gap-2"><Country cc={s.home.country} /><Badge className="bg-positive/10 text-positive">Home · no VPN needed</Badge></div></TableCell></TableRow>];

@@ -12,6 +12,8 @@ const EVENTS = new Set([
   // several people (2.12)
   "signup_requested", "user_created", "user_approved", "user_rejected", "user_changed", "user_deleted",
   "password_reset_by_admin", "permission_denied", "owner_reset_started", "password_reset_by_owner",
+  // streaming alerts (2.13)
+  "notification_sent", "notification_failed",
 ]);
 
 const SECRET_KEY_RE = /pass(word)?|secret|token|cookie|session|key|code|authorization|hash/i;

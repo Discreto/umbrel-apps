@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.13.0 (2026-12-03)
+
+- Tell me when it streams: on a movie that isn't on any streaming service yet, or a series' next season, press the bell. Every 6 hours StreamScout checks every country, and the first time it streams anywhere you get a notification on your phone.
+- Settings → Titles you follow lists them, and Settings → Notifications sets where messages go (the ntfy app or Home Assistant), the same as in MyParcels and CV Matcher.
+- Where to watch: English audio and subtitles are now two small icons under each service (green when there, crossed out when not) instead of labels next to it.
+- New English filter next to “You're in”: any, English audio or subtitles, English audio, or English subtitles.
+- The filters sit two per row, so the countries and VPN names are no longer cut off.
+- Scores: the Rotten Tomatoes audience score (popcorn) now shows “–” when there's none, like IMDb.
+
 ## 2.12.0 (2026-12-03)
 
 - Each person has their own account: their own services, tastes, watched list and watch list, seen only by them.

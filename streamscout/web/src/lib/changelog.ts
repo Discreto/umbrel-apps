@@ -4,6 +4,18 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.13.0", date: "2026-12-03", title: "Tell me when it streams",
+    summary: "A notification when a title starts streaming anywhere, and English audio and subtitles as icons.",
+    items: [
+      "Tell me when it streams: on a movie that isn't on any streaming service yet, or a series' next season, press the bell. Every 6 hours StreamScout checks every country, and the first time it streams anywhere you get a notification on your phone.",
+      "Settings → Titles you follow lists them, and Settings → Notifications sets where messages go (the ntfy app or Home Assistant), the same as in MyParcels and CV Matcher.",
+      "Where to watch: English audio and subtitles are now two small icons under each service (green when there, crossed out when not) instead of labels next to it.",
+      "New English filter next to “You're in”: any, English audio or subtitles, English audio, or English subtitles.",
+      "The filters sit two per row, so the countries and VPN names are no longer cut off.",
+      "Scores: the Rotten Tomatoes audience score (popcorn) now shows “–” when there's none, like IMDb.",
+    ],
+  },
+  {
     version: "2.12.0", date: "2026-12-03", title: "People, admins and Seen",
     summary: "Everyone gets their own account and lists; mark new seasons as seen.",
     items: [

@@ -47,7 +47,7 @@ const PUBLIC_API = new Set(["GET /api/auth/status", "POST /api/auth/setup", "POS
 const TYPE_RE = /^(tv|movie)$/;
 const ID_RE = /^\d{1,10}$/;
 
-function createApp({ config, logger, auth, settings, core, images, recs, state }) {
+function createApp({ config, logger, auth, settings, core, images, recs, notify, alerts, state }) {
   const staticFiles = loadStatic(WEB_DIR);
   let paFor = null, pa = null;
   const publicAddress = () => { if (!state.db) return null; if (paFor !== state.db) { pa = makePublicAddress(state.db); paFor = state.db; } return pa; };
@@ -60,6 +60,7 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
     settings: makeRateLimiter({ windowMs: 60_000, max: 30 }),
     signup: makeRateLimiter({ windowMs: 15 * 60_000, max: 5 }),
     ownerReset: makeRateLimiter({ windowMs: 15 * 60_000, max: 12 }),
+    notifyTest: makeRateLimiter({ windowMs: 10 * 60_000, max: 10 }),
   };
   // per-day "new picks" counters per service (memory only: a restart brings back the day's first picks)
   const salts = { day: "", by: {} };
@@ -221,6 +222,26 @@ function createApp({ config, logger, auth, settings, core, images, recs, state }
       json(res, 200, { items });
     }],
     ["POST", "/api/returning/seen", (req, res) => { recs.markSeasonSeen(req.body); json(res, 200, { ok: true }); }],
+    // "tell me when it streams" and where notifications go: each person's own
+    ["GET", "/api/alerts", (req, res) => json(res, 200, { alerts: alerts.list(req.session.userId) })],
+    ["POST", "/api/alerts", (req, res) => json(res, 200, { alerts: alerts.add(req.session.userId, req.body) })],
+    ["DELETE", /^\/api\/alerts\/(tv|movie)\/(\d{1,10})\/(-1|\d{1,3})$/, (req, res, m) => { alerts.remove(req.session.userId, m[1], Number(m[2]), Number(m[3])); json(res, 200, { ok: true }); }],
+    ["GET", "/api/notifications", (req, res) => json(res, 200, notify.read(req.session.userId))],
+    // where notes go decides who reads them: the password again
+    ["PUT", "/api/notifications", async (req, res) => {
+      auth.requireRecentReauth(req.session);
+      const out = await notify.save(req.session.userId, req.body);
+      logger.security("settings_change", { ip: req.ip, requestId: req.id, userId: req.session.userId, detail: { what: "notifications" } });
+      json(res, 200, out);
+    }],
+    ["POST", "/api/notifications/test", async (req, res) => {
+      limit("notifyTest", req.session.id, req);
+      const pt = notify.lang(req.session.userId) === "pt";
+      const sent = await notify.send(req.session.userId, pt
+        ? { title: "StreamScout", message: "As notificações funcionam. Vai recebê-las quando um título que segue começar a dar em streaming." }
+        : { title: "StreamScout", message: "Notifications work. You'll get them when a title you follow starts streaming." }, true);
+      json(res, 200, { sent });
+    }],
     ["GET", "/api/library", (req, res) => json(res, 200, { watched: recs.feedback().filter((f) => f.kind === "watched"), watchlist: recs.watchlist() })],
     ["POST", "/api/watchlist", (req, res) => { recs.addToWatchlist(req.body); json(res, 200, { ok: true }); }],
     ["DELETE", /^\/api\/watchlist\/(tv|movie)\/(\d{1,10})$/, (req, res, m) => { recs.removeFromWatchlist(m[1], Number(m[2])); json(res, 200, { ok: true }); }],

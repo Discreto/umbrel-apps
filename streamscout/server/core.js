@@ -480,7 +480,21 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
       .slice(0, 30);
   }
 
-  return { search, report, cinema, cinemaReleases, providers, checkKey, checkOmdbKey, checkSaKey, checkMdblistKey, ratings, english, recommendations, returning };
+  /**
+   * Is it streaming anywhere (any country, any subscription or free service)? A movie, or one season of a
+   * series. { countries, services } with the services seen most often first; null when nowhere yet.
+   */
+  async function streamsAnywhere(type, id, season) {
+    const path = type === "tv" ? `/tv/${id}/season/${season}/watch/providers` : `/movie/${id}/watch/providers`;
+    const r = await tmdb(path);
+    const byCountry = providersByCountry(r && r.results, false);
+    if (!byCountry.size) return null;
+    const count = new Map();
+    for (const list of byCountry.values()) for (const p of list) count.set(p.name, (count.get(p.name) || 0) + 1);
+    return { countries: [...byCountry.keys()], services: [...count].sort((a, b) => b[1] - a[1]).map(([n]) => n).slice(0, 4) };
+  }
+
+  return { search, report, cinema, cinemaReleases, providers, streamsAnywhere, checkKey, checkOmdbKey, checkSaKey, checkMdblistKey, ratings, english, recommendations, returning };
 }
 
 // Picks the TMDB key out of pasted text: a Read Access Token (JWT) or a 32-character API key.
