@@ -35,7 +35,7 @@ const STATUS_MESSAGE = {
   pending: "Your account request is waiting for an admin to approve it. Try again later.",
   disabled: "This account is turned off. Ask an admin to turn it back on.",
 };
-const USERNAME_RULE = "Username: 3–32 characters, using a–z, 0–9, dot, dash or underscore.";
+const NAME_RULE_TEXT = "Username: 3–32 characters, using a–z, 0–9, dot, dash or underscore.";
 
 /** The folder name the server made, checked in the data folder. Never a path from a request [A01-6]. */
 function ownerFolderExists(dataDir, name) {
@@ -347,7 +347,7 @@ function makeAuth({ db, logger, dataDir = null }) {
      *  is taken, so the form can't be used to find out who has an account [A07-4]. */
     async signup(req, body) {
       const username = validUsername(body.username);
-      if (!username) throw new HttpError(400, USERNAME_RULE);
+      if (!username) throw new HttpError(400, NAME_RULE_TEXT);
       if (q.userCount.get().n === 0) throw new HttpError(409, "This app isn't set up yet. Create the first account instead.");
       if (!signupOpen()) throw new HttpError(403, "This app isn't taking account requests. Ask an admin to make you an account.", "signup_closed");
       const problem = checkPolicy(body.password, username);
@@ -426,7 +426,7 @@ function makeAuth({ db, logger, dataDir = null }) {
       requireAdmin(req, session);
       this.requireRecentReauth(session);
       const username = validUsername(body.username);
-      if (!username) throw new HttpError(400, USERNAME_RULE);
+      if (!username) throw new HttpError(400, NAME_RULE_TEXT);
       const role = body.role === undefined || body.role === "user" ? "user" : body.role === "admin" ? "admin" : null;
       if (!role) throw new HttpError(400, "Role: admin or user.");
       const problem = checkPolicy(body.password, username);
