@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.13.4"
+version: "2.13.5"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,7 +23,7 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  Where to watch now includes services TMDB lists for the whole series, like RTP Play in Portugal.
+  Where to watch keeps your subscriptions from other countries (like RTP Play in Portugal), also for seasons that stream at home.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
