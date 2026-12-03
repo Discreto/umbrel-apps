@@ -5,7 +5,7 @@ storage:
 category: utilities
 name: MyParcels
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myparcels/icon.svg
-version: "0.8.1"
+version: "0.9.0"
 tagline: Follow all your packages in one place
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -25,7 +25,7 @@ description: >-
 
   - Export and delete-all for your data
 releaseNotes: >-
-  “Check now” on a package shows what the tracking service answered (for example that it needs the postcode) instead of “Something went wrong”.
+  Packages the tracking service couldn't place (“Carrier cannot be detected”) are now sent with their carrier: the one you enter under Details, or the one the number looks like.
 
 developer: MyParcels
 website: https://github.com/Discreto/umbrel-apps
