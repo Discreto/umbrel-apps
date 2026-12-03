@@ -5,7 +5,7 @@ import { ConfirmButton, ErrorText, Field, Loading, Notice, PageHeader, Section, 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CARRIERS, CarrierLogo, StatusChip, eta, statusLabel, when, type Parcel } from "@/components/parcel";
-import { api, errorText } from "@/lib/api";
+import { api, ApiError, errorText } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { fmtDate } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -29,7 +29,7 @@ export default function ParcelView({ id }: { id: string }) {
   if (!p) return <Loading />;
   const act = async (what: string, fn: () => Promise<unknown>, done: string) => {
     setBusy(what);
-    try { await fn(); notify(done); await load(); } catch (e) { notify(errorText(e), true); } finally { setBusy(""); }
+    try { await fn(); notify(done); await load(); } catch (e) { notify(errorText(e), true); await load(); } finally { setBusy(""); }
   };
   const changed = f.name !== p.name || f.shop !== p.shop || f.postcode !== p.postcode || f.carrier !== p.carrierCustom;
   const expected = eta(p.etaFrom, p.etaTo);
@@ -42,7 +42,7 @@ export default function ParcelView({ id }: { id: string }) {
         ? <Button variant="outline" disabled={busy !== ""} onClick={() => void act("restore", () => api("POST", `/api/parcels/${p.id}/restore`), "Back in your packages")}><ArchiveRestore />Back to my packages</Button>
         : <>
           {p.trackUrl && <Button variant="outline" asChild><a href={p.trackUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />{p.carrier ? t("Track at {x}", { x: p.carrier }) : t("Track online")}</a></Button>}
-          <Button variant="outline" disabled={busy !== ""} onClick={() => void act("check", async () => { const r = await api<{ warning: string }>("POST", `/api/parcels/${p.id}/check`); if (r.warning) throw new Error(r.warning); }, "Checked")}>
+          <Button variant="outline" disabled={busy !== ""} onClick={() => void act("check", async () => { const r = await api<{ warning: string }>("POST", `/api/parcels/${p.id}/check`); if (r.warning) throw new ApiError(200, "warning", r.warning); }, "Checked")}>
             {busy === "check" ? <Loader2 className="animate-spin" /> : <RefreshCw />}Check now</Button>
           <Button variant={p.status === "Delivered" ? "default" : "outline"} disabled={busy !== ""} onClick={() => void act("received", () => api("POST", `/api/parcels/${p.id}/received`), "Moved to the archive")}><PackageCheck />I received it</Button>
         </>} />

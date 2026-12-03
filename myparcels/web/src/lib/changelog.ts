@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.8.1", date: "2026-12-03", title: "Clearer check message",
+    summary: "Checking a package says what went wrong.",
+    items: [
+      "“Check now” on a package shows what the tracking service answered (for example that it needs the postcode, or has no news yet) instead of “Something went wrong”, and the page refreshes with what was found.",
+    ],
+  },
+  {
     version: "0.8.0", date: "2026-12-02", title: "People and admins",
     summary: "Several people, each with their own data, approved by an admin.",
     items: [

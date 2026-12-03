@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 (2026-12-03)
+
+- “Check now” on a package shows what the tracking service answered (for example that it needs the postcode, or has no news yet) instead of “Something went wrong”, and the page refreshes with what was found.
+
 ## 0.8.0 (2026-12-02)
 
 - Several people can use the app: on the sign-in page anyone can ask for an account, and an admin approves or turns it down in Settings → People. Admins can also switch requests off.
