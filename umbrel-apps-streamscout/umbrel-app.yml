@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.13.0"
+version: "2.13.1"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,7 +23,7 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  Tell me when it streams: a phone notification when a movie or a new season starts streaming anywhere. English audio and subtitles as icons, with an English filter.
+  Cinema cards show their four scores in the same rows, lined up, with clearer Rotten Tomatoes icons.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
