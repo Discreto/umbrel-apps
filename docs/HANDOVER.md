@@ -51,6 +51,15 @@ Each app is published through the owner's Cloudflare tunnel (`<app>.pinheiroferr
    installs the update on the Umbrel (through the Umbrel MCP server configured in Claude Code). Run releases
    one at a time. If CI fails on a network timeout (npm, registry), re-run the failed job.
 
+## Reaching the Umbrel from a cloud session
+
+The release scripts talk to the Umbrel MCP server through `scripts/release/umbrel-mcp.cjs`. On the owner's
+computer it reads the "umbrel" server from `~/.claude.json`. In a cloud session it reads `UMBREL_MCP_URL` (the
+server's full https address, not secret) from the cloud environment, and the token comes from a **network
+secret** on that environment for the same host (header `Authorization`, value `Bearer <token>`), so the token
+never sits in the session's files or variables. The owner enters the token in the environment settings
+themselves; never ask for it in chat. Check with `NODE_USE_ENV_PROXY=1 node scripts/release/umbrel-mcp.cjs list_apps`.
+
 ## Things to know
 
 - The owner writes in English; the apps are en-GB and pt-PT (European Portuguese, not Brazilian).

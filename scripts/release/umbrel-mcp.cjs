@@ -1,13 +1,30 @@
 // Calls one tool on the Umbrel MCP server: node mcp.cjs <tool> '<json args>'
-// The Umbrel MCP server's address and token are read from the Claude Code config (the "umbrel" MCP server),
-// never printed and never stored in this repository.
-const cfg = require(process.env.CLAUDE_CONFIG || `${require("node:os").homedir()}/.claude.json`).mcpServers.umbrel;
-const U = cfg.url;
-const auth = cfg.headers.Authorization;
+// Where the Umbrel MCP server is, in order:
+//  1. UMBREL_MCP_URL (cloud environment variable). The token is then added by the environment's network secret
+//     for that host (the proxy adds the Authorization header), or, failing that, taken from UMBREL_MCP_TOKEN.
+//  2. The "umbrel" MCP server in the Claude Code config (~/.claude.json), as set up on the owner's computer.
+// The token is never printed and never stored in this repository.
+function config() {
+  if (process.env.UMBREL_MCP_URL) {
+    const t = process.env.UMBREL_MCP_TOKEN;
+    return { url: process.env.UMBREL_MCP_URL, auth: t ? (/^Bearer /i.test(t) ? t : `Bearer ${t}`) : null };
+  }
+  let cfg;
+  try {
+    cfg = require(process.env.CLAUDE_CONFIG || `${require("node:os").homedir()}/.claude.json`).mcpServers.umbrel;
+  } catch {}
+  if (!cfg || !cfg.url) {
+    console.error("No Umbrel MCP server: set UMBREL_MCP_URL (see docs/HANDOVER.md) or add the \"umbrel\" server to Claude Code.");
+    process.exit(2);
+  }
+  return { url: cfg.url, auth: (cfg.headers && cfg.headers.Authorization) || null };
+}
+const { url: U, auth } = config();
 const [tool, argJson = "{}"] = process.argv.slice(2);
 let sid = null;
 async function rpc(body) {
-  const headers = { Authorization: auth, "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
+  const headers = { "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
+  if (auth) headers.Authorization = auth;
   if (sid) headers["Mcp-Session-Id"] = sid;
   const r = await fetch(U, { method: "POST", headers, body: JSON.stringify(body) });
   sid = r.headers.get("mcp-session-id") || sid;
