@@ -46,7 +46,8 @@ export function PhotoGrid<P extends GridPhoto>({ photos, src, selected, onToggle
               className={cn("absolute top-1.5 left-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white/90 shadow transition-opacity",
                 on ? "bg-primary text-primary-foreground opacity-100" : "bg-black/20 opacity-0 group-hover:opacity-100 focus-visible:opacity-100", selecting && "opacity-100")}>
               {on && <Check className="size-3.5" />}</button>}
-            {badge && <div className="pointer-events-none absolute right-1.5 bottom-1.5">{badge(p)}</div>}
+            {/* the badge stays inside the tile (and clear of a video's duration), shortening long names */}
+            {badge && <div className={cn("pointer-events-none absolute right-1.5 bottom-1.5 flex min-w-0 justify-end", p.kind === "video" ? "left-16" : "left-1.5")}>{badge(p)}</div>}
           </div>;
         })}
       </div>

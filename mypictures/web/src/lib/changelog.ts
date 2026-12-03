@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.6.1", date: "2026-12-03", title: "Folder names on Photos",
+    summary: "See which folder each photo is in.",
+    items: [
+      "On Photos (all photos and videos), every photo in a folder shows that folder's name at the bottom of its tile; long names are shortened and shown in full when you point at them.",
+    ],
+  },
+  {
     version: "0.6.0", date: "2026-12-02", title: "People and admins",
     summary: "Several people, each with their own data, approved by an admin.",
     items: [

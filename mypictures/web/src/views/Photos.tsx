@@ -3,8 +3,8 @@
  * (#folder/<id>, or #folder/none for those in no folder). Upload into where you are, filter by year, select
  * many to move, share, link or delete, and open one full size.
  */
-import { FolderInput, FolderPlus, ImagePlus, Images, Link2, Loader2, MoreHorizontal, Pencil, Trash2, Users, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Folder, FolderInput, FolderPlus, ImagePlus, Images, Link2, Loader2, MoreHorizontal, Pencil, Trash2, Users, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FolderCard, FolderNameDialog, useFolders } from "@/components/folder-bits";
 import { ConfirmButton, EmptyState, FormPanel, Loading, PageHeader } from "@/components/kit/blocks";
 import { FolderShareDialog, LinkDialog, MoveDialog, ShareDialog } from "@/components/photo-actions";
@@ -26,6 +26,8 @@ const countText = (total: number, videos: number) => (videos ? `${plural(total -
 export default function Photos({ id }: { id: string }) {
   const { go, view } = useNav();
   const folders = useFolders();
+  // on "All photos", each photo in a folder shows that folder's name
+  const folderName = useMemo(() => new Map((folders?.folders ?? []).map((f) => [f.id, f.name])), [folders]);
   // where you are: null = everything (#photos); "none" = not in a folder; else a folder id. #folders shows folders only.
   const here = view === "folder" ? id : null;
   const folder = here && here !== "none" ? folders?.folders.find((f) => f.id === here) : undefined;
@@ -134,7 +136,9 @@ export default function Photos({ id }: { id: string }) {
       title={folder ? t("This folder is empty") : t("No photos or videos yet")}
       action={<Button onClick={() => file.current?.click()}><ImagePlus />{t("Upload photos and videos")}</Button>}>
       {folder ? t("Upload into it, or select photos elsewhere and move them here.") : t("Add photos and videos from this device. The originals are kept as they are.")}</EmptyState>)
-      : <PhotoGrid photos={photos} src={(p) => fileUrl(p.id, p.hasThumb ? "thumb" : "full", p.rev)} selected={selected} onToggle={onToggle} onOpen={setOpen} />}
+      : <PhotoGrid photos={photos} src={(p) => fileUrl(p.id, p.hasThumb ? "thumb" : "full", p.rev)} selected={selected} onToggle={onToggle} onOpen={setOpen}
+          badge={here === null ? (p) => { const name = p.folderId ? folderName.get(p.folderId) : undefined;
+            return name ? <span className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full bg-black/55 px-1.5 py-0.5 text-[11px] text-white" title={name}><Folder className="size-3 shrink-0" /><span className="truncate" translate="no">{name}</span></span> : null; } : undefined} />}
 
     {selected.size > 0 && <div className="sticky bottom-3 z-20 mt-4 flex justify-center">
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border bg-popover p-1.5 shadow-lg">

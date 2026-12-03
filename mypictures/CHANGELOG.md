@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 (2026-12-03)
+
+- On Photos (all photos and videos), every photo in a folder shows that folder's name at the bottom of its tile; long names are shortened and shown in full when you point at them.
+
 ## 0.6.0 (2026-12-02)
 
 - Several people can use the app: on the sign-in page anyone can ask for an account, and an admin approves or turns it down in Settings → People. Admins can also switch requests off.
