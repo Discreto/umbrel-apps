@@ -41,6 +41,8 @@ export type SecurityEventName =
   | "review_signed_off"
   | "retention_purge"
   | "job_feed_run"
+  | "notification_sent"
+  | "notification_failed"
   | "job_feed_stopped"
   | "ai_work_stopped"
   | "job_feed_settings";

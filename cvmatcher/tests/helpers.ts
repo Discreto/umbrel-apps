@@ -109,6 +109,9 @@ export class Client {
   del(url: string) {
     return this.req("DELETE", url);
   }
+  patch(url: string, json: unknown) {
+    return this.req("PATCH", url, { json });
+  }
   /** Uploads a CV to your CV list. */
   upload(file: Buffer, name: string, label = "My CV") {
     return this.req("POST", "/api/candidates", {

@@ -3,6 +3,7 @@ import type { ToolCall } from "../server/src/ai/client.js";
 import type { JobFetch } from "../server/src/jobs/sources.js";
 import { htmlToText } from "../server/src/jobs/sources.js";
 import { addPerson, setUp, startApp, type Client, type TestApp } from "./helpers.js";
+import { useNotifyFetch, defaultNotifyFetch } from "../server/src/notify.js";
 
 // A CV long enough (over 1,500 characters) for full text confidence. Fictional [C-05].
 const CV = [
@@ -155,10 +156,11 @@ describe("job feed", () => {
     // cards on the selected jobs page
     const jobs = (await client.get("/api/jobs")).data.jobs;
     expect(jobs[0]).toMatchObject({ id: r.data.id, fromFeed: true, best: expect.objectContaining({ cvLabel: "Sam", total: job.criteria.length }) });
-    // only once; the feed links to it; the overview doesn't show it twice
+    // only once; it leaves the feed (all postings and the matches); the overview doesn't show it twice
     expect((await client.post("/api/jobs/from-posting", { postingId: strong.postingId })).data).toEqual({ id: r.data.id, existed: true });
     const after = (await client.get("/api/jobfeed")).data;
-    expect(after.postings.find((p: any) => p.postingId === strong.postingId).selectedJobId).toBe(r.data.id);
+    expect(after.postings.some((p: any) => p.postingId === strong.postingId)).toBe(false);
+    expect(after.groups.flatMap((g: any) => g.matches).some((m: any) => m.postingId === strong.postingId)).toBe(false);
     const top = (await client.get("/api/overview")).data.top;
     expect(top.filter((m: any) => m.title === "Senior Backend Engineer")).toHaveLength(1);
     expect(top.find((m: any) => m.title === "Senior Backend Engineer").kind).toBe("job");
@@ -270,6 +272,29 @@ describe("job feed", () => {
     expect(done.progress).toBeNull();
     expect(done.lastRun.errors[0]).toMatch(/^Stopped\./);
     expect(done.lastRun.scored).toBeLessThan(seen!.total);
+  });
+
+  it("sends one phone note per run with your new matches, only to you, once set up", async () => {
+    const sent: { url: string; headers: Record<string, string>; body: string }[] = [];
+    useNotifyFetch(async (url, init) => { sent.push({ url, headers: init.headers, body: init.body }); return { status: 200 }; });
+    try {
+      // bad settings are refused; a self-hosted ntfy on the LAN is fine (no DNS here)
+      expect((await client.put("/api/settings/notifications", { ntfyServer: "https://ntfy.sh/topic", ntfyTopic: "x", lang: "en" })).status).toBe(400);
+      expect((await client.put("/api/settings/notifications", { ntfyServer: "https://ntfy.sh", ntfyTopic: "bad topic!", lang: "en" })).status).toBe(400);
+      expect((await client.put("/api/settings/notifications", { ntfyServer: "http://169.254.169.254", ntfyTopic: "jobs", lang: "en" })).status).toBe(400);
+      expect((await client.put("/api/settings/notifications", { ntfyServer: "http://127.0.0.1:8090", ntfyTopic: "cvm-fake-topic-123", lang: "en" })).status).toBe(200);
+      // someone else with a CV but no notifications set up gets nothing
+      const other = await addPerson(app, client, "dana");
+      await other.client.upload(Buffer.from(`${CV}\nReference: Dana`), "cv.txt", "Dana");
+      await addCv("Senior Backend Developer", "Sam");
+      const feed = await runAndWait();
+      expect(feed.lastRun.shown).toBeGreaterThan(0);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.url).toBe("http://127.0.0.1:8090/cvm-fake-topic-123");
+      expect(sent[0]!.body).toContain("Senior Backend Engineer");
+      expect(sent[0]!.body).toContain("(Sam)");
+      expect(sent[0]!.body).not.toContain("Dana");
+    } finally { useNotifyFetch(defaultNotifyFetch); }
   });
 
   it("needs a session", async () => {

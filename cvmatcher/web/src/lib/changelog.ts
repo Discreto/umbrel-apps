@@ -3,6 +3,20 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.17.0", date: "2026-12-03", title: "Archive, applied and match alerts",
+    summary: "Track applications, archive jobs and hear about new matches.",
+    items: [
+      "Selected job cards line up: the score, title, requirements line, summary, bar, posting button and figures sit level across a row, whatever the text length.",
+      "Home lists your selected jobs best match first; the ring now says “match”.",
+      "Jobs you add yourself can have a link to the posting (https), with an Open posting button on their card.",
+      "A posting you add to your selected jobs leaves the job feed (both All postings and the matches).",
+      "Each job has an Application box: tick “I applied” (the date is kept), and archive it with how it ended: got the job, not successful, I withdrew, didn't apply or position closed.",
+      "New Archive tab with your archived jobs, last first; open one and press Bring back to put it on Home again.",
+      "Notifications: get a message on your phone (ntfy or Home Assistant) when the job feed finds a match for one of your CVs. Set it up in Settings → Notifications.",
+      "Local AI waits its turn when Ollama is busy with another app, instead of stopping after five minutes with “Ollama isn't answering”.",
+    ],
+  },
+  {
     version: "1.16.0", date: "2026-12-02", title: "People and admins",
     summary: "Several people, each with their own data, approved by an admin.",
     items: [

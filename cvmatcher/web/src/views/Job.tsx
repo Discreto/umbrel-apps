@@ -1,5 +1,5 @@
 /** One job: title, posting and weighted criteria (with AI suggestions), then its CVs and their drafts. */
-import { ArrowDown, ArrowUp, ExternalLink, Eye, FileText, Lightbulb, Loader2, Plus, Save, Sparkles, Square, Trash2, Upload, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, ExternalLink, Send, Eye, FileText, Lightbulb, Loader2, Plus, Save, Sparkles, Square, Trash2, Upload, X } from "lucide-react";
 import { AiCountdown } from "@/components/kit/ai-countdown";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckRow, ConfirmButton, EmptyState, ErrorText, Field, Loading, Notice, PageHeader, Section, tableBox, tableHead } from "@/components/kit/blocks";
@@ -18,11 +18,35 @@ import { useCrumbs } from "@/lib/crumbs";
 import { dayLabel } from "@/lib/format";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
+import { t } from "@/lib/i18n";
+import { OUTCOMES, outcomeLabel, type Outcome } from "@/lib/outcomes";
 
 interface Criterion { id?: string; text: string; weight: number; mustHave: boolean }
-interface JobData { id: string; title: string; postingText: string; criteria: Criterion[]; source?: string; company?: string; location?: string; url?: string; fromFeed?: boolean }
+interface JobData { id: string; title: string; postingText: string; criteria: Criterion[]; source?: string; company?: string; location?: string; url?: string; fromFeed?: boolean;
+  appliedAt?: number | null; archivedAt?: number | null; outcome?: string }
 interface Latest { id: string; createdAt: number; aiScore: number; aiConfidence: number; confidenceLabel: string; flagCount: number }
 interface Candidate { id: string; label: string; fileName: string; createdAt: number; latest: Latest | null }
+
+/** Did you apply, and archiving the job with how it ended (it then leaves Home for the Archive tab). */
+function Application({ job, onChange }: { job: JobData; onChange: (p: Partial<JobData>) => void }) {
+  const [outcome, setOutcome] = useState<Outcome>(job.appliedAt ? "rejected" : "not_applied");
+  const set = async (body: { applied?: boolean; outcome?: Outcome | null }, done: string) => {
+    try { const r = await api<{ appliedAt: number | null; archivedAt: number | null; outcome: string }>("PATCH", `/api/jobs/${job.id}/status`, body); onChange(r); notify(done); }
+    catch (e) { notify(errorText(e), true); }
+  };
+  if (job.archivedAt) return <Notice title={t("Archived: {x}", { x: t(outcomeLabel(job.outcome ?? "")) })}
+    action={<Button size="sm" variant="outline" onClick={() => void set({ outcome: null }, "Back on Home")}><ArchiveRestore />Bring back</Button>}>
+    {job.appliedAt ? t("You applied on {x}.", { x: dayLabel(job.appliedAt) }) : t("You didn't mark it as applied.")} {t("Archived on {x}.", { x: dayLabel(job.archivedAt) })}</Notice>;
+  return <Section title={<><Send className="size-4" />Application</>} contentClassName="flex flex-wrap items-center gap-x-6 gap-y-3">
+    <label className="flex items-center gap-2 text-sm whitespace-nowrap"><Checkbox checked={!!job.appliedAt} onCheckedChange={(v) => void set({ applied: v === true }, v === true ? "Marked as applied" : "No longer marked as applied")} />
+      {job.appliedAt ? t("I applied · {x}", { x: dayLabel(job.appliedAt) }) : t("I applied")}</label>
+    <div className="ml-auto flex items-center gap-2">
+      <NativeSelect value={outcome} onChange={(e) => setOutcome(e.target.value as Outcome)} aria-label={t("How it ended")}>
+        {OUTCOMES.map((o) => <NativeSelectOption key={o.key} value={o.key}>{t(o.label)}</NativeSelectOption>)}</NativeSelect>
+      <Button variant="outline" onClick={() => void set({ outcome }, "Archived")}><Archive />Archive</Button>
+    </div>
+  </Section>;
+}
 
 export default function Job({ id }: { id: string }) {
   const { go } = useNav();
@@ -50,7 +74,7 @@ export default function Job({ id }: { id: string }) {
     e?.preventDefault(); setBusy("save"); setError("");
     try {
       const r = await api<{ criteria: Criterion[] }>("PUT", `/api/jobs/${job.id}`, {
-        title: job.title, postingText: job.postingText,
+        title: job.title, postingText: job.postingText, url: (job.url ?? "").trim(),
         criteria: job.criteria.filter((c) => c.text.trim()).map(({ text, weight, mustHave }) => ({ text, weight, mustHave })),
       });
       setJob({ ...job, criteria: r.criteria }); setSavedTitle(job.title); setDirty(false); jobsChanged();
@@ -95,10 +119,12 @@ export default function Job({ id }: { id: string }) {
         }}><Trash2 />Remove</ConfirmButton>
       </>} />
     <div className="flex flex-col gap-4">
+      <Application job={job} onChange={(p) => { setJob({ ...job, ...p }); jobsChanged(); }} />
       <form onSubmit={save} className="flex flex-col gap-4">
         <Section title="Job" description="Paste the posting or upload it (PDF, Word or .txt). Its bullet points can become criteria, or the AI can suggest them.">
           <div className="flex flex-col gap-4">
             <Field label="Job title"><Input value={job.title} onChange={(e) => update({ title: e.target.value })} required maxLength={200} /></Field>
+            {!job.fromFeed && <Field label="Link to the posting" hint="Optional. Where you found it, so you can open it from the card."><Input type="url" inputMode="url" value={job.url ?? ""} onChange={(e) => update({ url: e.target.value })} maxLength={1000} placeholder="https://…" /></Field>}
             <Field label="Job posting" hint={short ? "Paste at least a few sentences of the posting to get suggestions." : undefined}>
               <Textarea rows={7} value={job.postingText} onChange={(e) => update({ postingText: e.target.value })} maxLength={30000} className="max-h-96" /></Field>
             <div className="flex flex-wrap gap-2">

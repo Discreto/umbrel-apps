@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { NOTIFY_KEYS } from "./notify.js";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
@@ -76,6 +77,8 @@ export function createApp(opts: AppOptions): Express {
 function onDeleteUser(opts: AppOptions): AuthOptions["onDeleteUser"] {
   return (db, userId) => {
     const files = (db.prepare("SELECT stored_name FROM candidates WHERE owner_id = ?").all(userId) as { stored_name: string }[]).map((r) => r.stored_name);
+    // their notification settings (ntfy topic, token, webhook) go too
+    for (const k of NOTIFY_KEYS) db.prepare("DELETE FROM settings WHERE key = ?").run(`${k}:${userId}`);
     return () => { for (const f of files) removeUpload(opts.dataDir, f); };
   };
 }

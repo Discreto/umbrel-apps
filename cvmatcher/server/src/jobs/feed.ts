@@ -11,6 +11,7 @@ import { logError, logSecurityEvent } from "../security/log.js";
 import type { AiFactory } from "../settings.js";
 import { withSignal } from "../ai/client.js";
 import { matchPosting } from "./match.js";
+import { matchNote, notifyFetch, readNotify, sendNote } from "../notify.js";
 import { aiTiming, recordAiRun } from "../ai/timing.js";
 import { COUNTRY_NAMES, fetchArbeitnow, fetchFantastic, fetchRemotive, inCountries, type CountryCode, type JobFetch, type Posting } from "./sources.js";
 
@@ -231,7 +232,8 @@ export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; m
     // 3. score the best fits per CV, within the daily AI budget (and this batch's limit)
     let used = aiUsedToday(db, now());
     const budget = () => Math.max(0, s.dailyBudget - used);
-    const cvs = db.prepare("SELECT id, cv_text, text_truncated FROM candidates ORDER BY created_at DESC").all() as { id: string; cv_text: string; text_truncated: number }[];
+    const cvs = db.prepare("SELECT id, owner_id, label, cv_text, text_truncated FROM candidates ORDER BY created_at DESC").all() as { id: string; owner_id: string | null; label: string; cv_text: string; text_truncated: number }[];
+    const newMatches = new Map<string, { title: string; company: string; score: number; cv: string }[]>();
     const open = db.prepare(`SELECT p.* FROM job_postings p WHERE p.suspicious = 0 AND p.fetched_at >= ?
       AND NOT EXISTS (SELECT 1 FROM posting_matches m WHERE m.posting_id = p.id AND m.candidate_id = ?)`);
     const save = db.prepare("INSERT OR REPLACE INTO posting_matches (candidate_id, posting_id, score, confidence, result_json, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
@@ -266,7 +268,10 @@ export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; m
           if (m.postingSuspicious) { flag.run(r.id); continue; }
           save.run(cv.id, r.id, m.result.score, m.result.confidence, JSON.stringify(m.result), ai.model, now());
           summary.scored++;
-          if (m.result.score >= s.minScore && m.result.confidence >= s.minConfidence) summary.shown++;
+          if (m.result.score >= s.minScore && m.result.confidence >= s.minConfidence) {
+            summary.shown++;
+            if (cv.owner_id) { const l = newMatches.get(cv.owner_id) ?? []; l.push({ title: r.title, company: r.company, score: m.result.score, cv: cv.label }); newMatches.set(cv.owner_id, l); }
+          }
         } catch (e) {
           if (stop.aborted) break outer; // stopped: this posting isn't counted and is tried again next time
           used++;
@@ -279,6 +284,8 @@ export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; m
       }
     }
     summary.budgetLeft = budget();
+    // a phone note per person with new matches (when they set up notifications in Settings)
+    for (const [owner, list] of newMatches) await sendNote(db, deps.settingsKey, owner, matchNote(list, readNotify(db, owner).lang), notifyFetch()).catch(() => 0);
     if (!cvs.length) summary.errors.push("There are no CVs yet. Upload your CV on the CVs page to get matches.");
   } catch (e) {
     summary.errors.push(e instanceof HttpError ? e.message : "The job feed failed.");
@@ -307,6 +314,8 @@ export function feedGroups(db: DB, owner: string) {
     const key = String(r.candidate_id);
     if (!groups.has(key)) groups.set(key, { candidate: { id: key, label: String(r.label), fileName: String(r.file_name ?? "") }, matches: [] });
     const result = json<{ summary?: string; concerns?: string[]; criteria?: { text: string; ratingLabel: string; rating: number; mustHave: boolean; evidence: { quote: string; verified: boolean }[] }[] }>(String(r.result_json), {});
+    // a posting you moved to your selected jobs leaves the feed
+    if (r.selected_job_id) continue;
     groups.get(key)!.matches.push({
       postingId: r.posting_id, source: r.source, title: r.title, company: r.company, location: r.location, url: r.url, postedAt: r.posted_at,
       score: r.score, confidence: r.confidence, scoredAt: r.created_at, summary: result.summary ?? "", concerns: result.concerns ?? [],
@@ -332,7 +341,7 @@ export function recentPostings(db: DB, owner: string, now = Date.now()) {
     list.push({ candidateId: String(r.candidate_id), label: String(r.label), score, confidence, shown: score >= s.minScore && confidence >= s.minConfidence });
     byPosting.set(String(r.posting_id), list);
   }
-  return posts.map((p) => ({
+  return posts.filter((p) => !p.selected_job_id).map((p) => ({
     postingId: p.id, source: p.source, title: p.title, company: p.company, location: p.location, url: p.url, postedAt: p.posted_at, fetchedAt: p.fetched_at,
     terms: termsFor(terms, String(p.title), String(p.description ?? "")),
     selectedJobId: p.selected_job_id ?? null,

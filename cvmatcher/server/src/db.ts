@@ -236,6 +236,16 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE INDEX candidates_owner ON candidates(owner_id, created_at);
     `,
   },
+  {
+    // 1.17: did you apply, and how did it end (archived jobs leave Home for the Archive tab)
+    version: 7,
+    sql: `
+      ALTER TABLE jobs ADD COLUMN applied_at INTEGER;
+      ALTER TABLE jobs ADD COLUMN archived_at INTEGER;
+      ALTER TABLE jobs ADD COLUMN outcome TEXT NOT NULL DEFAULT '';
+      CREATE INDEX jobs_owner_archived ON jobs(owner_id, archived_at);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

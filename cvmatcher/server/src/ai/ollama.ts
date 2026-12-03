@@ -2,6 +2,7 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import { HttpError } from "../security/http.js";
 import { stopped, type AiClient, type ToolCall } from "./client.js";
+import { longFetch } from "./long-fetch.js";
 
 /** Where Ollama runs when installed from the Umbrel App Store (its container on Umbrel's app network). */
 export const DEFAULT_OLLAMA_URL = "http://ollama_ollama_1:11434";
@@ -64,7 +65,7 @@ function blockedAddress(ip: string): boolean {
 
 async function request(url: string, init: { method: string; body?: unknown; timeoutMs: number; stop?: AbortSignal }): Promise<Response> {
   try {
-    return await fetch(url, {
+    return await longFetch(url, {
       method: init.method,
       headers: init.body === undefined ? {} : { "content-type": "application/json" },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),

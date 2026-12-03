@@ -9,6 +9,7 @@ import { ScoreBadge } from "@/components/cv";
 
 export interface JobItem {
   id: string; title: string; updatedAt: number; criteriaCount: number; candidateCount: number; source: string; company: string; location: string; url: string; fromFeed: boolean;
+  appliedAt?: number | null; archivedAt?: number | null; outcome?: string;
   best: { assessmentId: string; cvId: string; cvLabel: string; score: number; confidence: number; summary: string; met: number; partly: number; weak: number; none: number; total: number } | null;
 }
 

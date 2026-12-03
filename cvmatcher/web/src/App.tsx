@@ -1,4 +1,4 @@
-import { House, Radar } from "lucide-react";
+import { Archive as ArchiveIcon, House, Radar } from "lucide-react";
 import { LanguageProvider } from "@/lib/i18n";
 import { AppShell, type NavEntry } from "@/components/kit/app-shell";
 import { Notice } from "@/components/kit/blocks";
@@ -14,12 +14,13 @@ import Assessment from "./views/Assessment";
 import Improve from "./views/Improve";
 import Cvs from "./views/Cvs";
 import Feed from "./views/Feed";
+import Archive from "./views/Archive";
 import Job from "./views/Job";
 import Settings from "./views/Settings";
 
-const NAV: NavEntry[] = [{ id: "cvs", label: "Home", icon: House }, { id: "feed", label: "Job feed", icon: Radar }];
-const TITLES: Record<string, string> = { jobs: "Selected jobs", job: "Selected job", assessment: "Assessment", improve: "Improve", cvs: "Home", feed: "Job feed", settings: "Settings", whatsnew: "What's new" };
-const SCREENS: Record<View, (p: { id: string; id2: string }) => React.JSX.Element | null> = { jobs: Cvs, job: Job, assessment: Assessment, improve: Improve, cvs: Cvs, feed: Feed, settings: Settings, whatsnew: WhatsNewPage };
+const NAV: NavEntry[] = [{ id: "cvs", label: "Home", icon: House }, { id: "feed", label: "Job feed", icon: Radar }, { id: "archive", label: "Archive", icon: ArchiveIcon }];
+const TITLES: Record<string, string> = { jobs: "Selected jobs", job: "Selected job", assessment: "Assessment", improve: "Improve", cvs: "Home", feed: "Job feed", archive: "Archive", settings: "Settings", whatsnew: "What's new" };
+const SCREENS: Record<View, (p: { id: string; id2: string }) => React.JSX.Element | null> = { jobs: Cvs, job: Job, assessment: Assessment, improve: Improve, cvs: Cvs, feed: Feed, archive: Archive, settings: Settings, whatsnew: WhatsNewPage };
 
 function Shell() {
   const { view, id, id2, go, nonce } = useNav();
@@ -29,7 +30,7 @@ function Shell() {
   return <AppShell nav={NAV} view={view} go={go} titles={TITLES} crumbs={view === "job" || view === "assessment" || view === "improve" ? crumbs ?? [] : undefined}
     activeNav={view === "job" || view === "assessment" || view === "improve" || view === "jobs" ? "cvs" : undefined} onSignOut={() => void signOut()}
     sidebar={{ label: "Selected jobs", render: (close) => <JobsSidebar onNavigate={close} /> }}
-    banner={view === "settings" || view === "whatsnew" || view === "feed" || view === "cvs" ? undefined : <Notice className="mb-6">AI scores and tips are suggestions based only on what your CV says. Check them before you use them.</Notice>}>
+    banner={view === "settings" || view === "whatsnew" || view === "feed" || view === "archive" || view === "cvs" ? undefined : <Notice className="mb-6">AI scores and tips are suggestions based only on what your CV says. Check them before you use them.</Notice>}>
     <Screen key={`${view}-${id}-${id2}-${nonce}`} id={id} id2={id2} />
   </AppShell>;
 }

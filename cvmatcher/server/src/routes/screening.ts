@@ -36,7 +36,15 @@ const jobInput = z.object({
   postingText: z.string().max(30_000).default(""),
 });
 
-const jobUpdate = jobInput.extend({ criteria: z.array(criterionInput).max(30) });
+/** A link to the posting: https only (shown as a link; anything else is dropped), or empty. */
+const postingUrl = z.string().trim().max(1000).refine((u) => { if (!u) return true; try { const x = new URL(u); return x.protocol === "https:" && !x.username && !x.password; } catch { return false; } }, "Paste the posting's link, starting with https://.");
+const jobUpdate = jobInput.extend({ criteria: z.array(criterionInput).max(30), url: postingUrl.optional() });
+/** How a job ended. Archived jobs leave Home and wait in the Archive tab. */
+export const OUTCOMES = ["offer", "rejected", "withdrew", "not_applied", "closed"] as const;
+const jobStatus = z.object({
+  applied: z.boolean().optional(),
+  outcome: z.enum(OUTCOMES).nullable().optional(),
+}).strict();
 
 interface JobRow {
   id: string;
@@ -48,6 +56,9 @@ interface JobRow {
   location: string;
   url: string;
   owner_id: string;
+  applied_at: number | null;
+  archived_at: number | null;
+  outcome: string;
   created_at: number;
   updated_at: number;
 }
@@ -162,15 +173,20 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
   r.get("/jobs", (req, res) => {
     const db = getDb();
     const { limit, offset } = pagination(req);
+    // Home: open jobs, best match first (unchecked ones last); ?archived=1: the Archive tab, last archived first
+    const archived = req.query.archived === "1";
     const rows = db
       .prepare(
-        `SELECT j.id, j.title, j.updated_at, j.source, j.company, j.location, j.url, j.posting_id,
+        `SELECT j.id, j.title, j.updated_at, j.source, j.company, j.location, j.url, j.posting_id, j.applied_at, j.archived_at, j.outcome,
           (SELECT COUNT(*) FROM criteria c WHERE c.job_id = j.id) AS criteria_count,
-          (SELECT COUNT(DISTINCT a.candidate_id) FROM assessments a WHERE a.job_id = j.id) AS candidate_count
-         FROM jobs j WHERE j.owner_id = ? ORDER BY j.updated_at DESC LIMIT ? OFFSET ?`,
+          (SELECT COUNT(DISTINCT a.candidate_id) FROM assessments a WHERE a.job_id = j.id) AS candidate_count,
+          (SELECT MAX(a.ai_score) FROM assessments a WHERE a.job_id = j.id
+            AND a.created_at = (SELECT MAX(b.created_at) FROM assessments b WHERE b.candidate_id = a.candidate_id AND b.job_id = a.job_id)) AS best_score
+         FROM jobs j WHERE j.owner_id = ? AND j.archived_at IS ${archived ? "NOT NULL" : "NULL"}
+         ORDER BY ${archived ? "j.archived_at DESC" : "best_score IS NULL, best_score DESC, j.updated_at DESC"} LIMIT ? OFFSET ?`,
       )
-      .all(me(res), limit, offset) as { id: string; title: string; updated_at: number; source: string; company: string; location: string; url: string; posting_id: string | null; criteria_count: number; candidate_count: number }[];
-    const total = (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE owner_id = ?").get(me(res)) as { n: number }).n;
+      .all(me(res), limit, offset) as { id: string; title: string; updated_at: number; source: string; company: string; location: string; url: string; posting_id: string | null; applied_at: number | null; archived_at: number | null; outcome: string; criteria_count: number; candidate_count: number }[];
+    const total = (db.prepare(`SELECT COUNT(*) AS n FROM jobs WHERE owner_id = ? AND archived_at IS ${archived ? "NOT NULL" : "NULL"}`).get(me(res)) as { n: number }).n;
     // the best CV for each job: highest score among each CV's latest assessment
     const best = db.prepare(`SELECT a.id, a.candidate_id, a.ai_score, a.ai_confidence, a.result_json, c.label FROM assessments a JOIN candidates c ON c.id = a.candidate_id
       WHERE a.job_id = ? AND a.created_at = (SELECT MAX(b.created_at) FROM assessments b WHERE b.candidate_id = a.candidate_id AND b.job_id = a.job_id)
@@ -182,6 +198,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
         return {
           id: j.id, title: j.title, updatedAt: j.updated_at, criteriaCount: j.criteria_count, candidateCount: j.candidate_count,
           source: j.source, company: j.company, location: j.location, url: j.url, fromFeed: !!j.posting_id,
+          appliedAt: j.applied_at, archivedAt: j.archived_at, outcome: j.outcome,
           best: b ? { assessmentId: b.id, cvId: b.candidate_id, cvLabel: b.label, score: b.ai_score, confidence: b.ai_confidence, ...resultCounts(b.result_json) } : null,
         };
       }),
@@ -240,7 +257,21 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const db = getDb();
     const job = getJob(db, idParam(req, "jobId"), me(res));
     res.json({ id: job.id, title: job.title, postingText: job.posting_text, createdAt: job.created_at, updatedAt: job.updated_at, criteria: getCriteria(db, job.id),
-      source: job.source, company: job.company, location: job.location, url: job.url, fromFeed: !!job.posting_id });
+      source: job.source, company: job.company, location: job.location, url: job.url, fromFeed: !!job.posting_id,
+      appliedAt: job.applied_at, archivedAt: job.archived_at, outcome: job.outcome });
+  });
+
+  /** "I applied" (with the date) and archiving with how it ended; outcome null brings it back to Home. */
+  r.patch("/jobs/:jobId/status", (req, res) => {
+    const db = getDb();
+    const job = getJob(db, idParam(req, "jobId"), me(res));
+    const b = parseBody(jobStatus, req.body);
+    const now = Date.now();
+    const applied = b.applied === undefined ? job.applied_at : b.applied ? job.applied_at ?? now : null;
+    const archived = b.outcome === undefined ? job.archived_at : b.outcome === null ? null : job.archived_at ?? now;
+    const outcome = b.outcome === undefined ? job.outcome : b.outcome ?? "";
+    db.prepare("UPDATE jobs SET applied_at = ?, archived_at = ?, outcome = ?, updated_at = ? WHERE id = ?").run(applied, archived, outcome, now, job.id);
+    res.json({ appliedAt: applied, archivedAt: archived, outcome });
   });
 
   r.put("/jobs/:jobId", (req, res) => {
@@ -248,7 +279,7 @@ export function screeningRouter(getDb: () => DB, dataDir: string, aiFactory: AiF
     const job = getJob(db, idParam(req, "jobId"), me(res));
     const body = parseBody(jobUpdate, req.body);
     tx(db, () => {
-      db.prepare("UPDATE jobs SET title = ?, posting_text = ?, updated_at = ? WHERE id = ?").run(body.title, body.postingText, Date.now(), job.id);
+      db.prepare("UPDATE jobs SET title = ?, posting_text = ?, url = ?, updated_at = ? WHERE id = ?").run(body.title, body.postingText, body.url ?? job.url, Date.now(), job.id);
       db.prepare("DELETE FROM criteria WHERE job_id = ?").run(job.id);
       body.criteria.forEach((c, i) => {
         db.prepare("INSERT INTO criteria (id, job_id, position, text, weight, must_have) VALUES (?, ?, ?, ?, ?, ?)").run(newId(), job.id, i, c.text, c.weight, c.mustHave ? 1 : 0);

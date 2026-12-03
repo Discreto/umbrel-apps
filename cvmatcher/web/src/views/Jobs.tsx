@@ -11,27 +11,37 @@ import { api, errorText } from "@/lib/api";
 import { dayLabel } from "@/lib/format";
 import { useNav } from "@/lib/router";
 import { useAuth } from "@/lib/auth";
+import { t } from "@/lib/i18n";
+import { outcomeLabel } from "@/lib/outcomes";
+import { cn } from "@/lib/utils";
 import { SOURCE_NAMES } from "./Feed";
 
 const PAGE = 48;
+/** Columns only: the rows come from the cards (subgrid); mb-4 on each card makes the space between rows. */
+export const CARD_GRID = "grid gap-x-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4";
 const safeUrl = (u: string) => { try { return new URL(u).protocol === "https:" ? u : undefined; } catch { return undefined; } };
 
-function JobCard({ j }: { j: JobItem }) {
+/**
+ * One card. The cards share their grid's rows (CSS subgrid), so the score, title, the "met" line, where it's
+ * from, the summary, the bar, the posting button and the figures line up across a row whatever the text length.
+ */
+export const CARD_ROWS = "row-span-9 grid grid-rows-subgrid gap-0 mb-4";
+export function JobCard({ j, archived = false }: { j: JobItem; archived?: boolean }) {
   const { go } = useNav();
   const b = j.best, url = safeUrl(j.url);
-  return <div className={scoreCard(b?.score ?? null)}>
-    <div className="flex flex-col items-center gap-2 px-4 pt-5 pb-4 text-center">
-      <ScoreRing score={b?.score ?? null} label={b ? "best CV" : "not checked"} />
-      <button type="button" className="line-clamp-2 text-lg font-semibold hover:underline" onClick={() => go(`job/${j.id}`)}>{j.title}</button>
-      <div className="text-xs text-muted-foreground">{b ? `${b.met} of ${b.total} requirements met · ${b.cvLabel}` : j.criteriaCount ? `${j.criteriaCount} criteria, no CV checked yet` : "No criteria yet"}</div>
-    </div>
-    <div className="flex flex-1 flex-col gap-3 border-t px-4 py-4 text-sm">
-      <div className="text-xs text-muted-foreground">{[j.company, j.location].filter(Boolean).join(" · ") || "Added by you"}</div>
-      {b?.summary ? <p className="line-clamp-5 leading-relaxed">{b.summary}</p>
-        : <p className="text-muted-foreground">{j.criteriaCount ? "Open it and press Assess all CVs to see how your CVs meet it." : "Open it to add the criteria your CVs are checked against."}</p>}
-      {b && <RequirementBar {...b} />}
-      {url && <div className="mt-auto pt-1"><Button size="sm" variant="outline" className="w-full" asChild><a href={url} target="_blank" rel="noopener noreferrer">Open posting<ExternalLink /></a></Button></div>}
-    </div>
+  return <div className={cn(scoreCard(b?.score ?? null), CARD_ROWS)}>
+    <div className="flex justify-center px-4 pt-5"><ScoreRing score={b?.score ?? null} label={b ? "match" : "not checked"} /></div>
+    <button type="button" className="line-clamp-2 self-center px-4 pt-2 text-center text-lg leading-snug font-semibold hover:underline" onClick={() => go(`job/${j.id}`)}>{j.title}</button>
+    <div className="px-4 pt-1 pb-4 text-center text-xs text-muted-foreground">{b ? `${b.met} of ${b.total} requirements met · ${b.cvLabel}` : j.criteriaCount ? `${j.criteriaCount} criteria, no CV checked yet` : "No criteria yet"}</div>
+    <div className="border-t px-4 pt-4 text-xs text-muted-foreground">{archived
+      ? <>{t(outcomeLabel(j.outcome ?? ""))}{j.appliedAt ? ` · ${t("applied {x}", { x: dayLabel(j.appliedAt) })}` : ""}</>
+      : <>{[j.company, j.location].filter(Boolean).join(" · ") || "Added by you"}{j.appliedAt ? <span className="ml-1.5 rounded-full bg-positive/10 px-2 py-0.5 text-positive">{t("Applied")}</span> : null}</>}</div>
+    <div className="px-4 pt-3 text-sm">{b?.summary ? <p className="line-clamp-5 leading-relaxed">{b.summary}</p>
+      : <p className="text-muted-foreground">{j.criteriaCount ? "Open it and press Assess all CVs to see how your CVs meet it." : "Open it to add the criteria your CVs are checked against."}</p>}</div>
+    <div className="px-4 pt-3">{b && <RequirementBar {...b} />}</div>
+    <div className="px-4 pt-3 pb-4">{url
+      ? <Button size="sm" variant="outline" className="w-full" asChild><a href={url} target="_blank" rel="noopener noreferrer">Open posting<ExternalLink /></a></Button>
+      : <div className="flex h-8 items-center justify-center text-xs text-muted-foreground">{t("No link to the posting")}</div>}</div>
     <div className="flex divide-x border-t py-3">
       <MiniStat value={b ? `${b.confidence}%` : "–"} label="AI confidence" />
       <MiniStat value={j.candidateCount} label="CVs checked" />
@@ -74,10 +84,10 @@ export function SelectedJobs() {
       {!aiReady && <Notice tone="warn" title="AI isn't set up yet" action={isAdmin ? <Button size="sm" variant="outline" onClick={() => go("settings")}><KeyRound />Set up AI</Button> : undefined}>
         {isAdmin ? "Choose an AI provider in Settings to run assessments: an Anthropic API key, or a local model with Ollama. You can add jobs and CVs already."
           : "Ask an admin to choose an AI provider in Settings to run assessments. You can add jobs and CVs already."}</Notice>}
-      <Section title={total ? `${total} selected job${total === 1 ? "" : "s"}` : "Selected jobs"} description="Most recently changed first. Each card shows your best CV for that job.">
+      <Section title={total ? `${total} selected job${total === 1 ? "" : "s"}` : "Selected jobs"} description="Best match first. Each card shows your best CV for that job; archived jobs are in the Archive tab.">
         {jobs === null ? <Loading />
           : !jobs.length ? <EmptyState icon={BriefcaseBusiness} title="No selected jobs yet" action={<Button onClick={() => go("feed")}>Go to the job feed</Button>}>Press "Add to selected jobs" on a posting in the job feed, or add a job you found yourself below.</EmptyState>
-          : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{jobs.map((j) => <JobCard key={j.id} j={j} />)}</div>}
+          : <div className={CARD_GRID}>{jobs.map((j) => <JobCard key={j.id} j={j} />)}</div>}
         {total > PAGE && <div className="mt-4 flex items-center justify-end gap-2 text-sm">
           <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous</Button>
           <span className="text-muted-foreground">{offset + 1}–{Math.min(offset + PAGE, total)} of {total}</span>

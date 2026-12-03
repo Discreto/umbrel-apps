@@ -110,7 +110,7 @@ export default function Feed() {
       <div className="flex flex-wrap items-center gap-3">
         <NativeSelect value={sort} onChange={(e) => sortBy(e.target.value === "score" ? "score" : "newest")} aria-label="Order postings">
           <NativeSelectOption value="newest">Newest first</NativeSelectOption>
-          <NativeSelectOption value="score">Best CV match first</NativeSelectOption>
+          <NativeSelectOption value="score">Best match first</NativeSelectOption>
         </NativeSelect>
         {places.length > 1 && <NativeSelect value={pl} onChange={(e) => placeBy(e.target.value)} aria-label="Filter by location">
           <NativeSelectOption value="">All locations</NativeSelectOption>

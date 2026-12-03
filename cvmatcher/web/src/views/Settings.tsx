@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
 import { PeopleSettings } from "@/components/people";
+import { NotificationSettings } from "@/components/notifications";
 import { PublicAddressSettings } from "@/components/public-address";
 
 interface SettingsData { provider: "anthropic" | "ollama"; ollamaUrl: string; ollamaModel: string | null; ollamaUseGpu: boolean; aiKeySet: boolean; aiKeyHint: string | null; model: string; allowedModels: string[];
@@ -56,6 +57,7 @@ export default function Settings() {
     <PageHeader title="Settings" />
     <div className="flex flex-col gap-4">
       <PeopleSettings />
+      <NotificationSettings />
       {isAdmin && s && <AiSettings s={s} reload={load} />}
       {isAdmin && <JobFeedSettings />}
       {isAdmin && <PublicAddressSettings />}
