@@ -57,10 +57,14 @@ export const ImdbLogo = ({ className }: { className?: string }) => <svg viewBox=
   <rect width="64" height="32" rx="4" fill="#F5C518" />
   <text x="32" y="22.5" textAnchor="middle" fontFamily="Arial, Helvetica, sans-serif" fontWeight="900" fontSize="17" letterSpacing="-0.5" fill="#000">IMDb</text>
 </svg>;
-/** Tomato (fresh, 60% or more) or green splat (rotten), as Rotten Tomatoes shows its critics score. */
+/** Rotten Tomatoes' marks, drawn to read at 16 px: a red tomato with green leaves (fresh, 60% or more), a green
+ *  splat (rotten) and a striped popcorn bucket (the audience score). */
 const Tomato = ({ rotten }: { rotten: boolean }) => rotten
-  ? <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0"><path fill="#0AC855" d="M12 3c1.2 2.3 2.6 2.8 4.6 1.6-.4 2.2.4 3.4 2.9 3.6-1.6 1.6-1.7 3 0 4.6-2.4.4-3.1 1.7-2.3 3.9-2.1-1-3.5-.4-4.2 1.9-.9-2.1-2.3-2.7-4.4-1.6.6-2.3-.2-3.6-2.6-3.9 1.7-1.6 1.6-3 0-4.6 2.4-.2 3.2-1.5 2.6-3.6 2 1.1 3.4.5 3.4-1.9Z" /></svg>
-  : <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0"><circle cx="12" cy="14" r="8" fill="#FA320A" /><path fill="#00912D" d="M12 6.5c-1.6-2.3-4-2.7-5.5-1.8 1.7.2 3 1 3.6 2.2-1.8-.4-3.4.3-4.1 1.5 2-.5 3.9-.2 6 .9 2.1-1.1 4-1.4 6-.9-.7-1.2-2.3-1.9-4.1-1.5.6-1.2 1.9-2 3.6-2.2C15.9 3.8 13.6 4.2 12 6.5Z" /></svg>;
+  ? <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0"><path fill="#0AC855" d="M12 1.8l1.7 4.4 4-2.6-1 4.6 4.8.1-3.7 3.2 3.9 2.8-4.8.7 1.5 4.6-4.2-2.5L12 21.6l-2.2-4.5-4.2 2.5 1.5-4.6-4.8-.7 3.9-2.8-3.7-3.2 4.8-.1-1-4.6 4 2.6Z" /></svg>
+  : <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0"><ellipse cx="12" cy="14.2" rx="9.4" ry="8.3" fill="#FA320A" /><path fill="#00912D" d="M12 8.4c-1.3-1.5-3.6-2.3-6.2-1.7 1.6.3 2.9 1 3.7 2-1.6-.1-3 .4-3.9 1.3 2-.3 4.2 0 6.4.9 2.2-.9 4.4-1.2 6.4-.9-.9-.9-2.3-1.4-3.9-1.3.8-1 2.1-1.7 3.7-2-2.6-.6-4.9.2-6.2 1.7Z" /><path fill="#00912D" d="M11.3 3.2h1.4l-.2 5.4h-1Z" /></svg>;
+const Popcorn = () => <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0">
+  <circle cx="8" cy="7.6" r="3" fill="#FFD34E" /><circle cx="12" cy="5.6" r="3.3" fill="#FFE07A" /><circle cx="16" cy="7.6" r="3" fill="#FFD34E" />
+  <path fill="#FA320A" d="M4.6 9.2h14.8l-2 13H6.6Z" /><path fill="#fff" d="M8.4 9.2h1.9l.5 13H9.3Zm5.3 0h1.9l-1.4 13h-1Z" /></svg>;
 const pill = "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums hover:underline";
 
 /** TMDB's mark (its blue-green gradient), next to TMDB's user score. */
@@ -74,19 +78,23 @@ export const TmdbLogo = ({ className }: { className?: string }) => <svg viewBox=
  * Every score with its own logo, the same on every screen: TMDB (users), Rotten Tomatoes critics (and audience)
  * opening the title's Rotten Tomatoes page, and IMDb opening IMDb. A missing score shows "–".
  */
-export function RatingBadges({ ratings, tmdb, tmdbUrl, className }: { ratings?: Ratings | null; tmdb?: number | null; tmdbUrl?: string; className?: string }) {
-  if (!ratings && tmdb === undefined) return null;
+export function RatingBadges({ ratings, tmdb, tmdbUrl, className, stacked = false }: { ratings?: Ratings | null; tmdb?: number | null; tmdbUrl?: string; className?: string; stacked?: boolean }) {
+  if (!ratings && tmdb === undefined && !stacked) return null;
+  // stacked (under a poster): one score per line, always the same four in the same order, so cards line up
+  const show = Boolean(ratings) || stacked;
+  // in a stack every icon gets the logos' width, so the numbers line up; a missing score's icon is greyed
+  const slot = (icon: ReactNode, missing = false) => <span className={cn("inline-flex shrink-0 justify-center", stacked && "w-8", missing && "opacity-40 grayscale")}>{icon}</span>;
   const rt = ratings ? ratings.rottenTomatoes : null, aud = ratings?.rtAudience ?? null;
   const rtHref = ratings ? safeHref(ratings.rtUrl) : undefined;
   const Pill = ({ href, title, children }: { href?: string; title: string; children: ReactNode }) => href
     ? <a href={href} target="_blank" rel="noopener noreferrer" title={title} className={cn(pill, "bg-muted text-foreground")}>{children}</a>
     : <span title={title} className={cn(pill, "bg-muted text-foreground hover:no-underline")}>{children}</span>;
-  return <span className={cn("inline-flex flex-wrap items-center gap-1.5", className)}>
+  return <span className={cn(stacked ? "flex flex-col items-start gap-1" : "inline-flex flex-wrap items-center gap-1.5", className)}>
     {tmdb !== undefined && <Pill href={tmdbUrl ? safeHref(tmdbUrl) : undefined} title="TMDB user score"><TmdbLogo />{tmdb === null ? "–" : tmdb.toFixed(1)}</Pill>}
-    {ratings && <Pill href={rtHref} title={rt === null ? "No Rotten Tomatoes score" : "Tomatometer (critics) on Rotten Tomatoes"}>
-      <Tomato rotten={rt !== null && rt < 60} />{rt === null ? "–" : `${rt}%`}<span className="sr-only"> Tomatometer on Rotten Tomatoes</span></Pill>}
-    {ratings && <Pill href={rtHref} title={aud === null ? "No Rotten Tomatoes audience score" : "Popcornmeter (audience) on Rotten Tomatoes"}><span aria-hidden>🍿</span>{aud === null ? "–" : `${aud}%`}<span className="sr-only"> audience score on Rotten Tomatoes</span></Pill>}
-    {ratings && <Pill href={safeHref(ratings.imdbUrl)} title="IMDb rating"><ImdbLogo />{ratings.imdb === null ? "–" : <>{ratings.imdb.toFixed(1)}<span className="text-muted-foreground">/10</span></>}</Pill>}
+    {show && <Pill href={rtHref} title={rt === null ? "No Rotten Tomatoes score" : "Tomatometer (critics) on Rotten Tomatoes"}>
+      {slot(<Tomato rotten={rt !== null && rt < 60} />, rt === null)}{rt === null ? "–" : `${rt}%`}<span className="sr-only"> Tomatometer on Rotten Tomatoes</span></Pill>}
+    {show && <Pill href={rtHref} title={aud === null ? "No Rotten Tomatoes audience score" : "Popcornmeter (audience) on Rotten Tomatoes"}>{slot(<Popcorn />, aud === null)}{aud === null ? "–" : `${aud}%`}<span className="sr-only"> audience score on Rotten Tomatoes</span></Pill>}
+    {show && <Pill href={ratings ? safeHref(ratings.imdbUrl) : undefined} title="IMDb rating"><ImdbLogo />{!ratings || ratings.imdb === null ? "–" : <>{ratings.imdb.toFixed(1)}<span className="text-muted-foreground">/10</span></>}</Pill>}
   </span>;
 }
 

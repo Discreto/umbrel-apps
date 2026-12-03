@@ -216,7 +216,7 @@ function NewSeasons({ tick }: { tick: number }) {
 /** Rotten Tomatoes and IMDb (with your OMDb / MDBList key) plus TMDB, under a cinema poster. */
 function CinemaRatings({ id, name, tmdb }: { id: string; name: string; tmdb: number | null }) {
   const ratings = useRatings("movie", id, name);
-  return <RatingBadges ratings={ratings} tmdb={tmdb} tmdbUrl={`https://www.themoviedb.org/movie/${id}`} className="origin-left scale-90" />;
+  return <RatingBadges ratings={ratings} tmdb={tmdb} tmdbUrl={`https://www.themoviedb.org/movie/${id}`} stacked />;
 }
 
 interface CinemaMovie { id: string; name: string; year: string; poster: string | null; rating: number | null; since: string | null; overview: string }

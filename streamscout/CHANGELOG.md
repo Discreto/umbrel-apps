@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.13.1 (2026-12-03)
+
+- New in cinemas: every film shows its four scores the same way, one per line in the same order (TMDB, Rotten Tomatoes critics, audience, IMDb), with the numbers lined up; a missing score shows “–” with a greyed icon.
+- Clearer Rotten Tomatoes icons: a red tomato for fresh, a green splat for rotten and a striped popcorn bucket for the audience score.
+
 ## 2.13.0 (2026-12-03)
 
 - Tell me when it streams: on a movie that isn't on any streaming service yet, or a series' next season, press the bell. Every 6 hours StreamScout checks every country, and the first time it streams anywhere you get a notification on your phone.

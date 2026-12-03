@@ -4,6 +4,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.13.1", date: "2026-12-03", title: "Scores line up",
+    summary: "Cinema cards show their scores in the same rows.",
+    items: [
+      "New in cinemas: every film shows its four scores the same way, one per line in the same order (TMDB, Rotten Tomatoes critics, audience, IMDb), with the numbers lined up; a missing score shows “–” with a greyed icon.",
+      "Clearer Rotten Tomatoes icons: a red tomato for fresh, a green splat for rotten and a striped popcorn bucket for the audience score.",
+    ],
+  },
+  {
     version: "2.13.0", date: "2026-12-03", title: "Tell me when it streams",
     summary: "A notification when a title starts streaming anywhere, and English audio and subtitles as icons.",
     items: [

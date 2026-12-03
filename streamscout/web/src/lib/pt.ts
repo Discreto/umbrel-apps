@@ -312,4 +312,8 @@ export const PT: Record<string, string> = {
   "New English filter next to “You're in”: any, English audio or subtitles, English audio, or English subtitles.": "Novo filtro Inglês ao lado de “Está em”: qualquer, áudio ou legendas em inglês, áudio em inglês, ou legendas em inglês.",
   "The filters sit two per row, so the countries and VPN names are no longer cut off.": "Os filtros ficam dois por linha, por isso os nomes dos países e da VPN já não aparecem cortados.",
   "Scores: the Rotten Tomatoes audience score (popcorn) now shows “–” when there's none, like IMDb.": "Pontuações: a pontuação do público do Rotten Tomatoes (pipocas) mostra agora “–” quando não existe, como no IMDb.",
+  "Scores line up": "Pontuações alinhadas",
+  "Cinema cards show their scores in the same rows.": "Os cartões dos cinemas mostram as pontuações nas mesmas linhas.",
+  "New in cinemas: every film shows its four scores the same way, one per line in the same order (TMDB, Rotten Tomatoes critics, audience, IMDb), with the numbers lined up; a missing score shows “–” with a greyed icon.": "Novidades nos cinemas: cada filme mostra as quatro pontuações da mesma forma, uma por linha e pela mesma ordem (TMDB, críticos do Rotten Tomatoes, público, IMDb), com os números alinhados; uma pontuação em falta mostra “–” com o ícone a cinzento.",
+  "Clearer Rotten Tomatoes icons: a red tomato for fresh, a green splat for rotten and a striped popcorn bucket for the audience score.": "Ícones do Rotten Tomatoes mais claros: um tomate vermelho para fresco, uma mancha verde para podre e um balde de pipocas às riscas para a pontuação do público.",
 };
