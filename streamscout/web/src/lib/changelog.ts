@@ -4,6 +4,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.13.2", date: "2026-12-03", title: "Countries grouped",
+    summary: "Countries with the same services share a row.",
+    items: [
+      "Where to watch: countries with exactly the same services (and the same English audio and subtitles) share one row, listed under each other.",
+      "A season that needs a VPN says so next to its name (“VPN needed”); the “Home · no VPN needed” label is gone.",
+      "Every row has the same height, whether or not a service has English audio and subtitle icons.",
+    ],
+  },
+  {
     version: "2.13.1", date: "2026-12-03", title: "Scores line up",
     summary: "Cinema cards show their scores in the same rows.",
     items: [

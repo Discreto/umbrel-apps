@@ -316,4 +316,12 @@ export const PT: Record<string, string> = {
   "Cinema cards show their scores in the same rows.": "Os cartões dos cinemas mostram as pontuações nas mesmas linhas.",
   "New in cinemas: every film shows its four scores the same way, one per line in the same order (TMDB, Rotten Tomatoes critics, audience, IMDb), with the numbers lined up; a missing score shows “–” with a greyed icon.": "Novidades nos cinemas: cada filme mostra as quatro pontuações da mesma forma, uma por linha e pela mesma ordem (TMDB, críticos do Rotten Tomatoes, público, IMDb), com os números alinhados; uma pontuação em falta mostra “–” com o ícone a cinzento.",
   "Clearer Rotten Tomatoes icons: a red tomato for fresh, a green splat for rotten and a striped popcorn bucket for the audience score.": "Ícones do Rotten Tomatoes mais claros: um tomate vermelho para fresco, uma mancha verde para podre e um balde de pipocas às riscas para a pontuação do público.",
+  "VPN needed": "Precisa de VPN",
+  "Not in {x}": "Fora de {x}",
+  "not on {x}": "fora da {x}",
+  "Countries grouped": "Países agrupados",
+  "Countries with the same services share a row.": "Os países com os mesmos serviços partilham uma linha.",
+  "Where to watch: countries with exactly the same services (and the same English audio and subtitles) share one row, listed under each other.": "Onde ver: os países com exatamente os mesmos serviços (e o mesmo áudio e legendas em inglês) ficam numa só linha, uns por baixo dos outros.",
+  "A season that needs a VPN says so next to its name (“VPN needed”); the “Home · no VPN needed” label is gone.": "Uma temporada que precisa de VPN diz isso ao lado do nome (“Precisa de VPN”); a etiqueta “Casa · sem VPN” desapareceu.",
+  "Every row has the same height, whether or not a service has English audio and subtitle icons.": "Todas as linhas têm a mesma altura, quer um serviço tenha ícones de áudio e legendas em inglês quer não.",
 };

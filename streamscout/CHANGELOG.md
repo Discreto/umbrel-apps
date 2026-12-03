@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.13.2 (2026-12-03)
+
+- Where to watch: countries with exactly the same services (and the same English audio and subtitles) share one row, listed under each other.
+- A season that needs a VPN says so next to its name (“VPN needed”); the “Home · no VPN needed” label is gone.
+- Every row has the same height, whether or not a service has English audio and subtitle icons.
+
 ## 2.13.1 (2026-12-03)
 
 - New in cinemas: every film shows its four scores the same way, one per line in the same order (TMDB, Rotten Tomatoes critics, audience, IMDb), with the numbers lined up; a missing score shows “–” with a greyed icon.

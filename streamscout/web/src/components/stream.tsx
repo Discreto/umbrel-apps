@@ -40,8 +40,10 @@ function Logo({ p }: { p: Provider }) {
   return href ? <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex">{inner}</a> : inner;
 }
 /** Many logos on one line: small tiles that wrap; English audio and subtitles show as two small icons under each service. */
-export const Providers = ({ list }: { list: Provider[] }) => <div className="flex flex-wrap items-start gap-2">{list.map((p) =>
-  <span key={p.name + p.type} className="inline-flex flex-col items-center gap-1"><Logo p={p} /><EnglishBadges english={p.english} /></span>)}</div>;
+export const Providers = ({ list, reserve = false }: { list: Provider[]; reserve?: boolean }) => <div className="flex flex-wrap items-start gap-2">{list.map((p) =>
+  <span key={p.name + p.type} className="inline-flex flex-col items-center gap-1"><Logo p={p} />
+    {/* reserve: English was looked up for this title, so a service without an answer keeps the same height */}
+    {p.english ? <EnglishBadges english={p.english} /> : reserve ? <span className="h-3.5" aria-hidden /> : null}</span>)}</div>;
 
 export const Country = ({ cc }: { cc: string }) => <span className="inline-flex items-center gap-2 whitespace-nowrap"><Flag code={cc} name={countryName(cc)} />{countryName(cc)}</span>;
 

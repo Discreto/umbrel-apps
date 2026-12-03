@@ -115,6 +115,7 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
   useEffect(() => { memory.countries = countries; memory.onlyMine = onlyMine; memory.english = english; }, [countries, onlyMine, english]);
   // English audio/subtitles come from the Streaming Availability key; without it the filter has nothing to go on
   const eng: EnglishFilter = settings.hasSaKey && r.englishChecked ? english : "any";
+  const reserve = Boolean(r.englishChecked);
   const keep = (p: Provider) => (!onlyMine || p.mine) && englishOk(p, eng);
   // A season your home country streams shows only that; every other season lists the countries your VPN reaches.
   const elsewhere = r.seasons.filter((s) => s.status === "elsewhere").flatMap((s) => s.elsewhere);
@@ -215,18 +216,27 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
             if (!shown.length) return plain(eng !== "any" && s.home.providers.some((p) => !onlyMine || p.mine)
               ? t("In {x}, but not with the English you picked.", { x: countryName(r.homeCountry) }) : `In ${countryName(r.homeCountry)}, but not on your subscriptions.`);
             return [<TableRow key={label} className="bg-positive/[0.04]">
-            <TableCell className={cn(first, "font-medium")}>{label}</TableCell><TableCell><Providers list={shown} /></TableCell>
-            <TableCell><div className="flex flex-wrap items-center gap-2"><Country cc={s.home.country} /><Badge className="bg-positive/10 text-positive">Home · no VPN needed</Badge></div></TableCell></TableRow>];
+            <TableCell className={cn(first, "font-medium")}><div className="flex min-h-7 items-center">{label}</div></TableCell><TableCell className="align-top"><Providers list={shown} reserve={reserve} /></TableCell>
+            <TableCell className="align-top"><div className="flex min-h-7 items-center"><Country cc={s.home.country} /></div></TableCell></TableRow>];
           }
           if (s.status === "unaired") return plain(s.season === null ? "Not released yet" : `Not aired yet${s.airDate ? ` (${dateLabel(s.airDate)})` : ""}`);
           if (s.status === "nowhere") return plain("Not on any subscription service right now");
           if (!list.length) return plain(cc === "vpn" && vpn
             ? `Not in ${countryName(r.homeCountry)}, and none of the ${s.elsewhere.length} countr${s.elsewhere.length === 1 ? "y" : "ies"} streaming it ${onlyMine ? "on your subscriptions " : ""}is on ${vpn.name}. Pick "All countries" to see them.`
             : `Not in ${countryName(r.homeCountry)}. ${s.elsewhere.length} other countr${s.elsewhere.length === 1 ? "y" : "ies"}, none matching your filters.`);
-          return list.map((x, i) => <TableRow key={label + x.country} className={cn(vpn && !x.vpn && "text-muted-foreground")}>
-            <TableCell className={cn(i === 0 && first, "font-medium", i > 0 && "text-transparent")}>{label}</TableCell>
-            <TableCell><Providers list={x.providers} /></TableCell>
-            <TableCell><div className="flex flex-wrap items-center gap-2"><Country cc={x.country} />{vpn && !x.vpn && <span className="text-xs">not on {vpn.name}</span>}</div></TableCell>
+          // countries with exactly the same services (and English) share one row, listed under each other
+          const groups: { key: string; providers: Provider[]; vpn: boolean; countries: string[] }[] = [];
+          for (const x of list) {
+            const key = `${x.vpn}|` + x.providers.map((p) => `${p.name}/${p.type}/${p.english ? `${+p.english.audio}${+p.english.subs}` : "-"}`).join(",");
+            const g = groups.find((y) => y.key === key);
+            if (g) g.countries.push(x.country); else groups.push({ key, providers: x.providers, vpn: x.vpn, countries: [x.country] });
+          }
+          return groups.map((g, i) => <TableRow key={label + g.countries[0]} className={cn(vpn && !g.vpn && "text-muted-foreground")}>
+            <TableCell className={cn(i === 0 ? first : "align-top", "font-medium")}>{i === 0 && <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">{label}
+              <Badge className="bg-amber-500/15 font-normal whitespace-nowrap text-amber-700 dark:text-amber-400">{vpn ? t("VPN needed") : t("Not in {x}", { x: countryName(r.homeCountry) })}</Badge></div>}</TableCell>
+            <TableCell className="align-top"><Providers list={g.providers} reserve={reserve} /></TableCell>
+            <TableCell className="align-top"><div className="flex flex-col">{g.countries.map((c) => <div key={c} className="flex min-h-7 flex-wrap items-center gap-x-2"><Country cc={c} />
+              {vpn && !g.vpn && <span className="text-xs">{t("not on {x}", { x: vpn.name })}</span>}</div>)}</div></TableCell>
           </TableRow>);
         })}</TableBody>
       </Table></div>
