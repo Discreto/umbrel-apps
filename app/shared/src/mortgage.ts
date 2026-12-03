@@ -51,7 +51,9 @@ export function schedule(p: MortgagePart, events: EventLike[], includeExtras = t
     const ym = addMonths(start, i);
     if (ym in rates) { rate = rates[ym]; if (p.extraMode === "payment" || p.type === "annuity") payment = null; }
     const remaining = term - i, debtStart = balance;
-    const interest = i === 0 && p.firstInterestCents !== null ? p.firstInterestCents : monthlyInterest(balance, rate);
+    // the first payment as the bank charged it (often a partial month): its interest, and the rate that works out to
+    const firstOwn = i === 0 && p.firstInterestCents !== null;
+    const interest = firstOwn ? p.firstInterestCents! : monthlyInterest(balance, rate);
     let principal: number;
     if (p.type === "annuity") {
       if (payment === null) payment = annuityPayment(balance, rate, remaining);
@@ -67,7 +69,7 @@ export function schedule(p: MortgagePart, events: EventLike[], includeExtras = t
     if (extra) { balance -= extra; if (p.extraMode === "payment") payment = null; }
     repaid += principal + extra;
     const gross = interest + principal, relief = divRound(interest * p.taxReliefBp, 10000);
-    rows.push({ month: ym, date: `${ym}-${String(day).padStart(2, "0")}`, rateBp: rate, debtStartCents: debtStart, interestCents: interest,
+    rows.push({ month: ym, date: `${ym}-${String(day).padStart(2, "0")}`, rateBp: firstOwn && p.principalCents > 0 ? Math.round((p.firstInterestCents! * 12 * 10000) / p.principalCents) : rate, debtStartCents: debtStart, interestCents: interest,
       principalCents: principal, extraCents: extra, paymentCents: gross, reliefCents: relief, netCents: gross - relief,
       balanceCents: balance, repaidCents: repaid, note: (notes[ym] || []).join(" · ") });
     if (balance <= 0) break;

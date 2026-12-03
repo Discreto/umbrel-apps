@@ -233,8 +233,11 @@ function PartCard({ p, soon, onEdit, onChanged, toast, roomCents }: { p: Mortgag
           try { await api(`/mortgage/parts/${p.id}`, { method: "DELETE" }); toast(`“${p.name}” deleted`); window.dispatchEvent(new Event("accounts-changed")); onChanged(); } catch (e) { toast((e as Error).message, true); }
         }}><Trash2 />Delete</ConfirmButton></div></div>
     {soon && <Alert className="mt-3 border-amber-500/40 [&>svg]:text-amber-500"><AlarmClock /><AlertDescription className="text-foreground">Fixed rate ends {dateLabel(p.currentFixedUntil)}. Time to compare offers; try them in "What if…" below, then add the new rate here once you've agreed it.</AlertDescription></Alert>}
-    <dl className="kv mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-4">{kv.map(([k, v]) => <div key={k}><dt className="text-muted-foreground">{k}</dt><dd className="privacy-sensitive font-medium tabular-nums">{v}</dd></div>)}
-      <FirstInterest p={p} onChanged={onChanged} toast={toast} /></dl>
+    {/* the rates at the start first (the loan's rate and the first payment's, which can differ), then the rest */}
+    <dl className="kv mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-4">
+      <div><dt className="text-muted-foreground">Loan rate at the start</dt><dd className="privacy-sensitive font-medium tabular-nums">{bpLabel(p.rateBp)}</dd></div>
+      <FirstInterest p={p} onChanged={onChanged} toast={toast} />
+      {kv.map(([k, v]) => <div key={k}><dt className="text-muted-foreground">{k}</dt><dd className="privacy-sensitive font-medium tabular-nums">{v}</dd></div>)}</dl>
     {p.events.length > 0 && <div className="events mt-4 flex flex-col divide-y rounded-md border text-sm">{p.events.map((e) => <div key={e.id} className="event flex items-center gap-3 px-3 py-2">
       <span className="w-24 shrink-0 text-muted-foreground tabular-nums">{dateLabel(e.date)}</span>
       <span className="min-w-0 flex-1">{e.type === "extra" ? <>Extra repayment <b className="tabular-nums">{money(e.valueCents)}</b></> : e.type === "rate" ? <>Rate changes to <b>{bpLabel(e.rateBp)}</b>{e.fixedUntil && <>, fixed until {dateLabel(e.fixedUntil)}</>}

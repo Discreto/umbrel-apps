@@ -5,6 +5,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.21.1", date: "2026-12-03", title: "First payment rate in the table",
+    summary: "The first month uses the rate from your bank statement.",
+    items: [
+      "The first payment rate now shows in the month by month table: the first month has that rate and its interest, and the months after use the loan's rate.",
+      "Each loan part shows the loan's rate at the start and the first payment rate side by side, first in its details.",
+    ],
+  },
+  {
     version: "0.21.0", date: "2026-12-02", title: "People and admins",
     summary: "Others can ask for an account; each person has their own finances.",
     items: [

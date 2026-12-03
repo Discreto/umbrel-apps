@@ -128,6 +128,14 @@ describe("mortgage, checked against figures worked out by hand", () => {
     expect(rows.find((r) => r.month === "2024-06")!.note).toBe("Checked");
     expect(rows.every((r) => Number.isInteger(r.interestCents) && Number.isInteger(r.balanceCents))).toBe(true);
   });
+  it("a first payment rate from the bank statement sets the first month's interest and rate in the month table", () => {
+    // 4,10 % on € 120.000 for the first month = € 410,00 interest; later months use the loan's 3,00 %
+    const rows = schedule({ ...part, firstInterestCents: 41000 }, []);
+    expect(rows[0]).toMatchObject({ month: "2024-01", interestCents: 41000, rateBp: 410, principalCents: 100000, paymentCents: 141000 });
+    expect(rows[1]).toMatchObject({ interestCents: 29750, rateBp: 300 });
+    const o = mortgageOverview([{ ...part, firstInterestCents: 41000 }], [], "2024-06-15", null);
+    expect(o.months[0]).toMatchObject({ month: "2024-01", interestCents: 41000, rateBp: 410 });
+  });
   it("an extra repayment shortens the term and saves interest", () => {
     const events = [ev("2025-01-01", "extra", 1000000)];
     const rows = schedule(part, events);
