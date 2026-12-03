@@ -5,7 +5,7 @@ storage:
 category: utilities
 name: MyParcels
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myparcels/icon.svg
-version: "0.8.0"
+version: "0.8.1"
 tagline: Follow all your packages in one place
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -25,7 +25,7 @@ description: >-
 
   - Export and delete-all for your data
 releaseNotes: >-
-  People and admins: ask for an account on the sign-in page (an admin approves it), admin and regular users, everyone has their own data, and the Umbrel owner can reset a forgotten password with a folder in Files.
+  “Check now” on a package shows what the tracking service answered (for example that it needs the postcode) instead of “Something went wrong”.
 
 developer: MyParcels
 website: https://github.com/Discreto/umbrel-apps
