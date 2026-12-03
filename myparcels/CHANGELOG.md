@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 (2026-12-03)
+
+- Packages the tracking service couldn't place (“Carrier cannot be detected”) are now sent with their carrier. The carrier you enter under Details goes along from the start; without one, the app tries the carrier the number looks like (PostNL, DHL).
+- Changing the carrier under Details registers the package again with that carrier straight away.
+- If the carrier still can't be worked out, the package says so plainly and asks you to enter it under Details.
+
 ## 0.8.1 (2026-12-03)
 
 - “Check now” on a package shows what the tracking service answered (for example that it needs the postcode, or has no news yet) instead of “Something went wrong”, and the page refreshes with what was found.

@@ -129,9 +129,11 @@ export function parcelsRouter(getDb: () => DB, tracker: TrackerFactory, carrierL
     db.prepare("UPDATE parcels SET name = ?, shop = ?, postcode = ?, carrier_custom = ?, updated_at = ? WHERE id = ?").run(b.name, b.shop, postcode, b.carrier ?? p.carrier_custom, Date.now(), p.id);
     // the postcode only reaches the tracking service when a package is added (PostNL shares nothing without it):
     // a new postcode means taking the package off the service and adding it again, at once
-    if (postcode !== p.postcode && p.registered && !p.received_at) {
-      if (!stillFollowed(db, p)) try { await tracker(db).stop([{ number: p.number, carrier: p.carrier_code }]); } catch { /* re-added anyway; the service keeps or drops the old one */ }
-      db.prepare("UPDATE parcels SET registered = 0, checked_at = NULL, followup_at = NULL, last_error = '' WHERE id = ?").run(p.id);
+    // the same for another carrier: the service tracks it with that carrier's code from now on
+    const carrierChanged = b.carrier !== undefined && b.carrier !== p.carrier_custom;
+    if ((postcode !== p.postcode || carrierChanged) && !p.received_at) {
+      if (p.registered && !stillFollowed(db, p)) try { await tracker(db).stop([{ number: p.number, carrier: p.carrier_code }]); } catch { /* re-added anyway; the service keeps or drops the old one */ }
+      db.prepare("UPDATE parcels SET registered = 0, checked_at = NULL, followup_at = NULL, last_error = '', carrier_code = CASE WHEN ? THEN NULL ELSE carrier_code END WHERE id = ?").run(carrierChanged ? 1 : 0, p.id);
       await refreshParcels(db, tracker, { ids: [p.id] }).catch(() => undefined);
     }
     res.json({ parcel: view(get(db, res, p.id)) });

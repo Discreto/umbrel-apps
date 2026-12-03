@@ -174,4 +174,10 @@ export const PT: Record<string, string> = {
   "Clearer check message": "Mensagem de verificação mais clara",
   "Checking a package says what went wrong.": "Verificar uma encomenda diz o que correu mal.",
   "“Check now” on a package shows what the tracking service answered (for example that it needs the postcode, or has no news yet) instead of “Something went wrong”, and the page refreshes with what was found.": "“Verificar agora” numa encomenda mostra o que o serviço de seguimento respondeu (por exemplo, que precisa do código postal ou que ainda não há novidades) em vez de “Algo correu mal”, e a página atualiza com o que foi encontrado.",
+  "Carrier sent along": "Transportadora enviada junto",
+  "Packages the service couldn't place now get their carrier.": "As encomendas que o serviço não conseguia identificar recebem agora a transportadora.",
+  "Packages the tracking service couldn't place (“Carrier cannot be detected”) are now sent with their carrier. The carrier you enter under Details goes along from the start; without one, the app tries the carrier the number looks like (PostNL, DHL).": "As encomendas que o serviço de seguimento não conseguia identificar (“Carrier cannot be detected”) são agora enviadas com a transportadora. A transportadora que indicar em Detalhes vai junto desde o início; sem ela, a aplicação tenta a transportadora que o número aparenta (PostNL, DHL).",
+  "Changing the carrier under Details registers the package again with that carrier straight away.": "Mudar a transportadora em Detalhes regista de novo a encomenda com essa transportadora de imediato.",
+  "If the carrier still can't be worked out, the package says so plainly and asks you to enter it under Details.": "Se mesmo assim não for possível identificar a transportadora, a encomenda diz isso claramente e pede-lhe que a indique em Detalhes.",
+  "The tracking service can't tell the carrier from this number. Enter the carrier under Details, then check again.": "O serviço de seguimento não consegue identificar a transportadora por este número. Indique a transportadora em Detalhes e verifique de novo.",
 };

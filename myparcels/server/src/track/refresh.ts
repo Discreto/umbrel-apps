@@ -9,6 +9,7 @@ import { logError, logInfo, logSecurityEvent } from "../security/log.js";
 import type { TrackerFactory } from "../settings.js";
 import { readSettings } from "../settings.js";
 import type { TrackInfo } from "./seventeen.js";
+import { guessCarrier } from "./carriers.js";
 
 export interface ParcelRow {
   id: string; number: string; carrier_code: number | null; carrier_name: string; name: string; shop: string; postcode: string;
@@ -55,6 +56,9 @@ function apply(db: DB, p: ParcelRow, info: TrackInfo, now: number): string | nul
     info.etaFrom, info.etaTo, JSON.stringify(info.events), hint, now, now, deliveredAt, info.note ?? "", p.id);
   return info.status !== p.status && NOTIFY_STATUSES.has(info.status) ? info.status : null;
 }
+/** 17TRACK's "Carrier cannot be detected" (and the same in other words): the number alone doesn't say who carries it. */
+export const UNDETECTED = /carrier.{0,20}(cannot|can't|could not|couldn't|not|unable to) (be )?(detect|identif|determin)/i;
+
 /** Statuses you hear about on your phone. */
 export const NOTIFY_STATUSES = new Set(["InTransit", "OutForDelivery", "AvailableForPickup", "Delivered", "DeliveryFailure", "Exception"]);
 
@@ -78,7 +82,32 @@ export async function refreshParcels(db: DB, tracker: TrackerFactory, opts: { id
     const fresh = rows.filter((r) => !r.registered);
     for (let i = 0; i < fresh.length; i += 40) {
       const batch = fresh.slice(i, i + 40);
-      const r = await t.register(batch.map((p) => ({ number: p.number, param: p.postcode || undefined })));
+      // the carrier you picked goes along; the service recognises the others itself
+      const code = async (name: string) => (name && t.carrierFor ? await t.carrierFor(name).catch(() => null) : null);
+      const items = [];
+      for (const p of batch) items.push({ number: p.number, param: p.postcode || undefined, carrier: await code(p.carrier_custom) });
+      const r = await t.register(items);
+      // "carrier cannot be detected": try again with the carrier the number looks like (PostNL, DHL)
+      const undetected = r.rejected.filter((x) => UNDETECTED.test(x.message));
+      const retry = [];
+      for (const x of undetected) {
+        const p = batch.find((b) => b.number === x.number);
+        const c = p && !p.carrier_custom ? await code(guessCarrier(p.number).name) : null;
+        if (p && c) retry.push({ number: p.number, param: p.postcode || undefined, carrier: c });
+      }
+      if (retry.length) {
+        const again = await t.register(retry);
+        const ok = new Set(again.accepted.map((a) => a.number));
+        r.accepted.push(...again.accepted);
+        r.rejected = r.rejected.filter((x) => !ok.has(x.number));
+      }
+      for (const x of r.rejected) {
+        if (!UNDETECTED.test(x.message)) continue;
+        const p = batch.find((b) => b.number === x.number);
+        x.message = p?.carrier_custom
+          ? `The tracking service doesn't recognise “${p.carrier_custom}” for this number. Check the number and the carrier under Details.`
+          : "The tracking service can't tell the carrier from this number. Enter the carrier under Details, then check again.";
+      }
       tx(db, () => {
         for (const a of r.accepted) db.prepare("UPDATE parcels SET registered = 1, carrier_code = COALESCE(?, carrier_code), last_error = '' WHERE number = ? AND received_at IS NULL").run(a.carrier, a.number);
         for (const x of r.rejected) db.prepare("UPDATE parcels SET last_error = ?, checked_at = ?, status = CASE WHEN status = 'pending' THEN 'NotFound' ELSE status END WHERE number = ? AND received_at IS NULL").run(x.message.slice(0, 200) || "17TRACK did not accept this number.", now, x.number);

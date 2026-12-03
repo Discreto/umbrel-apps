@@ -53,7 +53,32 @@ export interface Tracker {
   trackInfo(items: { number: string; carrier?: number | null }[]): Promise<{ infos: TrackInfo[]; rejected: Rejected[] }>;
   stop(items: { number: string; carrier?: number | null }[]): Promise<void>;
   quota(): Promise<{ total: number | null; used: number | null; remaining: number | null; carriers?: number }>;
+  /** The service's own code for a carrier name ("PostNL", "DPD"…), when it has one. */
+  carrierFor?(name: string): Promise<number | null>;
 }
+
+/**
+ * 17TRACK's official list of carriers and their codes. It's read on the Umbrel (a fixed address, no input
+ * in the URL), kept for a week, and parsed defensively; codes are never typed in by hand [A01-4, A08].
+ */
+export const CARRIER_LIST_URL = "https://res.17track.net/asset/carrier/info/apicarrier.all.json";
+export interface CarrierEntry { key: number; name: string }
+export function parseCarrierList(text: string): CarrierEntry[] {
+  let data: unknown;
+  try { data = JSON.parse(text); } catch { return []; }
+  return arr(data).map(obj).map((c) => ({ key: num(c.key) ?? 0, name: str(c._name, 120) })).filter((c) => Number.isInteger(c.key) && c.key > 0 && c.name).slice(0, 20000);
+}
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** The code for a carrier name: the same name first, else the shortest name that starts with it. */
+export function pickCarrier(list: CarrierEntry[], wanted: string): number | null {
+  const w = norm(wanted);
+  if (w.length < 2) return null;
+  const exact = list.find((c) => norm(c.name) === w);
+  if (exact) return exact.key;
+  return list.filter((c) => norm(c.name).startsWith(w)).sort((a, b) => a.name.length - b.name.length)[0]?.key ?? null;
+}
+let carrierCache: { at: number; list: CarrierEntry[] } | null = null;
+export const resetCarrierCache = () => { carrierCache = null; };
 
 const str = (v: unknown, max = 500) => (typeof v === "string" ? v.slice(0, max) : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -146,6 +171,22 @@ export class SeventeenTrack implements Tracker {
   async stop(items: { number: string; carrier?: number | null }[]): Promise<void> {
     if (!items.length) return;
     await this.call("stoptrack", items.slice(0, 40).map((i) => ({ number: i.number, ...(i.carrier ? { carrier: i.carrier } : {}) })));
+  }
+
+  /** 17TRACK's code for a carrier name, from its carrier list (read once a week; an hour's pause after a failure). */
+  async carrierFor(name: string): Promise<number | null> {
+    const now = Date.now();
+    if (!carrierCache || now - carrierCache.at > (carrierCache.list.length ? 7 * 86400e3 : 3600e3)) {
+      const ac = new AbortController();
+      const t = setTimeout(() => ac.abort(), 20_000);
+      let list: CarrierEntry[] = [];
+      try {
+        const res = await this.fetcher(CARRIER_LIST_URL, { method: "GET", headers: {}, body: "", signal: ac.signal });
+        if (res.status === 200) list = parseCarrierList(res.text);
+      } catch { /* not reachable now: try again in an hour */ } finally { clearTimeout(t); }
+      carrierCache = { at: now, list };
+    }
+    return pickCarrier(carrierCache.list, name);
   }
 
   /** How many numbers the plan allows and how many are used. */

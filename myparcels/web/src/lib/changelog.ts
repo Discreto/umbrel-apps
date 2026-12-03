@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "0.9.0", date: "2026-12-03", title: "Carrier sent along",
+    summary: "Packages the service couldn't place now get their carrier.",
+    items: [
+      "Packages the tracking service couldn't place (“Carrier cannot be detected”) are now sent with their carrier. The carrier you enter under Details goes along from the start; without one, the app tries the carrier the number looks like (PostNL, DHL).",
+      "Changing the carrier under Details registers the package again with that carrier straight away.",
+      "If the carrier still can't be worked out, the package says so plainly and asks you to enter it under Details.",
+    ],
+  },
+  {
     version: "0.8.1", date: "2026-12-03", title: "Clearer check message",
     summary: "Checking a package says what went wrong.",
     items: [

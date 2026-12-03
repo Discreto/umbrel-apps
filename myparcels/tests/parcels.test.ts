@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanNumber, cleanPostcode, guessCarrier } from "../server/src/track/carriers.js";
-import { parseTrackInfo } from "../server/src/track/seventeen.js";
+import { parseCarrierList, parseTrackInfo, pickCarrier, resetCarrierCache } from "../server/src/track/seventeen.js";
 import { refreshParcels } from "../server/src/track/refresh.js";
 import { defaultTrackerFactory } from "../server/src/settings.js";
 import { addPerson, BASES, setUp, startApp, type Client, type TestApp } from "./helpers.js";
@@ -31,6 +31,49 @@ describe("tracking numbers", () => {
     const t = parseTrackInfo({ number: "X1", carrier: "nope", track_info: { latest_status: { status: "Weird" }, tracking: { providers: [{ events: [{ description: "<b>Hi</b>", time_utc: "not a date" }, "junk"] }] } } })!;
     expect(t).toMatchObject({ number: "X1", carrierCode: null, status: "NotFound", latest: { text: "<b>Hi</b>", at: null } });
     expect(t.events).toHaveLength(1); // the junk event is dropped
+  });
+});
+
+describe("carrier codes from 17TRACK's list", () => {
+  it("parses the list defensively and picks the same name first", () => {
+    expect(parseCarrierList("not json")).toEqual([]);
+    expect(parseCarrierList(JSON.stringify([{ key: "1", _name: "X" }, { key: 5, _name: "" }, { key: 7, _name: "GLS" }, null]))).toEqual([{ key: 7, name: "GLS" }]);
+    const list = [{ key: 1, name: "PostNL International" }, { key: 2, name: "PostNL" }, { key: 3, name: "DPD (NL)" }, { key: 4, name: "DPD (DE) Germany" }];
+    expect(pickCarrier(list, "postnl")).toBe(2);
+    expect(pickCarrier(list, "DPD")).toBe(3); // the shortest that starts with it
+    expect(pickCarrier(list, "Budbee")).toBeNull();
+    expect(pickCarrier(list, "")).toBeNull();
+  });
+});
+
+describe("packages the service can't place by number alone", () => {
+  let app: TestApp; let client: Client;
+  beforeEach(async () => { resetCarrierCache(); app = await startApp(); ({ client } = await setUp(app)); });
+  afterEach(async () => { await app.close(); });
+
+  it("sends the carrier you picked, retries with the one the number looks like, and otherwise asks you to pick", async () => {
+    const regs = () => app.track.calls.filter((c) => c.path === "register").map((c) => c.body as { number: string; carrier?: number }[]).flat();
+    // you picked DPD: its code goes along from the start
+    app.track.undetected.add("ABC123456789");
+    const a = await client.post("/api/parcels", { number: "ABC123456789", name: "Shoes", carrier: "DPD" });
+    expect(a.status).toBe(201);
+    expect(a.data.warning).not.toMatch(/carrier/i);
+    expect(regs().find((r) => r.number === "ABC123456789")?.carrier).toBe(900003);
+    // no carrier picked, but it looks like PostNL: refused, then accepted with PostNL's code
+    app.track.undetected.add("3SFOOD1234567");
+    const b = await client.post("/api/parcels", { number: "3SFOOD1234567", name: "Food" });
+    expect(b.data.warning).not.toMatch(/carrier/i);
+    expect(regs().filter((r) => r.number === "3SFOOD1234567").map((r) => r.carrier)).toEqual([undefined, 900001]);
+    // nothing to go on: a clear ask instead of the service's words
+    app.track.undetected.add("ZZ99887766");
+    const c = await client.post("/api/parcels", { number: "ZZ99887766", name: "Book" });
+    expect(c.data.warning).toMatch(/Enter the carrier under Details/);
+    // picking the carrier under Details registers it again, with that carrier
+    const d = await client.req("PATCH", `/api/parcels/${c.data.parcel.id}`, { json: { name: "Book", shop: "", postcode: "", carrier: "PostNL" } });
+    expect(d.status).toBe(200);
+    expect(d.data.parcel.error).not.toMatch(/carrier/i);
+    expect(regs().filter((r) => r.number === "ZZ99887766").at(-1)?.carrier).toBe(900001);
+    expect(app.track.listCalls).toBe(1); // the list is read once, then kept
   });
 });
 
