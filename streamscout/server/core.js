@@ -201,11 +201,25 @@ function makeCore({ fetchJson, getSettings, bases = {} }) {
       english(type, id).catch((e) => { if (e.code === "no_key") throw e; extraWarnings.push(e.message); return null; }),
       type === "movie" ? cinema(id, home).catch(() => null) : null,
     ]);
+    // TMDB often lists a service only for the whole series, not per season (RTP Play in Portugal): those count
+    // for every season that has aired
+    let byShow = new Map();
+    if (type === "tv") {
+      try { const r = await tmdb(`/tv/${id}/watch/providers`); byShow = providersByCountry(r && r.results, s.hideChannels); }
+      catch (e) { if (e.code === "no_key" || /rejected/.test(e.message)) throw e; }
+    }
     const rows = await Promise.all(units.map(async (u) => {
       const path = type === "tv" ? `/tv/${id}/season/${u.season}/watch/providers` : `/movie/${id}/watch/providers`;
       let byCountry = new Map();
       try { const r = await tmdb(path); byCountry = providersByCountry(r && r.results, s.hideChannels); }
       catch (e) { if (e.code === "no_key" || /rejected/.test(e.message)) throw e; failed++; }
+      if (byShow.size && u.airDate && Date.parse(u.airDate) <= now) {
+        for (const [cc, list] of byShow) {
+          const have = byCountry.get(cc) || [];
+          const add = list.filter((p) => !have.some((q) => q.name === p.name)).map((p) => ({ ...p }));
+          if (add.length) byCountry.set(cc, [...have, ...add].sort((a, b) => a.priority - b.priority));
+        }
+      }
       for (const [cc, list] of byCountry) for (const p of list) { p.mine = isMine(p); p.english = englishFor(en, cc, p); }
       const aired = u.airDate && Date.parse(u.airDate) <= now;
       const homeList = byCountry.get(home);

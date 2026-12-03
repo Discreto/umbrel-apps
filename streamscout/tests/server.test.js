@@ -91,7 +91,9 @@ test("search and per-season report: home country first, otherwise every country"
   // BE carries the fake upstream's hostile "Evil TV" entry: it may show, but its javascript: link must be gone.
   const evil = s2.elsewhere.find((e) => e.country === "BE");
   assert.equal(evil.providers[0].link, null);
-  assert.deepEqual(s2.elsewhere.map((e) => e.country).filter((cc) => cc !== "BE"), ["FR", "US", "SA"], "your subscription first, then countries your VPN covers, then the rest");
+  assert.deepEqual(s2.elsewhere.map((e) => e.country).filter((cc) => cc !== "BE"), ["FR", "PT", "US", "SA"], "your subscription first, then countries your VPN covers, then the rest");
+  // RTP Play is listed by TMDB for the whole series only: it still shows for an aired season, not an unaired one
+  assert.deepEqual(s2.elsewhere.find((e) => e.country === "PT").providers.map((p) => p.name), ["RTP Play"]);
   assert.equal(s2.elsewhere[0].mine, true);
   assert.equal(s2.elsewhere.find((e) => e.country === "SA").vpn, false);
   assert.equal(s2.elsewhere.find((e) => e.country === "US").vpn, true);

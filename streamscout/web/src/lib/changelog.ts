@@ -4,6 +4,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.13.4", date: "2026-12-03", title: "Series-wide services",
+    summary: "Where to watch shows services TMDB lists for the whole series.",
+    items: [
+      "Where to watch now also lists services that TMDB records for a whole series rather than per season (like RTP Play in Portugal), for every season that has aired. Before, such a series showed on Home but not under Where to watch.",
+    ],
+  },
+  {
     version: "2.13.3", date: "2026-12-03", title: "Every subscription has picks",
     summary: "Subscriptions from other countries get picks too, marked VPN needed.",
     items: [

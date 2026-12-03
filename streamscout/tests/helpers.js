@@ -34,6 +34,8 @@ const TMDB = {
     XYZ: { flatrate: [prov(98, "Bad country")] },
   })) },
   "/3/tv/1/season/3/watch/providers": { results: {} },
+  // the whole series: RTP Play in Portugal only here, not per season
+  "/3/tv/1/watch/providers": { results: { PT: { link: "https://www.themoviedb.org/tv/1/watch?locale=PT", flatrate: [prov(452, "RTP Play")] } } },
   "/3/authentication": { success: true, status_code: 1, status_message: "Success." },
   "/3/watch/providers/tv": { results: [
     { provider_id: 8, provider_name: "Netflix", logo_path: "/nf.jpg", display_priorities: { NL: 1, FR: 2 } },
