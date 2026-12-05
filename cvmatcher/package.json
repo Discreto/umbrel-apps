@@ -1,6 +1,6 @@
 {
   "name": "cv-matcher",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "private": true,
   "description": "Self-hosted CV screening: AI-suggested, evidence-backed scores that a human reviews and signs off.",
   "type": "module",
@@ -25,6 +25,7 @@
     "express": "5.3.0",
     "hash-wasm": "4.13.0",
     "mammoth": "1.13.0",
+    "openid-client": "6.9.1",
     "pdfjs-dist": "6.5.438",
     "zod": "4.6.7"
   },

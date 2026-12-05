@@ -67,7 +67,7 @@ for (const item of ["src/components/kit/ai-countdown.tsx"]) {
 // Its Portuguese texts are in the kit's dictionary (app/web/src/lib/i18n.tsx), so every app has them.
 const SIGNIN_SOURCE = "cvmatcher";
 const SIGNIN_TARGETS = ["myparcels", "myflights", "mycollections", "launcher", "mypictures"];
-const SIGNIN = ["server/src/security/auth.ts", "tests/people.test.ts", "web/src/lib/auth.tsx", "web/src/components/people.tsx"];
+const SIGNIN = ["server/src/security/auth.ts", "server/src/security/sso.ts", "tests/people.test.ts", "tests/sso.test.ts", "web/src/lib/auth.tsx", "web/src/components/people.tsx", "web/src/components/sso.tsx"];
 for (const target of SIGNIN_TARGETS) {
   for (const item of SIGNIN) {
     const src = join(root, SIGNIN_SOURCE, item), dst = join(root, target, item);

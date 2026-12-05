@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.18.0 (2026-12-05)
+
+- Sign in with Pocket ID: one passkey (Face ID, fingerprint or your phone) through your own Pocket ID server opens the app. Your account, role and data here stay as they are, and your password keeps working.
+- Link your Pocket ID once in Settings → Pocket ID, or on the sign-in page by entering your password once. Accounts are never matched by name or email.
+- Someone new can sign in with Pocket ID and ask for an account; an admin approves it in Settings → People, as before. People who only use Pocket ID confirm critical actions with their passkey.
+- Admins connect the app to Pocket ID in Settings → Pocket ID. A Pocket ID sign-in lasts at most 24 hours, so someone removed in Pocket ID is out by the next day.
+
 ## 1.17.0 (2026-12-03)
 
 - Selected job cards line up: the score, title, requirements line, summary, bar, posting button and figures sit level across a row, whatever the text length.

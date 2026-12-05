@@ -9,6 +9,7 @@ import { HttpError, ctx } from "./http.js";
 import { logSecurityEvent } from "./log.js";
 import { burnPasswordCheck, checkPasswordPolicy, hashPassword, PASSWORD_PROBLEM_TEXT, verifyPassword } from "./passwords.js";
 import { rateLimit } from "./ratelimit.js";
+import { ensureSsoSchema, readSsoConfig, SSO_SESSION_MS, ssoAdminRouter, ssoAuthRouter, ssoReady } from "./sso.js";
 
 export const COOKIE = "cvm_session";
 const IDLE_MS = 12 * 60 * 60 * 1000;
@@ -29,6 +30,11 @@ export const PUBLIC_API_ROUTES: ReadonlyArray<{ method: string; path: string }> 
   { method: "POST", path: "/api/auth/signup" },
   { method: "POST", path: "/api/auth/owner-reset/start" },
   { method: "POST", path: "/api/auth/owner-reset/finish" },
+  // Sign in with Pocket ID (security/sso.ts): each checks its own state cookie or ticket
+  { method: "POST", path: "/api/auth/oidc/begin" },
+  { method: "GET", path: "/api/auth/oidc/callback" },
+  { method: "GET", path: "/api/auth/oidc/pending" },
+  { method: "POST", path: "/api/auth/oidc/request" },
 ];
 
 /** Shared by every app of the store (scripts/sync-ui-kit.mjs copies this file from cvmatcher).
@@ -42,6 +48,8 @@ export interface AuthOptions {
   /** Runs inside the transaction that deletes a person (rows not covered by ON DELETE CASCADE). May return
    *  a clean-up that runs once the delete is committed (files on disk). */
   onDeleteUser?: (db: DB, userId: string) => (() => void) | void;
+  /** The key that encrypts saved settings: turns on Sign in with Pocket ID (its client secret is stored with it). */
+  settingsKey?: Buffer;
 }
 export const OWNER_RESET_MS = 30 * 60 * 1000;
 const MAX_USERS = 50;
@@ -94,10 +102,11 @@ function clearSessionCookie(req: Request, res: Response): void {
 }
 
 /** New random session; only its sha256 is stored [A04-3]. */
-function createSession(db: DB, req: Request, res: Response, userId: string): void {
+function createSession(db: DB, req: Request, res: Response, userId: string, viaSso = false): void {
+  ensureSsoSchema(db);
   const token = randomToken(32);
   const now = Date.now();
-  db.prepare("INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, reauth_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+  db.prepare("INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, reauth_at, ip, user_agent, via_sso) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
     sha256(token),
     userId,
     now,
@@ -105,6 +114,7 @@ function createSession(db: DB, req: Request, res: Response, userId: string): voi
     now,
     (req.ip ?? "unknown").slice(0, 64),
     (req.get("user-agent") ?? "").slice(0, 200),
+    viaSso ? 1 : 0,
   );
   setSessionCookie(req, res, token);
 }
@@ -133,14 +143,17 @@ export function loadSession(getDb: () => DB) {
     const token = readCookie(req, COOKIE);
     if (!token || token.length > 100) return next();
     const db = getDb();
+    ensureSsoSchema(db);
     const hash = sha256(token);
     const row = db
-      .prepare("SELECT s.token_hash, s.user_id, s.created_at, s.last_seen_at, s.reauth_at, u.role, u.status FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?")
-      .get(hash) as (SessionRow & { role: Role; status: UserStatus }) | undefined;
+      .prepare("SELECT s.token_hash, s.user_id, s.created_at, s.last_seen_at, s.reauth_at, s.via_sso, u.role, u.status FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?")
+      .get(hash) as (SessionRow & { via_sso: number; role: Role; status: UserStatus }) | undefined;
     if (!row) return next();
     const now = Date.now();
-    // a disabled (or not yet approved) account loses its sessions at once [A07-3]
-    if (row.status !== "active" || now - row.last_seen_at > IDLE_MS || now - row.created_at > ABSOLUTE_MS) {
+    // a disabled (or not yet approved) account loses its sessions at once [A07-3];
+    // a Pocket ID session goes back through Pocket ID after 24 hours (someone removed there can't stay in)
+    const absolute = row.via_sso ? SSO_SESSION_MS : ABSOLUTE_MS;
+    if (row.status !== "active" || now - row.last_seen_at > IDLE_MS || now - row.created_at > absolute) {
       db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hash);
       clearSessionCookie(req, res);
       return next();
@@ -275,18 +288,21 @@ export function authRouter(getDb: () => DB, opts: AuthOptions = {}): Router {
   const loginLimit = rateLimit("login", 20, 60_000);
   const recoverLimit = rateLimit("recover", 5, 15 * 60_000);
   const ownerLimit = rateLimit("owner-reset", 12, 15 * 60_000);
+  r.use("/oidc", ssoAuthRouter(getDb, { cookie: COOKIE, settingsKey: opts.settingsKey, createSession, signupOpen, limits: { maxUsers: MAX_USERS, maxPending: MAX_PENDING } }));
 
   r.get("/status", (req, res) => {
     const db = getDb();
     const setupNeeded = userCount(db) === 0;
-    let user: { username: string; displayName: string; role: Role } | null = null;
+    ensureSsoSchema(db);
+    let user: { username: string; displayName: string; role: Role; hasPassword: boolean; ssoLinked: boolean } | null = null;
     if (res.locals.userId) {
-      const u = db.prepare("SELECT username, display_name, role FROM users WHERE id = ?").get(res.locals.userId) as
-        | { username: string; display_name: string; role: Role }
-        | undefined;
-      if (u) user = { username: u.username, displayName: u.display_name, role: u.role };
+      const u = db
+        .prepare("SELECT username, display_name, role, password_hash <> '' AS has_password, EXISTS (SELECT 1 FROM oidc_links l WHERE l.user_id = users.id) AS linked FROM users WHERE id = ?")
+        .get(res.locals.userId) as { username: string; display_name: string; role: Role; has_password: number; linked: number } | undefined;
+      if (u) user = { username: u.username, displayName: u.display_name, role: u.role, hasPassword: !!u.has_password, ssoLinked: !!u.linked };
     }
-    res.json({ setupNeeded, authenticated: !!user, user, signupOpen: !setupNeeded && signupOpen(db), ownerReset: !!opts.dataDir });
+    const sso = !setupNeeded && !!opts.settingsKey && ssoReady(readSsoConfig(db, opts.settingsKey));
+    res.json({ setupNeeded, authenticated: !!user, user, signupOpen: !setupNeeded && signupOpen(db), ownerReset: !!opts.dataDir, sso });
   });
 
   // First run only. Locks for good once an account exists [U-02, A07-1].
@@ -570,9 +586,9 @@ export function authRouter(getDb: () => DB, opts: AuthOptions = {}): Router {
   return r;
 }
 
-interface PersonRow { id: string; username: string; display_name: string; role: Role; status: UserStatus; locked: number; created_at: number; last_seen: number | null }
+interface PersonRow { id: string; username: string; display_name: string; role: Role; status: UserStatus; locked: number; created_at: number; last_seen: number | null; sso?: number }
 const personView = (p: PersonRow) => ({
-  id: p.id, username: p.username, displayName: p.display_name, role: p.role, status: p.status, locked: !!p.locked, createdAt: p.created_at, lastSeenAt: p.last_seen,
+  id: p.id, username: p.username, displayName: p.display_name, role: p.role, status: p.status, locked: !!p.locked, createdAt: p.created_at, lastSeenAt: p.last_seen, sso: !!p.sso,
 });
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -582,6 +598,7 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export function usersRouter(getDb: () => DB, opts: AuthOptions = {}): Router {
   const r = Router();
   r.use(requireAdmin(getDb));
+  r.use(ssoAdminRouter(getDb, { settingsKey: opts.settingsKey, requireRecentAuth }));
   const recent = (res: Response) => { const at = res.locals.reauthAt as number | undefined; return !!at && Date.now() - at <= REAUTH_WINDOW_MS; };
   const needRecent = (res: Response) => { if (!recent(res)) throw new HttpError(401, "reauth", "Please confirm your password to continue."); };
   const person = (db: DB, id: string) => {
@@ -594,9 +611,11 @@ export function usersRouter(getDb: () => DB, opts: AuthOptions = {}): Router {
     (db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND status = 'active' AND id <> ?").get(id) as { n: number }).n;
 
   r.get("/users", (_req, res) => {
+    ensureSsoSchema(getDb());
     const rows = getDb()
       .prepare(
-        `SELECT u.id, u.username, u.display_name, u.role, u.status, u.locked, u.created_at, (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen
+        `SELECT u.id, u.username, u.display_name, u.role, u.status, u.locked, u.created_at, (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
+           EXISTS (SELECT 1 FROM oidc_links l WHERE l.user_id = u.id) AS sso
          FROM users u ORDER BY CASE u.status WHEN 'pending' THEN 0 ELSE 1 END, u.created_at LIMIT ${MAX_USERS + MAX_PENDING}`,
       )
       .all() as unknown as PersonRow[];

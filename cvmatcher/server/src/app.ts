@@ -49,7 +49,7 @@ export function createApp(opts: AppOptions): Express {
     res.json({ ok: true });
   });
 
-  const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts) };
+  const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts), settingsKey: opts.settingsKey };
   app.use("/api/auth", authRouter(getDb, people));
   app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", screeningRouter(getDb, opts.dataDir, opts.aiFactory));
