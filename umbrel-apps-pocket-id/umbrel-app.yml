@@ -1,0 +1,59 @@
+manifestVersion: 1
+id: umbrel-apps-pocket-id
+storage:
+  dataRoot: data
+environment:
+  - name: APP_URL
+    services:
+      - server
+    default: "http://umbrel.local:3971"
+    note: >-
+      The https address Pocket ID is published at, for example https://id.pinheiroferreira.com (no path, no trailing slash). Passkeys only work on this address, so set it before anyone adds a passkey and don't change it afterwards: changing it means everyone registers their passkeys again.
+category: networking
+name: Pocket ID
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-pocket-id/icon.svg
+version: "2.19.3"
+tagline: One passkey sign-in for all your apps
+description: >-
+  ⚠️ Set up in this order, so nobody else can make the first admin account:
+
+
+  1. Install. Umbrel login is on, so only you can reach the app.
+
+  2. In the app's settings in Umbrel, set APP_URL to its public https address, for example https://id.pinheiroferreira.com.
+
+  3. Publish it through your Cloudflare tunnel, switch off "Require Umbrel login" for this app, and right away open https://id.<your domain>/setup to create your admin account and add your passkey. Once an admin exists, /setup is locked for good.
+
+
+  Pocket ID is an OpenID Connect Certified sign-in server. People sign in with a passkey (Face ID, a fingerprint, Windows Hello or a security key) instead of a password, and every app connected to it can use that sign-in.
+
+
+  - Passkeys only: nothing to guess or phish
+
+  - One OIDC client per app, each with its own secret you can revoke
+
+  - User groups to decide who may use which app
+
+  - Admins can send a one-time sign-in link to someone who lost their device
+
+  - Audit log of sign-ins
+
+
+  Passkeys are tied to the address in APP_URL. Opening Pocket ID on the local address works for browsing its pages, but passkeys only work on the public https address.
+releaseNotes: ""
+
+developer: Elias Schneider
+website: https://pocket-id.org
+dependencies: []
+repo: https://github.com/pocket-id/pocket-id
+support: https://github.com/pocket-id/pocket-id/issues
+
+port: 3971
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+submitter: Discreto
+submission: https://github.com/Discreto/umbrel-apps

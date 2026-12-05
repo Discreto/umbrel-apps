@@ -12,6 +12,7 @@ This repository is your own **Umbrel Community App Store** (`umbrel-app-store.ym
 | **MyCollections**: pins, lanyards and other collections with photos, AI descriptions and a wishlist | `mycollections/` | `umbrel-apps-mycollections/` | 3965 |
 | **MyGallery** (was MyPictures): your photos and videos by month and tag, shared with people on the app or through links | `mypictures/` | `umbrel-apps-mypictures/` | 3967 |
 | **MyFlights**: your flights with delay, cancellation and gate-change notifications (ntfy) | `myflights/` | `umbrel-apps-myflights/` | 3969 |
+| **Pocket ID** (upstream app, packaged only): one passkey sign-in (OpenID Connect) for your apps | upstream image `pocketid/pocket-id` | `umbrel-apps-pocket-id/` | 3971 |
 
 ## Every app: a Public address setting
 

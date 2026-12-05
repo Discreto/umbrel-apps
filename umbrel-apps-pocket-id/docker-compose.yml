@@ -1,0 +1,37 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: umbrel-apps-pocket-id_server_1
+      APP_PORT: 1411
+      # Umbrel login stays ON (default) [U-05]. It protects the one-time /setup page until you have made
+      # your admin account. Switch it off afterwards in Umbrel, as for the other apps, so the tunnel and your
+      # apps' server-to-server OIDC calls reach Pocket ID; Pocket ID has its own passkey sign-in [U-06].
+
+  server:
+    # Official upstream image (BSD-2-Clause), distroless variant: a static Go binary, no shell, no root.
+    # Same index digest on Docker Hub and ghcr.io; linux/amd64 + linux/arm64 [U-03].
+    image: pocketid/pocket-id:v2.19.3-distroless@sha256:6a0045a89b80fa6624c091786e7be132a4dde880ca64727a6b019c056b091982
+    restart: on-failure
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 200
+    environment:
+      # The address people open Pocket ID at. Passkeys are tied to this domain, so set it once, before you
+      # add passkeys, under the app's settings in Umbrel (Public address), e.g. https://id.<your domain>.
+      APP_URL: "http://${DEVICE_DOMAIN_NAME}:3971"
+      ENCRYPTION_KEY: ${APP_UMBREL_APPS_POCKET_ID_ENCRYPTION_KEY}
+      # Only Umbrel's own proxy on the app network may set X-Forwarded-For.
+      TRUST_PROXY: "${NETWORK_IP}/16"
+      # No anonymous usage heartbeat to the Pocket ID project.
+      ANALYTICS_DISABLED: "true"
+    volumes:
+      # SQLite database, uploads (logos, profile pictures) [U-04]
+      - ${APP_DATA_DIR}/data:/app/data
