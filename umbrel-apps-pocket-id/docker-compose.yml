@@ -4,8 +4,8 @@ services:
       APP_HOST: umbrel-apps-pocket-id_server_1
       APP_PORT: 1411
       # Umbrel login stays ON (default) [U-05]. It protects the one-time /setup page until you have made
-      # your admin account. Switch it off afterwards in Umbrel, as for the other apps, so the tunnel and your
-      # apps' server-to-server OIDC calls reach Pocket ID; Pocket ID has its own passkey sign-in [U-06].
+      # your admin account. Switch it off afterwards in Umbrel, as for the other apps, so the tunnel reaches
+      # Pocket ID (Cloudflare Access in front of the tunnel decides who gets that far); Pocket ID has its own passkey sign-in [U-06].
 
   server:
     # Official upstream image (BSD-2-Clause), distroless variant: a static Go binary, no shell, no root.
@@ -28,6 +28,9 @@ services:
       # add passkeys, under the app's settings in Umbrel (Public address), e.g. https://id.<your domain>.
       APP_URL: "http://${DEVICE_DOMAIN_NAME}:3971"
       ENCRYPTION_KEY: ${APP_UMBREL_APPS_POCKET_ID_ENCRYPTION_KEY}
+      # Server-to-server OIDC calls (token, userinfo) from your other apps stay on Umbrel's app network, so they
+      # never go out through the tunnel and Cloudflare Access. Browsers still use APP_URL.
+      INTERNAL_APP_URL: "http://umbrel-apps-pocket-id_server_1:1411"
       # Only Umbrel's own proxy on the app network may set X-Forwarded-For.
       TRUST_PROXY: "${NETWORK_IP}/16"
       # No anonymous usage heartbeat to the Pocket ID project.
