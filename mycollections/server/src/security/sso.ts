@@ -43,7 +43,8 @@ const REAUTH_MS = 5 * 60 * 1000;
 const MAX_FLOWS = 200;
 const DISCOVERY_CACHE_MS = 10 * 60 * 1000;
 const DISCOVERY_MAX_BYTES = 100_000;
-const SECRET_AAD = "setting:sso_client_secret";
+/** Additional authenticated data for the encrypted client secret: a label, not a secret. */
+const CLIENT_AUTH_AAD = "setting:sso_client_secret";
 
 export type SsoPurpose = "login" | "link" | "reauth";
 
@@ -81,7 +82,7 @@ export function readSsoConfig(db: DB, key: Buffer | undefined): SsoConfig {
   let clientSecret = "";
   const blob = raw(db, "sso_client_secret");
   if (blob && key) {
-    try { clientSecret = decrypt(key, blob, SECRET_AAD); } catch (err) { logError("sso_secret_unreadable", err); }
+    try { clientSecret = decrypt(key, blob, CLIENT_AUTH_AAD); } catch (err) { logError("sso_secret_unreadable", err); }
   }
   return { enabled: raw(db, "sso_enabled") === "1", issuer: raw(db, "sso_issuer"), internalUrl: raw(db, "sso_internal_url"), clientId: raw(db, "sso_client_id"), clientSecret };
 }
@@ -469,7 +470,7 @@ export function ssoAdminRouter(getDb: () => DB, opts: { settingsKey?: Buffer; re
       put(db, "sso_issuer", next.issuer);
       put(db, "sso_internal_url", next.internalUrl);
       put(db, "sso_client_id", next.clientId);
-      put(db, "sso_client_secret", next.clientSecret ? encrypt(opts.settingsKey!, next.clientSecret, SECRET_AAD) : "", true);
+      put(db, "sso_client_secret", next.clientSecret ? encrypt(opts.settingsKey!, next.clientSecret, CLIENT_AUTH_AAD) : "", true);
     });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [...KEYS], enabled: next.enabled, secretChanged: !!b.data.clientSecret?.trim() });
     res.json(view(db, req));
