@@ -5,7 +5,7 @@ storage:
 category: ai
 name: CV Matcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
-version: "1.17.0"
+version: "1.18.0"
 tagline: Check how well your CV meets a job's requirements, and improve it
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -29,7 +29,7 @@ description: >-
 
   AI scores and tips are suggestions. They can be wrong: check them yourself.
 releaseNotes: >-
-  Archive tab, I applied and how a job ended; posting links on your own jobs; cards line up and sort best match first; phone notifications for new job feed matches; local AI waits its turn in Ollama.
+  Sign in with Pocket ID: one passkey (Face ID, fingerprint or your phone) through your own Pocket ID server opens the app. Link it once in Settings → Pocket ID; your password keeps working.
 
 developer: CV Matcher
 website: https://github.com/Discreto/umbrel-apps
