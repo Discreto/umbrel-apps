@@ -21,6 +21,7 @@ import { notify } from "@/lib/toast";
 import { PeopleSettings } from "@/components/people";
 import { NotificationSettings } from "@/components/notifications";
 import { PublicAddressSettings } from "@/components/public-address";
+import { PocketIdSettings } from "@/components/sso";
 
 interface SettingsData { provider: "anthropic" | "ollama"; ollamaUrl: string; ollamaModel: string | null; ollamaUseGpu: boolean; aiKeySet: boolean; aiKeyHint: string | null; model: string; allowedModels: string[];
   suggestedOllamaModels: { name: string; size: string; note: string }[] }
@@ -35,6 +36,7 @@ const EVENT_TEXT: Record<string, string> = {
   ai_assessment: "AI assessment run", ai_injection_suspected: "CV may contain instructions aimed at the AI", review_signed_off: "Decision signed off", assessment_adjusted: "Ratings set by you", cv_copied: "CV added from another job", cv_help: "CV tips or interview preparation made",
   csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused",
   signup_requested: "Account requested",
+  sso_login_ok: "Signed in with Pocket ID", sso_failed: "Pocket ID sign-in refused", sso_linked: "Pocket ID linked", sso_unlinked: "Pocket ID unlinked",
   user_approved: "Account request approved",
   user_rejected: "Account request turned down",
   user_changed: "Someone's role or access changed",
@@ -60,6 +62,7 @@ export default function Settings() {
       <NotificationSettings />
       {isAdmin && s && <AiSettings s={s} reload={load} />}
       {isAdmin && <JobFeedSettings />}
+      <PocketIdSettings />
       {isAdmin && <PublicAddressSettings />}
       <SecuritySettings />
       <YourData />
@@ -269,7 +272,7 @@ function JobFeedSettings() {
 }
 
 function SecuritySettings() {
-  const { refresh } = useAuth();
+  const { refresh, user } = useAuth();
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
   const [left, setLeft] = useState<number | null>(null);
   const [events, setEvents] = useState<EventRow[]>([]);
@@ -285,7 +288,7 @@ function SecuritySettings() {
 
   return <Section title={<><ShieldCheck className="size-4" />Security</>} contentClassName="flex flex-col gap-6"
     description="Your own password protects the app, also when Umbrel's login is switched off or the app is opened over Tor or another device on your network.">
-    <form className="change-password flex flex-col gap-3" onSubmit={async (e) => {
+    {user?.hasPassword !== false && <form className="change-password flex flex-col gap-3" onSubmit={async (e) => {
       e.preventDefault();
       if (pw.next !== pw.again) return notify("The two new passwords don't match", true);
       try { await api("POST", "/api/auth/password", { currentPassword: pw.current, newPassword: pw.next }); notify("Password changed. Other devices are signed out."); setPw({ current: "", next: "", again: "" }); await refresh(); load(); }
@@ -298,7 +301,7 @@ function SecuritySettings() {
         <Field label="New password again"><Input type="password" autoComplete="new-password" value={pw.again} onChange={(e) => setPw({ ...pw, again: e.target.value })} maxLength={128} /></Field>
       </FormGrid>
       <div><Button type="submit" variant="secondary" disabled={!pw.current || !pw.next}><KeyRound />Change password</Button></div>
-    </form>
+    </form>}
 
     <div className="flex flex-col gap-3 border-t pt-5">
       <div className="text-sm font-medium">Recovery codes <span className="font-normal text-muted-foreground">· {left !== null ? `${left} left` : ""}</span></div>

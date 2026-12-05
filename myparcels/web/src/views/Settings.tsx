@@ -14,6 +14,7 @@ import { currentLang, t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
+import { PocketIdSettings } from "@/components/sso";
 
 type Provider = "pkge" | "17track";
 interface SettingsData { provider: Provider; keys: Record<Provider, { set: boolean; hint: string | null }>; trackKeySet: boolean; checkEveryHours: number; autoCheck: boolean }
@@ -29,6 +30,7 @@ const EVENT_TEXT: Record<string, string> = {
   parcel_added: "Package added", parcel_received: "Package received and archived", notification_sent: "Notification sent", notification_failed: "Notification failed", parcels_checked: "Packages checked automatically",
   csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused",
   signup_requested: "Account requested",
+  sso_login_ok: "Signed in with Pocket ID", sso_failed: "Pocket ID sign-in refused", sso_linked: "Pocket ID linked", sso_unlinked: "Pocket ID unlinked",
   user_approved: "Account request approved",
   user_rejected: "Account request turned down",
   user_changed: "Someone's role or access changed",
@@ -102,6 +104,7 @@ export default function Settings() {
       {s && isAdmin && <TrackSettings s={s} reload={load} />}
       {s && isAdmin && <CheckingSettings s={s} reload={load} />}
       <NotificationSettings />
+      <PocketIdSettings />
       {isAdmin && <PublicAddressSettings />}
       <SecuritySettings />
       <YourData />
@@ -176,7 +179,7 @@ function CheckingSettings({ s, reload }: { s: SettingsData; reload: () => Promis
 }
 
 function SecuritySettings() {
-  const { refresh } = useAuth();
+  const { refresh, user } = useAuth();
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
   const [left, setLeft] = useState<number | null>(null);
   const [events, setEvents] = useState<EventRow[]>([]);
@@ -192,7 +195,7 @@ function SecuritySettings() {
 
   return <Section title={<><ShieldCheck className="size-4" />Security</>} contentClassName="flex flex-col gap-6"
     description="Your own password protects the app, also when Umbrel's login is switched off or the app is opened over Tor or another device on your network.">
-    <form className="change-password flex flex-col gap-3" onSubmit={async (e) => {
+    {user?.hasPassword !== false && <form className="change-password flex flex-col gap-3" onSubmit={async (e) => {
       e.preventDefault();
       if (pw.next !== pw.again) return notify("The two new passwords don't match", true);
       try { await api("POST", "/api/auth/password", { currentPassword: pw.current, newPassword: pw.next }); notify("Password changed. Other devices are signed out."); setPw({ current: "", next: "", again: "" }); await refresh(); load(); }
@@ -205,7 +208,7 @@ function SecuritySettings() {
         <Field label="New password again"><Input type="password" autoComplete="new-password" value={pw.again} onChange={(e) => setPw({ ...pw, again: e.target.value })} maxLength={128} /></Field>
       </FormGrid>
       <div><Button type="submit" variant="secondary" disabled={!pw.current || !pw.next}><KeyRound />Change password</Button></div>
-    </form>
+    </form>}
 
     <div className="flex flex-col gap-3 border-t pt-5">
       <div className="text-sm font-medium">Recovery codes <span className="font-normal text-muted-foreground">· {left !== null ? `${left} left` : ""}</span></div>

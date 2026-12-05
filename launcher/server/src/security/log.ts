@@ -3,6 +3,11 @@ import type { DB } from "../db.js";
 export type SecurityEventName =
   // shared sign-in (security/auth.ts)
   | "signup_requested"
+  // Sign in with Pocket ID (security/sso.ts)
+  | "sso_login_ok"
+  | "sso_failed"
+  | "sso_linked"
+  | "sso_unlinked"
   | "user_approved"
   | "user_rejected"
   | "user_changed"
