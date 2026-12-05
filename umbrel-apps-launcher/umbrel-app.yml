@@ -5,7 +5,7 @@ storage:
 category: utilities
 name: Launcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-launcher/icon.svg
-version: "0.5.0"
+version: "0.6.0"
 tagline: Open all your apps from anywhere
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - Settings → Public address, so opening it from Umbrel goes through your tunnel
 releaseNotes: >-
-  People and admins: ask for an account on the sign-in page (an admin approves it), admin and regular users, everyone has their own data, and the Umbrel owner can reset a forgotten password with a folder in Files.
+  Sign in with Pocket ID: one passkey (Face ID, fingerprint or your phone) through your own Pocket ID server opens the app. Link it once in Settings → Pocket ID; your password keeps working.
 
 developer: Launcher
 website: https://github.com/Discreto/umbrel-apps
