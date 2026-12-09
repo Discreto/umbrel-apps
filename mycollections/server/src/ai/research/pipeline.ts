@@ -6,8 +6,8 @@
  *   2 SEARCH    the app searches the web (Tavily, research/search.ts) and ranks sources (research/sources.ts).
  *   3 READ      the model reads short excerpts of the best sources (text only: much faster than with photos) and
  *               lists claims, each with the source ids and the exact words that support it.
- *   4 CHECK     the app checks every claim against the sources itself (deterministic, below). A claim whose quote
- *               isn't in the source, whose years aren't in it, or that speaks about the object while the source
+ *   4 CHECK     the app checks every claim against the sources itself (deterministic, below). A claim that no
+ *               sentence of a source holds, whose years aren't in it, or that speaks about the object while the source
  *               only speaks about the event, is UNVERIFIED and never reaches the description.
  *   5 RATE      three confidence levels from documented counts (no invented percentages).
  *   6 WRITE     the model writes the pt-PT and en-GB descriptions from the checked facts only; numbers that aren't
@@ -23,7 +23,7 @@ import { HttpError } from "../../security/http.js";
 import { chat, jsonObject } from "../chat.js";
 import { fetchPage, type PageFetch } from "./page.js";
 import { searchReady, webSearch } from "./search.js";
-import { excerpt, keywords, normal, sourceTier, type Subject } from "./sources.js";
+import { excerpt, keywords, normal, sourceTier, STOP, type Subject } from "./sources.js";
 
 export type { Level, Rating };
 export type Stage = "looking" | "searching" | "reading" | "writing";
@@ -99,6 +99,8 @@ ${sources.map((s) => `[${s.id}] ${s.title} (${s.kind})\n${s.excerpt}`).join("\n\
 
 List the facts these sources state that help identify the item or explain what it represents. Rules:
 - Every claim must be supported by the source(s) you cite; copy into "quote" the exact words (6 to 30 words) from one cited source that support it.
+- Write each claim close to the source's own words; keep its names, dates and numbers exactly as the source gives them. One fact per claim.
+- Example of the form only: if S2 said "Expo 98 was held in Lisbon from 22 May to 30 September 1998.", a claim would be {"claim": "Expo 98 was held in Lisbon from 22 May to 30 September 1998.", "about": "subject", "sources": ["S2"], "quote": "Expo 98 was held in Lisbon from 22 May to 30 September 1998"}
 - "about": "object" only when the source speaks about THIS kind of item itself (its maker, issue, edition, official merchandise status, date of production). Facts about the event, organisation, brand or place it shows are "subject".
 - History of an event is never proof of when or by whom the item was made, or that it is official.
 - If sources disagree, list it under "disagreements" instead of choosing one.
@@ -107,43 +109,106 @@ At most ${MAX_CLAIMS} claims.`;
 
 // ---------- step 4: check (deterministic)
 const OBJECT_WORDS = ["lanyard", "strap", "pin", "badge", "sachet", "packet", "sugar", "keychain", "keyring", "key ring", "souvenir", "merchandise", "memorabilia", "collectible", "collectable", "product", "item", "licensed", "official", "manufactur", "produced", "made by", "fita", "crachá", "porta-chaves", "pacote", "saqueta", "lembrança"];
-const numbers = (s: string) => [...new Set(s.match(/\d{2,}/g) ?? [])];
+/** Numbers of 2+ digits as written ("50,000", "1992"); compared without thousands separators ("50 000" = "50.000" = "50000"). */
+const numbers = (s: string) => [...new Set(s.match(/\d{1,3}(?:[,.\u00a0 ]\d{3})+(?!\d)|\d{2,}/g) ?? [])];
+const digits = (s: string) => s.replace(/(\d)[,.\u00a0 ](?=\d{3}(?!\d))/g, "$1");
+const gives = (text: string, n: string) => (digits(text).match(/\d+/g) ?? ([] as string[])).includes(digits(n));
+/** How much of a claim a source sentence must hold: share of the claim's content words (fewer if it holds the quote). */
+const COVER = 0.7, COVER_WITH_QUOTE = 0.5;
+
+/** Content words of a text, lowercase, with a light stem so "partners"/"partner" or "provided"/"provides" match. */
+const stem = (w: string) => w.replace(/s$/, "").slice(0, 6);
+const contentWords = (t: string) => [...new Set(normal(t).split(" ").filter((w) => w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w)).map(stem))];
+
+/** Source id as the model writes it ("S1", "s1", "[S1]", "Source 1", 1, "1") → "S1"; anything else → "". */
+export function sourceId(v: unknown): string {
+  const m = (typeof v === "number" ? String(v) : typeof v === "string" ? v : "").trim().match(/^\[?\s*(?:s|source)?\s*#?\s*(\d{1,2})\s*\]?$/i);
+  return m ? `S${Number(m[1])}` : "";
+}
+const sourceIds = (v: unknown) => (Array.isArray(v) ? v : [v]).slice(0, 6).map(sourceId).filter(Boolean);
+
+/** The sentences of a source, and each pair of neighbours (a fact is often spread over two). */
+const passageCache = new WeakMap<Source, { p: string; n: string; have: Set<string> }[]>();
+function passages(s: Source) {
+  let out = passageCache.get(s);
+  if (!out) {
+    const sentences = (s.full || s.excerpt).split(/\n+|(?<=[.!?])\s+/).map((x) => x.trim()).filter((x) => x.length >= 15).slice(0, 2000);
+    out = [...sentences, ...sentences.slice(1).map((x, i) => `${sentences[i]} ${x}`)].map((p) => ({ p, n: normal(p), have: new Set(contentWords(p)) }));
+    passageCache.set(s, out);
+  }
+  return out;
+}
+
+type Support = { id: string; text: string } | { fail: string };
+/**
+ * Does this source say the claim? A small model rarely copies its quote word for word, so the quote is not
+ * required to match exactly: a sentence (or two neighbouring sentences) of the source must hold the claim's
+ * numbers and most of its content words — 70 %, or 50 % in a sentence that holds the exact quote — and every
+ * object word the claim uses (so "Atos designed the lanyard" can't ride on a sentence about Atos alone).
+ */
+function support(claim: string, quote: string, s: Source, objectWords: string[]): Support {
+  const words = contentWords(claim), nums = numbers(claim);
+  if (!words.length || words.length + nums.length < 2) return { fail: "The claim is too vague to check." };
+  const need = objectWords.map(normal).filter((w) => w && ` ${normal(claim)} `.includes(` ${w}`));
+  const q = normal(quote);
+  const needStems = new Set(need.flatMap(contentWords));
+  let best = { text: "", cover: 0, nums: true }, subjectOnly = false;
+  for (const { p, n, have } of passages(s)) {
+    const cover = words.filter((w) => have.has(w)).length / words.length;
+    if (cover < (q.length >= 12 && n.includes(q) ? COVER_WITH_QUOTE : COVER)) {
+      // would hold the claim if its object words didn't count: the source speaks about the subject only
+      const rest = words.filter((w) => !needStems.has(w));
+      if (needStems.size && rest.length >= 2 && rest.filter((w) => have.has(w)).length / rest.length >= COVER) subjectOnly = true;
+      continue;
+    }
+    if (!need.every((w) => ` ${n}`.includes(` ${w}`))) { subjectOnly = true; continue; }
+    const allNums = nums.every((x) => gives(p, x));
+    if (allNums) { if (!best.text || !best.nums || cover > best.cover || (cover === best.cover && p.length < best.text.length)) best = { text: p, cover, nums: true }; }
+    else if (!best.text) best = { text: p, cover, nums: false };
+  }
+  if (!best.text) return { fail: subjectOnly ? "The source speaks about the subject, not about this object." : "No sentence of the sources says this." };
+  if (!best.nums) return { fail: `The source doesn't give ${nums.filter((x) => !gives(best.text, x)).join(", ")}.` };
+  return { id: s.id, text: best.text };
+}
+
+/** First of these keys that holds a value (small models rename fields: "facts" for "claims", "text" for "claim"…). */
+const pick = (x: Record<string, unknown>, keys: string[]) => keys.map((k) => x[k]).find((v) => v !== undefined && v !== null && v !== "");
 
 export function checkClaims(raw: Record<string, unknown> | null, sources: Source[], o: Observation): { identity: string; claims: Claim[]; disagreements: { about: string; sources: string[] }[] } {
   const j = raw ?? {};
   const byId = new Map(sources.map((s) => [s.id, s]));
   const objectWords = [...OBJECT_WORDS, ...keywords([o.category]).filter((w) => w.length >= 4)];
+  const list = pick(j, ["claims", "facts", "findings"]);
   const claims: Claim[] = [];
-  for (const c of (Array.isArray(j.claims) ? j.claims : []).slice(0, MAX_CLAIMS)) {
+  for (const c of (Array.isArray(list) ? list : []).slice(0, MAX_CLAIMS)) {
     const x = (c && typeof c === "object" ? c : {}) as Record<string, unknown>;
-    const claim = str(x.claim, 400);
+    const claim = str(pick(x, ["claim", "fact", "text", "statement"]), 400);
     if (!claim) continue;
     const about = String(x.about ?? "").toLowerCase() === "object" ? "object" as const : "subject" as const;
-    const cited = [...new Set(strs(x.sources, 4, 6).map((s) => s.toUpperCase()))].filter((id) => byId.has(id));
-    const quote = str(x.quote, 400);
-    const q = normal(quote);
+    const cited = [...new Set(sourceIds(pick(x, ["sources", "source", "source_ids", "ids"])))].filter((id) => byId.has(id));
+    const quote = str(pick(x, ["quote", "evidence", "excerpt"]), 400);
     const out: Claim = { claim, about, sources: cited, quote, status: "unverified", why: "" };
     claims.push(out);
-    if (!cited.length) { out.why = "No source was cited."; continue; }
-    // the quote must really be in a cited source: those are the claim's supporting sources
-    const backing = q.length >= 12 ? cited.filter((id) => { const s = byId.get(id)!; return normal(s.excerpt).includes(q) || normal(s.full).includes(q); }) : [];
-    if (!backing.length) { out.why = "The quoted words are not in the cited source."; continue; }
-    out.sources = backing;
-    const text = backing.map((id) => byId.get(id)!.full || byId.get(id)!.excerpt).join("\n");
-    const missing = numbers(claim).filter((n) => !text.includes(n));
-    if (missing.length) { out.why = `The source doesn't give ${missing.join(", ")}.`; continue; }
-    const words = keywords([claim]).filter((w) => w.length >= 4 && !/^\d+$/.test(w));
-    const shared = words.filter((w) => q.includes(normal(w)));
-    if (!words.length || shared.length < Math.min(2, words.length)) { out.why = "The quoted words don't say this."; continue; }
-    if (backing.every((id) => byId.get(id)!.tier >= 9)) { out.why = "Only shops, forums or unranked websites say this."; continue; }
-    if (about === "object" && !objectWords.some((w) => q.includes(normal(w)))) {
-      out.why = "The source speaks about the subject, not about this object."; continue;
+    // every source that says it counts (a cited one first); a model often cites the wrong number
+    const order = [...cited.map((id) => byId.get(id)!), ...sources.filter((s) => !cited.includes(s.id))];
+    const results = order.map((s) => support(claim, quote, s, objectWords));
+    const ok = results.filter((r): r is { id: string; text: string } => "id" in r);
+    if (!ok.length) {
+      const fails = results.map((r) => ("fail" in r ? r.fail : ""));
+      out.why = fails.find((f) => f.startsWith("The source doesn't")) ?? fails.find((f) => f.startsWith("The source speaks")) ?? fails[0] ?? "No source was found.";
+      continue;
     }
-    out.status = "verified"; out.why = "";
+    const ranked = ok.filter((r) => byId.get(r.id)!.tier < 9);
+    if (!ranked.length) { out.sources = ok.map((r) => r.id); out.quote = ok[0]!.text.slice(0, 400); out.why = "Only shops, forums or unranked websites say this."; continue; }
+    const fit = about === "object" ? ranked.filter((r) => objectWords.some((w) => ` ${normal(r.text)}`.includes(` ${normal(w)}`))) : ranked;
+    if (!fit.length) { out.sources = ranked.map((r) => r.id); out.quote = ranked[0]!.text.slice(0, 400); out.why = "The source speaks about the subject, not about this object."; continue; }
+    out.sources = fit.map((r) => r.id);
+    out.quote = fit[0]!.text.slice(0, 400);   // the source's own words, not the model's version of them
+    out.status = "verified";
   }
   const disagreements = (Array.isArray(j.disagreements) ? j.disagreements : []).slice(0, 5).map((d) => {
     const x = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
-    return { about: str(x.about, 200), sources: [...new Set(strs(x.sources, 4, 6).map((s) => s.toUpperCase()))].filter((id) => byId.has(id)) };
+    return { about: str(x.about, 200), sources: [...new Set(sourceIds(x.sources))].filter((id) => byId.has(id)) };
   }).filter((d) => d.about && d.sources.length >= 2);
   return { identity: str(j.identity, 160), claims, disagreements };
 }
@@ -193,6 +258,7 @@ const counted = (e: { n: number; sites: number }, what: "historical" | "object")
 export function rateHistory(claims: Claim[], sources: Source[], disagreements: number, searched: boolean, problem = ""): Rating {
   if (!searched) return rating("unverified", [problem ? { k: "Not checked: {x}", v: { x: problem } } : { k: "No web search service is set up, so nothing was checked against sources." }]);
   const e = evidence(claims, "subject", sources);
+  if (!claims.length) return rating("unverified", [{ k: "The model found no facts in the {n} sources it read.", v: { n: sources.length } }]);
   if (!e.n) return rating("unverified", [{ k: "No historical fact could be matched to the words of a source." }]);
   let level: Level = e.n >= 3 && e.sites >= 2 && e.best <= 6 ? "high" : e.n >= 2 || e.best <= 6 ? "medium" : "low";
   if (level === "high" && disagreements) level = "medium";

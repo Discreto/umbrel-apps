@@ -180,8 +180,8 @@ describe("collections, items and photos", () => {
     expect(s.report).toContain("- This lanyard was issued to accredited volunteers at the Rio 2016 Games. [S1]");
     expect(s.report).toContain("The lanyard dates from the Games held in August 2016. [S2] – The source speaks about the subject, not about this object.");
     expect(s.report).toContain("It is an official Rio 2016 lanyard made by Acme. [S4] – Only shops, forums or unranked websites say this.");
-    expect(s.report).toContain("Rio 2016 had 50,000 volunteers. [S3] – The quoted words are not in the cited source.");
-    expect(s.report).toContain("The Games had a famous mascot. – No source was cited.");
+    expect(s.report).toContain("Rio 2016 had 50,000 volunteers. [S3] – The source doesn't give 50,000.");
+    expect(s.report).toContain("The Games had a famous mascot. – No sentence of the sources says this.");
     expect(s.report).not.toContain("Sources disagree");                                 // a "disagreement" with one source isn't one
     expect(s.report).toContain("**Possible interpretation, not shown on the item:** International Olympic Committee (organisation)");
     expect(s.report).toContain("“OLYMPI” (partly legible)");

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2 (2026-12-09)
+
+- Research no longer rejects every fact a small model writes in its own words. Each claim is now checked against the sentences of the sources: a sentence (or two neighbouring ones) must hold the claim's numbers, at least 70 % of its content words (50 % when it also holds the model's quote) and every object word it uses. Source ids are read however the model writes them ("S1", "[S1]", "Source 1", 1), a fact that cites the wrong source counts for the source that says it, and the source's own sentence is kept as the quote. Invented facts, wrong years and object claims backed only by event history stay unverified.
+- Words printed together on an item ("Rio2016") are also searched in pages as their parts ("Rio 2016"), so the excerpts the model reads are about the item.
+- When the model returns no facts at all, Historical verification says so instead of "No historical fact could be matched".
+
 ## 1.2.1 (2026-12-09)
 
 - The first web search API you add is used for research straight away; before, it also had to be chosen under Web research, so a Tavily key added under APIs could leave research off.
