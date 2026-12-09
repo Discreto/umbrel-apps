@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15.0 (2026-12-09)
+
+- Home Assistant is no longer offered for notifications, and a webhook you had saved is removed. Notifications through the ntfy app work as before.
+
 ## 2.14.1 (2026-12-09)
 
 - What's new is shorter: one entry per version, with only the changes you'll notice.

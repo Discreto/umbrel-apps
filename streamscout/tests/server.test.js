@@ -278,7 +278,7 @@ test("data persists across a restart; migrations are idempotent", async () => {
     if (i === 0) await env.app.stop();
   }
   const db = new DatabaseSync(path.join(env.dataDir, "streamscout.db"));
-  assert.deepEqual(db.prepare("SELECT version FROM schema_migrations").all().map((r) => r.version), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(db.prepare("SELECT version FROM schema_migrations").all().map((r) => r.version), [1, 2, 3, 4, 5, 6, 7]);
   db.close();
 });
 

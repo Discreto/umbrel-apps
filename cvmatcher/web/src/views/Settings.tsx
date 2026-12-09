@@ -59,7 +59,7 @@ export default function Settings() {
     <PageHeader title="Settings" />
     <div className="flex flex-col gap-4">
       <PeopleSettings />
-      <NotificationSettings />
+      <NotificationSettings description="Hear on your phone when the job feed finds a match for one of your CVs (at or above the match score in the job feed settings). One message per run, best match first." />
       {isAdmin && s && <AiSettings s={s} reload={load} />}
       {isAdmin && <JobFeedSettings />}
       <PocketIdSettings />

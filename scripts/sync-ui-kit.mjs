@@ -83,6 +83,16 @@ for (const target of SIGNIN_TARGETS) {
   }
 }
 
+// Phone notifications (ntfy) of CV Matcher and MyParcels: CV Matcher is the source. Each app keeps its own notes
+// (what it sends), test route text and Section description. MyFlights and StreamScout store theirs differently.
+for (const item of ["server/src/notify.ts", "web/src/components/notifications.tsx"]) {
+  const src = join(root, "cvmatcher", item), dst = join(root, "myparcels", item);
+  if (check) {
+    if (!existsSync(dst)) problems.push(`myparcels/${item} is missing`);
+    else if (!readFileSync(src).equals(readFileSync(dst))) problems.push(`myparcels/${item} differs from cvmatcher`);
+  } else { mkdirSync(dirname(dst), { recursive: true }); cpSync(src, dst); }
+}
+
 if (problems.length) {
   console.error(`UI kit out of sync:\n  ${problems.join("\n  ")}\nRun: node scripts/sync-ui-kit.mjs`);
   process.exit(1);

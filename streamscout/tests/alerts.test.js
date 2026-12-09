@@ -35,10 +35,11 @@ test("notification settings: checked addresses, password needed recently, then a
   assert.equal((await put({ ntfyServer: "http://169.254.169.254", ntfyTopic: "tv", lang: "en" })).status, 400, "cloud metadata address");
   assert.equal((await put({ ntfyServer: "https://ntfy.sh/topic", ntfyTopic: "tv", lang: "en" })).status, 400, "server only");
   assert.equal((await put({ ntfyServer: "http://127.0.0.1:8090", ntfyTopic: "bad topic!", lang: "en" })).status, 400);
-  assert.equal((await put({ ntfyServer: "http://127.0.0.1:8090", ntfyTopic: "ss-fake-topic", lang: "en", haWebhook: "http://127.0.0.1:8123/not-a-webhook" })).status, 400);
+  assert.equal((await put({ ntfyServer: "http://127.0.0.1:8090", ntfyTopic: "ss-fake-topic", lang: "en", haWebhook: "http://127.0.0.1:8123/api/webhook/abcdefgh12" })).status, 400, "ntfy only: no Home Assistant webhook");
   const ok = await put({ ntfyServer: "http://127.0.0.1:8090", ntfyTopic: "ss-fake-topic", lang: "en" });
   assert.equal(ok.status, 200, ok.text);
   assert.equal(ok.json.ntfyTopic, "ss-fake-topic");
+  assert.deepEqual(Object.keys(ok.json).sort(), ["lang", "ntfyServer", "ntfyTokenSet", "ntfyTopic"]);
   assert.equal((await c.post("/api/notifications/test")).json.sent, 1);
   assert.equal(sent.pop().url, "http://127.0.0.1:8090/ss-fake-topic");
 });
