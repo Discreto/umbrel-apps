@@ -5,7 +5,7 @@ storage:
 category: ai
 name: CV Matcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
-version: "1.19.0"
+version: "1.20.0"
 tagline: Check how well your CV meets a job's requirements, and improve it
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -29,7 +29,7 @@ description: >-
 
   AI scores and tips are suggestions. They can be wrong: check them yourself.
 releaseNotes: >-
-  Notifications go through the ntfy app only: Home Assistant is no longer offered, and a saved webhook is removed.
+  Settings → APIs: the Anthropic and fantastic.jobs keys in one list, the same as in the other apps. Adding a key no longer switches the AI provider.
 
 developer: CV Matcher
 website: https://github.com/Discreto/umbrel-apps
