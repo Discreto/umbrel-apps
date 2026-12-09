@@ -9,6 +9,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.0.0", date: "2026-12-09", title: "Version 1.0",
+    summary: "A shorter What's new, and version 1.0.",
+    items: [
+      "What's new is shorter: one entry per version, with only the changes you'll notice.",
+      "Version 1.0: from now on, a new feature raises the middle number (1.1, 1.2…) and a fix the last one (1.0.1).",
+    ],
+  },
+  {
     version: "0.22.0", date: "2026-12-09", title: "Sign in with Pocket ID",
     summary: "Sign in with a passkey through Pocket ID, your own sign-in server.",
     items: [

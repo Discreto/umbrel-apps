@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0 (2026-12-09)
+
+- What's new is shorter: one entry per version, with only the changes you'll notice.
+- Version 1.0: from now on, a new feature raises the middle number (1.1, 1.2…) and a fix the last one (1.0.1).
+
 ## 0.7.0 (2026-12-05)
 
 - Sign in with Pocket ID: one passkey (Face ID, fingerprint or your phone) through your own Pocket ID server opens the app. Your account, role and data here stay as they are, and your password keeps working.
