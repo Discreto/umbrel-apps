@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.20.0", date: "2026-12-09", title: "APIs",
+    version: "1.20.1", date: "2026-12-09", title: "APIs",
     summary: "Your Anthropic and fantastic.jobs keys under Settings → APIs.",
     items: [
       "Settings → APIs: the Anthropic and fantastic.jobs keys in one list, the same as in the other apps. An Anthropic key is still tried before it is saved.",

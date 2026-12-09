@@ -1,8 +1,9 @@
-/** Settings: people, public address (admin), security (same layout as MyFinances) and your data. */
-import { Download, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Trash2 } from "lucide-react";
+/** Settings: people, public address (admin), security (order and layout from the kit's SettingsPage) and your data. */
+import { Download, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Trash2, HardDrive } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
-import { Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
+import { Field, FormGrid, Section, tableHead } from "@/components/kit/blocks";
+import { SettingsPage } from "@/components/kit/settings";
 import { t } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,16 +42,13 @@ const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua)
 
 export default function Settings() {
   const { isAdmin } = useAuth();
-  return <>
-    <PageHeader title="Settings" />
-    <div className="flex flex-col gap-4">
-      <PeopleSettings description="Everyone has their own photos. They see someone else's only when it's shared with them. Admins approve account requests and manage people." />
-      <PocketIdSettings />
-      {isAdmin && <PublicAddressSettings />}
-      <SecuritySettings />
-      <YourData />
-    </div>
-  </>;
+  return <SettingsPage
+    people={<PeopleSettings description="Everyone has their own photos. They see someone else's only when it's shared with them. Admins approve account requests and manage people." />}
+    pocketId={<PocketIdSettings />}
+    publicAddress={isAdmin && <PublicAddressSettings />}
+    security={<SecuritySettings />}
+    data={<YourData />}
+  />;
 }
 
 function SecuritySettings() {
@@ -125,7 +123,7 @@ function SecuritySettings() {
 
 function YourData() {
   const [confirm, setConfirm] = useState("");
-  return <Section title="Your data" contentClassName="flex flex-col gap-4"
+  return <Section title={<><HardDrive className="size-4" />Your data</>} contentClassName="flex flex-col gap-4"
     description="Export gives you the details of your photos, videos, folders and links as one JSON file. The photos themselves are in the app’s data folder on your Umbrel, included in Umbrel backups.">
     <div><Button onClick={() => void download("/api/export/all", "mypictures-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {

@@ -9,7 +9,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.1.0", date: "2026-12-09", title: "APIs",
+    version: "1.1.1", date: "2026-12-09", title: "APIs",
     summary: "The Taxes Anthropic key also under Settings → APIs.",
     items: [
       "Settings → APIs: the Anthropic key that Taxes uses to read statements, in the same list as in the other apps. It is the same key as in Taxes → Settings.",

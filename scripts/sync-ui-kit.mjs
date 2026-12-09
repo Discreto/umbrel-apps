@@ -93,6 +93,14 @@ for (const item of ["server/src/notify.ts", "web/src/components/notifications.ts
   } else { mkdirSync(dirname(dst), { recursive: true }); cpSync(src, dst); }
 }
 
+// One Settings layout and order in every app: each app's Settings page is the kit's SettingsPage
+// (src/components/kit/settings.tsx), never its own page header and list of sections.
+for (const app of [SOURCE, ...TARGETS]) {
+  const page = join(root, app, "src/views/Settings.tsx");
+  const text = existsSync(page) ? readFileSync(page, "utf8") : "";
+  if (!/<SettingsPage\b/.test(text) || /<PageHeader\b/.test(text)) problems.push(`${app}/src/views/Settings.tsx must render the kit's <SettingsPage> (one Settings order in every app)`);
+}
+
 if (problems.length) {
   console.error(`UI kit out of sync:\n  ${problems.join("\n  ")}\nRun: node scripts/sync-ui-kit.mjs`);
   process.exit(1);

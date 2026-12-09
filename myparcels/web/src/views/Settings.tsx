@@ -1,9 +1,10 @@
-/** Settings: the tracking service (pkge.net or 17TRACK), how often packages are checked, security (same layout as MyFinances) and your data. */
-import { Download, KeyRound, LogOut, MonitorSmartphone, RefreshCw, ShieldCheck, Trash2, Truck } from "lucide-react";
+/** Settings: the tracking service (pkge.net or 17TRACK), how often packages are checked, security (order and layout from the kit's SettingsPage) and your data. */
+import { Download, KeyRound, LogOut, MonitorSmartphone, RefreshCw, ShieldCheck, Trash2, Truck, HardDrive } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiMenu, type ApiDef } from "@/components/kit/apis";
 import { RecoveryCodes } from "@/components/kit/auth";
-import { CheckRow, ErrorText, Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
+import { CheckRow, ErrorText, Field, FormGrid, Section, tableHead } from "@/components/kit/blocks";
+import { SettingsPage } from "@/components/kit/settings";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,20 +52,19 @@ export default function Settings() {
   const [s, setS] = useState<SettingsData | null>(null);
   const load = async () => { try { setS(await api<SettingsData>("GET", "/api/settings")); } catch (e) { notify(errorText(e), true); } };
   useEffect(() => { void load(); }, []);
-  return <>
-    <PageHeader title="Settings" />
-    <div className="flex flex-col gap-4">
-      <PeopleSettings />
-      {s && isAdmin && <TrackSettings s={s} reload={load} />}
-      {s && isAdmin && <CheckingSettings s={s} reload={load} />}
-      {s && isAdmin && <ApiSettings s={s} reload={load} />}
-      <NotificationSettings description="Hear on your phone when a package is on its way, out for delivery, ready to pick up, delivered or has a problem." />
-      <PocketIdSettings />
-      {isAdmin && <PublicAddressSettings />}
-      <SecuritySettings />
-      <YourData />
-    </div>
-  </>;
+  return <SettingsPage
+    app={s && isAdmin && <>
+      <TrackSettings s={s} reload={load} />
+      <CheckingSettings s={s} reload={load} />
+    </>}
+    notifications={<NotificationSettings description="Hear on your phone when a package is on its way, out for delivery, ready to pick up, delivered or has a problem." />}
+    apis={s && isAdmin && <ApiSettings s={s} reload={load} />}
+    people={<PeopleSettings />}
+    pocketId={<PocketIdSettings />}
+    publicAddress={isAdmin && <PublicAddressSettings />}
+    security={<SecuritySettings />}
+    data={<YourData />}
+  />;
 }
 
 const SERVICES: Record<Provider, { name: string }> = { pkge: { name: "pkge.net" }, "17track": { name: "17TRACK" } };
@@ -205,7 +205,7 @@ function SecuritySettings() {
 
 function YourData() {
   const [confirm, setConfirm] = useState("");
-  return <Section title="Your data" contentClassName="flex flex-col gap-4"
+  return <Section title={<><HardDrive className="size-4" />Your data</>} contentClassName="flex flex-col gap-4"
     description="Export gives you everything MyParcels holds about your packages as one JSON file. It is stored in a SQLite database on your Umbrel, included in Umbrel backups.">
     <div><Button onClick={() => void download("/api/export/all", "myparcels-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {

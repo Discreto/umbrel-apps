@@ -1,6 +1,6 @@
 import type { AccountInfo, Rule } from "@finances/shared";
 import { Textarea } from "@/components/ui/textarea";
-import { ChevronDown, Download, Plus, RefreshCw } from "lucide-react";
+import { ChevronDown, Download, HardDrive, ListFilter, Plus, RefreshCw, SlidersHorizontal, Tags, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge as UiBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge, ConfirmButton, Field, FormGrid, Icon, PageHeader, Section } from "@/components/finance";
+import { Badge, ConfirmButton, Field, FormGrid, Icon, Section } from "@/components/finance";
+import { SettingsPage } from "@/components/kit/settings";
 import { RemoveExampleButton, ShowExampleButton } from "@/components/example";
 import { SecuritySettings } from "@/components/security-settings";
 import { PocketIdSettings } from "@/components/sso";
@@ -57,10 +58,9 @@ export default function Settings() {
   const ruleChip = (r: RuleRow) => <UiBadge variant="outline"><span className="inline-flex" style={{ color: r.color }}><Icon name={r.icon || "tag"} size={12} /></span>{r.category}</UiBadge>;
 
   return (
-    <>
-      <PageHeader title="Settings" />
-      <div className="flex flex-col gap-4">
-        <Section title="General" contentClassName="flex flex-col gap-4">
+      <SettingsPage
+        app={<>
+        <Section title={<><SlidersHorizontal className="size-4" />General</>} contentClassName="flex flex-col gap-4">
           <FormGrid>
             <Field label="Home country"><NativeSelect value={general.home} onChange={(e) => setGeneral({ ...general, home: e.target.value })}>
               {countries.map((c) => <NativeSelectOption key={c.code} value={c.code}>{c.name}</NativeSelectOption>)}</NativeSelect></Field>
@@ -78,13 +78,7 @@ export default function Settings() {
           }}>Save</Button></div>
         </Section>
 
-        <PeopleSettings description="Everyone has their own finances and sees only those. Admins approve account requests and manage people." />
-        {isAdmin && <PublicAddressSettings />}
-        <ApiSettings />
-        <PocketIdSettings />
-        <SecuritySettings />
-
-        <Section title="Your accounts" action={<Button size="sm" variant="outline" onClick={async () => {
+        <Section title={<><Wallet className="size-4" />Your accounts</>} action={<Button size="sm" variant="outline" onClick={async () => {
           let name = "Savings", n = 1;
           while (accounts.some((a) => a.account === name)) name = `Savings ${++n}`;
           await api("/accounts", { method: "PUT", json: { account: name, name, kind: "savings", manualBalanceCents: 0 } }); loadAccounts();
@@ -107,7 +101,7 @@ export default function Settings() {
           </Table></div>
         </Section>
 
-        <Section title="Categories" action={<Button size="sm" variant="outline" onClick={async () => {
+        <Section title={<><Tags className="size-4" />Categories</>} action={<Button size="sm" variant="outline" onClick={async () => {
           let name = "New category", n = 1;
           while (cats.some((c) => c.name === name)) name = `New category ${++n}`;
           await api("/categories", { method: "POST", json: { name, color: "#7c8ba1" } }); await reload();
@@ -133,7 +127,7 @@ export default function Settings() {
           </Table></div>
         </Section>
 
-        <Section title="Your rules" contentClassName="flex flex-col gap-4"
+        <Section title={<><ListFilter className="size-4" />Your rules</>} contentClassName="flex flex-col gap-4"
           action={<Button size="sm" variant="outline" onClick={async () => { const r = await api<{ changed: number }>("/rules/apply", { method: "POST" }); toast(`${r.changed} transactions updated`); }}><RefreshCw />Re-apply all rules</Button>}
           description="Rules put transactions in a category when the name or description contains the text. They run on every import, your rules win over the built-in ones, and categories you picked by hand are never overwritten.">
           <FormGrid>
@@ -158,16 +152,21 @@ export default function Settings() {
             </TableBody></Table></div></CollapsibleContent>
           </Collapsible>
         </Section>
-
-        <Section title="Your data" contentClassName="flex flex-col gap-3"
+        </>}
+        apis={<ApiSettings />}
+        people={<PeopleSettings description="Everyone has their own finances and sees only those. Admins approve account requests and manage people." />}
+        pocketId={<PocketIdSettings />}
+        publicAddress={isAdmin && <PublicAddressSettings />}
+        security={<SecuritySettings />}
+        data={
+        <Section title={<><HardDrive className="size-4" />Your data</>} contentClassName="flex flex-col gap-3"
           description={`${settings.transaction_count} transactions, stored in a SQLite database on your Umbrel (in the app's data folder, included in Umbrel backups). Amounts are exported in cents.`}>
           <div><Button asChild><a href="/api/export/all.json" data-export="all.json"><Download />Everything as JSON</a></Button></div>
           <div className="flex flex-wrap gap-2">{EXPORTS.map((t) => <Button key={t} size="sm" variant="outline" asChild><a href={`/api/export/${t}.csv`} data-export={`${t}.csv`}>{t.replace("_", " ")}.csv</a></Button>)}</div>
           {settings.example_data === "1"
             ? <div className="flex flex-wrap items-center gap-3 border-t pt-4"><span className="text-sm text-muted-foreground">The app holds made-up example data.</span><RemoveExampleButton size="default" /></div>
             : !settings.transaction_count && <div className="flex flex-wrap items-center gap-3 border-t pt-4"><span className="text-sm text-muted-foreground">Want to look around first?</span><ShowExampleButton /></div>}
-        </Section>
-      </div>
-    </>
+        </Section>}
+      />
   );
 }

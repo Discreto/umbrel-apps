@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3 (2026-12-09)
+
+- Settings has the same layout and order of sections in every app: the app's own settings first, then Notifications, APIs, People, Pocket ID, Public address, Security and Your data. Sections an app doesn't have are left out. Every setting and saved value stays as it was.
+
 ## 1.2.2 (2026-12-09)
 
 - Research no longer rejects every fact a small model writes in its own words. Each claim is now checked against the sentences of the sources: a sentence (or two neighbouring ones) must hold the claim's numbers, at least 70 % of its content words (50 % when it also holds the model's quote) and every object word it uses. Source ids are read however the model writes them ("S1", "[S1]", "Source 1", 1), a fact that cites the wrong source counts for the source that says it, and the source's own sentence is kept as the quote. Invented facts, wrong years and object claims backed only by event history stay unverified.

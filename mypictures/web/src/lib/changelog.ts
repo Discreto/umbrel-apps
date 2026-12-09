@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.0.0", date: "2026-12-09", title: "Version 1.0",
+    version: "1.0.1", date: "2026-12-09", title: "Version 1.0",
     summary: "A shorter What's new, and version 1.0.",
     items: [
       "What's new is shorter: one entry per version, with only the changes you'll notice.",

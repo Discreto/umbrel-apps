@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 (2026-12-09)
+
+- Settings has the same layout and order of sections in every app: the app's own settings first, then Notifications, APIs, People, Pocket ID, Public address, Security and Your data. Sections an app doesn't have are left out. Every setting and saved value stays as it was.
+
 ## 1.1.0 (2026-12-09)
 
 - Settings → APIs: the AeroDataBox (RapidAPI) key in one list, the same as in the other apps. Your saved key keeps working.

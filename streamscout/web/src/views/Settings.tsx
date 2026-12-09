@@ -1,10 +1,11 @@
 /** Settings: where you are and your VPN, your subscriptions, the TMDB key, result options, security
- *  (same layout as MyFinances) and your data. */
-import { KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+ *  and your data, in the kit's Settings order (SettingsPage). */
+import { KeyRound, ListFilter, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2, HardDrive, Tv } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { ApiMenu, type ApiDef } from "@/components/kit/apis";
 import { RecoveryCodes } from "@/components/kit/auth";
-import { CheckRow, ConfirmButton, ErrorText, Field, FormGrid, PageHeader, Section } from "@/components/kit/blocks";
+import { CheckRow, ConfirmButton, ErrorText, Field, FormGrid, Section } from "@/components/kit/blocks";
+import { SettingsPage } from "@/components/kit/settings";
 import { SearchSelect, type Option } from "@/components/kit/multi-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -24,22 +25,20 @@ import { AlertList, NotificationSettings } from "@/components/alerts";
 interface ProviderInfo { name: string; logo: string | null; channel: boolean; regions: number }
 
 export default function Settings() {
-  return <>
-    <PageHeader title="Settings" description="What you pay for, where the data comes from, and your account." />
-    <div className="flex flex-col gap-4">
+  return <SettingsPage
+    app={<>
       <Preferences />
-      <ApiSettings />
       <Recommendations />
       {!TEST_PAGE && <AlertList />}
-      {!TEST_PAGE && <NotificationSettings />}
-      {!TEST_PAGE && <PeopleSettings description="Everyone has their own services, tastes and lists, and sees only those. Admins approve account requests, manage people and look after the keys." />}
-      {!TEST_PAGE && <PocketIdSettings />}
-      {!TEST_PAGE && <AdminOnly><PublicAddressSettings /></AdminOnly>}
-      {!TEST_PAGE && <SecuritySettings />}
-      {!TEST_PAGE && <YourData />}
-    </div>
-    <TmdbCredit />
-  </>;
+    </>}
+    notifications={!TEST_PAGE && <NotificationSettings />}
+    apis={<ApiSettings />}
+    people={!TEST_PAGE && <PeopleSettings description="Everyone has their own services, tastes and lists, and sees only those. Admins approve account requests, manage people and look after the keys." />}
+    pocketId={!TEST_PAGE && <PocketIdSettings />}
+    publicAddress={!TEST_PAGE && <AdminOnly><PublicAddressSettings /></AdminOnly>}
+    security={!TEST_PAGE && <SecuritySettings />}
+    data={!TEST_PAGE && <YourData />}
+    footer={<TmdbCredit />} />;
 }
 
 function AdminOnly({ children }: { children: ReactNode }) { return useAuth().isAdmin ? <>{children}</> : null; }
@@ -76,7 +75,7 @@ function Preferences() {
   };
 
   return <form onSubmit={submit} className="flex flex-col gap-4">
-    <Section title="My subscriptions" description="They're outlined in the results and listed first, so you can see when a VPN hop is all you need." contentClassName="flex flex-col gap-3">
+    <Section title={<><Tv className="size-4" />My subscriptions</>} description="They're outlined in the results and listed first, so you can see when a VPN hop is all you need." contentClassName="flex flex-col gap-3">
       <Field label="Streaming services"><SearchSelect id="st-services" multiple options={serviceOptions} value={services} onChange={setServices} searchPlaceholder="Find a service…"
         summary={(x) => (x.length ? `${x.length} selected: ${x.slice(0, 3).join(", ")}${x.length > 3 ? " …" : ""}` : "No subscriptions picked")} /></Field>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -87,7 +86,7 @@ function Preferences() {
       <p className="text-xs text-muted-foreground">Where you are and your VPN are set on Home and in Search → Where to watch.</p>
     </Section>
 
-    <Section title="Results" contentClassName="flex flex-col gap-3">
+    <Section title={<><ListFilter className="size-4" />Results</>} contentClassName="flex flex-col gap-3">
       <CheckRow label="Hide add-on channels (Amazon and Apple TV channels)"><Checkbox checked={hideChannels} onCheckedChange={(c) => setHideChannels(c === true)} /></CheckRow>
       <CheckRow label={'Include "Specials" (season 0)'}><Checkbox checked={includeSpecials} onCheckedChange={(c) => setIncludeSpecials(c === true)} /></CheckRow>
     </Section>
@@ -240,7 +239,7 @@ function SecuritySettings() {
 function YourData() {
   const { withReauth } = useAuth();
   const { reload } = useData();
-  return <Section title="Your data" contentClassName="flex flex-col gap-3"
+  return <Section title={<><HardDrive className="size-4" />Your data</>} contentClassName="flex flex-col gap-3"
     description="Your services, tastes, watched list and watch list are stored in a SQLite database on your Umbrel, included in Umbrel backups. Deleting removes yours; your account, the app's keys, other people's lists and the security log stay.">
     <div><ConfirmButton variant="outline" size="default" confirmText="Click again to delete" onConfirm={async () => {
       try { await withReauth(() => api("api/data/delete-all", { method: "POST", body: {} })); await reload(); notify("All your data deleted"); }

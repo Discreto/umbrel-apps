@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.1.0", date: "2026-12-09", title: "APIs",
+    version: "1.1.1", date: "2026-12-09", title: "APIs",
     summary: "The AeroDataBox key under Settings → APIs.",
     items: [
       "Settings → APIs: the AeroDataBox (RapidAPI) key in one list, the same as in the other apps. Your saved key keeps working.",
