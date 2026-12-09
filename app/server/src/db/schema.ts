@@ -3,7 +3,7 @@
  * interest rates and tax relief are INTEGER basis points (1.59% = 159).
  * Migrations in ../../drizzle are generated from this file with `npm run db:generate`.
  */
-import { blob, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { blob, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
@@ -202,7 +202,16 @@ export const authSessions = sqliteTable("auth_sessions", {
   reauthAt: integer("reauth_at"),
   ip: text("ip").notNull().default(""),
   userAgent: text("user_agent").notNull().default(""),
+  /** Opened with Pocket ID (security/sso.ts): ends after 24 hours at most. */
+  viaSso: integer("via_sso", { mode: "boolean" }).notNull().default(false),
 });
+/** Pocket ID (OpenID Connect) links: a person here is matched by the identity server's issuer + sub only. */
+export const oidcLinks = sqliteTable("oidc_links", {
+  issuer: text("issuer").notNull(),
+  sub: text("sub").notNull(),
+  userId: integer("user_id").notNull(),
+  linkedAt: integer("linked_at").notNull(),
+}, (t) => [primaryKey({ columns: [t.issuer, t.sub] }), uniqueIndex("oidc_links_user").on(t.userId, t.issuer)]);
 /** Security events (A09-1, A09-4): shown under Settings → Security; the newest 1000 are kept. */
 export const securityEvents = sqliteTable("security_events", {
   id: integer("id").primaryKey({ autoIncrement: true }),

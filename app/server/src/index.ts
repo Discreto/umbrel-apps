@@ -85,7 +85,7 @@ root.use("*", publicAddressRedirect(() => {
   const rows = Object.fromEntries(db.select().from(schema.settings).all().filter((r) => r.key.startsWith("public_address")).map((r) => [r.key, r.value]));
   return { url: rows.public_address ?? "", redirect: rows.public_address_redirect === "1" };
 }));
-root.route("/", createApp({ db, people, fetchLogo: makeLogoFetcher(DATA_DIR), secretKey, ownerFolder: {
+root.route("/", createApp({ db, people, sso: true, fetchLogo: makeLogoFetcher(DATA_DIR), secretKey, ownerFolder: {
   // names are made by the server ("reset-" + 8 letters/digits), never taken from a request
   exists: (name) => /^reset-[a-z0-9]{8}$/.test(name) && (() => { try { return statSync(join(DATA_DIR, name)).isDirectory(); } catch { return false; } })(),
   remove: (name) => { if (/^reset-[a-z0-9]{8}$/.test(name)) try { rmdirSync(join(DATA_DIR, name)); } catch { /* not empty: harmless, can be deleted in Files */ } },

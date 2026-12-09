@@ -20,7 +20,7 @@ const EVENT_TEXT: Record<string, string> = {
   setup_refused: "Second account creation refused", settings_changed: "Settings changed", data_exported: "Data exported", upload_removed: "Upload removed",
   example_data_removed: "Example data removed", tax_settings_changed: "Tax settings changed", tax_document_uploaded: "Tax document uploaded",
   tax_document_sent_to_anthropic: "Tax document sent to Anthropic to read",
-  signup_requested: "Account requested", user_created: "Person added", user_approved: "Account request approved", user_rejected: "Account request turned down",
+  signup_requested: "Account requested", sso_login_ok: "Signed in with Pocket ID", sso_failed: "Pocket ID sign-in refused", sso_linked: "Pocket ID linked", sso_unlinked: "Pocket ID unlinked", user_created: "Person added", user_approved: "Account request approved", user_rejected: "Account request turned down",
   user_changed: "Person's rights changed", user_deleted: "Person removed", password_reset_by_admin: "Password set by an admin",
   permission_denied: "Admin-only action refused", owner_reset_started: "Owner reset started", password_reset_by_owner: "Password reset by the Umbrel's owner", username_set: "Username chosen",
 };
@@ -30,7 +30,8 @@ const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua)
 
 export function SecuritySettings() {
   const toast = useToast();
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
+  const hasPassword = user?.hasPassword !== false; // someone who signs in only with Pocket ID has no password to change
   const [info, setInfo] = useState<Sessions | null>(null);
   const [events, setEvents] = useState<SecEvent[]>([]);
   const [pw, setPw] = useState({ current: "", next: "", again: "" });
@@ -41,7 +42,7 @@ export function SecuritySettings() {
 
   return <Section title={<><ShieldCheck className="size-4" />Security</>} contentClassName="flex flex-col gap-6"
     description="Your own password protects the app, also when Umbrel's login is switched off or the app is opened over Tor or another device on your network.">
-    <form className="change-password flex flex-col gap-3" onSubmit={async (e) => {
+    {hasPassword && <form className="change-password flex flex-col gap-3" onSubmit={async (e) => {
       e.preventDefault();
       if (pw.next !== pw.again) return toast("The two new passwords don't match", true);
       try { await api("/auth/password", { method: "POST", json: { password: pw.current, newPassword: pw.next } }); toast("Password changed. Other devices are signed out."); setPw({ current: "", next: "", again: "" }); load(); }
@@ -54,9 +55,9 @@ export function SecuritySettings() {
         <Field label="New password again"><Input type="password" autoComplete="new-password" value={pw.again} onChange={(e) => setPw({ ...pw, again: e.target.value })} maxLength={128} /></Field>
       </FormGrid>
       <div><Button type="submit" variant="secondary" disabled={!pw.current || !pw.next}><KeyRound />Change password</Button></div>
-    </form>
+    </form>}
 
-    <div className="flex flex-col gap-3 border-t pt-5">
+    {hasPassword && <div className="flex flex-col gap-3 border-t pt-5">
       <div className="text-sm font-medium">Recovery codes <span className="font-normal text-muted-foreground">· {info ? `${info.recoveryCodesLeft} of 10 left` : ""}</span></div>
       <p className="text-sm text-muted-foreground">If you forget your password, a recovery code lets you set a new one. Making new codes cancels the old ones.</p>
       {codes ? <div className="max-w-md"><RecoveryCodes codes={codes} doneLabel="Done" onDone={() => { setCodes(null); load(); }} /></div>
@@ -68,9 +69,9 @@ export function SecuritySettings() {
           <Field label="Your password" className="w-64"><Input type="password" autoComplete="current-password" value={codePw} onChange={(e) => setCodePw(e.target.value)} maxLength={128} /></Field>
           <Button type="submit" variant="secondary" disabled={!codePw}>Make new codes</Button>
         </form>}
-    </div>
+    </div>}
 
-    <div className="flex flex-col gap-3 border-t pt-5">
+    <div className={`flex flex-col gap-3 ${hasPassword ? "border-t pt-5" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-2"><div className="text-sm font-medium">Signed-in devices</div>
         {info && info.sessions.length > 1 && <Button size="sm" variant="outline" onClick={async () => { await api("/auth/sessions", { method: "DELETE" }); toast("Other devices signed out"); load(); }}><LogOut />Sign out other devices</Button>}</div>
       <div className="flex flex-col divide-y rounded-lg border">{info?.sessions.map((s) => <div key={s.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
@@ -78,7 +79,7 @@ export function SecuritySettings() {
         <div className="min-w-0 flex-1"><div className="font-medium">{device(s.userAgent)} {browser(s.userAgent) && `· ${browser(s.userAgent)}`} {s.current && <span className="ml-1 rounded-full bg-positive/10 px-2 py-0.5 text-xs text-positive">this device</span>}</div>
           <div className="text-xs text-muted-foreground">Signed in {when(s.createdAt)} · last active {when(s.lastSeenAt)}{s.ip ? ` · ${s.ip}` : ""}</div></div>
       </div>)}</div>
-      <p className="text-xs text-muted-foreground">You're signed out after 12 hours without activity, and after 30 days in any case.</p>
+      <p className="text-xs text-muted-foreground">{user?.ssoLinked ? "You're signed out after 12 hours without activity, and after 30 days in any case (24 hours after signing in with Pocket ID)." : "You're signed out after 12 hours without activity, and after 30 days in any case."}</p>
     </div>
 
     <div className="flex flex-col gap-3 border-t pt-5">

@@ -15,7 +15,8 @@
     "better-sqlite3": "^11.7.0",
     "drizzle-orm": "^0.45.4",
     "hash-wasm": "^4.13.0",
-    "hono": "^4.13.23"
+    "hono": "^4.13.23",
+    "openid-client": "6.9.1"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.12",

@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge, ConfirmButton, Field, FormGrid, Icon, PageHeader, Section } from "@/components/finance";
 import { RemoveExampleButton, ShowExampleButton } from "@/components/example";
 import { SecuritySettings } from "@/components/security-settings";
+import { PocketIdSettings } from "@/components/sso";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PeopleSettings } from "@/components/people";
 import { useAuth } from "@/lib/auth";
@@ -78,6 +79,7 @@ export default function Settings() {
 
         <PeopleSettings description="Everyone has their own finances and sees only those. Admins approve account requests and manage people." />
         {isAdmin && <PublicAddressSettings />}
+        <PocketIdSettings />
         <SecuritySettings />
 
         <Section title="Your accounts" action={<Button size="sm" variant="outline" onClick={async () => {

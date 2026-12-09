@@ -2,19 +2,118 @@
  * The app's own login in the browser (CLAUDE.md U-06, A07): first-run account creation with
  * recovery codes, sign-in, asking for an account (an admin approves it), recovery, the owner reset,
  * and a password prompt before destructive actions (A06-4).
+ * With Pocket ID set up (server/src/security/sso.ts): "Sign in with Pocket ID", linking a Pocket ID sign-in to an
+ * existing account, and confirming with Pocket ID (the same screens as the other apps' lib/auth.tsx).
  */
-import { ArrowLeft, Copy, FolderPlus, KeyRound, Loader2, LockKeyhole, Send, ShieldCheck, UserPlus } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Copy, Fingerprint, FolderPlus, KeyRound, Link2, Loader2, LockKeyhole, Send, ShieldCheck, UserPlus } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AuthShell, PasswordField, RecoveryCodes, ReauthDialog, TextField } from "@/components/kit/auth";
 import { ErrorText } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { t } from "@/lib/i18n";
+import { notify } from "@/lib/toast";
 import { api, ReauthError } from "./api";
 
-export interface SignedInUser { id: number; username: string; role: "admin" | "user" }
-type Status = { hasAccount: boolean; signedIn: boolean; needsUsername?: boolean; user?: SignedInUser | null; signupOpen?: boolean; ownerReset?: boolean };
-const AuthCtx = createContext<{ signOut: () => Promise<void>; withReauth: <T>(fn: () => Promise<T>) => Promise<T>; user: SignedInUser | null; isAdmin: boolean }>({ signOut: async () => {}, withReauth: (fn) => fn(), user: null, isAdmin: false });
+export interface SignedInUser { id: number; username: string; role: "admin" | "user"; hasPassword?: boolean; ssoLinked?: boolean }
+type Status = { hasAccount: boolean; signedIn: boolean; needsUsername?: boolean; user?: SignedInUser | null; signupOpen?: boolean; ownerReset?: boolean; sso?: boolean };
+const AuthCtx = createContext<{ signOut: () => Promise<void>; withReauth: <T>(fn: () => Promise<T>) => Promise<T>; user: SignedInUser | null; isAdmin: boolean; sso: boolean; refresh: () => Promise<void> }>({
+  signOut: async () => {}, withReauth: (fn) => fn(), user: null, isAdmin: false, sso: false, refresh: async () => {} });
 export const useAuth = () => useContext(AuthCtx);
+
+/** Starts a Pocket ID sign-in: the server answers the address to open (server/src/security/sso.ts). */
+export async function beginSso(purpose: "login" | "link" | "reauth", returnTo = location.pathname + location.search + location.hash): Promise<void> {
+  const r = await api<{ url: string }>("/auth/oidc/begin", { method: "POST", json: { purpose, returnTo } });
+  location.assign(r.url);
+}
+
+/** What came back from Pocket ID (?sso=… in the address), shown once. */
+const SSO_NOTICE: Record<string, { text: string; good?: boolean }> = {
+  cancelled: { text: "Pocket ID sign-in was cancelled." },
+  failed: { text: "Pocket ID sign-in didn't work. Try again, or sign in with your password." },
+  expired: { text: "That sign-in took too long or was opened in another browser. Try again." },
+  pending: { text: "Your account request is waiting for an admin to approve it. Try again later." },
+  disabled: { text: "This account is turned off. Ask an admin to turn it back on." },
+  off: { text: "Sign-in with Pocket ID isn't set up in this app." },
+  taken: { text: "This Pocket ID account is already linked to another account here." },
+  linked: { text: "Pocket ID linked. Next time you can sign in with Pocket ID.", good: true },
+  confirmed: { text: "Confirmed. You can carry on.", good: true },
+};
+function takeSsoNotice(): string {
+  const u = new URL(location.href);
+  const v = u.searchParams.get("sso") ?? "";
+  if (!v) return "";
+  u.searchParams.delete("sso");
+  history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+  return v;
+}
+
+function SsoButton({ onError }: { onError: (msg: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  return <Button type="button" variant="outline" disabled={busy} onClick={async () => {
+    setBusy(true); onError("");
+    try { await beginSso("login", "/"); } catch (e) { onError((e as Error).message); setBusy(false); }
+  }}>{busy ? <Loader2 className="animate-spin" /> : <Fingerprint />}Sign in with Pocket ID</Button>;
+}
+
+/** Back from Pocket ID with a person this app doesn't know: link it to an account (password) or ask for one. */
+function SsoUnknown({ signupOpen, onDone, onBack }: { signupOpen: boolean; onDone: () => void; onBack: () => void }) {
+  const [who, setWho] = useState<{ pending: boolean; displayName?: string } | null>(null);
+  const [mode, setMode] = useState<"choose" | "link" | "sent">("choose");
+  const [username, setUsername] = useState(""), [pw, setPw] = useState("");
+  const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(() => { api<{ pending: boolean; displayName?: string }>("/auth/oidc/pending").then(setWho, () => setWho({ pending: false })); }, []);
+  const backButton = <Button type="button" variant="ghost" onClick={onBack}><ArrowLeft />Back to sign in</Button>;
+  if (!who) return null;
+  if (!who.pending) return <AuthShell title="Sign in again" subtitle="That Pocket ID sign-in has expired. Sign in with Pocket ID again.">{backButton}</AuthShell>;
+  if (mode === "sent") return <AuthShell title="Request sent" subtitle="An admin of this app needs to approve your account. Once they have, sign in with Pocket ID.">{backButton}</AuthShell>;
+  if (mode === "link") return <AuthShell title="Link Pocket ID to your account" subtitle={t("Sign in with your {app} password once. After that, Pocket ID is enough.", { app: "MyFinances" })}>
+    <form className="sso-link flex flex-col gap-4" onSubmit={async (e: FormEvent) => {
+      e.preventDefault(); setErr(""); setBusy(true);
+      try {
+        await api("/auth/login", { method: "POST", json: { username, password: pw } });
+        await api("/auth/oidc/claim", { method: "POST", json: {} });
+        notify(t("Pocket ID linked. Next time you can sign in with Pocket ID."));
+        onDone();
+      } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    }}>
+      <TextField label="Username" name="username" value={username} onChange={setUsername} autoComplete="username" autoFocus />
+      <PasswordField label="Password" name="password" value={pw} onChange={setPw} autoComplete="current-password" />
+      <ErrorText msg={err} />
+      <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Link2 />}Sign in and link</Button>
+      {backButton}
+    </form>
+  </AuthShell>;
+  return <AuthShell title="Pocket ID isn't linked yet" subtitle={t("{name}, your Pocket ID isn't linked to an account on {app}.", { name: who.displayName ?? "", app: "MyFinances" })}>
+    <div className="sso-unknown flex flex-col gap-3">
+      <Button type="button" onClick={() => setMode("link")}><Link2 />I already have an account here</Button>
+      {signupOpen && <Button type="button" variant="outline" disabled={busy} onClick={async () => {
+        setErr(""); setBusy(true);
+        try { await api("/auth/oidc/request", { method: "POST", json: {} }); setMode("sent"); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+      }}><UserPlus />Request an account</Button>}
+      <ErrorText msg={err} />
+      {backButton}
+    </div>
+  </AuthShell>;
+}
+
+/** For someone who signs in only with Pocket ID: confirming it's them means a fresh passkey at Pocket ID. */
+function SsoReauthDialog({ onClose }: { onClose: (ok: boolean) => void }) {
+  const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  return <Dialog open onOpenChange={(o) => !o && onClose(false)}>
+    <DialogContent className="reauth-dialog sm:max-w-sm">
+      <DialogHeader><DialogTitle>{t("Confirm it's you")}</DialogTitle>
+        <DialogDescription>{t("Use your passkey at Pocket ID. You come back to this page; then do it again within 5 minutes.")}</DialogDescription></DialogHeader>
+      <ErrorText msg={err} />
+      <DialogFooter className="flex-row justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={() => onClose(false)}>{t("Cancel")}</Button>
+        <Button type="button" disabled={busy} onClick={async () => { setBusy(true); setErr(""); try { await beginSso("reauth"); } catch (e) { setErr((e as Error).message); setBusy(false); } }}>
+          {busy ? <Loader2 className="animate-spin" /> : <Fingerprint />}{t("Confirm with Pocket ID")}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
 
 const Shell = AuthShell;
 const Err = ErrorText;
@@ -124,12 +223,12 @@ function Signup({ onBack }: { onBack: () => void }) {
   </Shell>;
 }
 
-function Login({ onDone, needsUsername, signupOpen, ownerReset }: { onDone: () => void; needsUsername: boolean; signupOpen: boolean; ownerReset: boolean }) {
-  const [mode, setMode] = useState<"login" | "recover" | "owner" | "signup">("login");
+function Login({ onDone, needsUsername, signupOpen, ownerReset, sso, notice }: { onDone: () => void; needsUsername: boolean; signupOpen: boolean; ownerReset: boolean; sso: boolean; notice: string }) {
+  const [mode, setMode] = useState<"login" | "recover" | "owner" | "signup" | "sso">(notice === "unknown" && sso ? "sso" : "login");
   const [codes, setCodes] = useState<string[] | null>(null);
   const [username, setUsername] = useState("");
   const [pw, setPw] = useState(""), [code, setCode] = useState(""), [pw2, setPw2] = useState("");
-  const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(SSO_NOTICE[notice] && !SSO_NOTICE[notice].good ? t(SSO_NOTICE[notice].text) : ""), [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(""); setBusy(true);
     try {
@@ -148,6 +247,7 @@ function Login({ onDone, needsUsername, signupOpen, ownerReset }: { onDone: () =
     <RecoveryCodes codes={codes} onDone={onDone} doneLabel="Open MyFinances" />
   </Shell>;
   if (mode === "owner") return <OwnerReset onDone={onDone} askUsername={!needsUsername} onBack={() => { setMode("login"); setErr(""); }} />;
+  if (mode === "sso") return <SsoUnknown signupOpen={signupOpen} onDone={onDone} onBack={() => { setMode("login"); setErr(""); }} />;
   if (mode === "signup") return <Signup onBack={() => { setMode("login"); setErr(""); }} />;
   if (mode === "recover") return <Shell title="Reset your password" subtitle="Use one of the recovery codes you saved when you created your account. Each code works once.">
     <form className="recover flex flex-col gap-4" onSubmit={submit}>
@@ -168,6 +268,7 @@ function Login({ onDone, needsUsername, signupOpen, ownerReset }: { onDone: () =
       <PasswordField label="Password" name="password" value={pw} onChange={setPw} autoComplete="current-password" />
       <Err msg={err} />
       <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}Sign in</Button>
+      {sso && !needsUsername && <SsoButton onError={setErr} />}
       <Button type="button" variant="ghost" onClick={() => { setMode("recover"); setErr(""); setPw(""); }}>Forgot your password?</Button>
       {signupOpen && <div className="flex flex-col gap-2 border-t pt-4">
         <p className="text-center text-sm text-muted-foreground">New here?</p>
@@ -184,6 +285,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const check = useCallback(() => api<Status>("/auth/status").then(setStatus).catch(() => setStatus({ hasAccount: true, signedIn: false })), []);
   useEffect(() => { check(); const on = () => check(); window.addEventListener("auth-required", on); return () => window.removeEventListener("auth-required", on); }, [check]);
   const pending = useRef<{ resolve: (ok: boolean) => void } | null>(null);
+  const [notice] = useState(takeSsoNotice);
+  const refresh = useCallback(async () => { await check(); }, [check]);
+  useEffect(() => {
+    const n = SSO_NOTICE[notice];
+    if (n?.good) notify(t(n.text));
+    else if (n && status?.signedIn) notify(t(n.text), true);
+  }, [notice, !!status?.signedIn]); // once per page load, and again once signed in
+  // sent here from the local address to sign in with Pocket ID on the public one
+  useEffect(() => { if (notice === "start" && status?.sso && !status.signedIn) void beginSso("login", "/").catch(() => {}); }, [notice, status]);
 
   const withReauth = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
     try { return await fn(); }
@@ -198,11 +308,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (!status) return null;
   if (!status.hasAccount) return <Setup onDone={check} />;
-  if (!status.signedIn) return <Login onDone={check} needsUsername={!!status.needsUsername} signupOpen={!!status.signupOpen} ownerReset={status.ownerReset !== false} />;
+  if (!status.signedIn) return <Login onDone={check} needsUsername={!!status.needsUsername} signupOpen={!!status.signupOpen} ownerReset={status.ownerReset !== false} sso={!!status.sso} notice={notice} />;
   const close = (ok: boolean) => { reauth?.resolve(ok); setReauth(null); };
   const user = status.user ?? null;
-  return <AuthCtx.Provider value={{ signOut, withReauth, user, isAdmin: user?.role === "admin" }}>
+  const ssoOnly = !!status.sso && user?.hasPassword === false;
+  return <AuthCtx.Provider value={{ signOut, withReauth, user, isAdmin: user?.role === "admin", sso: !!status.sso, refresh }}>
     {children}
-    {reauth && <ReauthDialog confirm={async (password) => { await api("/auth/confirm", { method: "POST", json: { password } }); }} onClose={close} />}
+    {reauth && ssoOnly && <SsoReauthDialog onClose={close} />}
+    {reauth && !ssoOnly && <ReauthDialog confirm={async (password) => { await api("/auth/confirm", { method: "POST", json: { password } }); }} onClose={close} />}
   </AuthCtx.Provider>;
 }

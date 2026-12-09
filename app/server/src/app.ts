@@ -18,7 +18,8 @@ import type { DB } from "./db/types";
 import { seed } from "./db/seed";
 import { bodyLimit } from "hono/body-limit";
 import { taxRouter } from "./tax";
-import { createAuth, type Me, type OwnerFolder } from "./security/auth";
+import { createAuth, MAX_PENDING, MAX_USERS, newDataKey, type Me, type OwnerFolder } from "./security/auth";
+import { createSso, SSO_SETTINGS } from "./security/sso";
 import { randomBytes } from "./security/crypto";
 import { clientIp, csrfGuard, securityHeaders } from "./security/http";
 import { log } from "./security/log";
@@ -41,6 +42,8 @@ export interface AppOptions {
   onSessionCookie?: (cookie: string) => void;
   /** For the owner reset: a folder created in the data folder proves control of the server. */
   ownerFolder?: OwnerFolder;
+  /** Sign in with Pocket ID (security/sso.ts); off in the browser preview. */
+  sso?: boolean;
   /** Everyone but the first account has their own database (people-data.ts, Node only). Without it only
    *  people whose finances are in the main database can use the app (the browser preview). */
   people?: {
@@ -68,9 +71,9 @@ const str = (v: unknown, fallback = "") => (typeof v === "string" ? v.slice(0, 5
 /** Data tables of a person's finances, children first (for wiping them). */
 const DATA_TABLES = [S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories];
 /** Settings that belong to the whole app (kept in the main database, never part of someone's finances). */
-const APP_SETTINGS = new Set(["public_address", "public_address_redirect", "signup_open"]);
+const APP_SETTINGS = new Set<string>(["public_address", "public_address_redirect", "signup_open", ...SSO_SETTINGS]);
 
-export function createApp({ db: mainDb, today = () => new Date().toISOString().slice(0, 10), fetchLogo, taxCanExtract = true, secretKey = randomBytes(32), now = Date.now, onSessionCookie, ownerFolder, people }: AppOptions) {
+export function createApp({ db: mainDb, today = () => new Date().toISOString().slice(0, 10), fetchLogo, taxCanExtract = true, secretKey = randomBytes(32), now = Date.now, onSessionCookie, ownerFolder, people, sso = false }: AppOptions) {
   const app = new Hono().basePath("/api");
   /** Removing the first account (whose finances are in the main database) empties those finances. */
   const wipeMainFinances = () => {
@@ -123,6 +126,15 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
   app.use("/export/*", limit(30, 10 * 60_000));
   app.use("/logo/*", limit(300, 60_000));
   app.use("/tax/files/:id/extract", limit(10, 10 * 60_000));
+  if (sso) {
+    // Sign in with Pocket ID (security/sso.ts); its admin routes go behind the people routes' admin check
+    const s = createSso({ db: mainDb, secretKey, now, currentSession: auth.currentSession, startSession: auth.startSession, event: auth.event,
+      signupOpen: auth.signupOpen, requireRecentAuth: auth.requireRecentAuth, limits: { maxUsers: MAX_USERS, maxPending: MAX_PENDING }, newDataKey });
+    auth.setSso(s);
+    app.use("/auth/oidc/*", limit(30, 60_000));
+    app.route("/auth/oidc", s.routes);
+    auth.admin.route("/", s.admin);
+  }
   app.route("/auth", auth.routes);
   app.route("/admin", auth.admin); // people and account requests (admins only)
   app.route("/tax", taxRouter(db, { canExtract: taxCanExtract, secretKey, onEvent: (c, name, detail) => auth.event(c, name, detail) })); // Dutch Tax Helper module
