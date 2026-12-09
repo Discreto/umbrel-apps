@@ -29,8 +29,8 @@ export const CONDITION = ["", "new", "mint", "very good", "good", "fair", "poor"
 /** How hard an item is to find, from everywhere to one of a kind. */
 export const RARITY = ["", "common", "uncommon", "rare", "very rare", "extremely rare", "unknown", "scarce", "unique"] as const;
 /** Columns any collection's table can show (name and photo always show); a collection's own fields are "f:<id>". */
-export const BUILTIN_COLUMNS = ["category", "acquiredOn", "how", "price", "value", "condition", "rarity", "keptAt", "description", "notes"] as const;
-const DEFAULT_COLUMNS = ["category", "condition", "acquiredOn", "price"];
+export const BUILTIN_COLUMNS = ["category", "condition", "rarity", "acquiredOn", "how", "price", "value", "keptAt", "description", "notes"] as const;
+const DEFAULT_COLUMNS = ["category", "condition", "acquiredOn", "price", "value"];
 const MAX_FIELDS = 12;
 const FIELD_ID = /^[0-9a-f]{8}$/;
 const MAX_PHOTOS = 12;

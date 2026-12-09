@@ -177,14 +177,15 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
         </div>
         <div className="flex flex-col gap-3">
           <FormGrid className="sm:grid-cols-2 lg:grid-cols-2">
+            {/* similar things side by side: what it is, its state, how you got it, money, your own fields, where it is */}
             <Field label={t("Name")} className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name")(e.target.value)} maxLength={120} placeholder={t("e.g. Lisbon 2025")} autoFocus={!item} /></Field>
-            <Field label={t("Description")} className="sm:col-span-2"><Textarea rows={4} value={f.description} onChange={(e) => set("description")(e.target.value)} maxLength={4000} /></Field>
             <Field label={t("Category")} className="sm:col-span-2"><Input value={f.category} onChange={(e) => set("category")(e.target.value)} placeholder={t("e.g. Lanyard")} maxLength={60} /></Field>
+            <Field label={t("Description")} className="sm:col-span-2"><Textarea rows={4} value={f.description} onChange={(e) => set("description")(e.target.value)} maxLength={4000} /></Field>
+            <Field label={t("Condition")}><NativeSelect value={f.condition} onChange={(e) => set("condition")(e.target.value)}>{CONDITION.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
+            <Field label={t("Rarity")}><NativeSelect value={f.rarity} onChange={(e) => set("rarity")(e.target.value)}>{[...RARITY, ...OLD_RARITY.filter(([v]) => v === f.rarity)].map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Got it")} hint={t("Year, month (2025-08) or date")}><Input value={f.acquiredOn} onChange={(e) => set("acquiredOn")(e.target.value)} placeholder="2025-08" maxLength={10} /></Field>
             <Field label={t("How")}><NativeSelect value={f.how} onChange={(e) => set("how")(e.target.value)}>{HOW.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Price (€)")}><Input inputMode="decimal" value={f.price} onChange={(e) => set("price")(e.target.value)} placeholder="6,00" /></Field>
-            <Field label={t("Condition")}><NativeSelect value={f.condition} onChange={(e) => set("condition")(e.target.value)}>{CONDITION.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
-            <Field label={t("Rarity")}><NativeSelect value={f.rarity} onChange={(e) => set("rarity")(e.target.value)}>{[...RARITY, ...OLD_RARITY.filter(([v]) => v === f.rarity)].map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Estimated value (€)")}><Input inputMode="decimal" value={f.value} onChange={(e) => set("value")(e.target.value)} placeholder="10,00" /></Field>
             {fields?.map((fd) => <Field key={fd.id} label={<span translate="no">{fd.name}</span>}><Input value={extra[fd.id] ?? ""} maxLength={200} onChange={(e) => setExtra((x) => ({ ...x, [fd.id]: e.target.value }))} /></Field>)}
             <Field label={t("Kept where")}><Input value={f.keptAt} onChange={(e) => set("keptAt")(e.target.value)} maxLength={120} placeholder={t("e.g. Board 2")} /></Field>

@@ -37,8 +37,8 @@ export function groupItems(items: Item[], sort: string, monthLabel: (ym: string)
 }
 export const labelOf = (list: readonly (readonly [string, string])[], v: string) => list.find(([k]) => k === v)?.[1] ?? "";
 /** The columns any collection's table can show (name and photo always show), with their headings. */
-export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["value", "Estimated value"],
-  ["condition", "Condition"], ["rarity", "Rarity"], ["keptAt", "Kept where"], ["description", "Description"], ["notes", "Notes"]];
+export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["condition", "Condition"], ["rarity", "Rarity"],
+  ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["value", "Estimated value"], ["keptAt", "Kept where"], ["description", "Description"], ["notes", "Notes"]];
 /** Money columns line up on the right. */
 export const NUMERIC_COLUMNS = new Set(["price", "value"]);
 export const photoUrl = (id: string) => `/api/photos/${encodeURIComponent(id)}`;

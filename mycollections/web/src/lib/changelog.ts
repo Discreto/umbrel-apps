@@ -13,6 +13,7 @@ export const RELEASES: Release[] = [
       "Research now checks each fact against the sentences of its sources, so a fact in the AI's own words, or with the wrong source number, is no longer thrown out. Facts no source states still are.",
       "Text printed together on an item, such as “Rio2016”, also finds pages that write “Rio 2016”.",
       "Tags are gone. Items have a Category instead, which “Use it” fills in and the list shows as a column.",
+      "The item form puts related fields side by side, such as Price and Estimated value, or Condition and Rarity.",
     ],
   },
   {

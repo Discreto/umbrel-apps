@@ -28,10 +28,10 @@ describe("rarity, value, a collection's own fields and its table columns", () =>
   it("keeps rarity, estimated value and the collection's own fields per item", async () => {
     const c = (await client.post("/api/collections", { name: "Coins" })).data.id;
     let col = (await client.get(`/api/collections/${c}/items`)).data.collection;
-    expect(col).toMatchObject({ fields: [], columns: ["category", "condition", "acquiredOn", "price"] });
+    expect(col).toMatchObject({ fields: [], columns: ["category", "condition", "acquiredOn", "price", "value"] });
     col = (await client.post(`/api/collections/${c}/fields`, { name: "Country" })).data.collection;
     const country = col.fields[0].id;
-    expect(col.columns).toEqual(["category", "condition", "acquiredOn", "price", `f:${country}`]);    // a new field shows as a column
+    expect(col.columns).toEqual(["category", "condition", "acquiredOn", "price", "value", `f:${country}`]);    // a new field shows as a column
     expect((await client.post(`/api/collections/${c}/fields`, { name: "country" })).status).toBe(400); // same name
     expect((await client.post(`/api/collections/${c}/fields`, { name: "<b>" })).status).toBe(400);
     const it = await client.post(`/api/collections/${c}/items`, { name: "2 euro 2007", rarity: "scarce", valueCents: 450, extra: { [country]: "Portugal", deadbeef: "ignored" } });

@@ -345,6 +345,7 @@ export const PT: Record<string, string> = {
   "Facts from the web are checked against what the sources say, not word for word.": "Os factos da web são confirmados com o que as fontes dizem, não palavra a palavra.",
   "Research now checks each fact against the sentences of its sources, so a fact in the AI's own words, or with the wrong source number, is no longer thrown out. Facts no source states still are.": "A investigação confirma agora cada facto com as frases das fontes, por isso um facto escrito por palavras da IA, ou com o número de fonte errado, deixa de ser rejeitado. Os factos que nenhuma fonte afirma continuam a sê-lo.",
   "Tags are gone. Items have a Category instead, which “Use it” fills in and the list shows as a column.": "As etiquetas desapareceram. Os itens têm agora uma Categoria, que “Usar” preenche e a lista mostra numa coluna.",
+  "The item form puts related fields side by side, such as Price and Estimated value, or Condition and Rarity.": "O formulário do item junta os campos relacionados, como Preço e Valor estimado, ou Estado e Raridade.",
   "Text printed together on an item, such as “Rio2016”, also finds pages that write “Rio 2016”.": "Texto impresso junto num objeto, como “Rio2016”, também encontra páginas que escrevem “Rio 2016”.",
   "All your keys under Settings → APIs, and more search services for research.": "Todas as suas chaves em Definições → APIs, e mais serviços de pesquisa para a investigação.",
   "APIs, and more web searches": "APIs, e mais pesquisas na web",

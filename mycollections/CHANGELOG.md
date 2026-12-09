@@ -6,6 +6,7 @@
 - Words printed together on an item ("Rio2016") are also searched in pages as their parts ("Rio 2016"), so the excerpts the model reads are about the item.
 - Tags are removed from the app: the item form, the tag filter above a collection, the Tags column and the AI's tag suggestions. Tags already saved stay in the database (not shown, still found by search), so nothing is lost.
 - Items have a Category (new column, migration 5). "Use it" puts the AI's category there instead of into the tags; the list's default columns are now Category, Condition, Got it and Price, and a Tags column chosen before shows Category in its place. Search also looks in the category.
+- The item form groups related fields: Name, Category, Description; Condition and Rarity; Got it and How; Price and Estimated value; the collection's own fields; Kept where and Collection; Notes. The Columns list follows the same order, and Estimated value joins the default list columns next to Price.
 - When the model returns no facts at all, Historical verification says so instead of "No historical fact could be matched".
 
 ## 1.2.1 (2026-12-09)
