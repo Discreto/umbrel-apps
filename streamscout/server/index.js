@@ -11,7 +11,8 @@ const openDatabase = require("./db").openDatabase;
 const _crypto = require("./security/crypto");
 const loadSecretKey = _crypto.loadSecretKey;
 const makeCipher = _crypto.makeCipher;
-const makeAuth = require("./security/auth").makeAuth;
+const { makeAuth, MAX_USERS, MAX_PENDING } = require("./security/auth");
+const { makeSso } = require("./security/sso");
 const makeSafeFetch = require("./security/safefetch").makeSafeFetch;
 const makeSettings = require("./settings").makeSettings;
 const makeUpstream = require("./upstream").makeUpstream;
@@ -56,12 +57,13 @@ async function start(env = process.env, { silent = false } = {}) {
     const core = makeCore({ fetchJson: upstream.fetchJson, getSettings: settings.get, bases });
     const images = makeImages({ dataDir: config.dataDir, safeFetch, logger });
     const auth = makeAuth({ db, logger, dataDir: config.dataDir });
+    const sso = makeSso({ db, cipher, logger, auth, limits: { maxUsers: MAX_USERS, maxPending: MAX_PENDING } });
     const recs = makeRecs({ db });
     const notify = makeNotify({ db, cipher, logger });
     const alerts = makeAlerts({ db, core, notify, logger });
     if (services.alerts) services.alerts.stop();
     alerts.start();
-    Object.assign(services, { db, settings, core, images, auth, recs, notify, alerts });
+    Object.assign(services, { db, settings, core, images, auth, sso, recs, notify, alerts });
     state.db = db;
     state.clearCaches = () => upstream.clear();
     state.degraded = false;
@@ -69,7 +71,7 @@ async function start(env = process.env, { silent = false } = {}) {
 
   // Lazy proxies so the HTTP server can start (and report "degraded") before storage is ready.
   const lazy = (name) => new Proxy({}, { get: (_t, prop) => { const s = services[name]; const v = s[prop]; return typeof v === "function" ? v.bind(s) : v; } });
-  const app = createApp({ config, logger, auth: lazy("auth"), settings: lazy("settings"), core: lazy("core"), images: lazy("images"), recs: lazy("recs"), notify: lazy("notify"), alerts: lazy("alerts"), state });
+  const app = createApp({ config, logger, auth: lazy("auth"), sso: lazy("sso"), settings: lazy("settings"), core: lazy("core"), images: lazy("images"), recs: lazy("recs"), notify: lazy("notify"), alerts: lazy("alerts"), state });
 
   let attempt = 0;
   const tryInit = () => {

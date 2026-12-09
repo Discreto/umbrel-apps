@@ -16,6 +16,7 @@ import { fmtDate } from "@/lib/countries";
 import { useData } from "@/lib/data";
 import { notify } from "@/lib/toast";
 import { PublicAddressSettings } from "@/components/public-address";
+import { PocketIdSettings } from "@/components/sso";
 import { PeopleSettings } from "@/components/people";
 import { AlertList, NotificationSettings } from "@/components/alerts";
 
@@ -30,6 +31,7 @@ export default function Settings() {
       {!TEST_PAGE && <AlertList />}
       {!TEST_PAGE && <NotificationSettings />}
       {!TEST_PAGE && <PeopleSettings description="Everyone has their own services, tastes and lists, and sees only those. Admins approve account requests, manage people and look after the keys." />}
+      {!TEST_PAGE && <PocketIdSettings />}
       {!TEST_PAGE && <AdminOnly><PublicAddressSettings /></AdminOnly>}
       {!TEST_PAGE && <SecuritySettings />}
       {!TEST_PAGE && <YourData />}
@@ -168,7 +170,7 @@ const EVENT_TEXT: Record<string, string> = {
   reauth: "Password confirmed", reauth_ok: "Password confirmed", reauth_failed: "Password confirmation failed", session_revoked: "Device signed out", sessions_revoked: "Other devices signed out",
   password_change: "Password changed", recovery_code_used: "Password reset with a recovery code", settings_change: "Settings changed",
   startup: "StreamScout started", shutdown: "StreamScout stopped", degraded: "Storage unavailable",
-  signup_requested: "Account requested", user_created: "Person added", user_approved: "Account request approved", user_rejected: "Account request turned down",
+  signup_requested: "Account requested", sso_login_ok: "Signed in with Pocket ID", sso_failed: "Pocket ID sign-in refused", sso_linked: "Pocket ID linked", sso_unlinked: "Pocket ID unlinked", user_created: "Person added", user_approved: "Account request approved", user_rejected: "Account request turned down",
   user_changed: "Person's rights changed", user_deleted: "Person removed", password_reset_by_admin: "Password set by an admin", permission_denied: "Admin-only action refused",
   owner_reset_started: "Owner reset started", password_reset_by_owner: "Password reset by the Umbrel's owner",
   settings_changed: "Settings changed", delete_all: "All my data deleted", csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused", rate_limited: "Too many requests",
