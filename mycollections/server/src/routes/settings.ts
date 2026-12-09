@@ -10,7 +10,7 @@ import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../sec
 import fs from "node:fs";
 import path from "node:path";
 import { readSearch, saveSearch, SEARCH_PROVIDERS } from "../ai/research/search.js";
-import { API_IDS, API_KEYS, readApis, saveApiKey, type ApiId } from "../apis.js";
+import { API_IDS, API_KEYS, keyFits, readApis, saveApiKey, type ApiId } from "../apis.js";
 import { checkOllamaUrl, CLAUDE_MODELS, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, VISION_MODELS, type AiFetch } from "../ai.js";
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
@@ -52,8 +52,8 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
       key: z.string().trim().max(400).nullable().optional(),
     }).strict().superRefine((v, c) => {
       if (typeof v.key !== "string") return;
-      const rule = API_KEYS[v.provider === "none" ? "tavily" : v.provider];
-      if (!rule.re.test(v.key)) c.addIssue({ code: "custom", path: ["key"], message: rule.shape });
+      const id = v.provider === "none" ? "tavily" : v.provider;
+      if (!keyFits(id, v.key)) c.addIssue({ code: "custom", path: ["key"], message: API_KEYS[id].shape });
     }), req.body);
     saveSearch(db, settingsKey, b);
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["search_provider", ...(b.key !== undefined ? [API_KEYS[b.provider === "none" ? "tavily" : b.provider].setting] : [])], provider: b.provider });
@@ -71,7 +71,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
   };
   r.put("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, (req, res) => {
     const db = getDb(), id = apiId(req.params.id);
-    const b = parseBody(z.object({ key: z.string().trim().max(400).regex(API_KEYS[id].re, API_KEYS[id].shape) }).strict(), req.body);
+    const b = parseBody(z.object({ key: z.string().trim().max(400).refine((k) => keyFits(id, k), API_KEYS[id].shape) }).strict(), req.body);
     saveApiKey(db, settingsKey, id, b.key);
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting], api: id });
     res.json({ apis: readApis(db, settingsKey) });
