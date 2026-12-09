@@ -6,7 +6,8 @@ import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions 
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { parcelsRouter } from "./routes/parcels.js";
-import { noteFor, NOTIFY_KEYS, readNotify, sendNote, type NotifyFetch } from "./notify.js";
+import { NOTIFY_KEYS, readNotify, sendNote, type NotifyFetch } from "./notify.js";
+import { noteFor } from "./track/notes.js";
 import { setChangeHook } from "./track/refresh.js";
 import { settingsRouter } from "./routes/settings.js";
 import type { TrackerFactory } from "./settings.js";
@@ -25,7 +26,7 @@ export interface AppOptions {
   trackFetch?: TrackFetch;
   /** Carrier logo by key (track/logos.ts); without it the app shows initials. */
   carrierLogo?: (key: string) => Promise<{ bytes: Uint8Array; type: string } | null>;
-  /** Notification transport (ntfy, Home Assistant); tests pass a fake. */
+  /** Notification transport (ntfy); tests pass a fake. */
   notifyFetch?: NotifyFetch;
 }
 

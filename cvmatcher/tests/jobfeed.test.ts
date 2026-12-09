@@ -3,7 +3,8 @@ import type { ToolCall } from "../server/src/ai/client.js";
 import type { JobFetch } from "../server/src/jobs/sources.js";
 import { htmlToText } from "../server/src/jobs/sources.js";
 import { addPerson, setUp, startApp, type Client, type TestApp } from "./helpers.js";
-import { useNotifyFetch, defaultNotifyFetch } from "../server/src/notify.js";
+import { defaultNotifyFetch } from "../server/src/notify.js";
+import { useNotifyFetch } from "../server/src/jobs/notes.js";
 
 // A CV long enough (over 1,500 characters) for full text confidence. Fictional [C-05].
 const CV = [

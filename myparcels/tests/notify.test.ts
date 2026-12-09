@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { trackingUrl } from "../server/src/track/carriers.js";
+import { migrate } from "../server/src/db.js";
 import { blockedAddress } from "../server/src/notify.js";
 import { setUp, startApp, type Client, type TestApp } from "./helpers.js";
 
@@ -35,23 +36,33 @@ describe("keeping packages up to date", () => {
 });
 
 describe("notifications", () => {
-  it("tells your phone when a package changes, through ntfy and Home Assistant", async () => {
-    expect((await client.put("/api/settings/notifications", { ...NOTIFY, haWebhook: "http://127.0.0.1:8123/api/webhook/parcels-abc123" })).status).toBe(200);
+  it("tells your phone when a package changes, through ntfy", async () => {
+    expect((await client.put("/api/settings/notifications", { ...NOTIFY, ntfyToken: "tk_abcdefghij1234" })).status).toBe(200);
     const s = (await client.get("/api/settings/notifications")).data;
-    expect(s).toMatchObject({ ntfyTopic: "my-parcels_1", haWebhookSet: true, haWebhookHint: "127.0.0.1:8123" });
-    expect(JSON.stringify(s)).not.toContain("parcels-abc123"); // the webhook id is a secret
+    expect(s).toEqual({ ntfyServer: "https://127.0.0.1", ntfyTopic: "my-parcels_1", ntfyTokenSet: true, lang: "en" });
     app.pkge.packages.set("3SNOTE123456789", { status: 3, courier: { id: 1, name: "PostNL" }, checkpoints: [{ date: "2026-11-30T12:00:00+01:00", title: "Sorted", location: "Hub" }] });
     const r = await client.post("/api/parcels", { number: "3SNOTE123456789", name: "Shoes" });
-    expect(app.notes.map((n) => n.url)).toEqual(["https://127.0.0.1/my-parcels_1", "http://127.0.0.1:8123/api/webhook/parcels-abc123"]);
-    expect(app.notes[0]!.headers.Title).toBe("On its way: Shoes");
-    expect(JSON.parse(app.notes[1]!.body)).toMatchObject({ title: "On its way: Shoes", message: "PostNL · Sorted" });
+    expect(app.notes.map((n) => n.url)).toEqual(["https://127.0.0.1/my-parcels_1"]);
+    expect(app.notes[0]!.headers).toMatchObject({ Title: "On its way: Shoes", Authorization: "Bearer tk_abcdefghij1234" });
+    expect(app.notes[0]!.body).toBe("PostNL · Sorted");
     // no change, no note
     await client.post(`/api/parcels/${r.data.parcel.id}/check`, {});
-    expect(app.notes).toHaveLength(2);
+    expect(app.notes).toHaveLength(1);
     app.pkge.packages.set("3SNOTE123456789", { status: 5, courier: { id: 1, name: "PostNL" }, checkpoints: [{ date: "2026-12-01T12:00:00+01:00", title: "Delivered", location: "Home" }] });
     await client.post(`/api/parcels/${r.data.parcel.id}/check`, {});
-    expect(app.notes.at(-2)!.headers.Title).toBe("Delivered: Shoes");
-    expect(JSON.parse(app.notes.at(-1)!.body).title).toBe("Delivered: Shoes");
+    expect(app.notes.at(-1)!.headers.Title).toBe("Delivered: Shoes");
+  });
+
+  it("no longer takes a Home Assistant webhook, and forgets saved ones", async () => {
+    await client.put("/api/settings/notifications", NOTIFY);
+    expect((await client.put("/api/settings/notifications", { ...NOTIFY, haWebhook: "http://127.0.0.1:8123/api/webhook/parcels-abc123" })).status).toBe(400);
+    // a webhook saved before 1.1: the migration forgets it, and leaves ntfy alone
+    for (const k of ["ha_webhook:u1", "ha_webhook_hint:u1"]) app.db.prepare("INSERT INTO settings (key, value) VALUES (?, 'x')").run(k);
+    app.db.prepare("DELETE FROM schema_migrations WHERE version = 5").run();
+    migrate(app.db);
+    const keys = (app.db.prepare("SELECT key FROM settings").all() as { key: string }[]).map((r) => r.key);
+    expect(keys.filter((k) => k.startsWith("ha_webhook"))).toEqual([]);
+    expect(keys.some((k) => k.startsWith("ntfy_topic:"))).toBe(true);
   });
 
   it("writes in Portuguese when chosen, and the test needs something set up", async () => {
@@ -63,10 +74,10 @@ describe("notifications", () => {
 
   it("refuses unsafe or wrong addresses, and needs a recent password", async () => {
     for (const bad of [{ ntfyServer: "http://169.254.169.254" }, { ntfyServer: "file:///etc/passwd" }, { ntfyServer: "https://ntfy.sh/topic" }, { ntfyTopic: "../x" },
-      { haWebhook: "http://127.0.0.1:8123/api/services/notify" }, { haWebhook: "http://169.254.169.254/api/webhook/abcdefgh12" }, { haWebhook: "http://u:p@127.0.0.1/api/webhook/abcdefgh12" }])
+      { ntfyServer: "http://u:p@127.0.0.1" }, { ntfyToken: "not-a-token" }])
       expect((await client.put("/api/settings/notifications", { ...NOTIFY, ...bad })).status, JSON.stringify(bad)).toBe(400);
     expect(blockedAddress("::ffff:169.254.1.1")).toBe(true);
-    expect(blockedAddress("192.168.1.20")).toBe(false); // Home Assistant on the LAN is fine
+    expect(blockedAddress("192.168.1.20")).toBe(false); // a self-hosted ntfy on the LAN is fine
     app.db.prepare("UPDATE sessions SET reauth_at = ?").run(Date.now() - 6 * 60 * 1000);
     expect((await client.put("/api/settings/notifications", NOTIFY)).data.error).toBe("reauth");
   });

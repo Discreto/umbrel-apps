@@ -246,6 +246,11 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE INDEX jobs_owner_archived ON jobs(owner_id, archived_at);
     `,
   },
+  {
+    // 1.19: notifications are ntfy only; Home Assistant webhooks (the address holds a secret id) are forgotten
+    version: 8,
+    sql: `DELETE FROM settings WHERE substr(key, 1, 10) = 'ha_webhook';`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

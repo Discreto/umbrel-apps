@@ -9,7 +9,7 @@ import { activeProvider, makeTracker, PROVIDERS, readSettings, removeKey, saveCh
 import { defaultTrackerFactory } from "../settings.js";
 import type { TrackFetch } from "../track/seventeen.js";
 import { pagination, parseBody } from "../validation.js";
-import { checkNtfyServer, checkWebhook, DEFAULT_NTFY, readNotify, saveNotify, sendNote, TOPIC_RE, type NotifyFetch } from "../notify.js";
+import { checkNtfyServer, DEFAULT_NTFY, readNotify, saveNotify, sendNote, TOPIC_RE, type NotifyFetch } from "../notify.js";
 import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 
 // tracking-service keys: letters, digits, dash, underscore (both services show one long token)
@@ -79,7 +79,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
   });
 
   // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
-  // ---- phone notifications: ntfy and/or a Home Assistant webhook
+  // ---- phone notifications: ntfy
   r.get("/settings/notifications", (_req, res) => { res.json(readNotify(getDb(), res.locals.userId)); });
   /** Where notifications go decides who reads them: needs the password again. */
   r.put("/settings/notifications", requireRecentAuth, async (req, res) => {
@@ -88,13 +88,11 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases:
       ntfyServer: z.string().max(300),
       ntfyTopic: z.string().trim().max(64).refine((t) => t === "" || TOPIC_RE.test(t), "Topics use letters, digits, - and _ only (up to 64)."),
       ntfyToken: z.string().trim().regex(/^tk_[A-Za-z0-9]{10,100}$/, "ntfy access tokens start with tk_.").nullable().optional(),
-      haWebhook: z.string().trim().max(400).nullable().optional(),
       lang: z.enum(["en", "pt"]),
     }).strict(), req.body);
     const server = await checkNtfyServer(b.ntfyServer || DEFAULT_NTFY);
-    const webhook = b.haWebhook ? await checkWebhook(b.haWebhook) : b.haWebhook;
-    saveNotify(db, settingsKey, res.locals.userId, { ntfyServer: server, ntfyTopic: b.ntfyTopic, lang: b.lang, ntfyToken: b.ntfyToken, haWebhook: webhook });
-    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["notifications", ...(b.ntfyToken !== undefined ? ["ntfy_token"] : []), ...(b.haWebhook !== undefined ? ["ha_webhook"] : [])] });
+    saveNotify(db, settingsKey, res.locals.userId, { ntfyServer: server, ntfyTopic: b.ntfyTopic, lang: b.lang, ntfyToken: b.ntfyToken });
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["notifications", ...(b.ntfyToken !== undefined ? ["ntfy_token"] : [])] });
     res.json(readNotify(db, res.locals.userId));
   });
   r.post("/settings/notifications/test", rateLimit("notify-test", 10, 10 * 60_000), async (_req, res) => {

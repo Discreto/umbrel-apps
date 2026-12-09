@@ -111,6 +111,11 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
         WHERE key IN ('ntfy_server', 'ntfy_topic', 'ntfy_token', 'ha_webhook', 'ha_webhook_hint', 'notify_lang') AND EXISTS (SELECT 1 FROM users);
     `,
   },
+  {
+    // 1.1: notifications are ntfy only; Home Assistant webhooks (the address holds a secret id) are forgotten
+    version: 5,
+    sql: `DELETE FROM settings WHERE substr(key, 1, 10) = 'ha_webhook';`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

@@ -1,6 +1,6 @@
 {
   "name": "streamscout",
-  "version": "2.14.1",
+  "version": "2.15.0",
   "private": true,
   "description": "Per-season streaming availability by country, home country first. Self-hosted, built for Umbrel.",
   "license": "MIT",

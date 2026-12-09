@@ -211,6 +211,12 @@ const MIGRATIONS = [
       ALTER TABLE sessions ADD COLUMN via_sso INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    // 2.15: notifications are ntfy only; Home Assistant webhooks (the address holds a secret id) are forgotten.
+    // The columns stay (SQLite DROP COLUMN would rebuild the table for nothing); they are no longer read or written.
+    version: 7,
+    sql: `UPDATE notify_settings SET ha_webhook = NULL, ha_hint = NULL;`,
+  },
 ];
 
 function openDatabase(dataDir) {

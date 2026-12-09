@@ -7,6 +7,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.1.0", date: "2026-12-09", title: "Notifications with ntfy only",
+    summary: "Phone notifications now go through the ntfy app only.",
+    items: [
+      "Home Assistant is no longer offered for notifications, and a webhook you had saved is removed. Notifications through the ntfy app work as before.",
+    ],
+  },
+  {
     version: "1.0.0", date: "2026-12-09", title: "Version 1.0",
     summary: "A shorter What's new, and version 1.0.",
     items: [

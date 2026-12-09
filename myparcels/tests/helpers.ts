@@ -116,7 +116,7 @@ export interface TestApp {
   pkge: FakePkge;
   settingsKey: Buffer;
   tracker: TrackerFactory;
-  /** notifications "sent" (ntfy and Home Assistant) */
+  /** notifications "sent" (ntfy) */
   notes: { url: string; headers: Record<string, string>; body: string }[];
   close(): Promise<void>;
 }

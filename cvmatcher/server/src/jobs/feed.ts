@@ -11,7 +11,8 @@ import { logError, logSecurityEvent } from "../security/log.js";
 import type { AiFactory } from "../settings.js";
 import { withSignal } from "../ai/client.js";
 import { matchPosting } from "./match.js";
-import { matchNote, notifyFetch, readNotify, sendNote } from "../notify.js";
+import { readNotify, sendNote } from "../notify.js";
+import { matchNote, notifyFetch } from "./notes.js";
 import { aiTiming, recordAiRun } from "../ai/timing.js";
 import { COUNTRY_NAMES, fetchArbeitnow, fetchFantastic, fetchRemotive, inCountries, type CountryCode, type JobFetch, type Posting } from "./sources.js";
 
