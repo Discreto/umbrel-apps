@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = "app/web";
-const TARGETS = ["cvmatcher/web", "streamscout/web", "myparcels/web", "launcher/web", "mycollections/web", "mypictures/web", "myflights/web"];
+const TARGETS = ["cvmatcher/web", "streamscout/web", "myparcels/web", "mycollections/web", "mypictures/web", "myflights/web"];
 // Folders are copied whole (files that exist only in a copy are removed); files one by one.
 const KIT = [
   "src/components/ui",
@@ -66,7 +66,7 @@ for (const item of ["src/components/kit/ai-countdown.tsx"]) {
 // source. Each app keeps its own security/log.ts event list, db.ts migrations and app.ts wiring.
 // Its Portuguese texts are in the kit's dictionary (app/web/src/lib/i18n.tsx), so every app has them.
 const SIGNIN_SOURCE = "cvmatcher";
-const SIGNIN_TARGETS = ["myparcels", "myflights", "mycollections", "launcher", "mypictures"];
+const SIGNIN_TARGETS = ["myparcels", "myflights", "mycollections", "mypictures"];
 const SIGNIN = ["server/src/security/auth.ts", "server/src/security/sso.ts", "tests/people.test.ts", "tests/sso.test.ts", "web/src/lib/auth.tsx", "web/src/components/people.tsx", "web/src/components/sso.tsx"];
 for (const target of SIGNIN_TARGETS) {
   for (const item of SIGNIN) {

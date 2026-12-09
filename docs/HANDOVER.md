@@ -16,10 +16,14 @@ work has been done so far, so a new session can carry on the same way.
 | `mycollections/` | umbrel-apps-mycollections (MyCollections) | mycollections | 0.6.1 | Express, Ollama or Claude vision | `npx vitest run` |
 | `mypictures/` | umbrel-apps-mypictures (MyGallery) | mypictures | 0.6.1 | Express | `npx vitest run` |
 | `myflights/` | umbrel-apps-myflights (MyFlights) | myflights | 0.3.0 | Express | `npx vitest run` |
-| `launcher/` | umbrel-apps-launcher (Launcher) | launcher | 0.5.0 | Express | `npx vitest run` |
 
 Each app is published through the owner's Cloudflare tunnel (`<app>.pinheiroferreira.com`, see
 `scripts/tunnel-route.mjs`). Ollama (Umbrel App Store app) is shared by CV Matcher and MyCollections.
+
+App tiles: Pocket ID's **My apps** page (`/settings/apps`) replaced the Launcher app (retired December 2026).
+Each app is an OIDC client in Pocket ID with its Launch URL set to `https://<app>.pinheiroferreira.com`; apps that
+don't sign in with Pocket ID (MyFinances, StreamScout, Umbrel, Home Assistant, File Browser) are a client with
+only a name, logo and Launch URL. A new app gets a tile by adding it there.
 
 ## Shared pieces
 
