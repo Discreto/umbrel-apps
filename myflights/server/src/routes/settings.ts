@@ -47,6 +47,25 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["flight_options", ...(b.key !== undefined ? ["rapidapi_key"] : []), ...(b.ntfyToken !== undefined ? ["ntfy_token"] : [])] });
     res.json(readSettings(db, res.locals.userId));
   });
+  // ---- APIs (Settings → APIs): the flight data key on its own, as in every app's APIs menu. Admins only, with the
+  // password confirmed [A01-1, A06-4]. "aerodatabox" is the only API this app can use; anything else is 404.
+  const KEY_RE = /^[A-Za-z0-9_-]{20,100}$/;
+  const apiId = (raw: string) => { if (raw !== "aerodatabox") throw new HttpError(404, "not_found", "This app can't use that API."); };
+  const apisView = (db: DB) => { const s = readSettings(db); return { apis: { aerodatabox: { keySet: s.keySet, keyHint: s.keyHint ?? "" } } }; };
+  r.get("/settings/apis", requireAdmin(getDb), (_req, res) => { res.json(apisView(getDb())); });
+  r.put("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, (req, res) => {
+    const db = getDb(); apiId(String(req.params.id));
+    const b = parseBody(z.object({ key: z.string().trim().regex(KEY_RE, "Paste the key exactly as RapidAPI shows it (X-RapidAPI-Key).") }).strict(), req.body);
+    saveKey(db, settingsKey, b.key);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["rapidapi_key"], api: "aerodatabox" });
+    res.json(apisView(db));
+  });
+  r.delete("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, (req, res) => {
+    const db = getDb(); apiId(String(req.params.id));
+    saveKey(db, settingsKey, null);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["rapidapi_key"], api: "aerodatabox", removed: true });
+    res.json(apisView(db));
+  });
   r.post("/settings/ntfy/test", rateLimit("ntfy-test", 10, 10 * 60_000), async (_req, res) => {
     const db = getDb();
     const pt = readSettings(db, res.locals.userId).lang === "pt";
