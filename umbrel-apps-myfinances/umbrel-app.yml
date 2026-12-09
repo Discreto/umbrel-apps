@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "0.22.0"
+version: "1.0.0"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -25,7 +25,7 @@ description: >-
   Your data stays on your Umbrel. The only outside connections are merchant websites (for
   logos) and, only if you add your own key, the Anthropic API to read tax documents.
 releaseNotes: >-
-  Sign in with Pocket ID: one passkey through your own Pocket ID server opens MyFinances. Link it once in Settings → Pocket ID; admins connect the app there.
+  What's new is shorter: one entry per version, with only the changes you'll notice. Version 1.0: from now on a new feature raises the middle number and a fix the last one.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
