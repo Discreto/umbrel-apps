@@ -174,4 +174,13 @@ export const PT: Record<string, string> = {
   "Each person has their own flights and sees only those. What was already in the app now belongs to the first account.": "Cada pessoa tem os seus próprios voos e só vê esses. O que já estava na app passa a pertencer à primeira conta.",
   "Lost your password and your recovery codes? The Umbrel's owner can still get in: the app gives a folder name to create in its data folder with Umbrel's Files app, then you choose a new password.": "Perdeu a palavra-passe e os códigos de recuperação? O dono do Umbrel pode entrar na mesma: a app dá o nome de uma pasta para criar na sua pasta de dados com a app Ficheiros do Umbrel, e depois escolhe uma nova palavra-passe.",
   "The flight data key and how flights are checked are for admins; notifications and reminders are set per person.": "A chave dos dados de voos e a forma como são verificados são para administradores; as notificações e lembretes são definidos por pessoa.",
+  "Flights are looked up and checked at AeroDataBox, through RapidAPI.": "Os voos são procurados e verificados na AeroDataBox, através da RapidAPI.",
+  "Flights are looked up and checked at AeroDataBox, through RapidAPI. Add its key under APIs below.": "Os voos são procurados e verificados na AeroDataBox, através da RapidAPI. Adicione a respetiva chave em APIs, mais abaixo.",
+  "Key removed": "Chave removida",
+  "Looks up flights and checks them for delays, cancellations and gate changes.": "Procura voos e verifica atrasos, cancelamentos e mudanças de porta.",
+  "Subscribe to AeroDataBox's free Basic plan on rapidapi.com, then copy your X-RapidAPI-Key.": "Subscreva o plano Basic gratuito da AeroDataBox em rapidapi.com e copie a sua X-RapidAPI-Key.",
+  "The outside services MyFlights can use. Keys are stored encrypted on your Umbrel and never shown again.": "Os serviços externos que o MyFlights pode usar. As chaves são guardadas encriptadas no seu Umbrel e nunca voltam a ser mostradas.",
+  "This app can't use that API.": "Esta app não pode usar essa API.",
+  "The AeroDataBox key under Settings → APIs.": "A chave da AeroDataBox em Definições → APIs.",
+  "Settings → APIs: the AeroDataBox (RapidAPI) key in one list, the same as in the other apps. Your saved key keeps working.": "Definições → APIs: a chave da AeroDataBox (RapidAPI) numa só lista, igual às outras apps. A chave que já tinha guardado continua a funcionar.",
 };

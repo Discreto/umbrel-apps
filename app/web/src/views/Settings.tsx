@@ -22,6 +22,7 @@ import { useData, type CategoryWithCount } from "@/lib/data";
 import { bpInput, bpToInput, centsToInput, dateLabel, euroInput, money } from "@/lib/format";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { ApiSettings } from "@/components/apis";
 
 type RuleRow = Rule & { category?: string; color?: string; icon?: string };
 const EXPORTS = ["transactions", "categories", "rules", "accounts", "trips", "mortgage_parts", "mortgage_events", "subscriptions"];
@@ -79,6 +80,7 @@ export default function Settings() {
 
         <PeopleSettings description="Everyone has their own finances and sees only those. Admins approve account requests and manage people." />
         {isAdmin && <PublicAddressSettings />}
+        <ApiSettings />
         <PocketIdSettings />
         <SecuritySettings />
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 (2026-12-09)
+
+- Settings → APIs: the AeroDataBox (RapidAPI) key in one list, the same as in the other apps. Your saved key keeps working.
+
 ## 1.0.0 (2026-12-09)
 
 - What's new is shorter: one entry per version, with only the changes you'll notice.

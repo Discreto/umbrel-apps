@@ -13,6 +13,7 @@ import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../sec
 import { removeUpload } from "../security/uploads.js";
 import { checkNtfyServer, DEFAULT_NTFY, readNotify, saveNotify, sendNote, TOPIC_RE } from "../notify.js";
 import { notifyFetch } from "../jobs/notes.js";
+import { readJobSettings, saveSourceKey } from "../jobs/feed.js";
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiBaseUrl: string): Router {
   const r = Router();
@@ -51,6 +52,44 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     removeApiKey(db);
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_api_key_removed"] });
     res.json({ ok: true });
+  });
+
+  // ---- APIs (Settings → APIs): every outside service's key in one place. Admins only, password confirmed for
+  // changes [A01-1, A06-4]. Only the ids below exist (404 otherwise); a key never leaves the server [L-03].
+  const API_IDS = ["anthropic", "fantastic"] as const;
+  const apisView = (db: DB) => {
+    const ai = readSettings(db);
+    return { apis: { anthropic: { keySet: ai.aiKeySet, keyHint: ai.aiKeyHint ?? "" }, fantastic: { keySet: readJobSettings(db).fantasticKeySet, keyHint: "" } } };
+  };
+  const apiId = (raw: string) => {
+    if (!(API_IDS as readonly string[]).includes(raw)) throw new HttpError(404, "not_found", "This app can't use that API.");
+    return raw as (typeof API_IDS)[number];
+  };
+  r.get("/settings/apis", requireAdmin(getDb), (_req, res) => { res.json(apisView(getDb())); });
+  /** Adding a key doesn't change which AI is used (that stays under AI provider). An Anthropic key is tried first. */
+  r.put("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, testLimit, async (req, res) => {
+    const db = getDb(), id = apiId(String(req.params.id));
+    if (id === "anthropic") {
+      const b = parseBody(z.object({ key: z.string().trim().min(20).max(300).regex(/^[A-Za-z0-9_-]+$/, "That doesn't look like an API key.") }).strict(), req.body);
+      const client = new AnthropicClient(b.key, readSettings(db).model, aiBaseUrl);
+      await client.callTool({
+        system: "Reply by calling the tool.", user: "Say ok.", maxTokens: 50,
+        tool: { name: "ok", description: "Confirm", input_schema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] } },
+      });
+      saveApiKey(db, settingsKey, b.key);
+      logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_api_key"], api: id });
+    } else {
+      const b = parseBody(z.object({ key: z.string().trim().regex(/^[A-Za-z0-9_-]{16,200}$/, "The fantastic.jobs key is letters, digits and underscores (it starts with zpka_).") }).strict(), req.body);
+      saveSourceKey(db, settingsKey, "fantastic_key", b.key);
+      logSecurityEvent(db, "settings_change", ctx(req, res), { what: "job site keys", api: id });
+    }
+    res.json(apisView(db));
+  });
+  r.delete("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, (req, res) => {
+    const db = getDb(), id = apiId(String(req.params.id));
+    if (id === "anthropic") removeApiKey(db); else saveSourceKey(db, settingsKey, "fantastic_key", null);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [id === "anthropic" ? "ai_api_key_removed" : "fantastic_key"], api: id, removed: true });
+    res.json(apisView(db));
   });
 
   // Checks a key before saving it, with a tiny request.

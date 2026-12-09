@@ -7,8 +7,8 @@
  */
 import dns from "node:dns/promises";
 import net from "node:net";
-import { deleteSetting, getSetting, setSetting, type DB } from "./db.js";
-import { decrypt, encrypt } from "./security/crypto.js";
+import { getSetting, setSetting, type DB } from "./db.js";
+import { apiKey, saveApiKey } from "./apis.js";
 import { HttpError } from "./security/http.js";
 
 export const DEFAULT_OLLAMA_URL = "http://ollama_ollama_1:11434";
@@ -38,18 +38,14 @@ export function readAi(db: DB, settingsKey: Buffer): AiSettings {
     keySet: !!key, keyHint: key ? `…${key.slice(-4)}` : "",
   };
 }
-function aiKey(db: DB, settingsKey: Buffer): string {
-  const s = getSetting(db, "anthropic_key");
-  if (!s) return "";
-  try { return decrypt(settingsKey, s.value, "setting:anthropic_key"); } catch { return ""; }
-}
+const aiKey = (db: DB, settingsKey: Buffer) => apiKey(db, settingsKey, "anthropic");
 export function saveAi(db: DB, settingsKey: Buffer, v: { provider: AiSettings["provider"]; ollamaUrl: string; ollamaModel: string; claudeModel: AiSettings["claudeModel"]; key?: string | null }) {
   setSetting(db, "ai_provider", v.provider);
   setSetting(db, "ollama_url", v.ollamaUrl);
   setSetting(db, "ollama_model", v.ollamaModel);
   setSetting(db, "claude_model", v.claudeModel);
-  if (v.key === null) deleteSetting(db, "anthropic_key");
-  else if (v.key) setSetting(db, "anthropic_key", encrypt(settingsKey, v.key, "setting:anthropic_key"), true);
+  if (v.key === null) saveApiKey(db, settingsKey, "anthropic", null);
+  else if (v.key) saveApiKey(db, settingsKey, "anthropic", v.key);
 }
 
 /**

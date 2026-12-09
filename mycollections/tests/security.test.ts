@@ -38,6 +38,9 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["PUT", "/api/settings/ai"],
   ["GET", "/api/settings/search"],
   ["PUT", "/api/settings/search"],
+  ["GET", "/api/settings/apis"],
+  ["PUT", "/api/settings/apis/tavily"],
+  ["DELETE", "/api/settings/apis/tavily"],
   ["PUT", `/api/items/${ID}/photos-order`],
   ["GET", "/api/settings/public-address"],
   ["PUT", "/api/settings/public-address"],
@@ -249,6 +252,8 @@ describe("account and sessions", () => {
       ["POST", "/api/auth/recovery-codes", {}],
       ["PUT", "/api/settings/public-address", { url: "https://x.example.com", redirect: true }],
       ["PUT", "/api/settings/search", { provider: "tavily", key: TAVILY_TEST_KEY }],
+      ["PUT", "/api/settings/apis/tavily", { key: TAVILY_TEST_KEY }],
+      ["DELETE", "/api/settings/apis/tavily", undefined],
     ] as const) {
       const r = await client.req(m, u, body ? { json: body } : {});
       expect(r.status, u).toBe(401);

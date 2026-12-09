@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 (2026-12-09)
+
+- Settings → APIs: the pkge.net and 17TRACK keys in one list, the same as in the other apps. A new key is still checked with the service before it is saved.
+- Tracking service now only chooses which of your services is used.
+
 ## 1.1.0 (2026-12-09)
 
 - Home Assistant is no longer offered for notifications, and a webhook you had saved is removed. Notifications through the ntfy app work as before. The notification code is now shared by CV Matcher and MyParcels (scripts/sync-ui-kit.mjs).

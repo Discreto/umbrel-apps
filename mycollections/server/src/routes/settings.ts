@@ -9,7 +9,8 @@ import { pagination, parseBody } from "../validation.js";
 import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 import fs from "node:fs";
 import path from "node:path";
-import { readSearch, saveSearch, SEARCH_PROVIDERS, TAVILY_KEY_RE } from "../ai/research/search.js";
+import { readSearch, saveSearch, SEARCH_PROVIDERS } from "../ai/research/search.js";
+import { API_IDS, API_KEYS, keyFits, readApis, saveApiKey, type ApiId } from "../apis.js";
 import { checkOllamaUrl, CLAUDE_MODELS, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, VISION_MODELS, type AiFetch } from "../ai.js";
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
@@ -47,11 +48,39 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const db = getDb();
     const b = parseBody(z.object({
       provider: z.enum(SEARCH_PROVIDERS),
-      key: z.string().trim().regex(TAVILY_KEY_RE, "Paste the key exactly as Tavily shows it (it starts with tvly-).").nullable().optional(),
-    }).strict(), req.body);
+      // older pages send the key with the choice; it must fit the chosen service [A05-4]
+      key: z.string().trim().max(400).nullable().optional(),
+    }).strict().superRefine((v, c) => {
+      if (typeof v.key !== "string") return;
+      const id = v.provider === "none" ? "tavily" : v.provider;
+      if (!keyFits(id, v.key)) c.addIssue({ code: "custom", path: ["key"], message: API_KEYS[id].shape });
+    }), req.body);
     saveSearch(db, settingsKey, b);
-    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["search_provider", ...(b.key !== undefined ? ["tavily_key"] : [])], provider: b.provider });
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["search_provider", ...(b.key !== undefined ? [API_KEYS[b.provider === "none" ? "tavily" : b.provider].setting] : [])], provider: b.provider });
     res.json(readSearch(db, settingsKey));
+  });
+
+  // ---- APIs: the keys of the outside services this app can use (Settings → APIs). Admins only, with the
+  // password confirmed: a key decides where data is sent and may cost money [A01-1, A06-4].
+  r.get("/settings/apis", requireAdmin(getDb), (_req, res) => {
+    res.json({ apis: readApis(getDb(), settingsKey) });
+  });
+  const apiId = (raw: unknown): ApiId => {
+    if (typeof raw !== "string" || !(API_IDS as readonly string[]).includes(raw)) throw new HttpError(404, "not_found", "This app can't use that API.");
+    return raw as ApiId;
+  };
+  r.put("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, (req, res) => {
+    const db = getDb(), id = apiId(req.params.id);
+    const b = parseBody(z.object({ key: z.string().trim().max(400).refine((k) => keyFits(id, k), API_KEYS[id].shape) }).strict(), req.body);
+    saveApiKey(db, settingsKey, id, b.key);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting], api: id });
+    res.json({ apis: readApis(db, settingsKey) });
+  });
+  r.delete("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, (req, res) => {
+    const db = getDb(), id = apiId(req.params.id);
+    saveApiKey(db, settingsKey, id, null);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting], api: id, removed: true });
+    res.json({ apis: readApis(db, settingsKey) });
   });
   r.post("/settings/ai/pull", requireAdmin(getDb), rateLimit("ai-pull", 10, 60 * 60_000), async (req, res) => {
     const b = parseBody(z.object({ model: z.string().max(130) }).strict(), req.body);

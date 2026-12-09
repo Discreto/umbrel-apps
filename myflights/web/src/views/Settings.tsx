@@ -1,6 +1,7 @@
 /** Settings: flight data, notifications, public address, security (same layout as MyFinances) and your data. */
 import { Bell, Download, KeyRound, LogOut, MonitorSmartphone, Plane, Send, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ApiMenu, type ApiDef } from "@/components/kit/apis";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -80,16 +81,14 @@ function FlightSettings() {
   const randomTopic = () => setF({ ...f, ntfyTopic: `myflights-${crypto.getRandomValues(new Uint32Array(2)).reduce((a, n) => a + n.toString(36), "")}` });
   return <>
     {isAdmin && <Section title={<><Plane className="size-4" />Flight data</>} contentClassName="flex flex-col gap-4"
-      description="Flights are looked up and checked at AeroDataBox, through RapidAPI. Subscribe to AeroDataBox's free Basic plan on rapidapi.com and paste your key here.">
+      description={s.keySet ? "Flights are looked up and checked at AeroDataBox, through RapidAPI." : "Flights are looked up and checked at AeroDataBox, through RapidAPI. Add its key under APIs below."}>
       <FormGrid className="lg:grid-cols-2">
-        <Field label={s.keySet ? `${t("RapidAPI key")} (${t("saved {x}", { x: s.keyHint ?? "" })})` : t("RapidAPI key")} hint="Stored encrypted; never shown again.">
-          <Input type="password" value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} placeholder={s.keySet ? t("Leave empty to keep it") : "X-RapidAPI-Key"} autoComplete="off" /></Field>
         <Field label="Checks this month" hint="Each look-up or check counts for your plan."><div className="flex h-9 items-center text-lg font-medium tabular-nums">{s.callsThisMonth}</div></Field>
       </FormGrid>
       <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.autoCheck} onCheckedChange={(v) => setF({ ...f, autoCheck: v === true })} />{t("Check flights automatically: daily, every 3 hours in the last 2 days, every 20 minutes from 6 hours before departure until landing")}</label>
-      <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button>
-        {s.keySet && <Button variant="ghost" disabled={busy} onClick={() => void save({ key: null })}>Remove key</Button>}</div>
+      <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button></div>
     </Section>}
+    {isAdmin && <ApiSettings onChange={() => void load()} />}
     <Section title={<><Bell className="size-4" />Notifications</>} contentClassName="flex flex-col gap-4"
       description="Delays, cancellations, gate changes and a reminder the day before, sent with ntfy. Install the ntfy app on your phone and subscribe to the same topic. Anyone who knows the topic on ntfy.sh can read it: use a long random one, or your own ntfy server.">
       <FormGrid className="lg:grid-cols-2">
@@ -110,6 +109,25 @@ function FlightSettings() {
         {s.ntfyTokenSet && <Button variant="ghost" disabled={busy} onClick={() => void save({ ntfyToken: null })}>Remove token</Button>}</div>
     </Section>
   </>;
+}
+
+const CATALOG: ApiDef[] = [
+  { id: "aerodatabox", name: "AeroDataBox (RapidAPI)", group: "Flight data", required: true, placeholder: "X-RapidAPI-Key", link: "https://rapidapi.com/aedbx-aedbx/api/aerodatabox",
+    what: "Looks up flights and checks them for delays, cancellations and gate changes.",
+    how: "Subscribe to AeroDataBox's free Basic plan on rapidapi.com, then copy your X-RapidAPI-Key." },
+];
+
+/** The kit's APIs menu with MyFlights' one API. */
+function ApiSettings({ onChange }: { onChange: () => void }) {
+  const [apis, setApis] = useState<Record<string, { keySet: boolean; keyHint: string }> | null>(null);
+  useEffect(() => { api<{ apis: Record<string, { keySet: boolean; keyHint: string }> }>("GET", "/api/settings/apis").then((r) => setApis(r.apis), () => {}); }, []);
+  if (!apis) return null;
+  const call = async (method: "PUT" | "DELETE", id: string, body?: unknown) => {
+    try { const r = await api<{ apis: typeof apis }>(method, `/api/settings/apis/${encodeURIComponent(id)}`, body); setApis(r.apis); onChange(); notify(t(method === "PUT" ? "Key saved" : "Key removed")); }
+    catch (e) { throw new Error(errorText(e)); }
+  };
+  return <ApiMenu catalog={CATALOG} status={apis} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
+    description="The outside services MyFlights can use. Keys are stored encrypted on your Umbrel and never shown again." />;
 }
 
 function SecuritySettings() {
