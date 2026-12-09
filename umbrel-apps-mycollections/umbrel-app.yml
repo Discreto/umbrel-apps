@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.2.0"
+version: "1.2.1"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Settings → APIs: every outside service with its key in one list, and Add an API to pick from the services the app can use. Web research can now use Real-Time Web Search (RapidAPI), Brave Search or Serper as well as Tavily.
+  A search key added under Settings → APIs turns web research on; a key saved under 1.2.0 is switched on during the update.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
