@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.2.1"
+version: "1.2.2"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  A search key added under Settings → APIs turns web research on; a key saved under 1.2.0 is switched on during the update.
+  Research now verifies facts the AI words differently from its sources. Tags are replaced by a Category field that the AI fills in, and related fields (such as Price and Estimated value) sit together.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
