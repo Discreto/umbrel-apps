@@ -12,6 +12,10 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
 import { cleanReport, describeItem, MAX_AI_PHOTOS, type AiFetch } from "../ai.js";
+import { longFetch } from "../ai/long-fetch.js";
+import { enhancePhoto } from "../photos/enhance.js";
+import type { PageFetch } from "../ai/research/page.js";
+import type { Stage } from "../ai/research/pipeline.js";
 import { newId } from "../security/crypto.js";
 import { badRequest, ctx, HttpError, notFound } from "../security/http.js";
 import { logError, logSecurityEvent } from "../security/log.js";
@@ -42,7 +46,7 @@ const MAX_PHOTO_BYTES = 12 * 1024 * 1024;
 const collectionInput = z.object({ name: plain(80).pipe(z.string().min(1, "Give the collection a name.")), description: plain(500).default("") }).strict();
 const itemInput = z.object({
   name: plain(120).pipe(z.string().min(1, "Give the item a name.")),
-  description: plain(2000).default(""),
+  description: plain(4000).default(""),
   tags: z.array(plain(40).pipe(z.string().min(1))).max(20).default([]),
   acquiredOn: z.string().regex(/^(\d{4}(-\d{2}(-\d{2})?)?)?$/, "Use a year, a month (2025-08) or a date.").default(""),
   how: z.enum(HOW).default(""),
@@ -110,7 +114,7 @@ export function imageType(b: Buffer): "image/jpeg" | "image/png" | "image/webp" 
   return null;
 }
 
-export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
+export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch, pageFetch?: PageFetch): Router {
   const r = Router();
   const photoDir = path.join(dataDir, "photos");
   const photoPath = (name: string) => {
@@ -120,6 +124,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   const removeFiles = (names: string[]) => { for (const n of names) { try { fs.unlinkSync(photoPath(n)); } catch { /* already gone */ } } };
   const photoLimit = rateLimit("photo-upload", 200, 60 * 60_000);
   const aiLimit = rateLimit("ai-describe", 30, 60 * 60_000);
+  const enhanceLimit = rateLimit("photo-enhance", 60, 60 * 60_000);
 
   /** Everyone has their own collections (and so items and photos): every query is scoped to the signed-in person;
    *  someone else's is 404 [A01-2]. */
@@ -328,13 +333,55 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
       rest.forEach((x, n) => db.prepare("UPDATE photos SET position = ? WHERE id = ?").run(n, x.id));
     });
     removeFiles([p.stored_name]);
+    logSecurityEvent(db, "delete", ctx(req, res), { what: "photo", itemId: p.item_id });
     res.json({ ok: true });
   });
+  /**
+   * "Enhance photo": an automatic tidy-up (photos/enhance.ts), saved as a new photo right after the original,
+   * which stays as it was. One at a time (a small CPU); a few seconds, so no background job is needed.
+   */
+  let enhancing = false;
+  r.post("/photos/:id/enhance", enhanceLimit, async (req, res) => {
+    const db = getDb();
+    const p = getPhoto(db, res, idParam(req, "id"));
+    parseBody(z.object({}).strict(), req.body ?? {});
+    if ((db.prepare("SELECT COUNT(*) AS n FROM photos WHERE item_id = ?").get(p.item_id) as { n: number }).n >= MAX_PHOTOS) throw new HttpError(409, "too_many", `An item has at most ${MAX_PHOTOS} photos. Remove one first.`);
+    if (enhancing) throw new HttpError(429, "busy", "Another photo is being enhanced. Try again in a moment.");
+    enhancing = true;
+    let out: Awaited<ReturnType<typeof enhancePhoto>>;
+    try { out = await enhancePhoto(fs.readFileSync(photoPath(p.stored_name))); }
+    catch (e) { logError("photo_enhance_failed", e); throw new HttpError(422, "enhance_failed", "This photo couldn't be enhanced."); }
+    finally { enhancing = false; }
+    if (out.bytes.length > MAX_PHOTO_BYTES) throw new HttpError(413, "too_large", "The enhanced photo would be too large.");
+    fs.mkdirSync(photoDir, { recursive: true, mode: 0o700 });
+    const name = crypto.randomBytes(16).toString("hex") + ".bin";
+    fs.writeFileSync(photoPath(name), out.bytes, { mode: 0o600, flag: "wx" });
+    const id = newId();
+    try {
+      tx(db, () => {
+        const count = (db.prepare("SELECT COUNT(*) AS n FROM photos WHERE item_id = ?").get(p.item_id) as { n: number }).n;
+        if (count >= MAX_PHOTOS) throw new HttpError(409, "too_many", `An item has at most ${MAX_PHOTOS} photos. Remove one first.`);
+        // right after the original: the ones after it move one place on
+        const order = photosOf(db, p.item_id);
+        const at = order.indexOf(p.id) + 1;
+        order.splice(at, 0, id);
+        db.prepare("INSERT INTO photos (id, item_id, stored_name, mime, size, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, p.item_id, name, out.mime, out.bytes.length, at, Date.now());
+        order.forEach((x, n) => db.prepare("UPDATE photos SET position = ? WHERE id = ?").run(n, x));
+        db.prepare("UPDATE items SET updated_at = ? WHERE id = ?").run(Date.now(), p.item_id);
+      });
+    } catch (e) { removeFiles([name]); throw e; }
+    logSecurityEvent(db, "photo_added", ctx(req, res), { itemId: p.item_id, bytes: out.bytes.length, enhanced: true });
+    res.status(201).json({ id, photos: photosOf(db, p.item_id), steps: out.steps });
+  });
+
   /** The first photo is the item's cover. */
   r.put("/items/:id/photos-order", (req, res) => {
     const db = getDb();
     const i = getItem(db, res, idParam(req, "id"));
     const b = parseBody(z.object({ ids: z.array(z.string().max(64)).max(MAX_PHOTOS) }).strict(), req.body);
+    // the new order names each of the item's photos exactly once (no gaps, no duplicates, nobody else's)
+    const have = photosOf(db, i.id);
+    if (b.ids.length !== have.length || new Set(b.ids).size !== b.ids.length || b.ids.some((x) => !have.includes(x))) throw badRequest("The photos changed meanwhile. Reopen the item and try again.");
     tx(db, () => b.ids.forEach((id, n) => db.prepare("UPDATE photos SET position = ? WHERE id = ? AND item_id = ?").run(n, id, i.id)));
     res.json({ photos: photosOf(db, i.id) });
   });
@@ -346,7 +393,8 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
    * POST starts it and answers 202 with a job id; GET /describe-jobs/:id tells how it went. Jobs live in
    * memory for 30 minutes; at most 2 run at once (Raspberry Pi CPU).
    */
-  const jobs = new Map<string, { owner: string; status: "running" | "done" | "failed"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; expected: number | null }>();
+  type Job = { owner: string; status: "running" | "done" | "failed"; stage: Stage; result?: unknown; error?: { status: number; code: string; message: string }; at: number; expected: number | null };
+  const jobs = new Map<string, Job>();
   const sweep = () => { const old = Date.now() - 30 * 60_000; for (const [k, j] of jobs) if (j.at < old) jobs.delete(k); };
   r.post("/photos/:id/describe", aiLimit, (req, res) => {
     const db = getDb();
@@ -360,13 +408,14 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const pics = [p, ...others].map((x) => ({ bytes: fs.readFileSync(photoPath(x.stored_name)), mime: x.mime }));
     const id = newId();
     const timing = describeTiming(db);
-    const job: { owner: string; status: "running" | "done" | "failed"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; expected: number | null } = { owner: me(res), status: "running", at: Date.now(), expected: timing.expected };
+    const job: Job = { owner: me(res), status: "running", stage: "looking", at: Date.now(), expected: timing.expected };
     jobs.set(id, job);
     const where = ctx(req, res);
-    describeItem(db, settingsKey, pics, c.name, b.lang, aiFetch).then((out) => {
+    void b.lang; // the descriptions are always written in European Portuguese and British English
+    describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, onStage: (s) => { job.stage = s; } }).then((out) => {
       recordAiRun(db, timing.key, Date.now() - job.at);
       job.status = "done"; job.result = out; job.at = Date.now();
-      logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length });
+      logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length, sources: out.suggestion.research?.sources ?? 0 });
     }, (e) => {
       job.status = "failed"; job.at = Date.now();
       job.error = e instanceof HttpError ? { status: e.status, code: e.code, message: e.publicMessage } : { status: 500, code: "ai_error", message: "The AI couldn't describe the photo." };
@@ -378,7 +427,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const j = jobs.get(idParam(req, "id"));
     if (!j || j.owner !== me(res)) throw notFound();
     if (j.status === "failed") { res.json({ status: "failed", error: j.error!.message, code: j.error!.code }); return; }
-    res.json(j.status === "done" ? { status: "done", ...(j.result as object) } : { status: "running", seconds: Math.round((Date.now() - j.at) / 1000), expected: j.expected });
+    res.json(j.status === "done" ? { status: "done", ...(j.result as object) } : { status: "running", stage: j.stage, seconds: Math.round((Date.now() - j.at) / 1000), expected: j.expected });
   });
 
   // ---- across collections

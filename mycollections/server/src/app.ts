@@ -7,6 +7,7 @@ import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeader
 import { publicAddressRedirect } from "./security/public-address.js";
 import { collectionsRouter } from "./routes/collections.js";
 import type { AiFetch } from "./ai.js";
+import type { PageFetch } from "./ai/research/page.js";
 import { settingsRouter } from "./routes/settings.js";
 
 export interface AppOptions {
@@ -17,6 +18,8 @@ export interface AppOptions {
   dataDir: string;
   /** AI transport (tests pass a fake). */
   aiFetch?: AiFetch;
+  /** Reading source pages for the research (tests pass a fake). */
+  pageFetch?: PageFetch;
 }
 
 /**
@@ -46,7 +49,7 @@ export function createApp(opts: AppOptions): Express {
   const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts), settingsKey: opts.settingsKey };
   app.use("/api/auth", authRouter(getDb, people));
   app.use("/api/admin", usersRouter(getDb, people));
-  app.use("/api", collectionsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiFetch));
+  app.use("/api", collectionsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiFetch, opts.pageFetch));
   app.use("/api", settingsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiFetch));
   app.use("/api", () => {
     throw notFound();

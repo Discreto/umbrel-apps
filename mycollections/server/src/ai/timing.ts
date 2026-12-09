@@ -36,9 +36,9 @@ export function recordAiRun(db: DB, key: string, ms: number): void {
 export function describeTiming(db: DB): { key: string; expected: number | null } {
   const provider = getSetting(db, "ai_provider")?.value === "anthropic" ? "anthropic" : "ollama";
   const model = provider === "ollama" ? getSetting(db, "ollama_model")?.value ?? "" : getSetting(db, "claude_model")?.value ?? "";
-  // "identify": the full report (owner's prompt of 2 Dec 2026) takes far longer than the old short description
-  const key = timingKey("identify", provider, model);
-  return { key, expected: expectedAiSeconds(db, key, provider === "ollama" ? 480 : 90) };
+  // "research": look at the photos, search the web, read sources, write two descriptions (9 Dec 2026)
+  const key = timingKey("research", provider, model);
+  return { key, expected: expectedAiSeconds(db, key, provider === "ollama" ? 540 : 60) };
 }
 
 /** Seconds it usually takes: the median of the recent runs, or the fallback when there are none yet. */

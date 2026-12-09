@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PUBLIC_API_ROUTES } from "../server/src/security/auth.js";
 import { checkPasswordPolicy } from "../server/src/security/passwords.js";
 import { redact } from "../server/src/security/log.js";
-import { Client, PASSWORD, setUp, startApp, type TestApp } from "./helpers.js";
+import { Client, PASSWORD, setUp, startApp, type TestApp, TAVILY_TEST_KEY } from "./helpers.js";
 
 const ID = "00000000-0000-4000-8000-000000000000";
 
@@ -36,6 +36,9 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["GET", "/api/search?q=x"],
   ["GET", "/api/settings/ai"],
   ["PUT", "/api/settings/ai"],
+  ["GET", "/api/settings/search"],
+  ["PUT", "/api/settings/search"],
+  ["PUT", `/api/items/${ID}/photos-order`],
   ["GET", "/api/settings/public-address"],
   ["PUT", "/api/settings/public-address"],
   ["GET", "/api/security/events"],
@@ -245,6 +248,7 @@ describe("account and sessions", () => {
       ["POST", "/api/data/delete-all", { confirm: "DELETE" }],
       ["POST", "/api/auth/recovery-codes", {}],
       ["PUT", "/api/settings/public-address", { url: "https://x.example.com", redirect: true }],
+      ["PUT", "/api/settings/search", { provider: "tavily", key: TAVILY_TEST_KEY }],
     ] as const) {
       const r = await client.req(m, u, body ? { json: body } : {});
       expect(r.status, u).toBe(401);

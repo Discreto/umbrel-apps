@@ -1,5 +1,5 @@
 /** Add or edit an item: photos (the first is the cover), the details, and "Suggest from the photo" by the AI. */
-import { ImagePlus, Loader2, Sparkles, Star, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ImagePlus, Loader2, Sparkles, Star, Trash2, Wand2, X } from "lucide-react";
 import { AiCountdown } from "@/components/kit/ai-countdown";
 import { useRef, useState } from "react";
 import { ConfirmButton, ErrorText, Field, FormGrid } from "@/components/kit/blocks";
@@ -12,10 +12,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/lib/api";
 import { PhotoViewer } from "@/components/photo-viewer";
 import { Report } from "@/components/report";
-import { CONDITION, HOW, OLD_RARITY, RARITY, centsFrom, centsText, euros, labelOf, photoUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Suggestion } from "@/lib/collections";
+import { Flag } from "@/components/kit/flag";
+import { CONDITION, HOW, OLD_RARITY, RARITY, centsFrom, centsText, labelOf, photoUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
 import { currentLang, t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 
+/** What the research is doing now (research/pipeline.ts on the server). */
+const STAGES: Record<string, string> = { looking: "Looking at the photos…", searching: "Searching the web…", reading: "Reading and checking the sources…", writing: "Writing the descriptions…" };
 const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : t("Something went wrong."));
 
 export function ItemDialog({ item, collectionId, collections, fields, wishlist = false, onClose, onSaved }:
@@ -76,7 +79,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       onSaved();
     } catch (e) { setError(errorText(e)); } finally { setBusy(""); if (file.current) file.current.value = ""; }
   };
-  const [aiWait, setAiWait] = useState<{ elapsed: number; expected: number | null } | null>(null);
+  const [aiWait, setAiWait] = useState<{ elapsed: number; expected: number | null; stage?: string } | null>(null);
   const suggest = async () => {
     if (!photos[0]) return;
     setError(""); setBusy("ai"); setSuggestion(null);
@@ -87,7 +90,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       let drops = 0;
       for (let i = 0; i < 450; i++) {
         await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 4000));
-        let r: { status: string; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null };
+        let r: { status: string; stage?: string; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null };
         // the AI keeps working on the Umbrel when the connection drops for a moment (tunnel, Wi-Fi, a phone
         // locking): keep asking for up to 2 minutes of drops instead of giving up on the first one
         try { r = await api("GET", `/api/describe-jobs/${encodeURIComponent(job)}`); drops = 0; }
@@ -96,7 +99,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           if (passing && ++drops < 30) continue;
           throw e;
         }
-        if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected });
+        if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected, stage: r.stage ?? "" });
         if (r.status === "done" && r.suggestion) { setSuggestion({ s: r.suggestion, model: r.model ?? "", provider: r.provider ?? "" }); return; }
         if (r.status === "failed") throw new Error(r.error || t("The AI couldn't describe the photo."));
       }
@@ -104,11 +107,35 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
     }
     catch (e) { setError(errorText(e)); } finally { setBusy(""); setAiWait(null); }
   };
-  const makeCover = async (pid: string) => {
-    const order = [pid, ...photos.filter((x) => x !== pid)];
-    try { const r = await api<{ photos: string[] }>("PUT", `/api/items/${encodeURIComponent(id)}/photos-order`, { ids: order }); setPhotos(r.photos); onSaved(); } catch (e) { setError(errorText(e)); }
+  /** "Enhance photo": a tidied copy of the cover photo, added right after it (the original stays as it was). */
+  const enhance = async () => {
+    if (!photos[0]) return;
+    setError(""); setBusy("enhance");
+    try {
+      const r = await api<{ id: string; photos: string[] }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/enhance`, {});
+      setPhotos(r.photos); onSaved();
+      notify(t("Enhanced copy added next to the original. Make it the cover with the star if you prefer it."));
+    } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
   };
+  /** A new order for the photos (the first is the cover): shown at once, put back if the server refuses it. */
+  const reorder = async (order: string[]) => {
+    const before = photos;
+    setPhotos(order); setError("");
+    try { const r = await api<{ photos: string[] }>("PUT", `/api/items/${encodeURIComponent(id)}/photos-order`, { ids: order }); setPhotos(r.photos); onSaved(); }
+    catch (e) { setPhotos(before); setError(errorText(e)); }
+  };
+  const moveTo = (pid: string, to: number) => {
+    const rest = photos.filter((x) => x !== pid);
+    const at = Math.max(0, Math.min(rest.length, to));
+    if (photos.indexOf(pid) === at) return;
+    void reorder([...rest.slice(0, at), pid, ...rest.slice(at)]);
+  };
+  const [removing, setRemoving] = useState("");
+  const [dragging, setDragging] = useState("");
   const removePhoto = async (pid: string) => {
+    // a first click asks, the second removes (the photo file is deleted for good)
+    if (removing !== pid) { setRemoving(pid); return; }
+    setRemoving("");
     try { await api("DELETE", `/api/photos/${encodeURIComponent(pid)}`); setPhotos((p) => p.filter((x) => x !== pid)); onSaved(); } catch (e) { setError(errorText(e)); }
   };
 
@@ -119,27 +146,39 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       <div className="grid gap-5 md:grid-cols-[240px_1fr]">
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-3 gap-2">
-            {photos.map((p, n) => <div key={p} className={`group relative overflow-hidden rounded-lg border bg-muted ${n === 0 ? "col-span-3 aspect-square" : "aspect-square"}`}>
+            {photos.map((p, n) => <div key={p} draggable={photos.length > 1} onDragStart={(e) => { setDragging(p); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDragging("")}
+              onDragOver={(e) => { if (dragging && dragging !== p) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (dragging && dragging !== p) moveTo(dragging, n); setDragging(""); }}
+              className={`group relative overflow-hidden rounded-lg border bg-muted ${n === 0 ? "col-span-3 aspect-square" : "aspect-square"} ${dragging === p ? "opacity-40" : ""} ${dragging && dragging !== p ? "ring-2 ring-primary/30" : ""}`}>
               <button type="button" className="size-full cursor-zoom-in" onClick={() => setViewing(n)} title={t("View photo")} aria-label={t("View photo")}>
-                <img src={photoUrl(p)} alt="" className="size-full object-cover" loading="lazy" /></button>
-              <div className="absolute inset-x-1 top-1 flex justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                {n > 0 && <Button size="icon" variant="secondary" className="size-7" title={t("Make it the cover")} aria-label={t("Make it the cover")} onClick={() => void makeCover(p)}><Star /></Button>}
-                <Button size="icon" variant="secondary" className="size-7" title={t("Remove photo")} aria-label={t("Remove photo")} onClick={() => void removePhoto(p)}><X /></Button>
+                <img src={photoUrl(p)} alt="" className="pointer-events-none size-full object-cover" loading="lazy" draggable={false} /></button>
+              <div className="pointer-events-none absolute inset-1 flex flex-col justify-between opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                <div className="flex justify-between gap-1">
+                  <span>{n > 0 && <Button size="icon" variant="secondary" className="pointer-events-auto size-6" title={t("Make it the cover")} aria-label={t("Make it the cover")} onClick={() => moveTo(p, 0)}><Star /></Button>}</span>
+                  <Button size="icon" variant={removing === p ? "destructive" : "secondary"} className="pointer-events-auto size-6" title={removing === p ? t("Click again to remove") : t("Remove photo")} aria-label={removing === p ? t("Click again to remove") : t("Remove photo")}
+                    onClick={() => void removePhoto(p)} onBlur={() => setRemoving((x) => (x === p ? "" : x))}>{removing === p ? <Check /> : <X />}</Button>
+                </div>
+                {photos.length > 1 && <div className="flex justify-between gap-1">
+                  <span>{n > 0 && <Button size="icon" variant="secondary" className="pointer-events-auto size-6" title={t("Move earlier")} aria-label={t("Move earlier")} onClick={() => moveTo(p, n - 1)}><ChevronLeft /></Button>}</span>
+                  <span>{n < photos.length - 1 && <Button size="icon" variant="secondary" className="pointer-events-auto size-6" title={t("Move later")} aria-label={t("Move later")} onClick={() => moveTo(p, n + 1)}><ChevronRight /></Button>}</span>
+                </div>}
               </div>
             </div>)}
             {photos.length < 12 && <button type="button" onClick={() => file.current?.click()} disabled={busy !== ""}
               className={`flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-sm text-muted-foreground hover:bg-accent/50 ${photos.length ? "aspect-square" : "col-span-3 aspect-square"}`}>
               {busy === "photo" ? <Loader2 className="size-5 animate-spin" /> : <ImagePlus className="size-5" />}{photos.length ? t("Add") : t("Add photos")}</button>}
           </div>
+          {photos.length > 1 && <p className="text-xs text-muted-foreground">{t("Drag a photo, or use its arrows, to change the order. The first is the cover.")}</p>}
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => void addPhotos(e.target.files)} />
           <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
-          {busy === "ai" && aiWait && <AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} />}
+          <Button variant="outline" disabled={!photos.length || busy !== "" || photos.length >= 12} onClick={() => void enhance()} title={photos.length >= 12 ? t("An item has at most 12 photos. Remove one first.") : undefined}>
+            {busy === "enhance" ? <Loader2 className="animate-spin" /> : <Wand2 />}{t("Enhance photo")}</Button>
+          {busy === "ai" && aiWait && <>{STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{t(STAGES[aiWait.stage ?? ""]!)}</p>}<AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} /></>}
 
         </div>
         <div className="flex flex-col gap-3">
           <FormGrid className="sm:grid-cols-2 lg:grid-cols-2">
             <Field label={t("Name")} className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name")(e.target.value)} maxLength={120} placeholder={t("e.g. Lisbon 2025")} autoFocus={!item} /></Field>
-            <Field label={t("Description")} className="sm:col-span-2"><Textarea rows={4} value={f.description} onChange={(e) => set("description")(e.target.value)} maxLength={2000} /></Field>
+            <Field label={t("Description")} className="sm:col-span-2"><Textarea rows={4} value={f.description} onChange={(e) => set("description")(e.target.value)} maxLength={4000} /></Field>
             <Field label={t("Tags")} hint={t("Separated by commas")} className="sm:col-span-2"><Input value={f.tags} onChange={(e) => set("tags")(e.target.value)} placeholder={t("e.g. Souvenir, Portugal")} maxLength={900} /></Field>
             <Field label={t("Got it")} hint={t("Year, month (2025-08) or date")}><Input value={f.acquiredOn} onChange={(e) => set("acquiredOn")(e.target.value)} placeholder="2025-08" maxLength={10} /></Field>
             <Field label={t("How")}><NativeSelect value={f.how} onChange={(e) => set("how")(e.target.value)}>{HOW.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
@@ -161,13 +200,14 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           const s = suggestion.s;
           const mid = s.valueLowCents !== null && s.valueHighCents !== null ? Math.round((s.valueLowCents + s.valueHighCents) / 2) : null;
           const tags = [...new Set([...f.tags.split(",").map((x) => x.trim()).filter(Boolean), ...s.tags, s.country].filter(Boolean))].slice(0, 20).join(", ");
-          // both descriptions, English then Portuguese, as the prompt asks
-          const description = [s.descriptionEn, s.descriptionPt].filter(Boolean).join("\n\n").slice(0, 2000);
+          // both descriptions: European Portuguese first, then British English (the owner's catalogue format)
+          const description = [s.descriptionPt && `🇵🇹 ${s.descriptionPt}`, s.descriptionEn && `🇬🇧 ${s.descriptionEn}`].filter(Boolean).join("\n\n").slice(0, 4000);
           // the country into the collection's own "Country" field, if it has one
           const countryField = fields?.find((x) => /^(country|country of origin|pa[ií]s|pa[ií]s de origem)$/i.test(x.name.trim()));
           if (countryField && s.country) setExtra((x) => ({ ...x, [countryField.id]: s.country.slice(0, 200) }));
           setF((x) => ({ ...x, name: s.name && (!x.name.trim() || x.name === t("New item")) ? s.name : x.name, description: description || x.description,
-            rarity: s.rarity || x.rarity, value: mid !== null ? centsText(mid) : x.value, tags }));
+            rarity: s.rarity || x.rarity, value: mid !== null ? centsText(mid) : x.value, tags,
+            condition: x.condition || (CONDITION.some(([v]) => v && v === s.condition) ? s.condition : "") }));
           if (s.report) setAiReport(s.report);
           setSuggestion(null);
           notify(t("Filled in: check the details, then Save."));
@@ -186,25 +226,34 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
   </Dialog>;
 }
 
-/** What the AI found: the key facts, both descriptions and the whole report; "Use it" fills the form (nothing is saved until Save). */
+const LEVELS: Record<string, [string, string]> = {
+  high: ["High", "bg-positive/15 text-positive"], medium: ["Medium", "bg-amber-500/15 text-amber-700 dark:text-amber-400"],
+  low: ["Low", "bg-orange-500/15 text-orange-700 dark:text-orange-400"], unverified: ["Unverified", "bg-muted text-muted-foreground"],
+};
+
+/** What the AI found: the key facts, three confidence ratings, both descriptions and the whole report; "Use it" fills the form (nothing is saved until Save). */
 function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by: string; onUse: () => void; onAgain: () => void; onClose: () => void }) {
-  const value = s.valueLowCents === null ? "" : s.valueLowCents === s.valueHighCents ? euros(s.valueLowCents) : `${euros(s.valueLowCents)} – ${euros(s.valueHighCents)}`;
-  const conf = s.confidence === "high" ? t("High") : s.confidence === "medium" ? t("Medium") : s.confidence === "low" ? t("Low") : "";
-  const rows: [string, string, boolean][] = [[t("Category"), s.category, true], [t("Country of origin"), s.country, true], [t("City / region"), s.region, true],
-    [t("Rarity"), s.rarity ? t(labelOf(RARITY, s.rarity)) : "", false], [t("Estimated value"), value, false], [t("Condition"), s.condition, true], [t("Identification confidence"), conf, false]];
+  const rows: [string, string, boolean][] = [[t("Category"), s.category, true], [t("Condition"), s.condition ? t(labelOf(CONDITION, s.condition) || s.condition) : "", false]];
+  const r = s.research;
+  const ratings: [string, Rating][] = r ? [[t("Visual identification"), r.visual], [t("Historical verification"), r.historical], [t("Object provenance"), r.provenance]] : [];
   return <div className="flex flex-col gap-3 rounded-lg bg-gradient-to-br from-violet-500/10 to-blue-500/10 p-4 text-sm ring-1 ring-violet-500/20">
     <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0"><p className="font-medium" translate="no">{s.name || t("Not identified")}</p><p className="text-xs text-muted-foreground">{by} · {t("An estimate: check before relying on it.")}</p></div>
+      <div className="min-w-0"><p className="font-medium" translate="no">{s.name || t("Not identified")}</p><p className="text-xs text-muted-foreground">{by} · {r?.searched ? t("{n} sources, {m} facts verified", { n: r.sources, m: r.verified }) : t("Not checked on the web")}</p></div>
       <Button size="icon" variant="ghost" className="size-7 shrink-0" onClick={onClose} title={t("Close")} aria-label={t("Close")}><X /></Button>
     </div>
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr_auto_1fr]">
+    {rows.some(([, v]) => v) && <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
       {rows.filter(([, v]) => v).map(([k, v, raw]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd translate={raw ? "no" : undefined}>{v}</dd></div>)}
-    </dl>
+    </dl>}
+    {ratings.length > 0 && <div className="grid gap-2 sm:grid-cols-3">{ratings.map(([label, x]) => { const [word, cls] = LEVELS[x.level] ?? LEVELS.unverified!;
+      return <div key={label} className="flex flex-col gap-1 rounded-md bg-card/60 p-2.5">
+        <span className="text-xs whitespace-nowrap text-muted-foreground">{label}</span>
+        <span className={`self-start rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${cls}`}>{t(word)}</span>
+        <p className="text-xs leading-snug">{x.parts ? x.parts.map((p) => t(p.k, p.v)).join(" ") : x.why}</p></div>; })}</div>}
     {(s.descriptionEn || s.descriptionPt) && <div className="grid gap-3 md:grid-cols-2" translate="no">
-      {s.descriptionEn && <div><p className="mb-1 text-xs text-muted-foreground">English</p><p className="whitespace-pre-wrap">{s.descriptionEn}</p></div>}
-      {s.descriptionPt && <div><p className="mb-1 text-xs text-muted-foreground">Português</p><p className="whitespace-pre-wrap">{s.descriptionPt}</p></div>}
+      {s.descriptionPt && <div><p className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Flag code="PT" name="Portugal" size="sm" />Português</p><p className="whitespace-pre-wrap">{s.descriptionPt}</p></div>}
+      {s.descriptionEn && <div><p className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Flag code="GB" name="United Kingdom" size="sm" />English</p><p className="whitespace-pre-wrap">{s.descriptionEn}</p></div>}
     </div>}
-    {s.report && <details className="rounded-md bg-card/60 p-3"><summary className="cursor-pointer text-xs font-medium select-none">{t("Full report, with value evidence and sources")}</summary>
+    {s.report && <details className="rounded-md bg-card/60 p-3"><summary className="cursor-pointer text-xs font-medium select-none">{t("Full report, with verified facts and sources")}</summary>
       <div className="mt-2 max-h-96 overflow-y-auto pr-1" translate="no"><Report text={s.report} /></div></details>}
     <div className="flex flex-wrap gap-2"><Button size="sm" onClick={onUse}>{t("Use it")}</Button><Button size="sm" variant="outline" onClick={onAgain}>{t("Try again")}</Button></div>
   </div>;

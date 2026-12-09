@@ -1,0 +1,93 @@
+/**
+ * One call to the AI chosen in Settings → AI (Ollama on your network, or Claude with your key), with or
+ * without photos, asking for one JSON object. The answer is untrusted [L-01]: callers read it key by key.
+ * The research steps (research/pipeline.ts) use this; nothing here knows about collectibles.
+ */
+import { checkOllamaUrl, NOT_VISION, readAi, VISION_MODELS, type AiFetch } from "../ai.js";
+import { getSetting, type DB } from "../db.js";
+import { decrypt } from "../security/crypto.js";
+import { HttpError } from "../security/http.js";
+
+const ANTHROPIC = "https://api.anthropic.com";
+
+export interface ChatRequest {
+  prompt: string;
+  /** base64 photos (JPEG/PNG/WebP) */
+  images?: { mime: string; b64: string }[];
+  /** at most this many tokens in the answer */
+  maxTokens: number;
+}
+
+/** Plain-text error from Ollama, without markup or control characters. */
+const tidy = (s: string) => s.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+
+function anthropicKey(db: DB, settingsKey: Buffer): string {
+  const s = getSetting(db, "anthropic_key");
+  if (!s) return "";
+  try { return decrypt(settingsKey, s.value, "setting:anthropic_key"); } catch { return ""; }
+}
+
+/** The model's text answer. Throws a clear HttpError when the AI isn't set up, can't be reached or fails. */
+export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetcher: AiFetch): Promise<{ text: string; model: string; provider: "ollama" | "anthropic" }> {
+  const s = readAi(db, settingsKey);
+  const images = req.images ?? [];
+  if (s.provider === "anthropic") {
+    const key = anthropicKey(db, settingsKey);
+    if (!key) throw new HttpError(409, "ai_not_configured", "Add your Anthropic API key in Settings → AI, or choose Ollama.");
+    let res: Response;
+    try {
+      res = await fetcher(`${ANTHROPIC}/v1/messages`, {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(5 * 60_000),
+        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model: s.claudeModel, max_tokens: req.maxTokens, temperature: 0.2, messages: [{ role: "user", content: [
+          ...images.map((p) => ({ type: "image", source: { type: "base64", media_type: p.mime, data: p.b64 } })),
+          { type: "text", text: req.prompt },
+        ] }] }),
+      });
+    } catch { throw new HttpError(503, "ai_unreachable", "Anthropic could not be reached. Check the network and try again."); }
+    if (res.status === 401 || res.status === 403) throw new HttpError(502, "ai_key_rejected", "Anthropic refused the API key. Check it in Settings → AI.");
+    if (res.status === 429) throw new HttpError(503, "ai_busy", "Anthropic asks to slow down. Try again in a minute.");
+    if (!res.ok) throw new HttpError(502, "ai_error", "Anthropic answered with an error. Try again later.");
+    const j = (await res.json().catch(() => ({}))) as { content?: { type: string; text?: string }[]; stop_reason?: string };
+    if (j.stop_reason === "refusal") throw new HttpError(502, "ai_refused", "Claude declined to describe this photo.");
+    return { text: (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join(""), model: s.claudeModel, provider: "anthropic" };
+  }
+  const base = await checkOllamaUrl(s.ollamaUrl);
+  let res: Response;
+  try {
+    res = await fetcher(`${base}/api/chat`, {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(25 * 60_000),
+      headers: { "content-type": "application/json" },
+      // format json: Ollama keeps the answer to one JSON object (a small model drifts otherwise).
+      // num_gpu 0: keep the whole model on the CPU. Many home servers (Umbrel Home included) have an integrated
+      // GPU that Ollama detects but can't load models on ("error loading model: Unsupported device").
+      body: JSON.stringify({ model: s.ollamaModel, stream: false, format: "json", options: { temperature: 0.2, num_predict: req.maxTokens, num_ctx: 8192, num_gpu: 0 },
+        messages: [{ role: "user", content: req.prompt, ...(images.length ? { images: images.map((p) => p.b64) } : {}) }] }),
+    });
+  } catch (e) {
+    if ((e as Error).name === "TimeoutError") throw new HttpError(504, "ai_timeout", "The local model took too long. Try a smaller vision model in Settings → AI.");
+    throw new HttpError(503, "ai_unreachable", "Ollama isn't answering. Start the Ollama app on your Umbrel, or check the address in Settings → AI.");
+  }
+  const raw = await res.text();
+  if (!res.ok) {
+    let msg = "";
+    try { msg = tidy(String((JSON.parse(raw) as { error?: unknown }).error ?? "")); } catch { /* not JSON */ }
+    if (NOT_VISION.test(msg)) throw new HttpError(409, "ai_not_vision", `${s.ollamaModel} only reads text, not photos. Pick a vision model in Settings → AI, such as ${VISION_MODELS[0].name}.`);
+    if (/not found|pull/i.test(msg)) throw new HttpError(409, "ai_model_missing", `The model ${s.ollamaModel} isn't in Ollama yet. Download it in Settings → AI.`);
+    throw new HttpError(502, "ai_error", msg ? `Ollama: ${msg}` : "Ollama answered with an error.");
+  }
+  let text = "";
+  try { const c = (JSON.parse(raw) as { message?: { content?: unknown } }).message?.content; text = typeof c === "string" ? c : ""; } catch { /* handled by the caller */ }
+  return { text, model: s.ollamaModel, provider: "ollama" };
+}
+
+/** The first JSON object in a model's answer (in a ```json block or bare), or null. */
+export function jsonObject(text: string): Record<string, unknown> | null {
+  const tries = [text, ...[...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)].map((m) => m[1]!)];
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  if (a >= 0 && b > a) tries.push(text.slice(a, b + 1));
+  for (const t of tries) {
+    try { const v = JSON.parse(t.trim()) as unknown; if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>; } catch { /* next */ }
+  }
+  return null;
+}

@@ -11,12 +11,16 @@ export interface Item {
 /** A collection's own field (e.g. "Country"); its values are in Item.extra under its id. */
 export interface FieldDef { id: string; name: string }
 export interface CollectionInfo { id: string; name: string; description: string; fields: FieldDef[]; columns: string[] }
+/** A confidence level and its reason: fixed English texts with values, translated on the page. */
+export interface Rating { level: string; why: string; parts?: { k: string; v?: Record<string, string | number> }[] }
 /** What the AI suggests for an item; nothing is kept until you use it. */
 export interface Suggestion {
   name: string; category: string; country: string; region: string; descriptionEn: string; descriptionPt: string;
   rarity: string; valueLowCents: number | null; valueHighCents: number | null; condition: string; confidence: string; tags: string[];
   /** the whole report (markdown as plain text) */
   report: string;
+  /** the research's three confidence ratings (high, medium, low, unverified) with their reasons */
+  research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number };
 }
 export const HOW = [["", "—"], ["bought", "Bought"], ["gift", "Gift"], ["traded", "Traded"], ["found", "Found"], ["made", "Made"], ["other", "Other"]] as const;
 export const CONDITION = [["", "—"], ["new", "New"], ["mint", "Mint"], ["very good", "Very good"], ["good", "Good"], ["fair", "Fair"], ["poor", "Poor"]] as const;

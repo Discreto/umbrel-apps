@@ -9,6 +9,7 @@ import { pagination, parseBody } from "../validation.js";
 import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 import fs from "node:fs";
 import path from "node:path";
+import { readSearch, saveSearch, SEARCH_PROVIDERS, TAVILY_KEY_RE } from "../ai/research/search.js";
 import { checkOllamaUrl, CLAUDE_MODELS, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, VISION_MODELS, type AiFetch } from "../ai.js";
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
@@ -36,6 +37,21 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     saveAi(db, settingsKey, { ...b, ollamaUrl: url });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model", "claude_model", ...(b.key !== undefined ? ["anthropic_key"] : [])], provider: b.provider });
     res.json(readAi(db, settingsKey));
+  });
+  // ---- web search for the research behind "Suggest from the photo" (the key stays on the server)
+  r.get("/settings/search", (_req, res) => {
+    res.json(readSearch(getDb(), settingsKey));
+  });
+  /** Saving needs an admin and your password again: it decides where search words are sent, and holds a key. */
+  r.put("/settings/search", requireAdmin(getDb), requireRecentAuth, (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({
+      provider: z.enum(SEARCH_PROVIDERS),
+      key: z.string().trim().regex(TAVILY_KEY_RE, "Paste the key exactly as Tavily shows it (it starts with tvly-).").nullable().optional(),
+    }).strict(), req.body);
+    saveSearch(db, settingsKey, b);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["search_provider", ...(b.key !== undefined ? ["tavily_key"] : [])], provider: b.provider });
+    res.json(readSearch(db, settingsKey));
   });
   r.post("/settings/ai/pull", requireAdmin(getDb), rateLimit("ai-pull", 10, 60 * 60_000), async (req, res) => {
     const b = parseBody(z.object({ model: z.string().max(130) }).strict(), req.body);
