@@ -3,6 +3,8 @@ import { Flag } from "@/components/kit/flag";
 import { regionName } from "@/lib/i18n";
 import { Download, KeyRound, LogOut, MonitorSmartphone, Radar, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { ApiMenu, type ApiDef } from "@/components/kit/apis";
+import { t } from "@/lib/i18n";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { SearchSelect } from "@/components/kit/multi-select";
 import { CheckRow, ErrorText, Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
@@ -55,13 +57,15 @@ export default function Settings() {
   const [s, setS] = useState<SettingsData | null>(null);
   const load = async () => { try { setS(await api<SettingsData>("GET", "/api/settings")); } catch (e) { notify(errorText(e), true); } };
   useEffect(() => { void load(); }, []);
+  const [tick, setTick] = useState(0);
   return <>
     <PageHeader title="Settings" />
     <div className="flex flex-col gap-4">
       <PeopleSettings />
       <NotificationSettings description="Hear on your phone when the job feed finds a match for one of your CVs (at or above the match score in the job feed settings). One message per run, best match first." />
       {isAdmin && s && <AiSettings s={s} reload={load} />}
-      {isAdmin && <JobFeedSettings />}
+      {isAdmin && <JobFeedSettings key={tick} />}
+      {isAdmin && s && <ApiSettings s={s} onChange={() => { void load(); setTick((n) => n + 1); }} />}
       <PocketIdSettings />
       {isAdmin && <PublicAddressSettings />}
       <SecuritySettings />
@@ -97,31 +101,22 @@ function AiSettings({ s, reload }: { s: SettingsData; reload: () => Promise<void
 }
 
 function AnthropicSettings({ s, reload }: { s: SettingsData; reload: () => Promise<void> }) {
-  const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState(s.model);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError("");
-    try {
-      if (apiKey) await api("POST", "/api/settings/ai/test", { apiKey, model });
-      await api("PUT", "/api/settings/ai", apiKey ? { apiKey, model } : { model });
-      setApiKey(""); notify(apiKey ? "Key checked and saved; Claude is in use" : "Saved; Claude is in use"); await reload();
-    } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
+    try { await api("PUT", "/api/settings/ai", { model }); notify("Saved; Claude is in use"); await reload(); }
+    catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   };
   return <form className="flex flex-col gap-4" onSubmit={save}>
     <FormGrid>
-      <Field label={s.aiKeySet ? "Replace API key (empty keeps the current one)" : "API key"}>
-        <Input type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} maxLength={300} placeholder="sk-ant-…" /></Field>
-      <Field label="Model"><NativeSelect value={model} onChange={(e) => setModel(e.target.value)}>
+      <Field label="Model" hint={s.aiKeySet ? t("Anthropic key saved ({x}) under APIs.", { x: s.aiKeyHint ?? "" }) : t("Add your Anthropic key under APIs below.")}><NativeSelect value={model} onChange={(e) => setModel(e.target.value)}>
         {s.allowedModels.map((m) => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}</NativeSelect></Field>
     </FormGrid>
     <ErrorText msg={error} />
     <div className="flex flex-wrap gap-2">
-      <Button type="submit" disabled={busy || (!apiKey && !s.aiKeySet)}>{busy ? "Checking…" : s.provider === "anthropic" ? "Save" : "Use Claude"}</Button>
-      {s.aiKeySet && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={async () => {
-        try { await api("DELETE", "/api/settings/ai-key"); notify("Key removed"); await reload(); } catch (err) { setError(errorText(err)); }
-      }}>Remove key</Button>}
+      <Button type="submit" disabled={busy || !s.aiKeySet}>{s.provider === "anthropic" ? "Save" : "Use Claude"}</Button>
     </div>
   </form>;
 }
@@ -217,7 +212,6 @@ const SOURCE_HINT: Record<string, string> = {
 
 function JobFeedSettings() {
   const [s, setS] = useState<JobSettings | null>(null);
-  const [fantasticKey, setFantasticKey] = useState("");
   const [error, setError] = useState("");
   useEffect(() => { api<{ settings: JobSettings }>("GET", "/api/jobfeed").then((r) => setS(r.settings), (e) => setError(errorText(e))); }, []);
   if (!s) return error ? <Section title="Job feed"><ErrorText msg={error} /></Section> : null;
@@ -225,13 +219,9 @@ function JobFeedSettings() {
     e.preventDefault(); setError("");
     try {
       const { fantasticKeySet: _f, ...rest } = s;
-      let r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/settings", rest);
-      if (fantasticKey) r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/keys", { fantasticKey });
-      setS(r.settings); setFantasticKey(""); notify("Job feed settings saved");
+      const r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/settings", rest);
+      setS(r.settings); notify("Job feed settings saved");
     } catch (err) { setError(errorText(err)); }
-  };
-  const removeKey = async () => {
-    try { const r = await api<{ settings: JobSettings }>("PUT", "/api/jobfeed/keys", { fantasticKey: null }); setS(r.settings); notify("Key removed"); } catch (err) { notify(errorText(err), true); }
   };
   return <Section title={<><Radar className="size-4" />Job feed</>} description="Where to look for new jobs for your CVs, and how much AI to spend on scoring them. Searches use your jobs' titles plus the words below.">
     <form className="flex flex-col gap-5" onSubmit={save}>
@@ -241,10 +231,8 @@ function JobFeedSettings() {
             <Checkbox checked={s.sources[k]} onCheckedChange={(v) => setS({ ...s, sources: { ...s.sources, [k]: v === true } })} /></CheckRow>)}</div>
       </div>
       {s.sources.fantastic && <div className="flex flex-col gap-3 rounded-lg border p-3">
-        <div className="text-sm font-medium">fantastic.jobs</div>
+        <div className="text-sm font-medium">fantastic.jobs {!s.fantasticKeySet && <span className="font-normal text-muted-foreground">· {t("add its key under APIs below")}</span>}</div>
         <FormGrid>
-          <Field label={`API key ${s.fantasticKeySet ? "(saved)" : ""}`} hint="From your subscription page on dashboard.fantastic.jobs. Stored encrypted; never shown again.">
-            <Input type="password" value={fantasticKey} onChange={(e) => setFantasticKey(e.target.value)} autoComplete="off" spellCheck={false} placeholder={s.fantasticKeySet ? "Saved. Leave empty to keep it." : "zpka_…"} /></Field>
           <Field label="Most jobs per search" hint="Each job fantastic.jobs returns costs one credit. Later searches only ask for jobs added since the last one.">
             <Input type="number" min={10} max={1000} value={s.fantasticMaxJobs} onChange={(e) => setS({ ...s, fantasticMaxJobs: Number(e.target.value) })} /></Field>
         </FormGrid>
@@ -265,10 +253,32 @@ function JobFeedSettings() {
       <ErrorText msg={error} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit">Save</Button>
-        {s.fantasticKeySet && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void removeKey()}>Remove fantastic.jobs key</Button>}
       </div>
     </form>
   </Section>;
+}
+
+const CATALOG: ApiDef[] = [
+  { id: "anthropic", name: "Anthropic (Claude)", group: "AI", placeholder: "sk-ant-…", link: "https://console.anthropic.com/settings/keys",
+    what: "Claude reads the CVs and the job postings, when you choose Claude under AI provider. Each CV (contact details masked) and the criteria go to Anthropic.",
+    how: "console.anthropic.com → API keys. The key is tried with a tiny request before it is saved." },
+  { id: "fantastic", name: "fantastic.jobs", group: "Job sites", placeholder: "zpka_…", link: "https://dashboard.fantastic.jobs",
+    what: "Jobs from 200,000+ company career pages, updated hourly, for the job feed. Each job returned costs one credit.",
+    how: "From your subscription page on dashboard.fantastic.jobs." },
+];
+
+/** Settings → APIs: the kit's menu with CV Matcher's outside services. Arbeitnow and Remotive need no key. */
+function ApiSettings({ s, onChange }: { s: SettingsData; onChange: () => void }) {
+  const [apis, setApis] = useState<Record<string, { keySet: boolean; keyHint: string }> | null>(null);
+  useEffect(() => { api<{ apis: Record<string, { keySet: boolean; keyHint: string }> }>("GET", "/api/settings/apis").then((r) => setApis(r.apis), () => {}); }, []);
+  if (!apis) return null;
+  const status = Object.fromEntries(Object.entries(apis).map(([id, v]) => [id, { ...v, use: id === "anthropic" && s.provider === "anthropic" ? "In use for assessments." : undefined }]));
+  const call = async (method: "PUT" | "DELETE", id: string, body?: unknown) => {
+    try { const r = await api<{ apis: typeof apis }>(method, `/api/settings/apis/${encodeURIComponent(id)}`, body); setApis(r.apis); onChange(); notify(method === "PUT" ? "Key checked and saved" : "Key removed"); }
+    catch (e) { throw new Error(errorText(e)); }
+  };
+  return <ApiMenu catalog={CATALOG} status={status} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
+    description="The outside services CV Matcher can use. Keys are stored encrypted on your Umbrel and never shown again." />;
 }
 
 function SecuritySettings() {
