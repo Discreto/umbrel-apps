@@ -1,40 +1,49 @@
 /**
  * The web search service that "Suggest from the photo" researches with. A vision model can't browse, so the
- * app searches for it. Chosen in Settings → AI by an admin; the API key is stored encrypted and only ever
+ * app searches for it. Chosen in Settings → Web research by an admin; the key (Settings → APIs, apis.ts) is stored encrypted and only ever
  * used here on the server [L-03, C-05]: it is never sent to the page (only its last four characters).
  *
- * Tavily: https://api.tavily.com/search (1 credit per basic search; the free plan has 1,000 a month). It
- * returns each page's text with the results, so the app doesn't have to fetch and clean every page itself
- * (minutes saved on a CPU-only server). Results are untrusted data [C-06]: text only, length-capped.
+ * Four services, each at its fixed https address (no address from the page or from results) [A01-4]:
+ * - Tavily: https://api.tavily.com/search (free plan: 1,000 searches a month). It returns each page's text with the
+ *   results, so the app doesn't have to fetch and clean every page itself (minutes saved on a CPU-only server).
+ * - Real-Time Web Search on RapidAPI (OpenWeb Ninja): https://real-time-web-search.p.rapidapi.com/search, Google results.
+ * - Brave Search API: https://api.search.brave.com/res/v1/web/search.
+ * - Serper: https://google.serper.dev/search, Google results.
+ * The last three send titles, addresses and snippets only; the research then reads the pages itself (page.ts).
+ * Results are untrusted data [C-06]: text only, length-capped.
  */
-import { deleteSetting, getSetting, setSetting, type DB } from "../../db.js";
-import { decrypt, encrypt } from "../../security/crypto.js";
+import { getSetting, setSetting, type DB } from "../../db.js";
+import { apiKey, saveApiKey, type ApiId } from "../../apis.js";
 import { HttpError } from "../../security/http.js";
 import type { AiFetch } from "../../ai.js";
 
-export const SEARCH_PROVIDERS = ["none", "tavily"] as const;
+export const SEARCH_PROVIDERS = ["none", "tavily", "rapidapi", "brave", "serper"] as const;
 export type SearchProvider = (typeof SEARCH_PROVIDERS)[number];
 export const TAVILY_KEY_RE = /^tvly-[A-Za-z0-9_-]{10,200}$/;
+const NAMES: Record<Exclude<SearchProvider, "none">, string> = { tavily: "Tavily", rapidapi: "RapidAPI (Real-Time Web Search)", brave: "Brave Search", serper: "Serper" };
 const TAVILY = "https://api.tavily.com/search";
+const RAPIDAPI_HOST = "real-time-web-search.p.rapidapi.com";
+const BRAVE = "https://api.search.brave.com/res/v1/web/search";
+const SERPER = "https://google.serper.dev/search";
 
-export interface SearchSettings { provider: SearchProvider; keySet: boolean; keyHint: string }
+/** provider: the chosen service; keySet/keyHint: its key; ready: the services that have a key saved. */
+export interface SearchSettings { provider: SearchProvider; keySet: boolean; keyHint: string; ready: Exclude<SearchProvider, "none">[] }
 export interface SearchResult { url: string; title: string; snippet: string; /** the page's text, when the service sends it */ content: string }
 
-function tavilyKey(db: DB, settingsKey: Buffer): string {
-  const s = getSetting(db, "tavily_key");
-  if (!s) return "";
-  try { return decrypt(settingsKey, s.value, "setting:tavily_key"); } catch { return ""; }
-}
+const providerOf = (v: string | undefined): SearchProvider => ((SEARCH_PROVIDERS as readonly string[]).includes(v ?? "") ? (v as SearchProvider) : "none");
 export function readSearch(db: DB, settingsKey: Buffer): SearchSettings {
-  const key = tavilyKey(db, settingsKey);
-  const p = getSetting(db, "search_provider")?.value;
-  return { provider: p === "tavily" ? "tavily" : "none", keySet: !!key, keyHint: key ? `…${key.slice(-4)}` : "" };
+  const provider = providerOf(getSetting(db, "search_provider")?.value);
+  const ready = (SEARCH_PROVIDERS.filter((p) => p !== "none") as Exclude<SearchProvider, "none">[]).filter((p) => !!apiKey(db, settingsKey, p as ApiId));
+  const key = provider === "none" ? "" : apiKey(db, settingsKey, provider);
+  return { provider, keySet: !!key, keyHint: key ? `…${key.slice(-4)}` : "", ready };
 }
+/** Choose the service (and, for older pages, save or remove its key in the same step). */
 export function saveSearch(db: DB, settingsKey: Buffer, v: { provider: SearchProvider; key?: string | null }) {
-  const willHaveKey = v.key ? true : v.key === null ? false : !!tavilyKey(db, settingsKey);
-  if (v.provider === "tavily" && !willHaveKey) throw new HttpError(400, "bad_request", "Paste your Tavily API key to use Tavily.");
-  if (v.key === null) deleteSetting(db, "tavily_key");
-  else if (v.key) setSetting(db, "tavily_key", encrypt(settingsKey, v.key, "setting:tavily_key"), true);
+  if (v.provider !== "none") {
+    const willHaveKey = v.key ? true : v.key === null ? false : !!apiKey(db, settingsKey, v.provider);
+    if (!willHaveKey) throw new HttpError(400, "bad_request", `Add your ${NAMES[v.provider]} key under Settings → APIs first.`);
+    if (v.key !== undefined) saveApiKey(db, settingsKey, v.provider, v.key);
+  } else if (v.key === null) saveApiKey(db, settingsKey, "tavily", null);
   setSetting(db, "search_provider", v.provider);
 }
 
@@ -50,29 +59,44 @@ const httpUrl = (v: unknown): string => {
 /** One web search: at most `max` results. Throws a clear HttpError when the service refuses or can't be reached. */
 export async function webSearch(db: DB, settingsKey: Buffer, query: string, max: number, fetcher: AiFetch): Promise<SearchResult[]> {
   const s = readSearch(db, settingsKey);
-  if (s.provider !== "tavily") return [];
-  const key = tavilyKey(db, settingsKey);
-  if (!key) throw new HttpError(409, "search_not_configured", "Add your Tavily API key in Settings → Web research.");
+  if (s.provider === "none") return [];
+  const p = s.provider, name = NAMES[p];
+  const key = apiKey(db, settingsKey, p);
+  if (!key) throw new HttpError(409, "search_not_configured", `Add your ${name} key in Settings → APIs.`);
+  const n = Math.min(8, Math.max(1, max)), q = query.slice(0, 380);
+  const call = (): [string, RequestInit] => {
+    const base: RequestInit = { redirect: "error", signal: AbortSignal.timeout(30_000) };
+    if (p === "tavily") return [TAVILY, { ...base, method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({ query: q, search_depth: "basic", max_results: n, include_raw_content: true, include_answer: false, include_images: false }) }];
+    if (p === "rapidapi") return [`https://${RAPIDAPI_HOST}/search?${new URLSearchParams({ q, num: String(n) })}`, { ...base, method: "GET", headers: { "x-rapidapi-key": key, "x-rapidapi-host": RAPIDAPI_HOST, accept: "application/json" } }];
+    if (p === "brave") return [`${BRAVE}?${new URLSearchParams({ q, count: String(n) })}`, { ...base, method: "GET", headers: { "x-subscription-token": key, accept: "application/json" } }];
+    return [SERPER, { ...base, method: "POST", headers: { "content-type": "application/json", "x-api-key": key }, body: JSON.stringify({ q, num: n }) }];
+  };
   let res: Response;
-  try {
-    res = await fetcher(TAVILY, {
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(30_000),
-      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-      body: JSON.stringify({ query: query.slice(0, 380), search_depth: "basic", max_results: Math.min(8, Math.max(1, max)), include_raw_content: true, include_answer: false, include_images: false }),
-    });
-  } catch { throw new HttpError(503, "search_unreachable", "The web search service could not be reached. Check the network and try again."); }
-  if (res.status === 401 || res.status === 403) throw new HttpError(502, "search_key_rejected", "Tavily refused the API key. Check it in Settings → Web research.");
+  try { const [url, init] = call(); res = await fetcher(url, init); }
+  catch { throw new HttpError(503, "search_unreachable", "The web search service could not be reached. Check the network and try again."); }
+  if (res.status === 401 || res.status === 403) throw new HttpError(502, "search_key_rejected", `${name} refused the API key${p === "rapidapi" ? " (or you aren't subscribed to Real-Time Web Search)" : ""}. Check it in Settings → APIs.`);
   if (res.status === 429 || res.status === 432 || res.status === 433) throw new HttpError(503, "search_limit", "The web search service's monthly or per-minute limit is reached. Try again later.");
   if (!res.ok) throw new HttpError(502, "search_error", "The web search service answered with an error. Try again later.");
-  const j = (await res.json().catch(() => ({}))) as { results?: unknown };
-  const list = Array.isArray(j.results) ? j.results : [];
+  const j = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   const out: SearchResult[] = [];
-  for (const r of list.slice(0, max)) {
+  for (const r of resultList(p, j).slice(0, max)) {
     if (!r || typeof r !== "object") continue;
     const o = r as Record<string, unknown>;
-    const url = httpUrl(o.url);
+    const url = httpUrl(p === "serper" ? o.link : o.url);
     if (!url) continue;
-    out.push({ url, title: text(o.title, 200), snippet: text(o.content, 1000), content: text(o.raw_content, 60_000) });
+    const snippet = p === "tavily" ? o.content : p === "brave" ? o.description : o.snippet;
+    out.push({ url, title: text(o.title, 200), snippet: text(snippet, 1000).replace(/<\/?strong>/g, ""), content: p === "tavily" ? text(o.raw_content, 60_000) : "" });
   }
   return out;
+}
+
+/** Where each service puts its results. RapidAPI's has sent them as data[] and as data.organic_results[]. */
+function resultList(p: Exclude<SearchProvider, "none">, j: Record<string, unknown>): unknown[] {
+  const arr = (v: unknown) => (Array.isArray(v) ? v : []);
+  if (p === "tavily") return arr(j.results);
+  if (p === "serper") return arr(j.organic);
+  if (p === "brave") return arr((j.web as Record<string, unknown> | undefined)?.results);
+  const d = j.data;
+  return Array.isArray(d) ? d : arr((d as Record<string, unknown> | undefined)?.organic_results);
 }

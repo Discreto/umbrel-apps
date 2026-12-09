@@ -1,7 +1,8 @@
 /** Settings: where you are and your VPN, your subscriptions, the TMDB key, result options, security
  *  (same layout as MyFinances) and your data. */
-import { ChevronDown, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { ApiMenu, type ApiDef } from "@/components/kit/apis";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { CheckRow, ConfirmButton, ErrorText, Field, FormGrid, PageHeader, Section } from "@/components/kit/blocks";
 import { SearchSelect, type Option } from "@/components/kit/multi-select";
@@ -27,6 +28,7 @@ export default function Settings() {
     <PageHeader title="Settings" description="What you pay for, where the data comes from, and your account." />
     <div className="flex flex-col gap-4">
       <Preferences />
+      <ApiSettings />
       <Recommendations />
       {!TEST_PAGE && <AlertList />}
       {!TEST_PAGE && <NotificationSettings />}
@@ -48,11 +50,6 @@ function Preferences() {
   const [services, setServices] = useState(s.myServices);
   const [hideChannels, setHideChannels] = useState(s.hideChannels);
   const [includeSpecials, setIncludeSpecials] = useState(s.includeSpecials);
-  const [tmdb, setTmdb] = useState("");
-  const [clearTmdb, setClearTmdb] = useState(false);
-  const [omdb, setOmdb] = useState(""), [clearOmdb, setClearOmdb] = useState(false);
-  const [saKey, setSaKey] = useState(""), [clearSa, setClearSa] = useState(false);
-  const [mdb, setMdb] = useState(""), [clearMdb, setClearMdb] = useState(false);
   const [all, setAll] = useState<ProviderInfo[] | null>(null);
   const [showChannels, setShowChannels] = useState(false);
   const [note, setNote] = useState("Loading the service list…");
@@ -74,13 +71,7 @@ function Preferences() {
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setError(""); setBusy(true);
     const payload: Record<string, unknown> = { myServices: services, hideChannels, includeSpecials };
-    if (tmdb.trim()) payload.tmdbKey = tmdb.trim();
-    if (omdb.trim()) payload.omdbKey = omdb.trim();
-    if (saKey.trim()) payload.saKey = saKey.trim();
-    if (mdb.trim()) payload.mdblistKey = mdb.trim();
-    const clear = [clearTmdb && "tmdbKey", clearOmdb && "omdbKey", clearSa && "saKey", clearMdb && "mdblistKey"].filter(Boolean);
-    if (clear.length) payload.clear = clear;
-    try { await save(payload); setTmdb(""); setOmdb(""); setSaKey(""); setMdb(""); setClearTmdb(false); setClearOmdb(false); setClearSa(false); setClearMdb(false); notify("Settings saved"); }
+    try { await save(payload); notify("Settings saved"); }
     catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
 
@@ -96,22 +87,6 @@ function Preferences() {
       <p className="text-xs text-muted-foreground">Where you are and your VPN are set on Home and in Search → Where to watch.</p>
     </Section>
 
-    {!isAdmin ? <Section title={<><KeyRound className="size-4" />Data sources and keys</>}>
-      <p className="text-sm text-muted-foreground">The keys for TMDB, ratings and audio are the same for everyone on this app. An admin looks after them.</p>
-    </Section> :
-    <Section title={<><KeyRound className="size-4" />Data sources and keys</>} description="Where StreamScout gets its data, for everyone on this app. Keys are stored encrypted and never shown again; leave a field empty to keep the saved key.">
-      <div className="flex flex-col divide-y overflow-hidden rounded-lg border">
-      <ApiRow name="TMDB" required saved={s.hasTmdbKey} what="Streaming data per country (powered by JustWatch), posters and cinema releases. Required."
-        how="themoviedb.org → Settings → API: the API Read Access Token or the API key." value={tmdb} onChange={setTmdb} clear={clearTmdb} onClear={setClearTmdb} />
-      <ApiRow name="MDBList" saved={s.hasMdblistKey} what="Best for Rotten Tomatoes: critics and audience scores, plus IMDb, for movies and series."
-        how="Sign in at mdblist.com, then Preferences → API key (free: 1,000 lookups a day)." value={mdb} onChange={setMdb} clear={clearMdb} onClear={setClearMdb} />
-      <ApiRow name="OMDb" saved={s.hasOmdbKey} what="Rotten Tomatoes (mostly movies) and IMDb scores. With MDBList too, MDBList comes first."
-        how="Get a free key at omdbapi.com (1,000 lookups a day)." value={omdb} onChange={setOmdb} clear={clearOmdb} onClear={setClearOmdb} />
-      <ApiRow name="Streaming Availability" saved={s.hasSaKey} what="English audio and subtitles per service and country."
-        how="Your RapidAPI key, subscribed to the Streaming Availability API (free plan, limited calls a day)." value={saKey} onChange={setSaKey} clear={clearSa} onClear={setClearSa} />
-      </div>
-    </Section>}
-
     <Section title="Results" contentClassName="flex flex-col gap-3">
       <CheckRow label="Hide add-on channels (Amazon and Apple TV channels)"><Checkbox checked={hideChannels} onCheckedChange={(c) => setHideChannels(c === true)} /></CheckRow>
       <CheckRow label={'Include "Specials" (season 0)'}><Checkbox checked={includeSpecials} onCheckedChange={(c) => setIncludeSpecials(c === true)} /></CheckRow>
@@ -121,23 +96,33 @@ function Preferences() {
   </form>;
 }
 
-/** One data source: folded to a line with its state; open it to paste or remove the key. */
-function ApiRow({ name, required = false, saved, what, how, value, onChange, clear, onClear }:
-  { name: string; required?: boolean; saved: boolean; what: string; how: string; value: string; onChange: (v: string) => void; clear: boolean; onClear: (v: boolean) => void }) {
-  const [open, setOpen] = useState(!saved && required);
-  return <div className="api-row">
-    <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-accent/40" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? "" : "-rotate-90"}`} />
-      <span className="font-medium">{name}</span>
-      <span className={`ml-auto rounded-full px-2 py-0.5 text-xs font-medium ${saved ? "bg-positive/10 text-positive" : required ? "bg-negative/10 text-negative" : "bg-muted text-muted-foreground"}`}>{saved ? "Key saved" : required ? "Required" : "Not set"}</span>
-    </button>
-    {open && <div className="flex flex-col gap-3 px-4 pt-1 pb-4 pl-11">
-      <p className="text-sm text-muted-foreground">{what}</p>
-      <Field label={`${name} key`} hint={how} className="max-w-xl">
-        <Input type="password" autoComplete="off" spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} placeholder={saved ? "Saved. Leave empty to keep it." : required ? "Required" : "Not set"} /></Field>
-      {saved && <CheckRow label={`Remove the saved ${name} key`}><Checkbox checked={clear} onCheckedChange={(c) => onClear(c === true)} /></CheckRow>}
-    </div>}
-  </div>;
+/** The data sources (the kit's APIs menu): TMDB is required, the others add ratings and audio. One key each, for
+ *  everyone on this app; only admins see the key fields. Keys are stored encrypted and never shown again. */
+const API_FIELD: Record<string, "tmdbKey" | "mdblistKey" | "omdbKey" | "saKey"> = { tmdb: "tmdbKey", mdblist: "mdblistKey", omdb: "omdbKey", rapidapi: "saKey" };
+const CATALOG: ApiDef[] = [
+  { id: "tmdb", name: "TMDB", group: "Streaming data", required: true, link: "https://www.themoviedb.org/settings/api",
+    what: "Streaming data per country (powered by JustWatch), posters and cinema releases. Required.",
+    how: "themoviedb.org → Settings → API: the API Read Access Token or the API key." },
+  { id: "mdblist", name: "MDBList", group: "Ratings", link: "https://mdblist.com/preferences/",
+    what: "Best for Rotten Tomatoes: critics and audience scores, plus IMDb, for movies and series.",
+    how: "Sign in at mdblist.com, then Preferences → API key (free: 1,000 lookups a day)." },
+  { id: "omdb", name: "OMDb", group: "Ratings", link: "https://www.omdbapi.com/apikey.aspx",
+    what: "Rotten Tomatoes (mostly movies) and IMDb scores. With MDBList too, MDBList comes first.",
+    how: "Get a free key at omdbapi.com (1,000 lookups a day)." },
+  { id: "rapidapi", name: "Streaming Availability (RapidAPI)", group: "Audio and subtitles", link: "https://rapidapi.com/movie-of-the-night-movie-of-the-night-default/api/streaming-availability",
+    what: "English audio and subtitles per service and country.",
+    how: "Your RapidAPI key, subscribed to the Streaming Availability API (free plan, limited calls a day)." },
+];
+
+function ApiSettings() {
+  const { settings: s, save } = useData();
+  const { isAdmin } = useAuth();
+  const status = { tmdb: { keySet: s.hasTmdbKey }, mdblist: { keySet: s.hasMdblistKey }, omdb: { keySet: s.hasOmdbKey }, rapidapi: { keySet: s.hasSaKey } };
+  const change = async (patch: Record<string, unknown>, done: string) => { await save(patch); notify(done); };
+  return <ApiMenu catalog={CATALOG} status={status} canEdit={isAdmin}
+    readOnlyText="The keys for TMDB, ratings and audio are the same for everyone on this app. An admin looks after them."
+    description="Where StreamScout gets its data, for everyone on this app. Keys are stored encrypted and never shown again."
+    onSave={(id, key) => change({ [API_FIELD[id]!]: key }, "Key saved")} onRemove={(id) => change({ clear: [API_FIELD[id]] }, "Key removed")} />;
 }
 
 interface Feedback { type: "tv" | "movie"; id: string; kind: "watched" | "dislike" | "like"; name: string; ts: number }

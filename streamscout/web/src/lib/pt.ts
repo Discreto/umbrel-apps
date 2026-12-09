@@ -332,4 +332,9 @@ export const PT: Record<string, string> = {
   "Series-wide services": "Serviços da série inteira",
   "Where to watch shows services TMDB lists for the whole series.": "Onde ver mostra os serviços que o TMDB indica para a série inteira.",
   "Where to watch now also lists services that TMDB records for a whole series rather than per season (like RTP Play in Portugal), for every season that has aired. Before, such a series showed on Home but not under Where to watch.": "Onde ver mostra agora também os serviços que o TMDB regista para a série inteira e não por temporada (como a RTP Play em Portugal), em todas as temporadas já estreadas. Antes, essas séries apareciam no Início mas não em Onde ver.",
+  "Streaming data": "Dados de streaming",
+  "Ratings": "Classificações",
+  "Audio and subtitles": "Áudio e legendas",
+  "Key removed": "Chave removida",
+  "Where StreamScout gets its data, for everyone on this app. Keys are stored encrypted and never shown again.": "De onde o StreamScout obtém os dados, para todos nesta app. As chaves são guardadas encriptadas e nunca voltam a ser mostradas.",
 };

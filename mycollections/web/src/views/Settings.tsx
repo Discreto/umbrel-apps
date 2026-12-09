@@ -13,6 +13,7 @@ import { notify } from "@/lib/toast";
 import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PocketIdSettings } from "@/components/sso";
+import { ApiSettings, SEARCH_NAME, useApis, type ApiState, type SearchProvider } from "@/components/apis";
 
 interface SessionRow { current: boolean; createdAt: number; lastSeenAt: number; ip: string; userAgent: string }
 interface EventRow { ts: number; event: string; ip: string; requestId: string }
@@ -45,8 +46,7 @@ export default function Settings() {
     <PageHeader title="Settings" />
     <div className="flex flex-col gap-4">
       <PeopleSettings />
-      {isAdmin && <AiSettings />}
-      {isAdmin && <WebSearchSettings />}
+      {isAdmin && <AdminAiSettings />}
       <PocketIdSettings />
       {isAdmin && <PublicAddressSettings />}
       <SecuritySettings />
@@ -55,11 +55,26 @@ export default function Settings() {
   </>;
 }
 
+/** AI descriptions, Web research and APIs share the keys' state, so a key added under APIs shows up at once. */
+function AdminAiSettings() {
+  const { apis, setApis, reload } = useApis();
+  const [use, setUse] = useState<{ ai: string; search: string }>({ ai: "", search: "" });
+  const [tick, setTick] = useState(0);
+  const uses: Record<string, string> = {};
+  if (use.ai === "anthropic") uses.anthropic = "In use for AI descriptions.";
+  if (use.search && use.search !== "none") uses[use.search] = "In use for web research.";
+  return <>
+    <AiSettings apis={apis} onProvider={(ai) => setUse((u) => ({ ...u, ai }))} />
+    <WebSearchSettings apis={apis} tick={tick} onProvider={(search) => setUse((u) => ({ ...u, search }))} />
+    <ApiSettings apis={apis} setApis={setApis} uses={uses} onChange={() => { void reload(); setTick((n) => n + 1); }} />
+  </>;
+}
+
 interface Ai { provider: "ollama" | "anthropic"; ollamaUrl: string; ollamaModel: string; claudeModel: string; keySet: boolean; keyHint: string;
   visionModels: { name: string; size: string; note: string }[]; claudeModels: string[]; pulls: { model: string; status: string; percent: number | null; error: string }[] }
 
 /** Who writes the suggested descriptions: Ollama on this Umbrel (private) or Claude (the photo goes to Anthropic). */
-function AiSettings() {
+function AiSettings({ apis, onProvider }: { apis: ApiState | null; onProvider: (p: string) => void }) {
   const [ai, setAi] = useState<Ai | null>(null);
   const [f, setF] = useState({ provider: "ollama", ollamaUrl: "", ollamaModel: "", claudeModel: "", key: "" });
   const [have, setHave] = useState<string[] | null>(null), [haveErr, setHaveErr] = useState("");
@@ -67,16 +82,16 @@ function AiSettings() {
   const [busy, setBusy] = useState(false);
   const load = async () => {
     const a = await api<Ai>("GET", "/api/settings/ai");
-    setAi(a); setF((x) => (x.ollamaUrl ? x : { provider: a.provider, ollamaUrl: a.ollamaUrl, ollamaModel: a.ollamaModel, claudeModel: a.claudeModel, key: "" }));
+    setAi(a); onProvider(a.provider); setF((x) => (x.ollamaUrl ? x : { provider: a.provider, ollamaUrl: a.ollamaUrl, ollamaModel: a.ollamaModel, claudeModel: a.claudeModel, key: "" }));
     return a;
   };
   const check = () => api<{ models: string[]; vision?: Record<string, boolean | null> }>("GET", "/api/settings/ai/models").then((r) => { setHave(r.models); setVision(r.vision ?? {}); setHaveErr(""); }, (e) => { setHave(null); setHaveErr(errorText(e)); });
   useEffect(() => { void load().then((a) => { if (a.provider === "ollama") void check(); }); }, []);
   useEffect(() => { if (!ai?.pulls.some((p) => !p.error && p.status !== "success")) return; const h = setInterval(() => { void load(); void check(); }, 3000); return () => clearInterval(h); }, [ai?.pulls]);
   if (!ai) return null;
-  const save = async (extra: { key?: string | null } = {}) => {
+  const save = async () => {
     setBusy(true);
-    try { await api("PUT", "/api/settings/ai", { provider: f.provider, ollamaUrl: f.ollamaUrl, ollamaModel: f.ollamaModel, claudeModel: f.claudeModel, ...(f.key.trim() ? { key: f.key.trim() } : {}), ...extra }); setF({ ...f, key: "" }); await load(); notify("Saved"); if (f.provider === "ollama") void check(); }
+    try { await api("PUT", "/api/settings/ai", { provider: f.provider, ollamaUrl: f.ollamaUrl, ollamaModel: f.ollamaModel, claudeModel: f.claudeModel }); await load(); notify("Saved"); if (f.provider === "ollama") void check(); }
     catch (e) { notify(errorText(e), true); } finally { setBusy(false); }
   };
   const pull = async (model: string) => { try { await api("POST", "/api/settings/ai/pull", { model }); notify("Downloading the model into Ollama"); await load(); } catch (e) { notify(errorText(e), true); } };
@@ -114,39 +129,33 @@ function AiSettings() {
       })}</div>
       {pulling?.error && <p className="text-sm text-destructive">{pulling.error}</p>}
     </> : <FormGrid className="lg:grid-cols-2">
-      <Field label="Model"><select className="h-9 rounded-md border bg-transparent px-3 text-sm" value={f.claudeModel} onChange={(e) => setF({ ...f, claudeModel: e.target.value })}>{ai.claudeModels.map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>
-      <Field label={ai.keySet ? `Anthropic API key (saved ${ai.keyHint})` : "Anthropic API key"} hint="From console.anthropic.com. Stored encrypted; never shown again.">
-        <Input type="password" value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} placeholder={ai.keySet ? "Leave empty to keep it" : "sk-ant-…"} autoComplete="off" /></Field>
+      <Field label="Model" hint={apis?.anthropic?.keySet ? `Anthropic key saved (${apis.anthropic.keyHint}) under APIs.` : "Add your Anthropic key under APIs below."}>
+        <select className="h-9 rounded-md border bg-transparent px-3 text-sm" value={f.claudeModel} onChange={(e) => setF({ ...f, claudeModel: e.target.value })}>{ai.claudeModels.map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>
     </FormGrid>}
-    <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button>
-      {f.provider === "anthropic" && ai.keySet && <Button variant="ghost" disabled={busy} onClick={() => void save({ key: null })}>Remove key</Button>}</div>
+    <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button></div>
   </Section>;
 }
 
-/** The web search the research behind "Suggest from the photo" uses. The key is kept on the Umbrel, encrypted. */
-function WebSearchSettings() {
-  const [s, setS] = useState<{ provider: "none" | "tavily"; keySet: boolean; keyHint: string } | null>(null);
-  const [provider, setProvider] = useState<"none" | "tavily">("none"), [key, setKey] = useState(""), [busy, setBusy] = useState(false);
-  const load = () => api<{ provider: "none" | "tavily"; keySet: boolean; keyHint: string }>("GET", "/api/settings/search").then((r) => { setS(r); setProvider(r.provider); });
-  useEffect(() => { void load().catch(() => {}); }, []);
+/** Which web search the research behind "Suggest from the photo" uses: one of the search APIs with a key saved. */
+function WebSearchSettings({ apis, tick, onProvider }: { apis: ApiState | null; tick: number; onProvider: (p: string) => void }) {
+  const [s, setS] = useState<{ provider: SearchProvider; ready: Exclude<SearchProvider, "none">[] } | null>(null);
+  const [provider, setProvider] = useState<SearchProvider>("none"), [busy, setBusy] = useState(false);
+  const load = () => api<{ provider: SearchProvider; ready: Exclude<SearchProvider, "none">[] }>("GET", "/api/settings/search").then((r) => { setS(r); setProvider(r.provider); onProvider(r.provider); });
+  useEffect(() => { void load().catch(() => {}); }, [tick, apis]);
   if (!s) return null;
-  const save = async (extra: { key?: string | null; provider?: "none" | "tavily" } = {}) => {
+  const save = async () => {
     setBusy(true);
-    try { await api("PUT", "/api/settings/search", { provider, ...(key.trim() ? { key: key.trim() } : {}), ...extra }); setKey(""); await load(); notify("Saved"); }
+    try { await api("PUT", "/api/settings/search", { provider }); await load(); notify("Saved"); }
     catch (e) { notify(errorText(e), true); } finally { setBusy(false); }
   };
+  const choices = [...new Set([...s.ready, ...(s.provider !== "none" ? [s.provider] : [])])] as Exclude<SearchProvider, "none">[];
   return <Section title={<><Globe className="size-4" />Web research</>} contentClassName="flex flex-col gap-4"
-    description="“Suggest from the photo” searches the web to check what the item represents, and lists its sources. The search words (never the photos) go to Tavily.">
-    <div className="segmented self-start" role="group" aria-label="Web search">
+    description="“Suggest from the photo” searches the web to check what the item represents, and lists its sources. Only the search words (never the photos) go to the search service.">
+    {choices.length ? <div className="segmented self-start" role="group" aria-label="Web search">
       <button type="button" aria-pressed={provider === "none"} onClick={() => setProvider("none")}>Off</button>
-      <button type="button" aria-pressed={provider === "tavily"} onClick={() => setProvider("tavily")}>Tavily</button>
-    </div>
-    {provider === "tavily" && <FormGrid className="lg:grid-cols-2">
-      <Field label={s.keySet ? `Tavily API key (saved ${s.keyHint})` : "Tavily API key"} hint="Free at tavily.com: 1,000 searches a month, up to 3 per suggestion. Stored encrypted; never shown again.">
-        <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={s.keySet ? "Leave empty to keep it" : "tvly-…"} autoComplete="off" spellCheck={false} /></Field>
-    </FormGrid>}
-    <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button>
-      {s.keySet && <Button variant="ghost" disabled={busy} onClick={() => void save({ key: null, provider: "none" })}>Remove key</Button>}</div>
+      {choices.map((p) => <button key={p} type="button" aria-pressed={provider === p} onClick={() => setProvider(p)} translate="no">{SEARCH_NAME[p]}</button>)}
+    </div> : <p className="text-sm text-muted-foreground">Add a web search API under APIs below (Tavily, RapidAPI, Brave Search or Serper), then choose it here.</p>}
+    {choices.length > 0 && <div className="flex flex-wrap gap-2"><Button disabled={busy || provider === s.provider} onClick={() => void save()}>Save</Button></div>}
   </Section>;
 }
 

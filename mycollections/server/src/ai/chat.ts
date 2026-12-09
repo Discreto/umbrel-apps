@@ -4,8 +4,8 @@
  * The research steps (research/pipeline.ts) use this; nothing here knows about collectibles.
  */
 import { checkOllamaUrl, NOT_VISION, readAi, VISION_MODELS, type AiFetch } from "../ai.js";
-import { getSetting, type DB } from "../db.js";
-import { decrypt } from "../security/crypto.js";
+import type { DB } from "../db.js";
+import { apiKey } from "../apis.js";
 import { HttpError } from "../security/http.js";
 
 const ANTHROPIC = "https://api.anthropic.com";
@@ -21,11 +21,7 @@ export interface ChatRequest {
 /** Plain-text error from Ollama, without markup or control characters. */
 const tidy = (s: string) => s.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
 
-function anthropicKey(db: DB, settingsKey: Buffer): string {
-  const s = getSetting(db, "anthropic_key");
-  if (!s) return "";
-  try { return decrypt(settingsKey, s.value, "setting:anthropic_key"); } catch { return ""; }
-}
+const anthropicKey = (db: DB, settingsKey: Buffer) => apiKey(db, settingsKey, "anthropic");
 
 /** The model's text answer. Throws a clear HttpError when the AI isn't set up, can't be reached or fails. */
 export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetcher: AiFetch): Promise<{ text: string; model: string; provider: "ollama" | "anthropic" }> {
@@ -33,7 +29,7 @@ export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetche
   const images = req.images ?? [];
   if (s.provider === "anthropic") {
     const key = anthropicKey(db, settingsKey);
-    if (!key) throw new HttpError(409, "ai_not_configured", "Add your Anthropic API key in Settings → AI, or choose Ollama.");
+    if (!key) throw new HttpError(409, "ai_not_configured", "Add your Anthropic API key in Settings → APIs, or choose Ollama in Settings → AI.");
     let res: Response;
     try {
       res = await fetcher(`${ANTHROPIC}/v1/messages`, {
@@ -45,7 +41,7 @@ export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetche
         ] }] }),
       });
     } catch { throw new HttpError(503, "ai_unreachable", "Anthropic could not be reached. Check the network and try again."); }
-    if (res.status === 401 || res.status === 403) throw new HttpError(502, "ai_key_rejected", "Anthropic refused the API key. Check it in Settings → AI.");
+    if (res.status === 401 || res.status === 403) throw new HttpError(502, "ai_key_rejected", "Anthropic refused the API key. Check it in Settings → APIs.");
     if (res.status === 429) throw new HttpError(503, "ai_busy", "Anthropic asks to slow down. Try again in a minute.");
     if (!res.ok) throw new HttpError(502, "ai_error", "Anthropic answered with an error. Try again later.");
     const j = (await res.json().catch(() => ({}))) as { content?: { type: string; text?: string }[]; stop_reason?: string };

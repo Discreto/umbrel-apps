@@ -147,7 +147,7 @@ describe("collections, items and photos", () => {
     expect((await client.put("/api/settings/search", { provider: "bing", key: TAVILY_TEST_KEY })).status).toBe(400);
     const saved = await client.put("/api/settings/search", { provider: "tavily", key: TAVILY_TEST_KEY });
     expect(saved.status).toBe(200);
-    expect(saved.data).toEqual({ provider: "tavily", keySet: true, keyHint: "…tttt" });
+    expect(saved.data).toMatchObject({ provider: "tavily", keySet: true, keyHint: "…tttt", ready: ["tavily"] });
     expect(JSON.stringify((await client.get("/api/settings/search")).data)).not.toContain("t".repeat(24));
     expect((app.db.prepare("SELECT value, encrypted FROM settings WHERE key = 'tavily_key'").get() as { value: string; encrypted: number })).toMatchObject({ encrypted: 1 });
     expect((app.db.prepare("SELECT value FROM settings WHERE key = 'tavily_key'").get() as { value: string }).value).not.toContain("t".repeat(24));
@@ -237,7 +237,7 @@ describe("collections, items and photos", () => {
     app.db.prepare("INSERT OR REPLACE INTO settings (key, value, encrypted) VALUES ('tavily_key', ?, 1)").run(encrypt(app.settingsKey, "tvly-" + "w".repeat(20), "setting:tavily_key"));
     const bad = await describeNow(client, ph);
     expect(bad.data.status).toBe("done");
-    expect(bad.data.suggestion.research.historical.why).toBe("Not checked: Tavily refused the API key. Check it in Settings → Web research.");
+    expect(bad.data.suggestion.research.historical.why).toBe("Not checked: Tavily refused the API key. Check it in Settings → APIs.");
     expect(JSON.stringify(bad.data)).not.toContain("w".repeat(20));
   });
 

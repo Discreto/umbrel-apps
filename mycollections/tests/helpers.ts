@@ -26,6 +26,8 @@ export const aiCalls: { url: string; body: unknown; headers?: Record<string, str
 export const pageCalls: string[] = [];
 /** A made-up Tavily key, built at run time and low in entropy so secret scanners don't take it for a real one. */
 export const TAVILY_TEST_KEY = "tvly-" + "t".repeat(24);
+/** Made-up keys for the other search services, built the same way. */
+export const RAPIDAPI_TEST_KEY = "r".repeat(50), BRAVE_TEST_KEY = "b".repeat(31), SERPER_TEST_KEY = "s".repeat(40);
 const OBSERVATION = { category: "lanyard", name: "Rio 2016 <b>lanyard</b>", summary: "A teal fabric lanyard with gold wave patterns and a metal clip.\u0007",
   text: [{ text: "RIO 2016", clear: true }, { text: "OLYMPI", clear: false }], logos: ["Rio 2016"], colours: ["teal", "gold"], materials: ["fabric", "metal"],
   features: ["gold wave pattern", "metal lobster clip"], subjects: [{ name: "Rio 2016 Olympic Games", type: "event", basis: "observed" }, { name: "International Olympic Committee", type: "organisation", basis: "interpreted" }],
@@ -69,6 +71,21 @@ export const fakeAi: typeof fetch = async (input, init) => {
   if (url === "https://api.tavily.com/search") {
     if ((init?.headers as Record<string, string>).authorization !== `Bearer ${TAVILY_TEST_KEY}`) return new Response("{}", { status: 401 });
     return new Response(JSON.stringify({ results: SEARCH_RESULTS }), { status: 200 });
+  }
+  // the other search services, each in its own shape (titles, addresses and snippets; no page text)
+  const plain = SEARCH_RESULTS.map((r) => ({ title: r.title, url: r.url, snippet: r.content }));
+  if (url.startsWith("https://real-time-web-search.p.rapidapi.com/search?")) {
+    const h = init?.headers as Record<string, string>;
+    if (h["x-rapidapi-key"] !== RAPIDAPI_TEST_KEY || h["x-rapidapi-host"] !== "real-time-web-search.p.rapidapi.com") return new Response("{}", { status: 403 });
+    return new Response(JSON.stringify({ status: "OK", data: { organic_results: plain } }), { status: 200 });
+  }
+  if (url.startsWith("https://api.search.brave.com/res/v1/web/search?")) {
+    if ((init?.headers as Record<string, string>)["x-subscription-token"] !== BRAVE_TEST_KEY) return new Response("{}", { status: 401 });
+    return new Response(JSON.stringify({ web: { results: plain.map((r) => ({ title: r.title, url: r.url, description: `<strong>${r.snippet}</strong>` })) } }), { status: 200 });
+  }
+  if (url === "https://google.serper.dev/search") {
+    if ((init?.headers as Record<string, string>)["x-api-key"] !== SERPER_TEST_KEY) return new Response("{}", { status: 403 });
+    return new Response(JSON.stringify({ organic: plain.map((r) => ({ title: r.title, link: r.url, snippet: r.snippet })) }), { status: 200 });
   }
   if (url.endsWith("/api/tags")) return new Response(JSON.stringify({ models: [{ name: "qwen2.5vl:3b" }, { name: "mistral:7b" }, { name: "old:1b" }] }), { status: 200 });
   if (url.endsWith("/api/show")) {
