@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { tx, type DB } from "../db.js";
+import { getSetting, setSetting, tx, type DB } from "../db.js";
 import { ctx, HttpError } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
@@ -15,6 +15,16 @@ import { checkOllamaUrl, CLAUDE_MODELS, OLLAMA_MODEL_RE, ollamaModels, pullModel
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
   const r = Router();
+  // 1.2.1, once: a search key saved under APIs in 1.2.0 didn't choose that service, so research stayed off. Choose
+  // the first search API with a key when none is chosen (idempotent, restart-safe: a flag marks it done) [U-11].
+  {
+    const db = getDb();
+    if (!getSetting(db, "search_auto_v1")) {
+      const s = readSearch(db, settingsKey);
+      if (s.provider === "none" && s.ready.length) saveSearch(db, settingsKey, { provider: s.ready[0]! });
+      setSetting(db, "search_auto_v1", "1");
+    }
+  }
 
   // ---- AI: who writes the suggested descriptions
   r.get("/settings/ai", (_req, res) => {
@@ -73,12 +83,19 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const db = getDb(), id = apiId(req.params.id);
     const b = parseBody(z.object({ key: z.string().trim().max(400).refine((k) => keyFits(id, k), API_KEYS[id].shape) }).strict(), req.body);
     saveApiKey(db, settingsKey, id, b.key);
-    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting], api: id });
+    // the first web search API added is the one research uses: adding a key is the clear sign it's wanted
+    const search = readSearch(db, settingsKey);
+    const chose = id !== "anthropic" && (search.provider === "none" || !search.keySet);
+    if (chose) saveSearch(db, settingsKey, { provider: id });
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting, ...(chose ? ["search_provider"] : [])], api: id });
     res.json({ apis: readApis(db, settingsKey) });
   });
   r.delete("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, (req, res) => {
     const db = getDb(), id = apiId(req.params.id);
     saveApiKey(db, settingsKey, id, null);
+    // removing the key research uses: switch to another search API with a key, or off
+    const search = readSearch(db, settingsKey);
+    if (search.provider === id) saveSearch(db, settingsKey, { provider: search.ready[0] ?? "none" });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting], api: id, removed: true });
     res.json({ apis: readApis(db, settingsKey) });
   });

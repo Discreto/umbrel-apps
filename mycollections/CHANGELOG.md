@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 (2026-12-09)
+
+- The first web search API you add is used for research straight away; before, it also had to be chosen under Web research, so a Tavily key added under APIs could leave research off.
+
 ## 1.2.0 (2026-12-09)
 
 - Settings → APIs: every outside service MyCollections uses, with its key, in one list. Add an API picks from the services the app can use.

@@ -7,12 +7,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.2.0", date: "2026-12-09", title: "APIs, and more web searches",
+    version: "1.2.1", date: "2026-12-09", title: "APIs, and more web searches",
     summary: "All your keys under Settings → APIs, and more search services for research.",
     items: [
       "Settings → APIs: every outside service MyCollections uses, with its key, in one list. Add an API picks from the services the app can use.",
       "Web research can now use Real-Time Web Search on RapidAPI, Brave Search or Serper as well as Tavily. Add one under APIs, then choose it under Web research.",
       "The Anthropic key for Claude moved from AI descriptions to APIs. Keys you saved before keep working.",
+      "The first web search API you add is used for research straight away; before, it also had to be chosen under Web research.",
     ],
   },
   {
