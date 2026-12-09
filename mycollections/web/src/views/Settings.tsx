@@ -1,5 +1,5 @@
 /** Settings: the AI that writes descriptions, public address, security (same layout as MyFinances) and your data. */
-import { Download, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { Download, Globe, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
@@ -46,6 +46,7 @@ export default function Settings() {
     <div className="flex flex-col gap-4">
       <PeopleSettings />
       {isAdmin && <AiSettings />}
+      {isAdmin && <WebSearchSettings />}
       <PocketIdSettings />
       {isAdmin && <PublicAddressSettings />}
       <SecuritySettings />
@@ -119,6 +120,33 @@ function AiSettings() {
     </FormGrid>}
     <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button>
       {f.provider === "anthropic" && ai.keySet && <Button variant="ghost" disabled={busy} onClick={() => void save({ key: null })}>Remove key</Button>}</div>
+  </Section>;
+}
+
+/** The web search the research behind "Suggest from the photo" uses. The key is kept on the Umbrel, encrypted. */
+function WebSearchSettings() {
+  const [s, setS] = useState<{ provider: "none" | "tavily"; keySet: boolean; keyHint: string } | null>(null);
+  const [provider, setProvider] = useState<"none" | "tavily">("none"), [key, setKey] = useState(""), [busy, setBusy] = useState(false);
+  const load = () => api<{ provider: "none" | "tavily"; keySet: boolean; keyHint: string }>("GET", "/api/settings/search").then((r) => { setS(r); setProvider(r.provider); });
+  useEffect(() => { void load().catch(() => {}); }, []);
+  if (!s) return null;
+  const save = async (extra: { key?: string | null; provider?: "none" | "tavily" } = {}) => {
+    setBusy(true);
+    try { await api("PUT", "/api/settings/search", { provider, ...(key.trim() ? { key: key.trim() } : {}), ...extra }); setKey(""); await load(); notify("Saved"); }
+    catch (e) { notify(errorText(e), true); } finally { setBusy(false); }
+  };
+  return <Section title={<><Globe className="size-4" />Web research</>} contentClassName="flex flex-col gap-4"
+    description="“Suggest from the photo” searches the web to check what the item represents, and lists its sources. The search words (never the photos) go to Tavily.">
+    <div className="segmented self-start" role="group" aria-label="Web search">
+      <button type="button" aria-pressed={provider === "none"} onClick={() => setProvider("none")}>Off</button>
+      <button type="button" aria-pressed={provider === "tavily"} onClick={() => setProvider("tavily")}>Tavily</button>
+    </div>
+    {provider === "tavily" && <FormGrid className="lg:grid-cols-2">
+      <Field label={s.keySet ? `Tavily API key (saved ${s.keyHint})` : "Tavily API key"} hint="Free at tavily.com: 1,000 searches a month, up to 3 per suggestion. Stored encrypted; never shown again.">
+        <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={s.keySet ? "Leave empty to keep it" : "tvly-…"} autoComplete="off" spellCheck={false} /></Field>
+    </FormGrid>}
+    <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button>
+      {s.keySet && <Button variant="ghost" disabled={busy} onClick={() => void save({ key: null, provider: "none" })}>Remove key</Button>}</div>
   </Section>;
 }
 

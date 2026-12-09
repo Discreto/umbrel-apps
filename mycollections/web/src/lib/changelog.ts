@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.1.0", date: "2026-12-09", title: "Researched descriptions, Enhance photo",
+    summary: "Suggestions checked against web sources, a photo tidy-up, and photos in any order.",
+    items: [
+      "“Suggest from the photo” now researches the item on the web (add a free Tavily key in Settings → Web research) and keeps only facts a source really supports. The report lists its sources and what couldn't be verified.",
+      "Three confidence ratings, each with its reason: visual identification, historical verification and object provenance.",
+      "Descriptions come in European Portuguese first, then British English, written from verified facts only. Rarity and value are no longer guessed.",
+      "Enhance photo: a tidied copy of the cover photo (straightened, cropped to the item, colour and light corrected, sharpened) is added next to the original.",
+      "Reorder an item's photos by dragging them or with their arrows. Removing a photo asks for a second click.",
+    ],
+  },
+  {
     version: "1.0.0", date: "2026-12-09", title: "Version 1.0",
     summary: "A shorter What's new, and version 1.0.",
     items: [

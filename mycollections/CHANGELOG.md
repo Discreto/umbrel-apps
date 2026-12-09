@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 (2026-12-09)
+
+- “Suggest from the photo” is now a research pipeline (the owner's spec of 9 Dec 2026), replacing the cataloguing prompt of 2 Dec: the vision model reads the photos (exact text, logos, colours, materials, features, observed vs interpreted subjects); the app searches the web with Tavily (at most 3 searches, 5 sources, pages read by the app when Tavily has no text); the model lists claims with quotes; the app checks every quote, number and object/subject layer itself; three deterministic confidence ratings; descriptions in pt-PT then en-GB from verified facts only. Rarity, value and country are no longer guessed.
+- Settings → Web research: Tavily on or off, API key stored encrypted, admin only, password confirmation.
+- Enhance photo: straighten (1–15°), crop to the item, grey-world white balance, contrast stretch, mild sharpening; a new JPEG next to the original (sharp 0.35.6).
+- Photos can be reordered by dragging or with arrows; the order must name each photo once. Removing a photo asks for a second click and is logged.
+- The description field holds up to 4,000 characters (two descriptions).
+
 ## 1.0.0 (2026-12-09)
 
 - What's new is shorter: one entry per version, with only the changes you'll notice.

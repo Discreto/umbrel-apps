@@ -16,38 +16,79 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-/** Fake AI: records calls and answers like Ollama or Anthropic would. */
-export const aiCalls: { url: string; body: unknown }[] = [];
+/**
+ * Fake AI and web search: records calls and answers like Ollama, Anthropic and Tavily would, for a Rio 2016
+ * lanyard. The answers hold things the app must clean, refuse or not believe: HTML, a control character, an
+ * extra key, a made-up quote, an event's history passed off as the object's, a shop's claim, a source that
+ * doesn't exist, URLs and invented years in the descriptions.
+ */
+export const aiCalls: { url: string; body: unknown; headers?: Record<string, string> }[] = [];
+export const pageCalls: string[] = [];
+/** A made-up Tavily key, built at run time and low in entropy so secret scanners don't take it for a real one. */
+export const TAVILY_TEST_KEY = "tvly-" + "t".repeat(24);
+const OBSERVATION = { category: "lanyard", name: "Rio 2016 <b>lanyard</b>", summary: "A teal fabric lanyard with gold wave patterns and a metal clip.\u0007",
+  text: [{ text: "RIO 2016", clear: true }, { text: "OLYMPI", clear: false }], logos: ["Rio 2016"], colours: ["teal", "gold"], materials: ["fabric", "metal"],
+  features: ["gold wave pattern", "metal lobster clip"], subjects: [{ name: "Rio 2016 Olympic Games", type: "event", basis: "observed" }, { name: "International Olympic Committee", type: "organisation", basis: "interpreted" }],
+  condition: "very good", queries: ["Rio 2016 lanyard"], run: "rm -rf /" };
+export const SEARCH_RESULTS = [
+  { url: "https://www.olympics.com/en/olympic-games/rio-2016", title: "Rio 2016", content: "Rio 2016 Olympic Games", raw_content: "The Games of the XXXI Olympiad were held in Rio de Janeiro, Brazil, from 5 to 21 August 2016. They were the first Olympic Games held in South America." },
+  { url: "https://shop.example.com/rio-lanyard", title: "Rio lanyard for sale", content: "Buy now", raw_content: "Official Rio 2016 lanyard made by Acme in 2015. Free shipping on this lanyard." },
+  { url: "https://en.wikipedia.org/wiki/2016_Summer_Olympics", title: "2016 Summer Olympics", content: "The 2016 Summer Olympics", raw_content: "The 2016 Summer Olympics were held in Rio de Janeiro. More than 11,000 athletes from 207 nations took part in the Rio 2016 Games." },
+  { url: "javascript:alert(1)", title: "bad", content: "x" },
+  { url: "https://museum.example.org/collection/rio-lanyard", title: "Rio 2016 volunteer lanyard", content: "Museum record" },
+];
+const id = (prompt: string, title: string) => prompt.match(new RegExp(`\\[(S\\d)\\] ${title.replace(/[()]/g, ".")} \\(`))?.[1] ?? "S0";
+function answer(prompt: string, images: boolean): string {
+  if (images) return JSON.stringify(OBSERVATION);
+  if (prompt.includes("SOURCES")) return JSON.stringify({ identity: "Rio 2016 volunteer lanyard", claims: [
+    { claim: "The Rio 2016 Games were held in Rio de Janeiro from 5 to 21 August 2016.", about: "subject", sources: [id(prompt, "Rio 2016")], quote: "were held in Rio de Janeiro, Brazil, from 5 to 21 August 2016" },
+    { claim: "More than 11,000 athletes from 207 nations took part.", about: "subject", sources: [id(prompt, "2016 Summer Olympics")], quote: "More than 11,000 athletes from 207 nations took part" },
+    { claim: "This lanyard was issued to accredited volunteers at the Rio 2016 Games.", about: "object", sources: [id(prompt, "Rio 2016 volunteer lanyard")], quote: "This lanyard was issued to accredited volunteers at the Rio 2016 Games" },
+    { claim: "The lanyard dates from the Games held in August 2016.", about: "object", sources: [id(prompt, "Rio 2016")], quote: "held in Rio de Janeiro, Brazil, from 5 to 21 August 2016" },
+    { claim: "It is an official Rio 2016 lanyard made by Acme.", about: "object", sources: [id(prompt, "Rio lanyard for sale")], quote: "Official Rio 2016 lanyard made by Acme in 2015" },
+    { claim: "Rio 2016 had 50,000 volunteers.", about: "subject", sources: [id(prompt, "2016 Summer Olympics")], quote: "The Games had 50,000 volunteers helping" },
+    { claim: "The Games had a famous mascot.", about: "subject", sources: ["S9"], quote: "a famous mascot called Vinicius" },
+  ], disagreements: [{ about: "one source only", sources: ["S1"] }] });
+  if (prompt.includes("catalogue description")) return JSON.stringify({
+    pt: "Fita de pescoço azul-petróleo dos Jogos Rio 2016. Os Jogos decorreram de 5 a 21 de agosto de 2016. Foi fabricada em 1999. Veja https://evil.example/x.",
+    en: "A teal <b>Rio 2016</b> lanyard with a gold wave pattern. The Games ran from 5 to 21 August 2016. It was made in 1999. See www.evil.example for more." });
+  return "{}";
+}
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
-  aiCalls.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
-  if (url.endsWith("/api/chat") && (aiCalls.at(-1)!.body as { model?: string }).model === "mistral:7b") return new Response(JSON.stringify({ error: "Multimodal data provided, but model does not support multimodal requests." }), { status: 500 });
-  if (url.endsWith("/api/chat") && (aiCalls.at(-1)!.body as { model?: string }).model === "missing-model") return new Response(JSON.stringify({ error: "model 'missing-model' not found, try pulling it first" }), { status: 404 });
-  // a report as the owner's prompt asks, then the JSON summary; with things the app must clean or refuse: HTML,
-  // a control character, a rarity in the wrong case, a price range the wrong way round, too many tags, an extra key
-  if (url.endsWith("/api/chat")) return new Response(JSON.stringify({ message: { content: [
-    "## Identification", "", "**Item name:** Lisbon tram pin", "**Country of origin:** Portugal", "", "## Description - English", "", "Round enamel pin with a yellow tram.",
-    "", "## Sources", "", "- [Numista](https://en.numista.com/) <script>alert(1)</script>", "",
-    "```json", JSON.stringify({ name: "Lisbon <b>tram</b> pin", category: "Pins and badges", countryOfOrigin: "Portugal", region: "Lisbon",
-      descriptionEn: "Round **enamel** pin with a yellow tram.\u0007 <b>LISBOA 2025</b>", descriptionPt: "Pin redondo de esmalte com um elétrico amarelo.",
-      rarity: "Uncommon", valueLowEur: 8, valueHighEur: 4, condition: "Very good", confidence: "high",
-      tags: ["Lisbon", "tram", "enamel", "pin", "Portugal", "souvenir", "extra"], run: "rm -rf /" }), "```",
-  ].join("\n") } }), { status: 200 });
-  if (url.endsWith("/v1/messages")) return new Response(JSON.stringify({ content: [{ type: "text", text: "A blue lanyard." }] }), { status: 200 });
+  const body = JSON.parse(String(init?.body ?? "{}"));
+  aiCalls.push({ url, body, headers: init?.headers as Record<string, string> });
+  if (url.endsWith("/api/chat") && body.model === "mistral:7b") return new Response(JSON.stringify({ error: "Multimodal data provided, but model does not support multimodal requests." }), { status: 500 });
+  if (url.endsWith("/api/chat") && body.model === "missing-model") return new Response(JSON.stringify({ error: "model 'missing-model' not found, try pulling it first" }), { status: 404 });
+  if (url.endsWith("/api/chat")) { const m = body.messages[0]; return new Response(JSON.stringify({ message: { content: answer(m.content, !!m.images?.length) } }), { status: 200 }); }
+  if (url.endsWith("/v1/messages")) {
+    const content = body.messages[0].content as { type: string; text?: string }[];
+    const text = answer(content.find((c) => c.type === "text")?.text ?? "", content.some((c) => c.type === "image"));
+    return new Response(JSON.stringify({ content: [{ type: "text", text: "Here it is:\n```json\n" + text + "\n```" }] }), { status: 200 });
+  }
+  if (url === "https://api.tavily.com/search") {
+    if ((init?.headers as Record<string, string>).authorization !== `Bearer ${TAVILY_TEST_KEY}`) return new Response("{}", { status: 401 });
+    return new Response(JSON.stringify({ results: SEARCH_RESULTS }), { status: 200 });
+  }
   if (url.endsWith("/api/tags")) return new Response(JSON.stringify({ models: [{ name: "qwen2.5vl:3b" }, { name: "mistral:7b" }, { name: "old:1b" }] }), { status: 200 });
   if (url.endsWith("/api/show")) {
-    const m = (aiCalls.at(-1)!.body as { model?: string }).model;
+    const m = body.model;
     if (m === "old:1b") return new Response(JSON.stringify({ details: {} }), { status: 200 }); // an older Ollama: no capabilities
     return new Response(JSON.stringify({ capabilities: m === "qwen2.5vl:3b" ? ["completion", "vision"] : ["completion", "tools"] }), { status: 200 });
   }
   return new Response("{}", { status: 404 });
+};
+/** Fake page reader: the museum's page (as text, the way fetchPage returns it). */
+export const fakePage = async (url: string) => {
+  pageCalls.push(url);
+  return url.includes("museum.example.org") ? "Collection record\nThis lanyard was issued to accredited volunteers at the Rio 2016 Games, according to the museum's records of the event." : null;
 };
 
 export async function startApp(): Promise<TestApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mycollections-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
-  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, aiFetch: fakeAi });
+  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, aiFetch: fakeAi, pageFetch: fakePage });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
