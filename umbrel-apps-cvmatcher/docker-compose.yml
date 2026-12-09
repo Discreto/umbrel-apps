@@ -6,7 +6,7 @@ services:
       # Umbrel login stays ON (default). No PROXY_AUTH_WHITELIST: nothing is public [U-05].
 
   web:
-    image: ghcr.io/discreto/cvmatcher:1.18.1@sha256:977011ccb895e6f3766ca5d8ab8ae1e57617f64c2b2d269f701710ddc687c3b5
+    image: ghcr.io/discreto/cvmatcher:1.19.0@sha256:205a264ea17cc0cb118ae4dfcc2b64e1a73ed2064fe0471311a93302f7bc400c
     restart: on-failure
     init: true
     user: "1000:1000"
