@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.15.0"
+version: "2.16.0"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,7 +23,7 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  Notifications go through the ntfy app only: Home Assistant is no longer offered, and a saved webhook is removed.
+  Settings → APIs: TMDB, MDBList, OMDb and Streaming Availability in one list, the same as in the other apps, with Add an API.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
