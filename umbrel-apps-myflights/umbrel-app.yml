@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyFlights
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
-version: "0.4.0"
+version: "1.0.0"
 tagline: Your flights, with delays and gate changes on your phone
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -23,7 +23,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Sign in with Pocket ID: one passkey (Face ID, fingerprint or your phone) through your own Pocket ID server opens the app. Link it once in Settings → Pocket ID; your password keeps working.
+  What's new is shorter: one entry per version, with only the changes you'll notice. Version 1.0: from now on a new feature raises the middle number and a fix the last one.
 
 developer: MyFlights
 website: https://github.com/Discreto/umbrel-apps
