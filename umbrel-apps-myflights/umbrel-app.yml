@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyFlights
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
-version: "1.1.0"
+version: "1.1.1"
 tagline: Your flights, with delays and gate changes on your phone
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -23,7 +23,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Settings → APIs: the AeroDataBox (RapidAPI) key in one list, the same as in the other apps.
+  Settings has the same layout and order of sections in every app.
 
 developer: MyFlights
 website: https://github.com/Discreto/umbrel-apps
