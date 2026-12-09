@@ -58,12 +58,14 @@ export function sourceTier(url: string, subjects: Subject[]): { tier: number; ki
   return { tier, kind: TIER_LABEL[tier]! };
 }
 
-const STOP = new Set("the and for with from that this are was were has have its into about over under your our their them they what when where which while been being also than then there these those of to in on at by an a or as is it be not no www com http https".split(" "));
+export const STOP = new Set("the and for with from that this are was were has have its into about over under your our their them they what when where which while been being also than then there these those of to in on at by an a or as is it be not no www com http https".split(" "));
 
 /** Words worth looking for in a page: from the item's text, logos, subjects and category (lowercase, 3+ letters). */
 export function keywords(parts: string[]): string[] {
   const out = new Set<string>();
-  for (const p of parts) for (const w of p.toLowerCase().normalize("NFC").split(/[^\p{L}\p{N}]+/u)) if (w.length >= 3 && !STOP.has(w)) out.add(w);
+  // "Rio2016" on the item is "Rio 2016" on most pages: keep the word and its letter / digit parts
+  for (const p of parts) for (const w of p.toLowerCase().normalize("NFC").split(/[^\p{L}\p{N}]+/u))
+    for (const x of [w, ...w.split(/(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/u)]) if (x.length >= 3 && !STOP.has(x)) out.add(x);
   return [...out].slice(0, 40);
 }
 

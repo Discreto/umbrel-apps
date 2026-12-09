@@ -1,4 +1,4 @@
-/** One collection: its items as photo cards (or the wishlist part), search, tags, order, and add / edit. */
+/** One collection: its items as photo cards or a list (or the wishlist part), search, order, and add / edit. */
 import { Columns3, Heart, LayoutGrid, List, Package, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { ColumnsDialog } from "@/components/columns-dialog";
 import { useCallback, useEffect, useState } from "react";
@@ -17,13 +17,13 @@ import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-type Data = { collection: CollectionInfo; items: Item[]; tags: { tag: string; count: number }[] };
+type Data = { collection: CollectionInfo; items: Item[] };
 
 /** One cell of the list, for a built-in column or one of the collection's own fields ("f:<id>"). */
 function cellOf(i: Item, key: string): string {
   if (key.startsWith("f:")) return i.extra[key.slice(2)] ?? "";
   switch (key) {
-    case "tags": return i.tags.join(", ");
+    case "category": return i.category;
     case "acquiredOn": return i.acquiredOn;
     case "how": return i.how ? t(labelOf(HOW, i.how)) : "";
     case "price": return euros(i.priceCents);
@@ -42,16 +42,16 @@ export default function CollectionView({ id }: { id: string }) {
   const { go } = useNav();
   const [d, setD] = useState<Data | null>(null), [error, setError] = useState("");
   const [all, setAll] = useState<Collection[]>([]);
-  const [q, setQ] = useState(""), [tag, setTag] = useState(""), [sort, setSort] = useState(() => keep("mycollections.sort") || "newest");
+  const [q, setQ] = useState(""), [sort, setSort] = useState(() => keep("mycollections.sort") || "newest");
   const [mode, setMode] = useState<"grid" | "list">(() => (keep("mycollections.mode") === "list" ? "list" : "grid"));
   const [wish, setWish] = useState(false);
   const [open, setOpen] = useState<Item | "new" | null>(null);
   const [renaming, setRenaming] = useState(false), [newName, setNewName] = useState("");
   const [columnsOpen, setColumnsOpen] = useState(false);
   const load = useCallback(async () => {
-    const p = new URLSearchParams({ sort, ...(wish ? { wishlist: "1" } : {}), ...(q.trim() ? { q: q.trim() } : {}), ...(tag ? { tag } : {}) });
+    const p = new URLSearchParams({ sort, ...(wish ? { wishlist: "1" } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
     try { setD(await api<Data>("GET", `/api/collections/${encodeURIComponent(id)}/items?${p}`)); } catch (e) { setError(e instanceof ApiError ? e.message : t("Something went wrong.")); }
-  }, [id, sort, wish, q, tag]);
+  }, [id, sort, wish, q]);
   useEffect(() => { const h = setTimeout(() => void load(), q ? 250 : 0); return () => clearTimeout(h); }, [load, q]);
   useEffect(() => { listCollections().then(setAll, () => {}); }, []);
   useCrumbs([{ label: d?.collection.name ?? "…" }], [d?.collection.name]);
@@ -83,10 +83,8 @@ export default function CollectionView({ id }: { id: string }) {
           <NativeSelectOption value="name">{t("By name")}</NativeSelectOption><NativeSelectOption value="acquired">{t("By date got")}</NativeSelectOption>
         </NativeSelect>
       </div>
-      {d.tags.length > 0 && <div className="flex flex-wrap gap-1.5">{d.tags.map((x) => <button key={x.tag} type="button" onClick={() => setTag(tag === x.tag ? "" : x.tag)}
-        className={cn("rounded-full px-2.5 py-0.5 text-xs shadow-border-xs", tag === x.tag ? "bg-foreground text-background" : "bg-card hover:bg-accent")} translate="no">{x.tag} <span className="opacity-60">{x.count}</span></button>)}</div>}
-      {!d.items.length ? <EmptyState icon={wish ? Heart : Package} title={q || tag ? t("Nothing matches") : wish ? t("Nothing on the wishlist yet") : t("No items yet")}
-          action={!q && !tag ? <Button onClick={() => setOpen("new")}><Plus />{wish ? t("Add to the wishlist") : t("Add an item")}</Button> : undefined}>
+      {!d.items.length ? <EmptyState icon={wish ? Heart : Package} title={q ? t("Nothing matches") : wish ? t("Nothing on the wishlist yet") : t("No items yet")}
+          action={!q ? <Button onClick={() => setOpen("new")}><Plus />{wish ? t("Add to the wishlist") : t("Add an item")}</Button> : undefined}>
           {wish ? t("Keep track of what you're still looking for, with a photo.") : t("Add the first one with a photo; the AI can suggest its description.")}</EmptyState>
         : mode === "grid"
           ? <PhotoGrid groups={groupItems(d.items, sort, monthText, t("No date"))} onOpen={setOpen} />
@@ -98,7 +96,7 @@ export default function CollectionView({ id }: { id: string }) {
               <TableCell className="w-12">{i.photos[0] ? <img src={photoUrl(i.photos[0])} alt="" loading="lazy" className="size-9 rounded-md object-cover" /> : <span className="flex size-9 items-center justify-center rounded-md bg-muted"><Package className="size-4 text-muted-foreground" /></span>}</TableCell>
               <TableCell className="font-medium" translate="no">{i.name}</TableCell>
               {d.collection.columns.map((k) => <TableCell key={k} className={cn(NUMERIC_COLUMNS.has(k) ? "text-right tabular-nums whitespace-nowrap" : "text-muted-foreground", (k === "description" || k === "notes") && "max-w-72 truncate")}
-                translate={["tags", "keptAt", "description", "notes"].includes(k) || k.startsWith("f:") ? "no" : undefined} title={k === "description" || k === "notes" ? cellOf(i, k) : undefined}>{cellOf(i, k)}</TableCell>)}
+                translate={["category", "keptAt", "description", "notes"].includes(k) || k.startsWith("f:") ? "no" : undefined} title={k === "description" || k === "notes" ? cellOf(i, k) : undefined}>{cellOf(i, k)}</TableCell>)}
             </TableRow>)}</TableBody></Table></div>}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4 text-sm">
         {renaming ? <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); try { await api("PATCH", `/api/collections/${encodeURIComponent(id)}`, { name: newName }); setRenaming(false); changed(); } catch (err) { notify(err instanceof ApiError ? err.message : t("Something went wrong."), true); } }}>
