@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { argon2id, argon2Verify } from "hash-wasm";
+import { APP_PASSWORD_WORDS } from "../app-id.js";
 
 // OWASP-recommended Argon2id minimum: m=19456 KiB, t=2, p=1 [A04-1].
 const PARAMS = { memorySize: 19456, iterations: 2, parallelism: 1, hashLength: 32 } as const;
@@ -52,7 +53,7 @@ const COMMON = new Set(
     "summer2024!", "summer20242024", "winter2025!!", "spring2026!!", "autumn2025!!",
     "january20262026", "letmeinletmein", "loveyouforever", "iloveyouiloveyou",
     "correcthorsebatterystaple", "correct horse battery staple", "umbrel123456",
-    "umbrelumbrel", "collections123", "mycollections1", "myapps123", "umbrelapps1",
+    "umbrelumbrel", "myapps123", "umbrelapps1", ...APP_PASSWORD_WORDS,
     "hiring123456", "welkom123456", "wachtwoord12", "wachtwoord123", "passwort1234",
     "motdepasse123", "contrasena123", "contraseña123", "1234567890qwe", "qwe123qwe123",
     "zaq1zaq1zaq1", "1qazxsw23edc", "!qaz2wsx#edc", "pa$$word1234", "p4ssw0rd1234",
