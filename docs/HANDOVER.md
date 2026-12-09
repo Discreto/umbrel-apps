@@ -44,7 +44,8 @@ only a name, logo and Launch URL. A new app gets a tile by adding it there.
 
 1. Make the change with tests (negative security tests too); typecheck, lint and tests pass.
 2. `npm version X --no-git-tag-version` in the app folder.
-3. Add the release at the top of `RELEASES` in `web/src/lib/changelog.ts` and in `CHANGELOG.md` (MyFinances
+3. Add the release at the top of `RELEASES` in `web/src/lib/changelog.ts` (only what a person would notice; a
+   patch release joins its x.y entry instead of getting its own, see the rule at the top of that file) and in `CHANGELOG.md` (MyFinances
    has no CHANGELOG.md); add the Portuguese for the new texts and the release notes to `web/src/lib/pt.ts`.
 4. Check the changed screens in a browser (Playwright), English and Portuguese, light and dark; alignment
    matters to the owner (no wrapped labels, rows lined up, nothing cut off).

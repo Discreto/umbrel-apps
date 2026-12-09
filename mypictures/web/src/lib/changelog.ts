@@ -1,3 +1,7 @@
+/** What's new lists only what a person would notice: new or removed features and fixes they'd feel.
+ *  A patch release (x.y.1, x.y.2…) adds its notes to its x.y entry and moves that entry's version and date to it;
+ *  it gets no entry of its own. Leave out alignment, wording, AI/Ollama internals and "the same in every app" polish:
+ *  those stay in CHANGELOG.md / the commit. */
 /** Release notes shown in What's new (newest first). Keep CHANGELOG.md in step. */
 export interface Release { version: string; date: string; title: string; summary: string; items: string[] }
 
@@ -13,39 +17,17 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: "0.6.1", date: "2026-12-03", title: "Folder names on Photos",
-    summary: "See which folder each photo is in.",
-    items: [
-      "On Photos (all photos and videos), every photo in a folder shows that folder's name at the bottom of its tile; long names are shortened and shown in full when you point at them.",
-    ],
-  },
-  {
-    version: "0.6.0", date: "2026-12-02", title: "People and admins",
+    version: "0.6.1", date: "2026-12-03", title: "People and admins",
     summary: "Several people, each with their own data, approved by an admin.",
     items: [
       "Several people can use the app: on the sign-in page anyone can ask for an account, and an admin approves or turns it down in Settings → People. Admins can also switch requests off.",
       "Admins and regular users: the first account is the admin. Admins add people, make others admin, turn accounts off or on, set new passwords and look after the settings that are the same for everyone.",
       "Lost your password and your recovery codes? The Umbrel's owner can still get in: the app gives a folder name to create in its data folder with Umbrel's Files app, then you choose a new password.",
-      "People are managed in Settings → People, the same as in the other apps: approve requests, make someone admin, turn an account off, set a new password.",
+      "On Photos (all photos and videos), every photo in a folder shows that folder's name at the bottom of its tile; long names are shortened and shown in full when you point at them.",
     ],
   },
   {
-    version: "0.5.2", date: "2026-12-02", title: "Steadier through connection drops",
-    summary: "Short connection drops no longer stop things.",
-    items: [
-      "A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.",
-    ],
-  },
-  {
-    version: "0.5.1", date: "2026-12-02", title: "Tidier forms",
-    summary: "Forms line up in every app.",
-    items: [
-      "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).",
-      "Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.",
-    ],
-  },
-  {
-    version: "0.5.0", date: "2026-12-02", title: "Crop, rotate and shared folders",
+    version: "0.5.2", date: "2026-12-02", title: "Crop, rotate and shared folders",
     summary: "Straighten and frame your photos, and share whole folders.",
     items: [
       "Crop and rotate photos: drag the frame or its corners, pick a shape (1:1, 4:3, 3:2, 16:9), turn left or right. The original is kept, and Undo edits brings it back.",
@@ -81,18 +63,7 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: "0.1.1", date: "2026-12-01", title: "Small fixes",
-    summary: "Tidier dialogs, breadcrumb and Portuguese texts.",
-    items: [
-      "Share links use your Public address when one is set, so they open from anywhere.",
-      "Dialog titles keep their icon on the same line.",
-      "The breadcrumb of a tag no longer repeats “Photos”.",
-      "Dates in Settings and the activity log use Portuguese month names when Portuguese is chosen.",
-      "A missing Portuguese text in Settings → Security is translated.",
-    ],
-  },
-  {
-    version: "0.1.0", date: "2026-12-01", title: "Your photos, on your Umbrel",
+    version: "0.1.1", date: "2026-12-01", title: "Your photos, on your Umbrel",
     summary: "Upload photos from the browser, find them by tag and year, and share them with people on this app or through a link.",
     items: [
       "Upload many photos at once; the originals are kept as they are and the date taken is read from the camera.",
@@ -100,6 +71,7 @@ export const RELEASES: Release[] = [
       "Filter by one or more tags, and see a photo full size with its details.",
       "Share with other people on this app (they see, but can't change), or make a link with an expiry, an optional password and downloads on or off.",
       "Português (Portugal) or English (UK); your own sign-in, people managed by the admin, Public address, export and delete-all.",
+      "Share links use your Public address when one is set, so they open from anywhere.",
     ],
   },
 ];
