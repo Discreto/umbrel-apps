@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.20.0 (2026-12-09)
+
+- Settings → APIs: the Anthropic and fantastic.jobs keys in one list, the same as in the other apps. An Anthropic key is still tried before it is saved.
+- Adding a key no longer switches the AI provider: choose Claude or Ollama under AI provider. Keys you saved before keep working.
+
 ## 1.19.0 (2026-12-09)
 
 - Home Assistant is no longer offered for notifications, and a webhook you had saved is removed. Notifications through the ntfy app work as before. The notification code is now shared by CV Matcher and MyParcels (scripts/sync-ui-kit.mjs).

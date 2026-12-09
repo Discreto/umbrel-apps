@@ -377,4 +377,7 @@ export const PT: Record<string, string> = {
   "Saved; Claude is in use": "Guardado; o Claude está em uso",
   "Use Claude": "Usar o Claude",
   "This app can't use that API.": "Esta app não pode usar essa API.",
+  "Your Anthropic and fantastic.jobs keys under Settings → APIs.": "As suas chaves da Anthropic e do fantastic.jobs em Definições → APIs.",
+  "Settings → APIs: the Anthropic and fantastic.jobs keys in one list, the same as in the other apps. An Anthropic key is still tried before it is saved.": "Definições → APIs: as chaves da Anthropic e do fantastic.jobs numa só lista, igual às outras apps. Uma chave da Anthropic continua a ser testada antes de ser guardada.",
+  "Adding a key no longer switches the AI provider: choose Claude or Ollama under AI provider. Keys you saved before keep working.": "Adicionar uma chave já não muda o fornecedor de IA: escolha o Claude ou o Ollama em Fornecedor de IA. As chaves que já tinha guardado continuam a funcionar.",
 };

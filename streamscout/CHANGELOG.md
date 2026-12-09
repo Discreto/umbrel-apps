@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.16.0 (2026-12-09)
+
+- Settings → APIs: TMDB, MDBList, OMDb and Streaming Availability in one list, the same as in the other apps. Add an API picks from the services StreamScout can use; each key is saved or removed on its own.
+
 ## 2.15.0 (2026-12-09)
 
 - Home Assistant is no longer offered for notifications, and a webhook you had saved is removed. Notifications through the ntfy app work as before.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 (2026-12-09)
+
+- Settings → APIs: every outside service MyCollections uses, with its key, in one list. Add an API picks from the services the app can use.
+- Web research can now use Real-Time Web Search on RapidAPI, Brave Search or Serper as well as Tavily. Add one under APIs, then choose it under Web research.
+- The Anthropic key for Claude moved from AI descriptions to APIs. Keys you saved before keep working.
+
 ## 1.1.0 (2026-12-09)
 
 - “Suggest from the photo” is now a research pipeline (the owner's spec of 9 Dec 2026), replacing the cataloguing prompt of 2 Dec: the vision model reads the photos (exact text, logos, colours, materials, features, observed vs interpreted subjects); the app searches the web with Tavily (at most 3 searches, 5 sources, pages read by the app when Tavily has no text); the model lists claims with quotes; the app checks every quote, number and object/subject layer itself; three deterministic confidence ratings; descriptions in pt-PT then en-GB from verified facts only. Rarity, value and country are no longer guessed.

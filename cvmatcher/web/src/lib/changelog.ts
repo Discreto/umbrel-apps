@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.20.0", date: "2026-12-09", title: "APIs",
+    summary: "Your Anthropic and fantastic.jobs keys under Settings → APIs.",
+    items: [
+      "Settings → APIs: the Anthropic and fantastic.jobs keys in one list, the same as in the other apps. An Anthropic key is still tried before it is saved.",
+      "Adding a key no longer switches the AI provider: choose Claude or Ollama under AI provider. Keys you saved before keep working.",
+    ],
+  },
+  {
     version: "1.19.0", date: "2026-12-09", title: "Notifications with ntfy only",
     summary: "Phone notifications now go through the ntfy app only.",
     items: [

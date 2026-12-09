@@ -342,4 +342,9 @@ export const PT: Record<string, string> = {
   "Paste your RapidAPI key (letters and digits, from the X-RapidAPI-Key field).": "Cole a sua chave da RapidAPI (letras e algarismos, do campo X-RapidAPI-Key).",
   "Paste your Brave Search API key exactly as Brave shows it.": "Cole a sua chave da API do Brave Search exatamente como o Brave a mostra.",
   "Paste your Serper API key exactly as serper.dev shows it.": "Cole a sua chave da API da Serper exatamente como o serper.dev a mostra.",
+  "All your keys under Settings → APIs, and more search services for research.": "Todas as suas chaves em Definições → APIs, e mais serviços de pesquisa para a investigação.",
+  "APIs, and more web searches": "APIs, e mais pesquisas na web",
+  "Settings → APIs: every outside service MyCollections uses, with its key, in one list. Add an API picks from the services the app can use.": "Definições → APIs: todos os serviços externos que o MyCollections usa, com a respetiva chave, numa só lista. Adicionar uma API escolhe entre os serviços que a app pode usar.",
+  "Web research can now use Real-Time Web Search on RapidAPI, Brave Search or Serper as well as Tavily. Add one under APIs, then choose it under Web research.": "A pesquisa na web pode agora usar a Real-Time Web Search da RapidAPI, o Brave Search ou a Serper, além da Tavily. Adicione um em APIs e escolha-o em Pesquisa na web.",
+  "The Anthropic key for Claude moved from AI descriptions to APIs. Keys you saved before keep working.": "A chave da Anthropic para o Claude passou de Descrições por IA para APIs. As chaves que já tinha guardado continuam a funcionar.",
 };

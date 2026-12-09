@@ -337,4 +337,6 @@ export const PT: Record<string, string> = {
   "Audio and subtitles": "Áudio e legendas",
   "Key removed": "Chave removida",
   "Where StreamScout gets its data, for everyone on this app. Keys are stored encrypted and never shown again.": "De onde o StreamScout obtém os dados, para todos nesta app. As chaves são guardadas encriptadas e nunca voltam a ser mostradas.",
+  "Your data sources and keys under Settings → APIs.": "As suas fontes de dados e chaves em Definições → APIs.",
+  "Settings → APIs: TMDB, MDBList, OMDb and Streaming Availability in one list, the same as in the other apps. Add an API picks from the services StreamScout can use; each key is saved or removed on its own.": "Definições → APIs: TMDB, MDBList, OMDb e Streaming Availability numa só lista, igual às outras apps. Adicionar uma API escolhe entre os serviços que o StreamScout pode usar; cada chave é guardada ou removida por si.",
 };

@@ -644,4 +644,6 @@ export const PT: Record<string, string> = {
   "Taxes: reads the figures from the statements you upload. Each statement you send goes from your Umbrel to Anthropic.": "Impostos: lê os valores das declarações que carregar. Cada declaração que enviar vai do seu Umbrel para a Anthropic.",
   "console.anthropic.com → API keys. Billed to your Anthropic account.": "console.anthropic.com → API keys. Faturado na sua conta da Anthropic.",
   "The outside services MyFinances can use. Keys are stored encrypted on your Umbrel and never shown again.": "Os serviços externos que o MyFinances pode usar. As chaves são guardadas encriptadas no seu Umbrel e nunca voltam a ser mostradas.",
+  "The Taxes Anthropic key also under Settings → APIs.": "A chave da Anthropic dos Impostos também em Definições → APIs.",
+  "Settings → APIs: the Anthropic key that Taxes uses to read statements, in the same list as in the other apps. It is the same key as in Taxes → Settings.": "Definições → APIs: a chave da Anthropic que os Impostos usam para ler declarações, na mesma lista que nas outras apps. É a mesma chave que em Impostos → Definições.",
 };

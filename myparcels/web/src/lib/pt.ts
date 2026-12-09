@@ -199,4 +199,7 @@ export const PT: Record<string, string> = {
   "{name}: connected.": "{name}: ligado.",
   "{name}: connected ({n} carriers enabled).": "{name}: ligado ({n} transportadoras ativas).",
   "{name}: {n1} of {n2} used ({x} left).": "{name}: {n1} de {n2} usadas ({x} restantes).",
+  "Your tracking keys under Settings → APIs.": "As suas chaves de seguimento em Definições → APIs.",
+  "Settings → APIs: the pkge.net and 17TRACK keys in one list, the same as in the other apps. A new key is still checked with the service before it is saved.": "Definições → APIs: as chaves do pkge.net e do 17TRACK numa só lista, igual às outras apps. Uma chave nova continua a ser verificada com o serviço antes de ser guardada.",
+  "Tracking service now only chooses which of your services is used.": "Serviço de seguimento serve agora só para escolher qual dos seus serviços é usado.",
 };

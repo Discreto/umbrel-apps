@@ -181,4 +181,6 @@ export const PT: Record<string, string> = {
   "Subscribe to AeroDataBox's free Basic plan on rapidapi.com, then copy your X-RapidAPI-Key.": "Subscreva o plano Basic gratuito da AeroDataBox em rapidapi.com e copie a sua X-RapidAPI-Key.",
   "The outside services MyFlights can use. Keys are stored encrypted on your Umbrel and never shown again.": "Os serviços externos que o MyFlights pode usar. As chaves são guardadas encriptadas no seu Umbrel e nunca voltam a ser mostradas.",
   "This app can't use that API.": "Esta app não pode usar essa API.",
+  "The AeroDataBox key under Settings → APIs.": "A chave da AeroDataBox em Definições → APIs.",
+  "Settings → APIs: the AeroDataBox (RapidAPI) key in one list, the same as in the other apps. Your saved key keeps working.": "Definições → APIs: a chave da AeroDataBox (RapidAPI) numa só lista, igual às outras apps. A chave que já tinha guardado continua a funcionar.",
 };
