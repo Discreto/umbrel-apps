@@ -3,7 +3,7 @@ import { api, request } from "./api";
 
 export interface Collection { id: string; name: string; description: string; owned: number; wished: number; spentCents: number; covers: string[] }
 export interface Item {
-  id: string; collectionId: string; name: string; description: string; tags: string[]; acquiredOn: string; how: string;
+  id: string; collectionId: string; name: string; category: string; description: string; acquiredOn: string; how: string;
   priceCents: number | null; condition: string; keptAt: string; notes: string; wishlist: boolean; photos: string[]; createdAt: number; updatedAt: number;
   rarity: string; valueCents: number | null; extra: Record<string, string>; aiReport: string;
   collectionName?: string;
@@ -16,7 +16,7 @@ export interface Rating { level: string; why: string; parts?: { k: string; v?: R
 /** What the AI suggests for an item; nothing is kept until you use it. */
 export interface Suggestion {
   name: string; category: string; country: string; region: string; descriptionEn: string; descriptionPt: string;
-  rarity: string; valueLowCents: number | null; valueHighCents: number | null; condition: string; confidence: string; tags: string[];
+  rarity: string; valueLowCents: number | null; valueHighCents: number | null; condition: string; confidence: string;
   /** the whole report (markdown as plain text) */
   report: string;
   /** the research's three confidence ratings (high, medium, low, unverified) with their reasons */
@@ -37,7 +37,7 @@ export function groupItems(items: Item[], sort: string, monthLabel: (ym: string)
 }
 export const labelOf = (list: readonly (readonly [string, string])[], v: string) => list.find(([k]) => k === v)?.[1] ?? "";
 /** The columns any collection's table can show (name and photo always show), with their headings. */
-export const BUILTIN_COLUMNS: [string, string][] = [["tags", "Tags"], ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["value", "Estimated value"],
+export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["value", "Estimated value"],
   ["condition", "Condition"], ["rarity", "Rarity"], ["keptAt", "Kept where"], ["description", "Description"], ["notes", "Notes"]];
 /** Money columns line up on the right. */
 export const NUMERIC_COLUMNS = new Set(["price", "value"]);

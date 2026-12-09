@@ -83,7 +83,7 @@ export interface Rating { level: Level; why: string; parts: { k: string; v?: Rec
 export interface Suggestion {
   name: string; category: string; country: string; region: string; descriptionEn: string; descriptionPt: string;
   rarity: (typeof RARITIES)[number] | ""; valueLowCents: number | null; valueHighCents: number | null;
-  condition: string; confidence: "low" | "medium" | "high" | ""; tags: string[];
+  condition: string; confidence: "low" | "medium" | "high" | "";
   /** the whole report (markdown, plain text only), shown in the item and kept with it when used */
   report: string;
   /** the research's three confidence ratings and what it found (research/pipeline.ts) */

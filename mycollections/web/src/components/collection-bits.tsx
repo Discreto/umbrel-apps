@@ -42,7 +42,7 @@ export function ItemCard({ i, onOpen, sub }: { i: Item; onOpen: () => void; sub?
     </div>
     <div className="flex flex-col gap-0.5 px-3 py-2.5">
       <span className="line-clamp-2 text-sm leading-snug font-medium" translate="no">{i.name}</span>
-      <span className="truncate text-xs text-muted-foreground">{sub ?? ([i.tags[0], how, i.acquiredOn.slice(0, 4)].filter(Boolean).join(" · ") || " ")}</span>
+      <span className="truncate text-xs text-muted-foreground">{sub ?? ([i.category, how, i.acquiredOn.slice(0, 4)].filter(Boolean).join(" · ") || " ")}</span>
     </div>
   </button>;
 }

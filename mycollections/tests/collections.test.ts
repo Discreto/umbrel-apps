@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { columnsOf } from "../server/src/routes/collections.js";
 import { addPerson, aiCalls, Client, pageCalls, setUp, startApp, type TestApp, TAVILY_TEST_KEY } from "./helpers.js";
 
 // The smallest real images: a 1×1 PNG and the first bytes of a JPEG / WebP.
@@ -27,10 +28,10 @@ describe("rarity, value, a collection's own fields and its table columns", () =>
   it("keeps rarity, estimated value and the collection's own fields per item", async () => {
     const c = (await client.post("/api/collections", { name: "Coins" })).data.id;
     let col = (await client.get(`/api/collections/${c}/items`)).data.collection;
-    expect(col).toMatchObject({ fields: [], columns: ["tags", "acquiredOn", "price"] });
+    expect(col).toMatchObject({ fields: [], columns: ["category", "condition", "acquiredOn", "price"] });
     col = (await client.post(`/api/collections/${c}/fields`, { name: "Country" })).data.collection;
     const country = col.fields[0].id;
-    expect(col.columns).toEqual(["tags", "acquiredOn", "price", `f:${country}`]);    // a new field shows as a column
+    expect(col.columns).toEqual(["category", "condition", "acquiredOn", "price", `f:${country}`]);    // a new field shows as a column
     expect((await client.post(`/api/collections/${c}/fields`, { name: "country" })).status).toBe(400); // same name
     expect((await client.post(`/api/collections/${c}/fields`, { name: "<b>" })).status).toBe(400);
     const it = await client.post(`/api/collections/${c}/items`, { name: "2 euro 2007", rarity: "scarce", valueCents: 450, extra: { [country]: "Portugal", deadbeef: "ignored" } });
@@ -40,6 +41,8 @@ describe("rarity, value, a collection's own fields and its table columns", () =>
     expect((await client.post(`/api/collections/${c}/items`, { name: "x", rarity: "legendary" })).status).toBe(400);
     expect((await client.post(`/api/collections/${c}/items`, { name: "x", rarity: "extremely rare" })).status).toBe(201);
     expect((await client.post(`/api/collections/${c}/items`, { name: "x", extra: { "../x": "a" } })).status).toBe(400);
+    // a Tags column chosen before 1.2.2 shows the category in its place (once)
+    expect(columnsOf({ columns: JSON.stringify(["tags", "price", "category"]), fields: "[]" })).toEqual(["category", "price"]);
     // choose the columns, in order; unknown ones are refused
     expect((await client.req("PATCH", `/api/collections/${c}`, { json: { columns: ["rarity", `f:${country}`, "value"] } })).data.collection.columns).toEqual(["rarity", `f:${country}`, "value"]);
     expect((await client.req("PATCH", `/api/collections/${c}`, { json: { columns: ["password_hash"] } })).status).toBe(400);
@@ -66,7 +69,16 @@ describe("collections, items and photos", () => {
   it("a collection holds items with photos; covers, counts and the wishlist follow", async () => {
     const pins = (await client.post("/api/collections", { name: "Pins", description: "Enamel pins" })).data.id;
     const item = (await client.post(`/api/collections/${pins}/items`, { name: "Lisbon 2025", tags: ["Portugal", "Souvenir", "Portugal"], acquiredOn: "2025-08", how: "bought", priceCents: 600, condition: "mint" })).data.item;
-    expect(item.tags).toEqual(["Portugal", "Souvenir"]);
+    expect(item.tags).toEqual(["Portugal", "Souvenir"]);                               // still accepted and kept, no longer shown
+    // the category: its own field, kept when an edit leaves it out, searchable, and the Tags column of before shows it
+    const cat = (await client.post(`/api/collections/${pins}/items`, { name: "Rio lanyard", category: "Lanyard" })).data.item;
+    expect(cat.category).toBe("Lanyard");
+    expect((await client.req("PATCH", `/api/items/${cat.id}`, { json: { notes: "teal" } })).data.item.category).toBe("Lanyard");
+    expect((await client.req("PATCH", `/api/items/${cat.id}`, { json: { category: "Strap" } })).data.item.category).toBe("Strap");
+    expect((await client.get(`/api/collections/${pins}/items?q=strap`)).data.items.map((i: any) => i.name)).toEqual(["Rio lanyard"]);
+    expect((await client.post(`/api/collections/${pins}/items`, { name: "x", category: "c".repeat(61) })).status).toBe(400);
+    expect((await client.post(`/api/collections/${pins}/items`, { name: "x", category: "<b>" })).status).toBe(400);
+    await client.del(`/api/items/${cat.id}`);
     const ph = await upload(item.id, PNG);
     expect(ph.status).toBe(201);
     expect((await upload(item.id, JPEG, "image/jpeg")).status).toBe(201);
@@ -197,7 +209,7 @@ describe("collections, items and photos", () => {
     expect(chats[2].messages[0].content).not.toContain("50,000");                       // unverified claims never reach the writer
     expect(chats[2].messages[0].content).not.toContain("Acme");
     expect(s).toMatchObject({ name: "Rio 2016 volunteer lanyard", category: "lanyard", condition: "very good", confidence: "high", rarity: "", valueLowCents: null });
-    expect(s.tags).toEqual(["lanyard", "Rio 2016", "Rio 2016 Olympic Games"]);
+    expect(s).not.toHaveProperty("tags");                                               // tags are gone (1.2.2); the category has its own field
     expect(s).not.toHaveProperty("run");
     expect(s.report).not.toMatch(/<|>/);
     // and it can be saved as the item's description as it is (both languages, flags first), the report cleaned again

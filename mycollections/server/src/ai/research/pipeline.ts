@@ -401,11 +401,10 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const pt = tidyDescription(typeof d.pt === "string" ? d.pt : "", allowed), en = tidyDescription(typeof d.en === "string" ? d.en : "", allowed);
   // the name: the research's identification when an object fact backs it, otherwise what's visible
   const name = (objectFacts.length && checked.identity ? checked.identity : o.name || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120);
-  const tags = [...new Set([o.category, ...o.logos.slice(0, 2), ...o.subjects.filter((s) => s.basis === "observed").map((s) => s.name)].map((t) => t.slice(0, 40)).filter(Boolean))].slice(0, 6);
   const suggestion: Suggestion = {
-    name, category: o.category, country: "", region: "", descriptionEn: en, descriptionPt: pt,
+    name, category: o.category.slice(0, 60), country: "", region: "", descriptionEn: en, descriptionPt: pt,
     rarity: "", valueLowCents: null, valueHighCents: null, condition: o.condition,
-    confidence: research.visual.level === "unverified" ? "" : research.visual.level, tags,
+    confidence: research.visual.level === "unverified" ? "" : research.visual.level,
     report: reportOf(o, research, checked.identity),
     research: { searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length },
   };

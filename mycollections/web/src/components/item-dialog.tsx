@@ -26,7 +26,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
   const [id, setId] = useState(item?.id ?? "");
   const [photos, setPhotos] = useState<string[]>(item?.photos ?? []);
   const [f, setF] = useState({
-    name: item?.name ?? "", description: item?.description ?? "", tags: (item?.tags ?? []).join(", "), acquiredOn: item?.acquiredOn ?? "",
+    name: item?.name ?? "", description: item?.description ?? "", category: item?.category ?? "", acquiredOn: item?.acquiredOn ?? "",
     how: item?.how ?? "", price: centsText(item?.priceCents ?? null), condition: item?.condition ?? "", keptAt: item?.keptAt ?? "", notes: item?.notes ?? "",
     wishlist: item?.wishlist ?? wishlist, collectionId: item?.collectionId ?? collectionId,
     rarity: item?.rarity ?? "", value: centsText(item?.valueCents ?? null),
@@ -45,7 +45,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
     if (price === "bad") throw new Error(t("Enter the price like 12,50, or leave it empty."));
     const value = centsFrom(f.value);
     if (value === "bad") throw new Error(t("Enter the value like 12,50, or leave it empty."));
-    return { name: f.name.trim(), description: f.description.trim(), tags: f.tags.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20), acquiredOn: f.acquiredOn.trim(),
+    return { name: f.name.trim(), description: f.description.trim(), category: f.category.trim(), acquiredOn: f.acquiredOn.trim(),
       how: f.how, priceCents: price, condition: f.condition, keptAt: f.keptAt.trim(), notes: f.notes.trim(), wishlist: f.wishlist, rarity: f.rarity, valueCents: value, aiReport,
       ...(fields ? { extra: Object.fromEntries(Object.entries(extra).filter(([k, v]) => fields.some((x) => x.id === k) && v.trim()).map(([k, v]) => [k, v.trim()])) } : {}) };
   };
@@ -179,7 +179,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           <FormGrid className="sm:grid-cols-2 lg:grid-cols-2">
             <Field label={t("Name")} className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name")(e.target.value)} maxLength={120} placeholder={t("e.g. Lisbon 2025")} autoFocus={!item} /></Field>
             <Field label={t("Description")} className="sm:col-span-2"><Textarea rows={4} value={f.description} onChange={(e) => set("description")(e.target.value)} maxLength={4000} /></Field>
-            <Field label={t("Tags")} hint={t("Separated by commas")} className="sm:col-span-2"><Input value={f.tags} onChange={(e) => set("tags")(e.target.value)} placeholder={t("e.g. Souvenir, Portugal")} maxLength={900} /></Field>
+            <Field label={t("Category")} className="sm:col-span-2"><Input value={f.category} onChange={(e) => set("category")(e.target.value)} placeholder={t("e.g. Lanyard")} maxLength={60} /></Field>
             <Field label={t("Got it")} hint={t("Year, month (2025-08) or date")}><Input value={f.acquiredOn} onChange={(e) => set("acquiredOn")(e.target.value)} placeholder="2025-08" maxLength={10} /></Field>
             <Field label={t("How")}><NativeSelect value={f.how} onChange={(e) => set("how")(e.target.value)}>{HOW.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Price (€)")}><Input inputMode="decimal" value={f.price} onChange={(e) => set("price")(e.target.value)} placeholder="6,00" /></Field>
@@ -199,14 +199,14 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
         onUse={() => {
           const s = suggestion.s;
           const mid = s.valueLowCents !== null && s.valueHighCents !== null ? Math.round((s.valueLowCents + s.valueHighCents) / 2) : null;
-          const tags = [...new Set([...f.tags.split(",").map((x) => x.trim()).filter(Boolean), ...s.tags, s.country].filter(Boolean))].slice(0, 20).join(", ");
           // both descriptions: European Portuguese first, then British English (the owner's catalogue format)
           const description = [s.descriptionPt && `🇵🇹 ${s.descriptionPt}`, s.descriptionEn && `🇬🇧 ${s.descriptionEn}`].filter(Boolean).join("\n\n").slice(0, 4000);
           // the country into the collection's own "Country" field, if it has one
           const countryField = fields?.find((x) => /^(country|country of origin|pa[ií]s|pa[ií]s de origem)$/i.test(x.name.trim()));
           if (countryField && s.country) setExtra((x) => ({ ...x, [countryField.id]: s.country.slice(0, 200) }));
           setF((x) => ({ ...x, name: s.name && (!x.name.trim() || x.name === t("New item")) ? s.name : x.name, description: description || x.description,
-            rarity: s.rarity || x.rarity, value: mid !== null ? centsText(mid) : x.value, tags,
+            rarity: s.rarity || x.rarity, value: mid !== null ? centsText(mid) : x.value,
+            category: s.category ? (s.category[0]!.toUpperCase() + s.category.slice(1)).slice(0, 60) : x.category,
             condition: x.condition || (CONDITION.some(([v]) => v && v === s.condition) ? s.condition : "") }));
           if (s.report) setAiReport(s.report);
           setSuggestion(null);

@@ -122,6 +122,11 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE INDEX collections_owner ON collections(owner_id, position);
     `,
   },
+  {
+    // 1.2.2: what kind of object an item is (the AI fills it in; tags are no longer shown, but kept)
+    version: 5,
+    sql: `ALTER TABLE items ADD COLUMN category TEXT NOT NULL DEFAULT '';`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {
