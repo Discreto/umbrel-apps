@@ -195,6 +195,22 @@ const MIGRATIONS = [
       );
     `,
   },
+  {
+    // Sign in with Pocket ID (2.14): people linked by the identity server's issuer + sub, and sessions opened
+    // through it (they end after 24 hours, security/sso.js).
+    version: 6,
+    sql: `
+      CREATE TABLE oidc_links (
+        issuer TEXT NOT NULL,
+        sub TEXT NOT NULL,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        linked_at INTEGER NOT NULL,
+        PRIMARY KEY (issuer, sub)
+      );
+      CREATE UNIQUE INDEX oidc_links_user ON oidc_links (user_id, issuer);
+      ALTER TABLE sessions ADD COLUMN via_sso INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 function openDatabase(dataDir) {

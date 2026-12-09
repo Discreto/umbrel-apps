@@ -14,6 +14,8 @@ const EVENTS = new Set([
   "password_reset_by_admin", "permission_denied", "owner_reset_started", "password_reset_by_owner",
   // streaming alerts (2.13)
   "notification_sent", "notification_failed",
+  // Sign in with Pocket ID (2.14)
+  "sso_login_ok", "sso_failed", "sso_linked", "sso_unlinked",
 ]);
 
 const SECRET_KEY_RE = /pass(word)?|secret|token|cookie|session|key|code|authorization|hash/i;

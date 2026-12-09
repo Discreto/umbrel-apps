@@ -42,12 +42,14 @@ function loadStatic(dir) {
 }
 // Unauthenticated API paths. Keep this list short; it is tested.
 const PUBLIC_API = new Set(["GET /api/auth/status", "POST /api/auth/setup", "POST /api/auth/login", "POST /api/auth/recover",
-  "POST /api/auth/signup", "POST /api/auth/owner-reset/start", "POST /api/auth/owner-reset/finish"]);
+  "POST /api/auth/signup", "POST /api/auth/owner-reset/start", "POST /api/auth/owner-reset/finish",
+  // Sign in with Pocket ID (security/sso.js): each checks its own state cookie or ticket
+  "POST /api/auth/oidc/begin", "GET /api/auth/oidc/callback", "GET /api/auth/oidc/pending", "POST /api/auth/oidc/request"]);
 
 const TYPE_RE = /^(tv|movie)$/;
 const ID_RE = /^\d{1,10}$/;
 
-function createApp({ config, logger, auth, settings, core, images, recs, notify, alerts, state }) {
+function createApp({ config, logger, auth, sso, settings, core, images, recs, notify, alerts, state }) {
   const staticFiles = loadStatic(WEB_DIR);
   let paFor = null, pa = null;
   const publicAddress = () => { if (!state.db) return null; if (paFor !== state.db) { pa = makePublicAddress(state.db); paFor = state.db; } return pa; };
@@ -60,6 +62,7 @@ function createApp({ config, logger, auth, settings, core, images, recs, notify,
     settings: makeRateLimiter({ windowMs: 60_000, max: 30 }),
     signup: makeRateLimiter({ windowMs: 15 * 60_000, max: 5 }),
     ownerReset: makeRateLimiter({ windowMs: 15 * 60_000, max: 12 }),
+    sso: makeRateLimiter({ windowMs: 60_000, max: 30 }),
     notifyTest: makeRateLimiter({ windowMs: 10 * 60_000, max: 10 }),
   };
   // per-day "new picks" counters per service (memory only: a restart brings back the day's first picks)
@@ -78,7 +81,22 @@ function createApp({ config, logger, auth, settings, core, images, recs, notify,
 
   // ---- route table: [method, pattern, handler] — all need a session unless listed in PUBLIC_API ----
   const routes = [
-    ["GET", "/api/auth/status", (req, res) => json(res, 200, auth.status(req.session))],
+    ["GET", "/api/auth/status", (req, res) => json(res, 200, auth.status(req.session, sso.enabled()))],
+    // ---- Sign in with Pocket ID (security/sso.js)
+    ["POST", "/api/auth/oidc/begin", async (req, res) => { limit("sso", req.ip, req); const r = await sso.begin(req, req.session, req.body); json(res, 200, { url: r.url }, r.cookie); }],
+    ["GET", "/api/auth/oidc/callback", async (req, res) => {
+      limit("sso", req.ip, req);
+      const r = await sso.callback(req, req.session);
+      res.writeHead(302, { Location: r.location, "Set-Cookie": r.cookies, "Cache-Control": "no-store" });
+      res.end();
+    }],
+    ["GET", "/api/auth/oidc/pending", (req, res) => json(res, 200, sso.pending(req))],
+    ["POST", "/api/auth/oidc/request", (req, res) => { limit("signup", req.ip, req); const r = sso.request(req); json(res, 202, r.body, r.cookie); }],
+    ["POST", "/api/auth/oidc/claim", (req, res) => { const r = sso.claim(req, req.session); json(res, 200, r.body, r.cookie); }],
+    ["DELETE", "/api/auth/oidc/link", (req, res) => json(res, 200, sso.unlinkSelf(req, req.session))],
+    ["GET", "/api/admin/sso", (req, res) => { auth.requireAdmin(req, req.session); json(res, 200, sso.adminView(req)); }],
+    ["PUT", "/api/admin/sso", async (req, res) => { auth.requireAdmin(req, req.session); auth.requireRecentReauth(req.session); json(res, 200, await sso.adminSave(req, req.session, req.body)); }],
+    ["DELETE", /^\/api\/admin\/users\/(\d{1,12})\/sso$/, (req, res, m) => { auth.requireAdmin(req, req.session); auth.requireRecentReauth(req.session); json(res, 200, sso.adminUnlink(req, req.session, m[1])); }],
     ["POST", "/api/auth/setup", async (req, res) => {
       limit("setup", req.ip, req);
       const r = await auth.setup(req, req.body);

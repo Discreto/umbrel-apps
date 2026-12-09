@@ -21,6 +21,7 @@ const transaction = require("../db").transaction;
 const COOKIE = "ss_session";
 const IDLE_MS = 12 * 3600_000;
 const ABSOLUTE_MS = 30 * 24 * 3600_000;
+const SSO_ABSOLUTE_MS = 24 * 3600_000; // a Pocket ID session goes back through Pocket ID after a day (security/sso.js)
 const REAUTH_MS = 5 * 60_000;
 const TOUCH_MS = 60_000;
 const ACCOUNT_FREE_TRIES = 5, ACCOUNT_LOCK_AT = 10, BASE_DELAY = 60_000, MAX_DELAY = 15 * 60_000;
@@ -95,13 +96,14 @@ function makeAuth({ db, logger, dataDir = null }) {
     activeAdmins: db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND status = 'active' AND id != ?"),
     setRoleStatus: db.prepare("UPDATE users SET role = ?, status = ? WHERE id = ?"),
     deleteUser: db.prepare("DELETE FROM users WHERE id = ?"),
-    listUsers: db.prepare("SELECT u.id, u.username, u.role, u.status, u.locked, u.delay_until, u.created_at, (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen FROM users u ORDER BY u.id"),
+    listUsers: db.prepare("SELECT u.id, u.username, u.role, u.status, u.locked, u.delay_until, u.created_at, (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen, EXISTS (SELECT 1 FROM oidc_links l WHERE l.user_id = u.id) AS sso FROM users u ORDER BY u.id"),
+    linked: db.prepare("SELECT 1 FROM oidc_links WHERE user_id = ? LIMIT 1"),
     codesEver: db.prepare("SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ?"),
     getSetting: db.prepare("SELECT value FROM settings WHERE key = ?"),
     putSetting: db.prepare("INSERT INTO settings (key, value, encrypted) VALUES (?, ?, 0) ON CONFLICT(key) DO UPDATE SET value = excluded.value, encrypted = 0"),
     setFailures: db.prepare("UPDATE users SET failed_count = ?, delay_until = ?, locked = ? WHERE id = ?"),
     setPassword: db.prepare("UPDATE users SET password_hash = ?, password_changed_at = ?, failed_count = 0, delay_until = 0, locked = 0 WHERE id = ?"),
-    insertSession: db.prepare("INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, reauth_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)"),
+    insertSession: db.prepare("INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, reauth_at, ip, user_agent, via_sso) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
     sessionByHash: db.prepare("SELECT * FROM sessions WHERE token_hash = ?"),
     touchSession: db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?"),
     setReauth: db.prepare("UPDATE sessions SET reauth_at = ? WHERE id = ?"),
@@ -119,10 +121,10 @@ function makeAuth({ db, logger, dataDir = null }) {
 
   const ctx = (req, userId = null, detail = {}) => ({ ip: req.ip, requestId: req.id, userId, detail });
 
-  function issueSession(userId, req) {
+  function issueSession(userId, req, viaSso = false) {
     const token = randomToken(32);
     const now = Date.now();
-    q.insertSession.run(sha256(token), userId, now, now, now, req.ip, String(req.headers["user-agent"] || "").slice(0, 200));
+    q.insertSession.run(sha256(token), userId, now, now, now, req.ip, String(req.headers["user-agent"] || "").slice(0, 200), viaSso ? 1 : 0);
     return sessionCookie(token, req.isHttps);
   }
 
@@ -162,11 +164,15 @@ function makeAuth({ db, logger, dataDir = null }) {
   return {
     COOKIE,
     clearCookie,
+    // for security/sso.js
+    issueSession,
+    signupOpen,
 
-    status(session) {
+    status(session, sso = false) {
       const setupDone = q.userCount.get().n > 0;
       const user = session ? q.userById.get(session.userId) : null;
-      return { setupDone, signedIn: Boolean(session), user: user ? userPublic(user) : null, signupOpen: setupDone && signupOpen(), ownerReset: Boolean(dataDir) };
+      const pub = user ? { ...userPublic(user), hasPassword: Boolean(user.password_hash), ssoLinked: Boolean(q.linked.get(user.id)) } : null;
+      return { setupDone, signedIn: Boolean(session), user: pub, signupOpen: setupDone && signupOpen(), ownerReset: Boolean(dataDir), sso: setupDone && sso };
     },
 
     async setup(req, body) {
@@ -236,7 +242,7 @@ function makeAuth({ db, logger, dataDir = null }) {
       const s = q.sessionByHash.get(sha256(token));
       if (!s) return null;
       const now = Date.now();
-      if (now - s.last_seen_at > IDLE_MS || now - s.created_at > ABSOLUTE_MS) { q.deleteSession.run(s.id); return null; }
+      if (now - s.last_seen_at > IDLE_MS || now - s.created_at > (s.via_sso ? SSO_ABSOLUTE_MS : ABSOLUTE_MS)) { q.deleteSession.run(s.id); return null; }
       if (now - s.last_seen_at > TOUCH_MS) q.touchSession.run(now, s.id);
       const user = q.userById.get(s.user_id);
       if (!user) return null;
@@ -418,7 +424,7 @@ function makeAuth({ db, logger, dataDir = null }) {
       requireAdmin(req, session);
       const now = Date.now();
       const users = q.listUsers.all().map((u) => ({ id: u.id, username: u.username, role: u.role, status: u.status, locked: Boolean(u.locked) || u.delay_until > now,
-        createdAt: u.created_at, lastSeenAt: u.last_seen ?? null }));
+        createdAt: u.created_at, lastSeenAt: u.last_seen ?? null, sso: Boolean(u.sso) }));
       return { users, signupOpen: signupOpen(), me: session.userId };
     },
 
