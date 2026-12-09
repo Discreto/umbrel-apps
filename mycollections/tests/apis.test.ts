@@ -50,22 +50,34 @@ describe("Settings → APIs", () => {
   it("logs key changes without the key", async () => {
     await client.put("/api/settings/apis/serper", { key: SERPER_TEST_KEY });
     const ev = (await client.get("/api/security/events?limit=5")).data.events.find((e: { event: string }) => e.event === "settings_change");
-    expect(ev.detail).toMatchObject({ api: "serper", settingKeys: ["serper_key"] });
+    expect(ev.detail).toMatchObject({ api: "serper", settingKeys: ["serper_key", "search_provider"] });
     expect(JSON.stringify(ev)).not.toContain("s".repeat(20));
   });
 
   it("web research can use only a search service that has a key", async () => {
     expect((await client.put("/api/settings/search", { provider: "brave" })).status).toBe(400);
     await client.put("/api/settings/apis/brave", { key: BRAVE_TEST_KEY });
-    const r = await client.put("/api/settings/search", { provider: "brave" });
+    const r = await client.get("/api/settings/search");
     expect(r.status).toBe(200);
     expect(r.data).toMatchObject({ provider: "brave", keySet: true, ready: ["brave"] });
     // an older page sending a key with the choice: it must fit the chosen service
     expect((await client.put("/api/settings/search", { provider: "serper", key: TAVILY_TEST_KEY })).status).toBe(400);
     expect((await client.put("/api/settings/search", { provider: "serper", key: SERPER_TEST_KEY })).status).toBe(200);
-    // removing the chosen service's key switches research off until another is chosen
+    // removing the chosen service's key switches research to another service with a key, or off
     await client.del("/api/settings/apis/serper");
-    expect((await client.get("/api/settings/search")).data).toMatchObject({ provider: "serper", keySet: false, ready: ["brave"] });
+    expect((await client.get("/api/settings/search")).data).toMatchObject({ provider: "brave", keySet: true, ready: ["brave"] });
+    await client.del("/api/settings/apis/brave");
+    expect((await client.get("/api/settings/search")).data).toMatchObject({ provider: "none", ready: [] });
+  });
+
+  it("the first web search API added is chosen for research; a later one doesn't replace it", async () => {
+    expect((await client.get("/api/settings/search")).data.provider).toBe("none");
+    await client.put("/api/settings/apis/anthropic", { key: "sk-ant-" + "a".repeat(40) });
+    expect((await client.get("/api/settings/search")).data.provider).toBe("none");     // not a search API
+    await client.put("/api/settings/apis/tavily", { key: TAVILY_TEST_KEY });
+    expect((await client.get("/api/settings/search")).data).toMatchObject({ provider: "tavily", keySet: true });
+    await client.put("/api/settings/apis/serper", { key: SERPER_TEST_KEY });
+    expect((await client.get("/api/settings/search")).data.provider).toBe("tavily");
   });
 
   it("each search service is called at its own address with its key in its header, and answers are cleaned", async () => {
@@ -91,5 +103,25 @@ describe("Settings → APIs", () => {
     app.db.prepare("DELETE FROM settings WHERE key = 'serper_key'").run();
     await client.put("/api/settings/apis/serper", { key: "z".repeat(40) });
     await expect(webSearch(app.db, app.settingsKey, "x", 3, fakeAi)).rejects.toMatchObject({ code: "search_key_rejected" });
+  });
+});
+
+describe("upgrading from 1.2.0", () => {
+  it("chooses the search API whose key was saved without choosing it, once", async () => {
+    const app = await startApp();
+    try {
+      const { client } = await setUp(app);
+      await client.put("/api/settings/apis/tavily", { key: TAVILY_TEST_KEY });
+      // as 1.2.0 left it: a key, no service chosen, migration not run yet
+      app.db.prepare("UPDATE settings SET value = 'none' WHERE key = 'search_provider'").run();
+      app.db.prepare("DELETE FROM settings WHERE key = 'search_auto_v1'").run();
+      const { settingsRouter } = await import("../server/src/routes/settings.js");
+      settingsRouter(() => app.db, app.dataDir, app.settingsKey);
+      expect((await client.get("/api/settings/search")).data).toMatchObject({ provider: "tavily", keySet: true });
+      // once only: switching research off afterwards stays off
+      await client.put("/api/settings/search", { provider: "none" });
+      settingsRouter(() => app.db, app.dataDir, app.settingsKey);
+      expect((await client.get("/api/settings/search")).data.provider).toBe("none");
+    } finally { await app.close(); }
   });
 });
