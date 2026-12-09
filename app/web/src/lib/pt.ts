@@ -35,6 +35,7 @@ export const PT: Record<string, string> = {
   "View": "Ver",
   "Dismiss for today": "Ignorar por hoje",
   "You're signed out after 12 hours without activity, and after 30 days in any case.": "A sessão termina após 12 horas sem atividade e, em qualquer caso, após 30 dias.",
+  "You're signed out after 12 hours without activity, and after 30 days in any case (24 hours after signing in with Pocket ID).": "A sessão termina após 12 horas sem atividade e, em qualquer caso, após 30 dias (24 horas após iniciar sessão com o Pocket ID).",
   "Your own password protects the app, also when Umbrel's login is switched off or the app is opened over Tor or another device on your network.": "A sua própria palavra-passe protege a app, também quando o início de sessão do Umbrel está desligado ou a app é aberta através do Tor ou de outro dispositivo na sua rede.",
   "Your password": "A sua palavra-passe",
   "Joint account": "Conta conjunta",

@@ -5,7 +5,7 @@
  * Ported from the Express apps' shared People screen (cvmatcher/web/src/components/people.tsx) to MyFinances' api
  * helper: changes that need the password again go through withReauth (A06-4). Each person's finances are their own database.
  */
-import { Ban, Check, CircleCheck, KeyRound, MoreHorizontal, ShieldCheck, ShieldOff, Trash2, UserPlus, Users, X } from "lucide-react";
+import { Ban, Check, CircleCheck, Fingerprint, KeyRound, MoreHorizontal, ShieldCheck, ShieldOff, Trash2, UserPlus, Users, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Field, FormGrid, FormPanel, Section } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ const errorText = (e: unknown) => (e as Error).message;
 const cancelled = (e: unknown) => (e as Error).message === "Cancelled";
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
 
-interface Person { id: number; username: string; role: "admin" | "user"; status: "pending" | "active" | "disabled"; locked: boolean; createdAt: string; lastSeenAt: string | null }
+interface Person { id: number; username: string; role: "admin" | "user"; status: "pending" | "active" | "disabled"; locked: boolean; createdAt: string; lastSeenAt: string | null; sso?: boolean }
 
 const pill = "shrink-0 rounded-full px-2 py-0.5 text-xs whitespace-nowrap";
 
@@ -50,7 +50,8 @@ export function PeopleSettings({ description }: { description?: string }) {
     {pending.length > 0 && <div className="flex flex-col gap-2">
       <div className="text-sm font-medium">{t("Waiting for approval")}</div>
       <div className="flex flex-col divide-y rounded-lg border border-amber-500/30 bg-amber-500/[0.06]">{pending.map((p) => <div key={p.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-        <div className="min-w-0 flex-1"><div className="truncate font-medium" translate="no">{p.username}</div>
+        <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><span className="truncate font-medium" translate="no">{p.username}</span>
+          {p.sso && <span className={`${pill} bg-muted`}>{t("Pocket ID")}</span>}</div>
           <div className="text-xs text-muted-foreground">{t("Asked on {x}", { x: fmtDate(p.createdAt) })}</div></div>
         <Button size="sm" onClick={() => void change(p, { status: "active" }, "Approved")}><Check />Approve</Button>
         <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void remove(p)}><X />Turn down</Button>
@@ -63,6 +64,7 @@ export function PeopleSettings({ description }: { description?: string }) {
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2"><span className="truncate font-medium" translate="no">{p.username}</span>
             {p.role === "admin" && <span className={`${pill} bg-muted`}>{t("admin")}</span>}
+            {p.sso && <span className={`${pill} bg-muted`} title={t("Signs in with Pocket ID")}>{t("Pocket ID")}</span>}
             {me && <span className={`${pill} bg-positive/10 text-positive`}>{t("you")}</span>}
             {p.status === "disabled" && <span className={`${pill} bg-destructive/10 text-destructive`}>{t("turned off")}</span>}
             {p.locked && <span className={`${pill} bg-amber-500/10 text-amber-700 dark:text-amber-400`}>{t("locked")}</span>}
@@ -79,6 +81,7 @@ export function PeopleSettings({ description }: { description?: string }) {
               ? <DropdownMenuItem onSelect={() => void change(p, { status: "disabled" }, "Turned off")}><Ban />{t("Turn off")}</DropdownMenuItem>
               : <DropdownMenuItem onSelect={() => void change(p, { status: "active" }, "Turned on")}><CircleCheck />{t("Turn on")}</DropdownMenuItem>}
             <DropdownMenuItem onSelect={() => setPwFor(p)}><KeyRound />{t("Set a new password")}</DropdownMenuItem>
+            {p.sso && <DropdownMenuItem onSelect={() => void act(() => api(`/admin/users/${p.id}/sso`, { method: "DELETE" }), "Pocket ID unlinked")}><Fingerprint />{t("Unlink Pocket ID")}</DropdownMenuItem>}
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={() => setRemoveFor(p)}><Trash2 />{t("Remove")}</DropdownMenuItem>
           </DropdownMenuContent>

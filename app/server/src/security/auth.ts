@@ -28,6 +28,7 @@ import { clientIp, isHttps } from "./http";
 import { log } from "./log";
 import { hashPassword, passwordProblem, verifyPassword } from "./passwords";
 import { Lockout, RateLimiter } from "./ratelimit";
+import { SSO_SESSION_MS, type Sso } from "./sso";
 
 export const COOKIE = "mf_session";
 export const IDLE_MS = 12 * 60 * 60 * 1000;
@@ -38,7 +39,7 @@ export const MAX_USERS = 50;
 export const MAX_PENDING = 20;
 
 /** Routes reachable without a session. Everything else under /api needs one (deny by default, A01-1). */
-const PUBLIC = new Set(["GET /api/health", "GET /api/auth/status", "POST /api/auth/setup", "POST /api/auth/login", "POST /api/auth/signup", "POST /api/auth/recover", "POST /api/auth/owner-reset/start", "POST /api/auth/owner-reset/finish"]);
+const PUBLIC = new Set(["POST /api/auth/oidc/begin", "GET /api/auth/oidc/callback", "GET /api/auth/oidc/pending", "POST /api/auth/oidc/request", "GET /api/health", "GET /api/auth/status", "POST /api/auth/setup", "POST /api/auth/login", "POST /api/auth/signup", "POST /api/auth/recover", "POST /api/auth/owner-reset/start", "POST /api/auth/owner-reset/finish"]);
 export const PUBLIC_API_ROUTES = [...PUBLIC];
 export const OWNER_RESET_MS = 30 * 60 * 1000;
 
@@ -86,9 +87,11 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
     if (old) db.delete(S.securityEvents).where(lt(S.securityEvents.id, old.id + 1)).run();
   }
 
-  async function startSession(c: Context, userId: number) {
+  /** Pocket ID (security/sso.ts), set by the app once it's made; off when not set (the browser preview). */
+  let sso: Sso | null = null;
+  async function startSession(c: Context, userId: number, viaSso = false) {
     const token = randomToken();
-    db.insert(S.authSessions).values({ userId, tokenHash: await sha256Hex(token), createdAt: now(), lastSeenAt: now(), reauthAt: now(),
+    db.insert(S.authSessions).values({ userId, tokenHash: await sha256Hex(token), createdAt: now(), lastSeenAt: now(), reauthAt: now(), viaSso,
       ip: clientIp(c), userAgent: (c.req.header("user-agent") || "").slice(0, 200) }).run();
     setCookie(c, COOKIE, token, { httpOnly: true, sameSite: "Strict", secure: isHttps(c), path: "/", maxAge: ABSOLUTE_MS / 1000 });
     onCookie?.(`${COOKIE}=${token}`);
@@ -115,7 +118,7 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
     const s = db.select().from(S.authSessions).where(eq(S.authSessions.tokenHash, await sha256Hex(token))).get();
     if (!s) return null;
     const t = now();
-    if (t - s.lastSeenAt > IDLE_MS || t - s.createdAt > ABSOLUTE_MS) { db.delete(S.authSessions).where(eq(S.authSessions.id, s.id)).run(); return null; }
+    if (t - s.lastSeenAt > IDLE_MS || t - s.createdAt > (s.viaSso ? SSO_SESSION_MS : ABSOLUTE_MS)) { db.delete(S.authSessions).where(eq(S.authSessions.id, s.id)).run(); return null; }
     const user = userById(s.userId);
     // a person who was turned off or removed is signed out at once (A01, fail closed)
     if (!user || user.status !== "active") { dropSessions(s.userId); return null; }
@@ -165,7 +168,14 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
 
   /** Middleware: deny by default (A01-1), central check for every route (A01-3), fail closed (A10-1). */
   const requireSession: MiddlewareHandler = async (c, next) => {
-    if (PUBLIC.has(`${c.req.method} ${c.req.path}`)) return next();
+    if (PUBLIC.has(`${c.req.method} ${c.req.path}`)) {
+      // Pocket ID flows also work signed in (link, confirm): the session is attached when there is one
+      if (c.req.path.startsWith("/api/auth/oidc/")) {
+        try { const found = await currentSession(c); if (found) { c.set("session" as never, found.s as never); c.set("me" as never, { id: found.user.id, role: found.user.role, dataKey: found.user.dataKey } as never); } }
+        catch (e) { log("error", "session_check_failed", { error: String(e) }); }
+      }
+      return next();
+    }
     let found: { s: Session; user: User } | null = null;
     try { found = await currentSession(c); } catch (e) { log("error", "session_check_failed", { error: String(e) }); }
     if (!found) {
@@ -200,8 +210,8 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
       hasAccount: any, signedIn: !!found,
       // the account made before usernames existed chooses one at its next sign-in
       needsUsername: !!legacy && db.select({ n: count() }).from(S.authUser).get()!.n === 1,
-      user: found ? { id: found.user.id, username: found.user.username ?? "", role: found.user.role } : null,
-      signupOpen: any && signupOpen(), ownerReset: !!ownerFolder,
+      user: found ? { id: found.user.id, username: found.user.username ?? "", role: found.user.role, hasPassword: !!found.user.passwordHash, ssoLinked: !!sso?.linked(found.user.id) } : null,
+      signupOpen: any && signupOpen(), ownerReset: !!ownerFolder, sso: !!sso?.enabled(),
     });
   });
 
@@ -417,8 +427,8 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
   const admin = new Hono();
   admin.use("*", requireAdmin);
   const lastSeen = () => new Map(db.select({ userId: S.authSessions.userId, at: sql<number>`max(${S.authSessions.lastSeenAt})` }).from(S.authSessions).groupBy(S.authSessions.userId).all().map((r) => [r.userId, r.at]));
-  const personOut = (u: User, seen: Map<number, number>) => ({
-    id: u.id, username: u.username ?? "", role: u.role, status: u.status, locked: accountLockout.lockedFor(accountKey(u), now()) > 0,
+  const personOut = (u: User, seen: Map<number, number>, linked = sso?.linkedIds() ?? new Set<number>()) => ({
+    id: u.id, sso: linked.has(u.id), hasPassword: !!u.passwordHash, username: u.username ?? "", role: u.role, status: u.status, locked: accountLockout.lockedFor(accountKey(u), now()) > 0,
     createdAt: u.createdAt, lastSeenAt: seen.get(u.id) ? new Date(seen.get(u.id)!).toISOString() : null,
   });
   const idParam = (c: Context) => { const n = Number(c.req.param("id")); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
@@ -493,6 +503,7 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
     db.transaction((tx) => {
       tx.delete(S.authSessions).where(eq(S.authSessions.userId, user.id)).run();
       tx.delete(S.authRecoveryCodes).where(eq(S.authRecoveryCodes.userId, user.id)).run();
+      tx.delete(S.oidcLinks).where(eq(S.oidcLinks.userId, user.id)).run();
       tx.delete(S.authUser).where(eq(S.authUser.id, user.id)).run();
     });
     hooks.onDeleteUser?.({ id: user.id, dataKey: user.dataKey });
@@ -508,7 +519,8 @@ export function createAuth(db: DB, now: () => number = Date.now, onCookie?: (coo
     return c.json({ ok: true, signupOpen: open });
   });
 
-  return { routes, admin, requireSession, requireRecentAuth, requireAdmin, event, hasAccount };
+  return { routes, admin, requireSession, requireRecentAuth, requireAdmin, event, hasAccount, currentSession, startSession, signupOpen,
+    setSso: (s: Sso) => { sso = s; } };
 }
 
 /** A random name for a person's own database file (128 bits, hex). */
