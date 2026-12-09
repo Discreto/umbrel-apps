@@ -1,7 +1,19 @@
+/** What's new lists only what a person would notice: new or removed features and fixes they'd feel.
+ *  A patch release (x.y.1, x.y.2…) adds its notes to its x.y entry and moves that entry's version and date to it;
+ *  it gets no entry of its own. Leave out alignment, wording, AI/Ollama internals and "the same in every app" polish:
+ *  those stay in CHANGELOG.md / the commit. */
 /** Release notes shown in What's new (newest first). Keep CHANGELOG.md in step. */
 export interface Release { version: string; date: string; title: string; summary: string; items: string[] }
 
 export const RELEASES: Release[] = [
+  {
+    version: "1.0.0", date: "2026-12-09", title: "Version 1.0",
+    summary: "A shorter What's new, and version 1.0.",
+    items: [
+      "What's new is shorter: one entry per version, with only the changes you'll notice.",
+      "Version 1.0: from now on, a new feature raises the middle number (1.1, 1.2…) and a fix the last one (1.0.1).",
+    ],
+  },
   {
     version: "0.4.0", date: "2026-12-05", title: "Sign in with Pocket ID",
     summary: "Sign in with a passkey through Pocket ID, your own sign-in server.",
@@ -20,26 +32,10 @@ export const RELEASES: Release[] = [
       "Admins and regular users: the first account is the admin. Admins add people, make others admin, turn accounts off or on, set new passwords and look after the settings that are the same for everyone.",
       "Each person has their own flights and sees only those. What was already in the app now belongs to the first account.",
       "Lost your password and your recovery codes? The Umbrel's owner can still get in: the app gives a folder name to create in its data folder with Umbrel's Files app, then you choose a new password.",
-      "The flight data key and how flights are checked are for admins; notifications and reminders are set per person.",
     ],
   },
   {
-    version: "0.2.2", date: "2026-12-02", title: "Steadier through connection drops",
-    summary: "Short connection drops no longer stop things.",
-    items: [
-      "A lost connection now says so plainly (“Can't reach the app right now…”) instead of “Failed to fetch”, the same in every app.",
-    ],
-  },
-  {
-    version: "0.2.1", date: "2026-12-02", title: "Tidier forms",
-    summary: "Forms line up in every app.",
-    items: [
-      "Forms line up: a hint under one field no longer pushes the fields next to it down, and buttons in a form sit level with the boxes (the same in every app).",
-      "Settings → delete everything: a short label (Type DELETE to confirm) with what it removes underneath, instead of a sentence that wrapped.",
-    ],
-  },
-  {
-    version: "0.2.0", date: "2026-12-02", title: "A real map",
+    version: "0.2.2", date: "2026-12-02", title: "A real map",
     summary: "Your route on OpenStreetMap.",
     items: [
       "The route is drawn on a real map (OpenStreetMap), with the estimated position while in the air. Your Umbrel fetches and keeps the map pieces, so your browser only talks to MyFlights.",

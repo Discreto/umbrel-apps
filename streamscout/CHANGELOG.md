@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.1 (2026-12-09)
+
+- What's new is shorter: one entry per version, with only the changes you'll notice.
+
 ## 2.14.0 (2026-12-09)
 
 - Sign in with Pocket ID: one passkey (Face ID, fingerprint or your phone) through your own Pocket ID server opens the app. Your account, role and data here stay as they are, and your password keeps working.
