@@ -636,4 +636,12 @@ export const PT: Record<string, string> = {
   "Loan rate at the start": "Taxa do empréstimo no início",
   "The first payment rate now shows in the month by month table: the first month has that rate and its interest, and the months after use the loan's rate.": "A taxa da primeira prestação aparece agora na tabela mês a mês: o primeiro mês tem essa taxa e os juros respetivos, e os meses seguintes usam a taxa do empréstimo.",
   "Each loan part shows the loan's rate at the start and the first payment rate side by side, first in its details.": "Cada parte do empréstimo mostra a taxa do empréstimo no início e a taxa da primeira prestação lado a lado, em primeiro lugar nos detalhes.",
+  "AI": "IA",
+  "Key removed": "Chave removida",
+  "Key saved and working": "Chave guardada e a funcionar",
+  "Key saved, but the test failed: {x}": "Chave guardada, mas o teste falhou: {x}",
+  "Paste the key exactly as Anthropic shows it (it starts with sk-ant-).": "Cole a chave exatamente como a Anthropic a mostra (começa por sk-ant-).",
+  "Taxes: reads the figures from the statements you upload. Each statement you send goes from your Umbrel to Anthropic.": "Impostos: lê os valores das declarações que carregar. Cada declaração que enviar vai do seu Umbrel para a Anthropic.",
+  "console.anthropic.com → API keys. Billed to your Anthropic account.": "console.anthropic.com → API keys. Faturado na sua conta da Anthropic.",
+  "The outside services MyFinances can use. Keys are stored encrypted on your Umbrel and never shown again.": "Os serviços externos que o MyFinances pode usar. As chaves são guardadas encriptadas no seu Umbrel e nunca voltam a ser mostradas.",
 };
