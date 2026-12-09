@@ -8,6 +8,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.15.0", date: "2026-12-09", title: "Notifications with ntfy only",
+    summary: "Phone notifications now go through the ntfy app only.",
+    items: [
+      "Home Assistant is no longer offered for notifications, and a webhook you had saved is removed. Notifications through the ntfy app work as before.",
+    ],
+  },
+  {
     version: "2.14.1", date: "2026-12-09", title: "Sign in with Pocket ID",
     summary: "Sign in with a passkey through Pocket ID, your own sign-in server.",
     items: [

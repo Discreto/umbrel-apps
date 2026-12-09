@@ -77,7 +77,7 @@ export function createApp(opts: AppOptions): Express {
 function onDeleteUser(opts: AppOptions): AuthOptions["onDeleteUser"] {
   return (db, userId) => {
     const files = (db.prepare("SELECT stored_name FROM candidates WHERE owner_id = ?").all(userId) as { stored_name: string }[]).map((r) => r.stored_name);
-    // their notification settings (ntfy topic, token, webhook) go too
+    // their notification settings (ntfy server, topic, token) go too
     for (const k of NOTIFY_KEYS) db.prepare("DELETE FROM settings WHERE key = ?").run(`${k}:${userId}`);
     return () => { for (const f of files) removeUpload(opts.dataDir, f); };
   };

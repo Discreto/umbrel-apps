@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.19.0 (2026-12-09)
+
+- Home Assistant is no longer offered for notifications, and a webhook you had saved is removed. Notifications through the ntfy app work as before. The notification code is now shared by CV Matcher and MyParcels (scripts/sync-ui-kit.mjs).
+
 ## 1.18.1 (2026-12-09)
 
 - What's new is shorter: one entry per version, with only the changes you'll notice.
