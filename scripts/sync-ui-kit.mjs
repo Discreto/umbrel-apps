@@ -63,11 +63,16 @@ for (const item of ["src/components/kit/ai-countdown.tsx"]) {
 }
 
 // The shared sign-in of the Express apps (people, roles, account requests, owner reset): CV Matcher is the
-// source. Each app keeps its own security/log.ts event list, db.ts migrations and app.ts wiring.
+// source. Each app keeps its own server/src/app-id.ts, security/log.ts event list, security/http.ts body limits,
+// db.ts migrations and app.ts wiring.
 // Its Portuguese texts are in the kit's dictionary (app/web/src/lib/i18n.tsx), so every app has them.
 const SIGNIN_SOURCE = "cvmatcher";
 const SIGNIN_TARGETS = ["myparcels", "myflights", "mycollections", "mypictures"];
-const SIGNIN = ["server/src/security/auth.ts", "server/src/security/sso.ts", "tests/people.test.ts", "tests/sso.test.ts", "web/src/lib/auth.tsx", "web/src/components/people.tsx", "web/src/components/sso.tsx"];
+const SIGNIN = ["server/src/security/auth.ts", "server/src/security/sso.ts",
+  // the security helpers around it; each app's own part (key label, extra refused passwords) is in server/src/app-id.ts
+  "server/src/security/crypto.ts", "server/src/security/passwords.ts", "server/src/security/ratelimit.ts",
+  "server/src/security/public-address.ts", "server/src/validation.ts", "web/src/components/public-address.tsx",
+  "tests/public-address.test.ts", "tests/people.test.ts", "tests/sso.test.ts", "web/src/lib/auth.tsx", "web/src/components/people.tsx", "web/src/components/sso.tsx"];
 for (const target of SIGNIN_TARGETS) {
   for (const item of SIGNIN) {
     const src = join(root, SIGNIN_SOURCE, item), dst = join(root, target, item);

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { KEY_LABEL } from "../app-id.js";
 
 /**
  * Secret key: from SECRET_KEY (Umbrel derive_entropy) or generated once into
@@ -24,7 +25,7 @@ export function loadSecretKey(dataDir: string, envKey?: string): Buffer {
 
 /** Purpose-specific subkey via HKDF-SHA256. */
 export function deriveKey(secret: Buffer, purpose: string): Buffer {
-  return Buffer.from(crypto.hkdfSync("sha256", secret, Buffer.alloc(0), `cv-matcher:${purpose}`, 32));
+  return Buffer.from(crypto.hkdfSync("sha256", secret, Buffer.alloc(0), `${KEY_LABEL}:${purpose}`, 32));
 }
 
 /** HKDF labels, one per purpose. The values never change: existing encrypted data depends on them. */
