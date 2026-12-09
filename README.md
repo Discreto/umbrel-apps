@@ -8,7 +8,6 @@ This repository is your own **Umbrel Community App Store** (`umbrel-app-store.ym
 | **StreamScout**: where a series streams, season by season | `streamscout/` | `umbrel-apps-streamscout/` | 3417 |
 | **CV Matcher**: check your own CV against jobs, with quotes as evidence, plus a job feed | `cvmatcher/` | `umbrel-apps-cvmatcher/` | 3877 |
 | **MyParcels**: follow your packages (PostNL, DHL and more via 17TRACK) | `myparcels/` | `umbrel-apps-myparcels/` | 3961 |
-| **Launcher**: a tile per app that opens its own (tunnel) address, from anywhere | `launcher/` | `umbrel-apps-launcher/` | 3963 |
 | **MyCollections**: pins, lanyards and other collections with photos, AI descriptions and a wishlist | `mycollections/` | `umbrel-apps-mycollections/` | 3965 |
 | **MyGallery** (was MyPictures): your photos and videos by month and tag, shared with people on the app or through links | `mypictures/` | `umbrel-apps-mypictures/` | 3967 |
 | **MyFlights**: your flights with delay, cancellation and gate-change notifications (ntfy) | `myflights/` | `umbrel-apps-myflights/` | 3969 |
@@ -49,7 +48,7 @@ MyFinances is the lead design. Its app frame and building blocks are the **share
 - `src/styles/theme.css`: the colour tokens for light and dark, Geist, card shadows and the segmented control. `src/lib/theme.tsx`, `toast.tsx`, `utils.ts` and the Geist font.
 
 Each app keeps only its own `src/app.config.ts` (name, icon, storage prefix), `src/lib/changelog.ts`, icon, routes and screens.
-Change the kit in `app/web/src/…`, then run `node scripts/sync-ui-kit.mjs` to copy it into `streamscout/web`, `cvmatcher/web`, `myparcels/web`, `launcher/web` and `mycollections/web`. CI runs `node scripts/sync-ui-kit.mjs --check` and fails when a copy differs.
+Change the kit in `app/web/src/…`, then run `node scripts/sync-ui-kit.mjs` to copy it into `streamscout/web`, `cvmatcher/web`, `myparcels/web`, `mycollections/web`, `mypictures/web` and `myflights/web`. CI runs `node scripts/sync-ui-kit.mjs --check` and fails when a copy differs.
 
 # MyFinances
 

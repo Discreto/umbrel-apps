@@ -1,9 +1,0 @@
-/* MyParcels stylesheet: Tailwind and the shared look and feel (theme.css, the same in every app of the
-   store). Put app-only rules below. */
-@import "tailwindcss";
-@import "tw-animate-css";
-@import "./theme.css";
-
-/* On a computer-sized screen only the content area scrolls: the page itself never does, so there is one
-   scrollbar and the menu stays still. The shell fills the window even where "svh" comes out shorter than
-   the visible window (some browsers, zoom levels and touch laptops). */
