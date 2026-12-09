@@ -5,6 +5,8 @@ import { blockedAddress } from "../server/src/notify.js";
 import { setUp, startApp, type Client, type TestApp } from "./helpers.js";
 
 const KEY = "fakepkgekey_0000000000000000";
+/** A made-up ntfy token, built at run time so no token-shaped literal sits in the repo. */
+const FAKE_TOKEN = "tk_" + "x".repeat(12);
 const NOTIFY = { ntfyServer: "https://127.0.0.1", ntfyTopic: "my-parcels_1", lang: "en" };
 let app: TestApp, client: Client;
 beforeEach(async () => {
@@ -37,13 +39,13 @@ describe("keeping packages up to date", () => {
 
 describe("notifications", () => {
   it("tells your phone when a package changes, through ntfy", async () => {
-    expect((await client.put("/api/settings/notifications", { ...NOTIFY, ntfyToken: "tk_abcdefghij1234" })).status).toBe(200);
+    expect((await client.put("/api/settings/notifications", { ...NOTIFY, ntfyToken: FAKE_TOKEN })).status).toBe(200);
     const s = (await client.get("/api/settings/notifications")).data;
     expect(s).toEqual({ ntfyServer: "https://127.0.0.1", ntfyTopic: "my-parcels_1", ntfyTokenSet: true, lang: "en" });
     app.pkge.packages.set("3SNOTE123456789", { status: 3, courier: { id: 1, name: "PostNL" }, checkpoints: [{ date: "2026-11-30T12:00:00+01:00", title: "Sorted", location: "Hub" }] });
     const r = await client.post("/api/parcels", { number: "3SNOTE123456789", name: "Shoes" });
     expect(app.notes.map((n) => n.url)).toEqual(["https://127.0.0.1/my-parcels_1"]);
-    expect(app.notes[0]!.headers).toMatchObject({ Title: "On its way: Shoes", Authorization: "Bearer tk_abcdefghij1234" });
+    expect(app.notes[0]!.headers).toMatchObject({ Title: "On its way: Shoes", Authorization: `Bearer ${FAKE_TOKEN}` });
     expect(app.notes[0]!.body).toBe("PostNL · Sorted");
     // no change, no note
     await client.post(`/api/parcels/${r.data.parcel.id}/check`, {});
