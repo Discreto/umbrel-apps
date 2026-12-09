@@ -9,7 +9,7 @@ services:
 
   web:
     # Pinned as tag@digest (CLAUDE.md U-03): multi-arch index from the "Build StreamScout" run on main.
-    image: ghcr.io/discreto/streamscout:2.14.0@sha256:0d946a1afdd0c4bd5480b82f511b0f4dbd4bee9d63f3d12d2e2e0e729bd59aae
+    image: ghcr.io/discreto/streamscout:2.14.1@sha256:516c58de58379d8aabf40cfd9b0cc6109f732e344f48daec85a4eabd78fff1bc
     restart: on-failure
     init: true
     user: "1000:1000"

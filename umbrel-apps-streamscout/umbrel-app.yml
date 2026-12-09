@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.14.0"
+version: "2.14.1"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,7 +23,7 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  Sign in with Pocket ID: one passkey through your own Pocket ID server opens StreamScout. Link it once in Settings → Pocket ID; admins connect the app there.
+  What's new is shorter: one entry per version, with only the changes you'll notice.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
