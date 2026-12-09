@@ -11,7 +11,7 @@ services:
   web:
     # Pin as tag@digest (CLAUDE.md U-03). The build workflow prints the digest in its summary;
     # paste it here (tag@digest) for every release.
-    image: ghcr.io/discreto/myfinances:1.0.0@sha256:fa8bd4fc391648bbe2fcd890417819bfd993ccb0a238a15a4df94b08fd2aeca5
+    image: ghcr.io/discreto/myfinances:1.1.0@sha256:22370b19f467c0958e93b4a7ad98b5e93db52264bf9e20a984ff2770ab2f3d38
     user: "1000:1000"
     init: true
     restart: on-failure
