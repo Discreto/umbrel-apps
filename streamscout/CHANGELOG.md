@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.16.1 (2026-12-09)
+
+- Settings has the same layout and order of sections in every app: the app's own settings first, then Notifications, APIs, People, Pocket ID, Public address, Security and Your data. Sections an app doesn't have are left out. Every setting and saved value stays as it was.
+
 ## 2.16.0 (2026-12-09)
 
 - Settings → APIs: TMDB, MDBList, OMDb and Streaming Availability in one list, the same as in the other apps. Add an API picks from the services StreamScout can use; each key is saved or removed on its own.

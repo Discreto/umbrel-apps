@@ -8,7 +8,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "2.16.0", date: "2026-12-09", title: "APIs",
+    version: "2.16.1", date: "2026-12-09", title: "APIs",
     summary: "Your data sources and keys under Settings → APIs.",
     items: [
       "Settings → APIs: TMDB, MDBList, OMDb and Streaming Availability in one list, the same as in the other apps. Add an API picks from the services StreamScout can use; each key is saved or removed on its own.",

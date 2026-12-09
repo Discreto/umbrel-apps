@@ -1,13 +1,14 @@
-/** Settings: AI provider, how long CVs are kept, security (same layout as MyFinances) and your data. */
+/** Settings: AI provider, how long CVs are kept, security (order and layout from the kit's SettingsPage) and your data. */
 import { Flag } from "@/components/kit/flag";
 import { regionName } from "@/lib/i18n";
-import { Download, KeyRound, LogOut, MonitorSmartphone, Radar, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { Download, KeyRound, LogOut, MonitorSmartphone, Radar, ShieldCheck, Sparkles, Trash2, HardDrive } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiMenu, type ApiDef } from "@/components/kit/apis";
 import { t } from "@/lib/i18n";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { SearchSelect } from "@/components/kit/multi-select";
-import { CheckRow, ErrorText, Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
+import { CheckRow, ErrorText, Field, FormGrid, Section, tableHead } from "@/components/kit/blocks";
+import { SettingsPage } from "@/components/kit/settings";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SOURCE_NAMES, type JobSettings } from "./Feed";
 import { Badge } from "@/components/ui/badge";
@@ -58,20 +59,19 @@ export default function Settings() {
   const load = async () => { try { setS(await api<SettingsData>("GET", "/api/settings")); } catch (e) { notify(errorText(e), true); } };
   useEffect(() => { void load(); }, []);
   const [tick, setTick] = useState(0);
-  return <>
-    <PageHeader title="Settings" />
-    <div className="flex flex-col gap-4">
-      <PeopleSettings />
-      <NotificationSettings description="Hear on your phone when the job feed finds a match for one of your CVs (at or above the match score in the job feed settings). One message per run, best match first." />
-      {isAdmin && s && <AiSettings s={s} reload={load} />}
-      {isAdmin && <JobFeedSettings key={tick} />}
-      {isAdmin && s && <ApiSettings s={s} onChange={() => { void load(); setTick((n) => n + 1); }} />}
-      <PocketIdSettings />
-      {isAdmin && <PublicAddressSettings />}
-      <SecuritySettings />
-      <YourData />
-    </div>
-  </>;
+  return <SettingsPage
+    app={isAdmin && <>
+      {s && <AiSettings s={s} reload={load} />}
+      <JobFeedSettings key={tick} />
+    </>}
+    notifications={<NotificationSettings description="Hear on your phone when the job feed finds a match for one of your CVs (at or above the match score in the job feed settings). One message per run, best match first." />}
+    apis={isAdmin && s && <ApiSettings s={s} onChange={() => { void load(); setTick((n) => n + 1); }} />}
+    people={<PeopleSettings />}
+    pocketId={<PocketIdSettings />}
+    publicAddress={isAdmin && <PublicAddressSettings />}
+    security={<SecuritySettings />}
+    data={<YourData />}
+  />;
 }
 
 type Provider = "anthropic" | "ollama";
@@ -353,7 +353,7 @@ function SecuritySettings() {
 
 function YourData() {
   const [confirm, setConfirm] = useState("");
-  return <Section title="Your data" contentClassName="flex flex-col gap-4"
+  return <Section title={<><HardDrive className="size-4" />Your data</>} contentClassName="flex flex-col gap-4"
     description="Export gives you everything of yours in CV Matcher (your jobs, CVs, assessments, job feed matches) as one JSON file. Everything is stored in a SQLite database on your Umbrel, included in Umbrel backups.">
     <div><Button onClick={() => void download("/api/export/all", "cv-matcher-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {

@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.2.0", date: "2026-12-09", title: "APIs",
+    version: "1.2.1", date: "2026-12-09", title: "APIs",
     summary: "Your tracking keys under Settings → APIs.",
     items: [
       "Settings → APIs: the pkge.net and 17TRACK keys in one list, the same as in the other apps. A new key is still checked with the service before it is saved.",

@@ -1,9 +1,10 @@
-/** Settings: flight data, notifications, public address, security (same layout as MyFinances) and your data. */
-import { Bell, Download, KeyRound, LogOut, MonitorSmartphone, Plane, Send, ShieldCheck, Trash2 } from "lucide-react";
+/** Settings: flight data, notifications, public address, security (in the kit's Settings order) and your data. */
+import { Bell, Download, KeyRound, LogOut, MonitorSmartphone, Plane, Send, ShieldCheck, Trash2, HardDrive } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiMenu, type ApiDef } from "@/components/kit/apis";
 import { RecoveryCodes } from "@/components/kit/auth";
-import { Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
+import { Field, FormGrid, Section, tableHead } from "@/components/kit/blocks";
+import { SettingsPage } from "@/components/kit/settings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { currentLang, t } from "@/lib/i18n";
@@ -44,30 +45,28 @@ const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua)
 
 export default function Settings() {
   const { isAdmin } = useAuth();
-  return <>
-    <PageHeader title="Settings" />
-    <div className="flex flex-col gap-4">
-      <PeopleSettings />
-      <FlightSettings />
-      <PocketIdSettings />
-      {isAdmin && <PublicAddressSettings />}
-      <SecuritySettings />
-      <YourData />
-    </div>
-  </>;
+  const fs = useFlightSettings();
+  return <SettingsPage
+    app={isAdmin && fs.s && <FlightData fs={{ ...fs, s: fs.s }} />}
+    notifications={fs.s && <FlightNotifications fs={{ ...fs, s: fs.s }} />}
+    apis={isAdmin && <ApiSettings onChange={() => void fs.load()} />}
+    people={<PeopleSettings />}
+    pocketId={<PocketIdSettings />}
+    publicAddress={isAdmin && <PublicAddressSettings />}
+    security={<SecuritySettings />}
+    data={<YourData />} />;
 }
 
 interface FS { keySet: boolean; keyHint: string | null; autoCheck: boolean; ntfyServer: string; ntfyTopic: string; ntfyTokenSet: boolean; delayMinutes: number; notifyGate: boolean; notifyReminder: boolean; lang: "en" | "pt"; callsThisMonth: number }
 
-/** AeroDataBox key and how flights are checked (admins: the same for everyone), and your own ntfy notifications. */
-function FlightSettings() {
-  const { isAdmin } = useAuth();
+/** How flights are checked (admins: the same for everyone) and your own ntfy notifications: one settings record,
+ *  saved together, shown as Flight data (the app's own settings) and Notifications in the kit's Settings order. */
+function useFlightSettings() {
   const [s, setS] = useState<FS | null>(null);
   const [f, setF] = useState({ key: "", autoCheck: true, ntfyServer: "", ntfyTopic: "", ntfyToken: "", delayMinutes: "15", notifyGate: true, notifyReminder: true });
   const [busy, setBusy] = useState(false);
   const load = () => api<FS>("GET", "/api/settings/flights").then((x) => { setS(x); setF({ key: "", autoCheck: x.autoCheck, ntfyServer: x.ntfyServer, ntfyTopic: x.ntfyTopic, ntfyToken: "", delayMinutes: String(x.delayMinutes), notifyGate: x.notifyGate, notifyReminder: x.notifyReminder }); });
   useEffect(() => { void load(); }, []);
-  if (!s) return null;
   const save = async (extra: { key?: string | null; ntfyToken?: string | null } = {}) => {
     setBusy(true);
     try {
@@ -79,36 +78,41 @@ function FlightSettings() {
   };
   const test = async () => { try { await api("POST", "/api/settings/ntfy/test"); notify(t("Test notification sent")); } catch (e) { notify(errorText(e), true); } };
   const randomTopic = () => setF({ ...f, ntfyTopic: `myflights-${crypto.getRandomValues(new Uint32Array(2)).reduce((a, n) => a + n.toString(36), "")}` });
-  return <>
-    {isAdmin && <Section title={<><Plane className="size-4" />Flight data</>} contentClassName="flex flex-col gap-4"
-      description={s.keySet ? "Flights are looked up and checked at AeroDataBox, through RapidAPI." : "Flights are looked up and checked at AeroDataBox, through RapidAPI. Add its key under APIs below."}>
-      <FormGrid className="lg:grid-cols-2">
-        <Field label="Checks this month" hint="Each look-up or check counts for your plan."><div className="flex h-9 items-center text-lg font-medium tabular-nums">{s.callsThisMonth}</div></Field>
-      </FormGrid>
-      <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.autoCheck} onCheckedChange={(v) => setF({ ...f, autoCheck: v === true })} />{t("Check flights automatically: daily, every 3 hours in the last 2 days, every 20 minutes from 6 hours before departure until landing")}</label>
-      <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button></div>
-    </Section>}
-    {isAdmin && <ApiSettings onChange={() => void load()} />}
-    <Section title={<><Bell className="size-4" />Notifications</>} contentClassName="flex flex-col gap-4"
-      description="Delays, cancellations, gate changes and a reminder the day before, sent with ntfy. Install the ntfy app on your phone and subscribe to the same topic. Anyone who knows the topic on ntfy.sh can read it: use a long random one, or your own ntfy server.">
-      <FormGrid className="lg:grid-cols-2">
-        <Field label="ntfy server" hint="https://ntfy.sh, or your own (e.g. the ntfy app on Umbrel)"><Input value={f.ntfyServer} onChange={(e) => setF({ ...f, ntfyServer: e.target.value })} spellCheck={false} /></Field>
-        <Field label="Topic" hint={<button type="button" className="underline underline-offset-2" onClick={randomTopic}>{t("Make a random topic")}</button>}>
-          <Input value={f.ntfyTopic} onChange={(e) => setF({ ...f, ntfyTopic: e.target.value })} spellCheck={false} maxLength={64} placeholder="myflights-…" translate="no" /></Field>
-        <Field label={s.ntfyTokenSet ? `${t("Access token (optional)")} (${t("saved")})` : t("Access token (optional)")} hint="Only for protected topics on your own server (tk_…).">
-          <Input type="password" value={f.ntfyToken} onChange={(e) => setF({ ...f, ntfyToken: e.target.value })} placeholder={s.ntfyTokenSet ? t("Leave empty to keep it") : "tk_…"} autoComplete="off" /></Field>
-        <Field label="Tell me about delays from (minutes)" hint="Between 5 and 240"><Input inputMode="numeric" value={f.delayMinutes} onChange={(e) => setF({ ...f, delayMinutes: e.target.value })} maxLength={3} /></Field>
-      </FormGrid>
-      <div className="flex flex-col gap-2">
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.notifyGate} onCheckedChange={(v) => setF({ ...f, notifyGate: v === true })} />{t("Gate and terminal changes")}</label>
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.notifyReminder} onCheckedChange={(v) => setF({ ...f, notifyReminder: v === true })} />{t("A reminder the day before")}</label>
-      </div>
-      <p className="text-xs text-muted-foreground">{t("Notifications are written in the language this app shows now.")}</p>
-      <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button>
-        <Button variant="outline" disabled={!s.ntfyTopic} onClick={() => void test()}><Send />{t("Send a test")}</Button>
-        {s.ntfyTokenSet && <Button variant="ghost" disabled={busy} onClick={() => void save({ ntfyToken: null })}>Remove token</Button>}</div>
-    </Section>
-  </>;
+  return { s, f, setF, busy, load, save, test, randomTopic };
+}
+type FlightState = ReturnType<typeof useFlightSettings> & { s: FS };
+
+function FlightData({ fs: { s, f, setF, busy, save } }: { fs: FlightState }) {
+  return <Section title={<><Plane className="size-4" />Flight data</>} contentClassName="flex flex-col gap-4"
+    description={s.keySet ? "Flights are looked up and checked at AeroDataBox, through RapidAPI." : "Flights are looked up and checked at AeroDataBox, through RapidAPI. Add its key under APIs below."}>
+    <FormGrid className="lg:grid-cols-2">
+      <Field label="Checks this month" hint="Each look-up or check counts for your plan."><div className="flex h-9 items-center text-lg font-medium tabular-nums">{s.callsThisMonth}</div></Field>
+    </FormGrid>
+    <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.autoCheck} onCheckedChange={(v) => setF({ ...f, autoCheck: v === true })} />{t("Check flights automatically: daily, every 3 hours in the last 2 days, every 20 minutes from 6 hours before departure until landing")}</label>
+    <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button></div>
+  </Section>;
+}
+
+function FlightNotifications({ fs: { s, f, setF, busy, save, test, randomTopic } }: { fs: FlightState }) {
+  return <Section title={<><Bell className="size-4" />Notifications</>} contentClassName="flex flex-col gap-4"
+    description="Delays, cancellations, gate changes and a reminder the day before, sent with ntfy. Install the ntfy app on your phone and subscribe to the same topic. Anyone who knows the topic on ntfy.sh can read it: use a long random one, or your own ntfy server.">
+    <FormGrid className="lg:grid-cols-2">
+      <Field label="ntfy server" hint="https://ntfy.sh, or your own (e.g. the ntfy app on Umbrel)"><Input value={f.ntfyServer} onChange={(e) => setF({ ...f, ntfyServer: e.target.value })} spellCheck={false} /></Field>
+      <Field label="Topic" hint={<button type="button" className="underline underline-offset-2" onClick={randomTopic}>{t("Make a random topic")}</button>}>
+        <Input value={f.ntfyTopic} onChange={(e) => setF({ ...f, ntfyTopic: e.target.value })} spellCheck={false} maxLength={64} placeholder="myflights-…" translate="no" /></Field>
+      <Field label={s.ntfyTokenSet ? `${t("Access token (optional)")} (${t("saved")})` : t("Access token (optional)")} hint="Only for protected topics on your own server (tk_…).">
+        <Input type="password" value={f.ntfyToken} onChange={(e) => setF({ ...f, ntfyToken: e.target.value })} placeholder={s.ntfyTokenSet ? t("Leave empty to keep it") : "tk_…"} autoComplete="off" /></Field>
+      <Field label="Tell me about delays from (minutes)" hint="Between 5 and 240"><Input inputMode="numeric" value={f.delayMinutes} onChange={(e) => setF({ ...f, delayMinutes: e.target.value })} maxLength={3} /></Field>
+    </FormGrid>
+    <div className="flex flex-col gap-2">
+      <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.notifyGate} onCheckedChange={(v) => setF({ ...f, notifyGate: v === true })} />{t("Gate and terminal changes")}</label>
+      <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.notifyReminder} onCheckedChange={(v) => setF({ ...f, notifyReminder: v === true })} />{t("A reminder the day before")}</label>
+    </div>
+    <p className="text-xs text-muted-foreground">{t("Notifications are written in the language this app shows now.")}</p>
+    <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button>
+      <Button variant="outline" disabled={!s.ntfyTopic} onClick={() => void test()}><Send />{t("Send a test")}</Button>
+      {s.ntfyTokenSet && <Button variant="ghost" disabled={busy} onClick={() => void save({ ntfyToken: null })}>Remove token</Button>}</div>
+  </Section>;
 }
 
 const CATALOG: ApiDef[] = [
@@ -202,7 +206,7 @@ function SecuritySettings() {
 
 function YourData() {
   const [confirm, setConfirm] = useState("");
-  return <Section title="Your data" contentClassName="flex flex-col gap-4"
+  return <Section title={<><HardDrive className="size-4" />Your data</>} contentClassName="flex flex-col gap-4"
     description="Export gives you all flights and their changes as one JSON file. They are stored in a SQLite database in the app’s data folder on your Umbrel, included in Umbrel backups.">
     <div><Button onClick={() => void download("/api/export/all", "myflights-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {

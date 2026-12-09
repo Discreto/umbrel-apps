@@ -1,8 +1,9 @@
-/** Settings: the AI that writes descriptions, public address, security (same layout as MyFinances) and your data. */
-import { Download, Globe, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+/** Settings: the AI that writes descriptions and web research, then the shared sections in the kit's order (SettingsPage). */
+import { Download, Globe, HardDrive, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
-import { Field, FormGrid, PageHeader, Section, tableHead } from "@/components/kit/blocks";
+import { Field, FormGrid, Section, tableHead } from "@/components/kit/blocks";
+import { SettingsPage } from "@/components/kit/settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -42,32 +43,24 @@ const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua)
 
 export default function Settings() {
   const { isAdmin } = useAuth();
-  return <>
-    <PageHeader title="Settings" />
-    <div className="flex flex-col gap-4">
-      <PeopleSettings />
-      {isAdmin && <AdminAiSettings />}
-      <PocketIdSettings />
-      {isAdmin && <PublicAddressSettings />}
-      <SecuritySettings />
-      <YourData />
-    </div>
-  </>;
+  const shared = { people: <PeopleSettings />, pocketId: <PocketIdSettings />, security: <SecuritySettings />, data: <YourData /> };
+  return isAdmin ? <AdminSettings {...shared} publicAddress={<PublicAddressSettings />} /> : <SettingsPage {...shared} />;
 }
 
 /** AI descriptions, Web research and APIs share the keys' state, so a key added under APIs shows up at once. */
-function AdminAiSettings() {
+function AdminSettings(shared: ComponentProps<typeof SettingsPage>) {
   const { apis, setApis, reload } = useApis();
   const [use, setUse] = useState<{ ai: string; search: string }>({ ai: "", search: "" });
   const [tick, setTick] = useState(0);
   const uses: Record<string, string> = {};
   if (use.ai === "anthropic") uses.anthropic = "In use for AI descriptions.";
   if (use.search && use.search !== "none") uses[use.search] = "In use for web research.";
-  return <>
-    <AiSettings apis={apis} onProvider={(ai) => setUse((u) => ({ ...u, ai }))} />
-    <WebSearchSettings apis={apis} tick={tick} onProvider={(search) => setUse((u) => ({ ...u, search }))} />
-    <ApiSettings apis={apis} setApis={setApis} uses={uses} onChange={() => { void reload(); setTick((n) => n + 1); }} />
-  </>;
+  return <SettingsPage {...shared}
+    app={<>
+      <AiSettings apis={apis} onProvider={(ai) => setUse((u) => ({ ...u, ai }))} />
+      <WebSearchSettings apis={apis} tick={tick} onProvider={(search) => setUse((u) => ({ ...u, search }))} />
+    </>}
+    apis={<ApiSettings apis={apis} setApis={setApis} uses={uses} onChange={() => { void reload(); setTick((n) => n + 1); }} />} />;
 }
 
 interface Ai { provider: "ollama" | "anthropic"; ollamaUrl: string; ollamaModel: string; claudeModel: string; keySet: boolean; keyHint: string;
@@ -231,7 +224,7 @@ function SecuritySettings() {
 
 function YourData() {
   const [confirm, setConfirm] = useState("");
-  return <Section title="Your data" contentClassName="flex flex-col gap-4"
+  return <Section title={<><HardDrive className="size-4" />Your data</>} contentClassName="flex flex-col gap-4"
     description="Export gives you your collections and items as one JSON file. They are stored in a SQLite database and the photos in the app’s data folder on your Umbrel, both included in Umbrel backups.">
     <div><Button onClick={() => void download("/api/export/all", "mycollections-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {
