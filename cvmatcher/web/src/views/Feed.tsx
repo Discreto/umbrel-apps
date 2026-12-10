@@ -15,11 +15,12 @@ import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { jobsChanged } from "@/components/jobs-sidebar";
 import { useAuth } from "@/lib/auth";
+import { t } from "@/lib/i18n";
 
-export interface JobSettings { sources: Record<"fantastic" | "arbeitnow" | "remotive", boolean>; keywords: string; location: string; countries: string[]; dailyBudget: number; perCv: number; auto: boolean; fantasticMaxJobs: number; fantasticBoards: boolean; fantasticKeySet: boolean; minScore: number; minConfidence: number }
+export interface JobSettings { sources: Record<"fantastic" | "arbeitnow" | "remotive", boolean>; keywords: string; location: string; countries: string[]; dailyBudget: number; perCv: number; auto: boolean; fantasticMaxJobs: number; fantasticBoards: boolean; fantasticKeySet: boolean; minScore: number; minConfidence: number; timeZone: string }
 interface FeedData {
   ai: { provider: "anthropic" | "ollama"; model: string } | null;
-  settings: JobSettings; running: boolean; aiUsedToday: number; terms: string[];
+  settings: JobSettings; running: boolean; aiUsedToday: number; timeZone: string; terms: string[];
   progress: { phase: "fetching" | "scoring"; done: number; total: number; current: string; startedAt: number; stopping: boolean; elapsed?: number; expected?: number | null } | null;
   lastRun: { at: number; finishedAt: number | null; terms: string[]; fetched: number; newPostings: number; scored: number; shown: number; budgetLeft: number; errors: string[] } | null;
   groups: unknown[];
@@ -92,7 +93,8 @@ export default function Feed() {
         : data.ai ? <>Each likely fit is scored against the CV by Claude ({data.ai.model}) with your Anthropic key: the CV text (contact details masked) and the posting are sent to Anthropic.</>
         : isAdmin ? <>No AI is set up yet: choose Claude or a local model with Ollama in Settings → AI provider to score postings.</>
         : <>No AI is set up yet. Ask an admin to choose one in Settings.</>}{" "}
-        At most {data.settings.dailyBudget} AI check{data.settings.dailyBudget === 1 ? "" : "s"} a day ({data.aiUsedToday} used today).</Notice>
+        At most {data.settings.dailyBudget} AI check{data.settings.dailyBudget === 1 ? "" : "s"} a day ({data.aiUsedToday} used today).
+        {data.settings.auto && <>{" "}{t("New jobs are fetched and scored once a night, between 00:00 and 06:00 ({tz}), so the AI is free for your other apps during the day.", { tz: data.timeZone })}</>}</Notice>
       {data.running && data.progress && <Section title={data.progress.phase === "fetching" ? "Fetching new postings…" : `Scoring ${Math.min(data.progress.done + 1, data.progress.total)} of ${data.progress.total}`}
         description={data.progress.phase === "fetching" ? "Asking the job sites. The AI starts as soon as the postings are in." : "Each match shows below as soon as it's scored; you don't have to wait for the end."}
         action={<Loader2 className="size-4 animate-spin text-muted-foreground" />} contentClassName="flex flex-col gap-2">

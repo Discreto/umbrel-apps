@@ -37,6 +37,8 @@ export interface JobSettings {
   /** shown in Matches from this score and AI confidence */
   minScore: number;
   minConfidence: number;
+  /** the time zone of the night window (00:00-06:00), e.g. Europe/Lisbon; "" until set (then TZ or UTC) */
+  timeZone: string;
 }
 export interface RunSummary {
   at: number; finishedAt: number | null; terms: string[]; fetched: number; newPostings: number; scored: number; shown: number;
@@ -60,10 +62,12 @@ export function readJobSettings(db: DB): JobSettings {
     fantasticKeySet: !!getSetting(db, "fantastic_key"),
     minScore: Number(getSetting(db, "job_min_score")?.value ?? MIN_SCORE),
     minConfidence: Number(getSetting(db, "job_min_confidence")?.value ?? MIN_CONFIDENCE),
+    timeZone: getSetting(db, "job_time_zone")?.value ?? "",
   };
 }
-export function saveJobSettings(db: DB, s: Omit<JobSettings, "fantasticKeySet">): void {
+export function saveJobSettings(db: DB, s: Omit<JobSettings, "fantasticKeySet" | "timeZone"> & { timeZone?: string }): void {
   tx(db, () => {
+    if (s.timeZone) setSetting(db, "job_time_zone", s.timeZone);
     setSetting(db, "job_sources", JSON.stringify(s.sources));
     setSetting(db, "job_keywords", s.keywords);
     setSetting(db, "job_location", s.location);
@@ -91,10 +95,34 @@ function sourceKey(db: DB, settingsKey: Buffer, name: "fantastic_key"): string {
 }
 
 export const lastRun = (db: DB) => json<RunSummary | null>(getSetting(db, "job_last_run")?.value, null);
-const today = (now: number) => new Date(now).toISOString().slice(0, 10);
+
+// ---- the night window: the feed's AI work runs only from 00:00 to 06:00 local time, so the shared AI
+// (one request at a time on Ollama) is free for the other apps during the day
+export const NIGHT_START = 0;
+export const NIGHT_END = 6;
+export const validTimeZone = (tz: string): boolean => {
+  if (!tz || tz.length > 64) return false;
+  try { new Intl.DateTimeFormat("en-GB", { timeZone: tz }); return true; } catch { return false; }
+};
+/** The time zone in use: the one saved (from the admin's browser or Settings), else TZ, else UTC. */
+export function timeZoneOf(db: DB): string {
+  const saved = getSetting(db, "job_time_zone")?.value ?? "";
+  if (validTimeZone(saved)) return saved;
+  const env = process.env.TZ ?? "";
+  return validTimeZone(env) ? env : "UTC";
+}
+/** The local date (YYYY-MM-DD) and hour at a moment, in a time zone. */
+export function localTime(now: number, tz: string): { date: string; hour: number } {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(now)).map((p) => [p.type, p.value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
+}
+export const inNight = (now: number, tz: string): boolean => { const h = localTime(now, tz).hour; return h >= NIGHT_START && h < NIGHT_END; };
+
+const today = (now: number, tz: string) => localTime(now, tz).date;
 export function aiUsedToday(db: DB, now = Date.now()): number {
   const u = json<{ day: string; count: number }>(getSetting(db, "job_ai_used")?.value, { day: "", count: 0 });
-  return u.day === today(now) ? u.count : 0;
+  return u.day === today(now, timeZoneOf(db)) ? u.count : 0;
 }
 
 // ---- cheap pre-filter: words the CV and the posting share, so the AI only sees likely fits
@@ -165,9 +193,10 @@ export interface FeedDeps { settingsKey: Buffer; aiFactory: AiFactory; fetcher: 
 /**
  * One run: fetch new postings (unless fetch is false), store them, then score the most promising ones per CV
  * one at a time. Each score is saved the moment it's done, so the page shows matches while the run goes on.
- * maxScore limits how many postings this run scores (the hourly batches); stopFeed() ends it early.
+ * maxScore limits how many postings this run scores; stopFeed() ends it early, and so does `until`
+ * returning true (the night run at 06:00): what's left waits for the next night.
  */
-export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; maxScore?: number } = {}): Promise<RunSummary> {
+export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; maxScore?: number; until?: () => boolean } = {}): Promise<RunSummary> {
   if (running) throw new HttpError(409, "busy", "The job feed is already running.");
   running = true;
   const fetchNew = opts.fetch !== false;
@@ -179,12 +208,12 @@ export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; m
   const previous = lastRun(db);
   const summary: RunSummary = fetchNew || !previous
     ? { at: now(), finishedAt: null, terms: [], fetched: 0, newPostings: 0, scored: 0, shown: 0, budgetLeft: 0, errors: [] }
-    : { ...previous, errors: [] }; // an hourly scoring batch adds to the day's run
+    : { ...previous, errors: [] }; // a scoring-only run adds to the day's run
   try {
     summary.terms = searchTerms(db);
     if (!summary.terms.length) throw new HttpError(400, "no_terms", "Add search words in the job feed settings, or add a job first.");
 
-    // 1. fetch (skipped by the hourly scoring batches)
+    // 1. fetch (unless this run only scores)
     const found: Posting[] = [];
     if (fetchNew) {
     const attempt = async (label: string, fn: () => Promise<Posting[]>) => { try { found.push(...(await fn())); } catch (e) { summary.errors.push(e instanceof HttpError ? e.message : `${label} failed.`); } };
@@ -252,12 +281,16 @@ export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; m
     progress.phase = "scoring"; progress.total = todo.length;
     const timing = aiTiming(db, "match");
     scoringAt = itemAt = now(); perItem = timing.expected;
+    const over = () => opts.until?.() === true;
+    let endedByMorning = false;
     outer: for (const { cv, r } of todo) {
       {
         if (!budget() || stop.aborted) break outer;
+        if (over()) { endedByMorning = true; break outer; }
         if (progress) progress.current = `${r.title}${r.company ? ` · ${r.company}` : ""}`;
-        for (let waited = 0; yieldTo() && waited < 6 * 3600e3; waited += 5000) await pause(5000);
+        for (let waited = 0; yieldTo() && !over() && waited < 6 * 3600e3; waited += 5000) await pause(5000);
         if (stop.aborted) break outer;
+        if (over()) { endedByMorning = true; break outer; }
         ai ??= withSignal(deps.aiFactory(db), stop);
         const posting: Posting = { source: r.source, externalId: r.external_id, title: r.title, company: r.company, location: r.location, url: r.url, description: r.description, postedAt: r.posted_at };
         try {
@@ -279,12 +312,13 @@ export async function runFeed(db: DB, deps: FeedDeps, opts: { fetch?: boolean; m
           summary.errors.push(e instanceof HttpError ? e.message : "The AI could not score a posting.");
           if (e instanceof HttpError && ["ai_key_rejected", "ai_not_configured", "ai_unreachable"].includes(e.code)) break outer;
         } finally {
-          setSetting(db, "job_ai_used", JSON.stringify({ day: today(now()), count: used }));
+          setSetting(db, "job_ai_used", JSON.stringify({ day: today(now(), timeZoneOf(db)), count: used }));
           if (progress) progress.done++;
         }
       }
     }
     summary.budgetLeft = budget();
+    if (endedByMorning) summary.errors.push("Scoring stops at 06:00. The postings still waiting are scored next night.");
     // a phone note per person with new matches (when they set up notifications in Settings)
     for (const [owner, list] of newMatches) await sendNote(db, deps.settingsKey, owner, matchNote(list, readNotify(db, owner).lang), notifyFetch()).catch(() => 0);
     if (!cvs.length) summary.errors.push("There are no CVs yet. Upload your CV on the CVs page to get matches.");
@@ -351,23 +385,26 @@ export function recentPostings(db: DB, owner: string, now = Date.now()) {
 }
 
 /**
- * "Check every day": every hour, new postings are fetched when the last fetch is over 23 hours old;
- * otherwise a small batch of the postings still waiting is scored (a 24th of the daily AI budget, at
- * least 2), so the AI never sits on one long run and new matches keep arriving through the day.
+ * "Look for new jobs automatically": once a night, between 00:00 and 06:00 local time, new postings are
+ * fetched and scored within the daily AI budget. At 06:00 scoring stops and the rest waits for the next
+ * night, so the AI (one request at a time on Ollama) is free for the other apps during the day.
+ * Checked every 5 minutes, so a restart in the night still gets that night's run.
  */
-export const hourlyBatch = (dailyBudget: number) => Math.max(2, Math.ceil(dailyBudget / 24));
+export function nightTick(db: DB | undefined, deps: FeedDeps): Promise<RunSummary> | null {
+  const now = deps.now ?? Date.now;
+  if (!db || running || !readJobSettings(db).auto) return null;
+  const tz = timeZoneOf(db);
+  if (!inNight(now(), tz)) return null;
+  const night = localTime(now(), tz).date;
+  if (getSetting(db, "job_night_run")?.value === night) return null; // tonight's run already happened
+  setSetting(db, "job_night_run", night);
+  const run = runFeed(db, deps, { until: () => !inNight(now(), tz) });
+  run.catch((e) => logError("job_feed_failed", e));
+  return run;
+}
 export function scheduleJobFeed(getDb: () => DB | undefined, deps: FeedDeps): NodeJS.Timeout {
-  const tick = () => {
-    const db = getDb();
-    if (!db || running || yieldTo()) return;
-    const s = readJobSettings(db);
-    if (!s.auto) return;
-    const lastFetch = Number(getSetting(db, "job_last_fetch_at")?.value ?? lastRun(db)?.at ?? 0);
-    const due = Date.now() - lastFetch >= 23 * 3600e3;
-    if (!due && aiUsedToday(db) >= s.dailyBudget) return;
-    runFeed(db, deps, due ? { maxScore: hourlyBatch(s.dailyBudget) } : { fetch: false, maxScore: hourlyBatch(s.dailyBudget) }).catch((e) => logError("job_feed_failed", e));
-  };
-  const t = setInterval(tick, 3600e3);
+  const tick = () => { nightTick(getDb(), deps); };
+  const t = setInterval(tick, 5 * 60e3);
   t.unref();
   return t;
 }
