@@ -1,4 +1,4 @@
-/** What you can do with selected photos and videos: move to a folder, share with people, make a link. */
+/** What you can do with selected photos and videos: add to or move to a folder, share with people, make a link. */
 import { Check, Copy, FolderInput, FolderPlus, Link2, Loader2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ErrorText, Field, FormGrid, FormPanel } from "@/components/kit/blocks";
@@ -8,25 +8,33 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { api, errorText } from "@/lib/api";
 import { plural, t } from "@/lib/i18n";
-import { listPeople, photosChanged, type Person } from "@/lib/photos";
+import { listPeople, photosChanged, setInFolder, type Person } from "@/lib/photos";
 import { FolderNameDialog, FolderPicker, useFolders } from "@/components/folder-bits";
 import { notify } from "@/lib/toast";
 
-export function MoveDialog({ ids, current, onClose, onDone }: { ids: string[]; current: string | null; onClose: () => void; onDone: () => void }) {
+/**
+ * "add": put the items in one more folder (they stay where they are too). "move": out of every folder they're in
+ * now, into the one you pick (or into none).
+ */
+export function MoveDialog({ ids, current, mode = "move", onClose, onDone }: { ids: string[]; current: string | null; mode?: "move" | "add"; onClose: () => void; onDone: () => void }) {
   const data = useFolders();
-  const [target, setTarget] = useState<string | null>(current);
+  const adding = mode === "add";
+  const [target, setTarget] = useState<string | null>(adding ? null : current);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const move = async () => {
     setBusy(true); setError("");
-    try { await api("POST", "/api/photos/move", { ids, folderId: target }); notify(t("Moved")); photosChanged(); onDone(); onClose(); }
-    catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    try {
+      if (adding && target) await setInFolder(ids, target, true);
+      else await api("POST", "/api/photos/move", { ids, folderId: target });
+      notify(adding ? t("Added to the folder") : t("Moved")); photosChanged(); onDone(); onClose();
+    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
-  return <FormPanel title={<><FolderInput className="size-4" />{plural(ids.length, "Move {n} item", "Move {n} items")}</>} onClose={onClose}
-    description={t("Each photo or video is in one folder. Choose where these go.")}
+  return <FormPanel title={<>{adding ? <FolderPlus className="size-4" /> : <FolderInput className="size-4" />}{adding ? plural(ids.length, "Add {n} item to a folder", "Add {n} items to a folder") : plural(ids.length, "Move {n} item", "Move {n} items")}</>} onClose={onClose}
+    description={adding ? t("A photo or video can be in several folders. These stay in the folders they're in now.") : t("These leave the folders they're in now and go only to the one you choose.")}
     footer={<><Button variant="ghost" onClick={() => setCreating(true)}><FolderPlus />{t("New folder")}</Button><span className="flex-1" />
-      <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button><Button disabled={busy || !data} onClick={() => void move()}>{busy && <Loader2 className="animate-spin" />}{t("Move here")}</Button></>}>
-    {data ? <FolderPicker folders={data.folders} value={target} onChange={setTarget} /> : <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />}
+      <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button><Button disabled={busy || !data || (adding && !target)} onClick={() => void move()}>{busy && <Loader2 className="animate-spin" />}{adding ? t("Add here") : t("Move here")}</Button></>}>
+    {data ? <FolderPicker folders={data.folders} value={target} onChange={setTarget} noNone={adding} /> : <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />}
     {creating && <FolderNameDialog parentId={target} onClose={() => setCreating(false)} onDone={(id) => setTarget(id)} />}
     <ErrorText msg={error} />
   </FormPanel>;

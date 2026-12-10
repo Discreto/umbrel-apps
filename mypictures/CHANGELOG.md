@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 (2026-12-10)
+
+- A photo or video can be in several folders: select items and choose Add to folder, or use Add in the photo's side panel. Move still takes them out of every other folder.
+- Take a photo out of one folder without moving it: Take out of folder in a folder, or the × next to the folder in the photo's side panel.
+- The folder names are now below each photo and video, not on top of the picture. Inside a folder you see the other folders an item is also in.
+- On Shared, the name of the person who shared a photo is below it too.
+- Under the hood: folder membership moves to its own table (migration 7, automatic and safe to rerun); every item keeps the folder it was in. Folder links, shared folders and counts follow all of an item's folders; an item in several folders counts once in the total. The data export lists `folder_ids` per item.
+
 ## 1.0.1 (2026-12-09)
 
 - Settings has the same layout and order of sections in every app: the app's own settings first, then Notifications, APIs, People, Pocket ID, Public address, Security and Your data. Sections an app doesn't have are left out. Every setting and saved value stays as it was.

@@ -3,7 +3,7 @@
  * (#folder/<id>, or #folder/none for those in no folder). Upload into where you are, filter by year, select
  * many to move, share, link or delete, and open one full size.
  */
-import { Folder, FolderInput, FolderPlus, ImagePlus, Images, Link2, Loader2, MoreHorizontal, Pencil, Trash2, Users, X } from "lucide-react";
+import { Folder, FolderInput, FolderMinus, FolderPlus, ImagePlus, Images, Link2, Loader2, MoreHorizontal, Pencil, Trash2, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FolderCard, FolderNameDialog, useFolders } from "@/components/folder-bits";
 import { ConfirmButton, EmptyState, FormPanel, Loading, PageHeader } from "@/components/kit/blocks";
@@ -16,7 +16,7 @@ import { Progress } from "@/components/ui/progress";
 import { api, errorText } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { plural, t } from "@/lib/i18n";
-import { IMAGE_TYPES, VIDEO_TYPES, fileUrl, listPhotos, pathOf, photosChanged, uploadPhoto, uploadVideo, type Photo, type YearCount } from "@/lib/photos";
+import { IMAGE_TYPES, VIDEO_TYPES, fileUrl, listPhotos, pathOf, photosChanged, setInFolder, uploadPhoto, uploadVideo, type Photo, type YearCount } from "@/lib/photos";
 import { folderPath, useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 
@@ -26,7 +26,7 @@ const countText = (total: number, videos: number) => (videos ? `${plural(total -
 export default function Photos({ id }: { id: string }) {
   const { go, view } = useNav();
   const folders = useFolders();
-  // on "All photos", each photo in a folder shows that folder's name
+  // below each photo: the folders it's in (in a folder: the other folders it's in too)
   const folderName = useMemo(() => new Map((folders?.folders ?? []).map((f) => [f.id, f.name])), [folders]);
   // where you are: null = everything (#photos); "none" = not in a folder; else a folder id. #folders shows folders only.
   const here = view === "folder" ? id : null;
@@ -37,7 +37,7 @@ export default function Photos({ id }: { id: string }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [last, setLast] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  const [dialog, setDialog] = useState<"move" | "share" | "link" | "new" | "rename" | "delete" | "folder-share" | "folder-link" | null>(null);
+  const [dialog, setDialog] = useState<"move" | "add" | "share" | "link" | "new" | "rename" | "delete" | "folder-share" | "folder-link" | null>(null);
   const [upload, setUpload] = useState<{ done: number; total: number; failed: number; part: number } | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
@@ -89,6 +89,15 @@ export default function Photos({ id }: { id: string }) {
     try { await api("POST", "/api/photos/delete", { ids }); notify(t("{n} deleted", { n: ids.length })); setSelected(new Set()); photosChanged(); }
     catch (e) { notify(errorText(e), true); }
   };
+  const takeOut = async () => {
+    if (!folder) return;
+    try { await setInFolder(ids, folder.id, false); notify(t("Taken out of this folder")); setSelected(new Set()); photosChanged(); }
+    catch (e) { notify(errorText(e), true); }
+  };
+  const folderLabel = (p: Photo) => {
+    const names = p.folderIds.filter((f) => f !== folder?.id).map((f) => folderName.get(f)).filter((n): n is string => !!n).sort((a, b) => a.localeCompare(b));
+    return names.length ? <span className="flex min-w-0 items-center gap-1" title={names.join(", ")}><Folder className="size-3 shrink-0" /><span className="truncate" translate="no">{names.join(", ")}</span></span> : null;
+  };
   const deleteFolder = async () => {
     if (!folder) return;
     try { await api("DELETE", `/api/folders/${encodeURIComponent(folder.id)}`); notify(t("Folder deleted; what was in it moved up a level")); photosChanged(); go(folder.parentId ? folderPath(folder.parentId) : "folders"); }
@@ -137,13 +146,14 @@ export default function Photos({ id }: { id: string }) {
       action={<Button onClick={() => file.current?.click()}><ImagePlus />{t("Upload photos and videos")}</Button>}>
       {folder ? t("Upload into it, or select photos elsewhere and move them here.") : t("Add photos and videos from this device. The originals are kept as they are.")}</EmptyState>)
       : <PhotoGrid photos={photos} src={(p) => fileUrl(p.id, p.hasThumb ? "thumb" : "full", p.rev)} selected={selected} onToggle={onToggle} onOpen={setOpen}
-          badge={here === null ? (p) => { const name = p.folderId ? folderName.get(p.folderId) : undefined;
-            return name ? <span className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full bg-black/55 px-1.5 py-0.5 text-[11px] text-white" title={name}><Folder className="size-3 shrink-0" /><span className="truncate" translate="no">{name}</span></span> : null; } : undefined} />}
+          label={here === "none" ? undefined : folderLabel} />}
 
     {selected.size > 0 && <div className="sticky bottom-3 z-20 mt-4 flex justify-center">
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border bg-popover p-1.5 shadow-lg">
         <span className="px-2 text-sm font-medium tabular-nums whitespace-nowrap">{plural(selected.size, "{n} selected", "{n} selected")}</span>
+        <Button size="sm" variant="ghost" onClick={() => setDialog("add")}><FolderPlus />{t("Add to folder")}</Button>
         <Button size="sm" variant="ghost" onClick={() => setDialog("move")}><FolderInput />{t("Move")}</Button>
+        {folder && <Button size="sm" variant="ghost" onClick={() => void takeOut()}><FolderMinus />{t("Take out of folder")}</Button>}
         <Button size="sm" variant="ghost" onClick={() => setDialog("share")}><Users />{t("Share")}</Button>
         <Button size="sm" variant="ghost" onClick={() => setDialog("link")}><Link2 />{t("Link")}</Button>
         <ConfirmButton confirmText={plural(selected.size, "Delete {n} item?", "Delete {n} items?")} onConfirm={del}><Trash2 />{t("Delete")}</ConfirmButton>
@@ -152,6 +162,7 @@ export default function Photos({ id }: { id: string }) {
     </div>}
 
     {dialog === "move" && <MoveDialog ids={ids} current={folder?.id ?? null} onClose={() => setDialog(null)} onDone={() => setSelected(new Set())} />}
+    {dialog === "add" && <MoveDialog mode="add" ids={ids} current={null} onClose={() => setDialog(null)} onDone={() => setSelected(new Set())} />}
     {dialog === "share" && <ShareDialog ids={ids} onClose={() => setDialog(null)} />}
     {dialog === "link" && <LinkDialog ids={ids} onClose={() => setDialog(null)} />}
     {dialog === "folder-share" && folder && <FolderShareDialog folder={folder} onClose={() => setDialog(null)} />}

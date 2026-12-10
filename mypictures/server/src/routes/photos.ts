@@ -19,12 +19,12 @@ import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { idParam, parseBody } from "../validation.js";
 import { readExif } from "../exif.js";
-import { canSee, sharedFolderIds, subtree } from "../access.js";
+import { canSee, folderMap, foldersOf, inFolders, sharedFolderIds, subtree } from "../access.js";
 
 const idsSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).min(1).max(500);
 const MAX_PHOTOS = 200_000;
 
-export interface PhotoRow { id: string; owner_id: string; stored_name: string; thumb_name: string | null; mime: string; size: number; width: number | null; height: number | null; taken_at: number | null; uploaded_at: number; original_name: string; caption: string; kind: string; duration: number | null; folder_id: string | null; edited_name: string | null; edit_json: string }
+export interface PhotoRow { id: string; owner_id: string; stored_name: string; thumb_name: string | null; mime: string; size: number; width: number | null; height: number | null; taken_at: number | null; uploaded_at: number; original_name: string; caption: string; kind: string; duration: number | null; edited_name: string | null; edit_json: string }
 
 /** The type from the first bytes; anything else is refused [A05-6]. */
 export function imageType(b: Buffer): "image/jpeg" | "image/png" | "image/webp" | null {
@@ -103,7 +103,7 @@ export function removeOrphans(db: DB, dataDir: string, now = Date.now()): number
 function sharedWithMe(db: DB, userId: string): PhotoRow[] {
   const folders = [...sharedFolderIds(db, userId)];
   const direct = db.prepare("SELECT p.* FROM photos p JOIN photo_access a ON a.photo_id = p.id WHERE a.user_id = ? AND p.owner_id <> ?").all(userId, userId) as unknown as PhotoRow[];
-  const viaFolders = folders.length ? db.prepare(`SELECT * FROM photos WHERE owner_id <> ? AND folder_id IN (${folders.map(() => "?").join(",")})`).all(userId, ...folders) as unknown as PhotoRow[] : [];
+  const viaFolders = folders.length ? db.prepare(`SELECT * FROM photos WHERE owner_id <> ? AND ${inFolders(folders.length)}`).all(userId, ...folders) as unknown as PhotoRow[] : [];
   const all = new Map([...direct, ...viaFolders].map((p) => [p.id, p]));
   return [...all.values()].sort((a, b) => (b.taken_at ?? b.uploaded_at) - (a.taken_at ?? a.uploaded_at));
 }
@@ -127,9 +127,10 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     if (p.owner_id !== me(res)) { logSecurityEvent(db, "permission_denied", ctx(req, res), { what: "photo", photoId: id }); throw notFound(); }
     return p;
   };
-  const view = (db: DB, p: PhotoRow, userId: string, ownerName: (id: string) => string) => ({
+  /** `folderIds`: the folders it's in, only for your own (someone else's folders stay theirs). */
+  const view = (db: DB, p: PhotoRow, userId: string, ownerName: (id: string) => string, folderIds?: string[]) => ({
     id: p.id, mine: p.owner_id === userId, owner: ownerName(p.owner_id), takenAt: p.taken_at, uploadedAt: p.uploaded_at, width: p.width, height: p.height,
-    caption: p.caption, name: p.original_name, year: yearOf(p), folderId: p.owner_id === userId ? p.folder_id : null, hasThumb: !!p.thumb_name, kind: p.kind === "video" ? "video" : "photo", duration: p.duration, edited: !!p.edited_name, rev: (p.edited_name ?? p.stored_name).slice(0, 8) + (p.thumb_name ?? "").slice(0, 8), edit: p.owner_id === userId && p.edit_json ? JSON.parse(p.edit_json) : null,
+    caption: p.caption, name: p.original_name, year: yearOf(p), folderIds: p.owner_id === userId ? folderIds ?? foldersOf(db, p.id) : [], hasThumb: !!p.thumb_name, kind: p.kind === "video" ? "video" : "photo", duration: p.duration, edited: !!p.edited_name, rev: (p.edited_name ?? p.stored_name).slice(0, 8) + (p.thumb_name ?? "").slice(0, 8), edit: p.owner_id === userId && p.edit_json ? JSON.parse(p.edit_json) : null,
   });
 
   /** What the browser tells about the file (date taken, size, name, folder), checked and capped. */
@@ -150,8 +151,9 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
       tx(db, () => {
         // only a folder of yours; anything else (or none) leaves it outside folders
         const folder = m.folder && db.prepare("SELECT id FROM folders WHERE id = ? AND owner_id = ?").get(m.folder, me(res)) ? m.folder : null;
-        db.prepare("INSERT INTO photos (id, owner_id, stored_name, mime, size, width, height, taken_at, uploaded_at, original_name, kind, duration, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-          .run(id, me(res), stored, mime, size, m.width, m.height, m.taken, now, m.name, kind, kind === "video" ? m.duration : null, folder);
+        db.prepare("INSERT INTO photos (id, owner_id, stored_name, mime, size, width, height, taken_at, uploaded_at, original_name, kind, duration) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(id, me(res), stored, mime, size, m.width, m.height, m.taken, now, m.name, kind, kind === "video" ? m.duration : null);
+        if (folder) db.prepare("INSERT INTO photo_folders (photo_id, folder_id, added_at) VALUES (?, ?, ?)").run(id, folder, now);
       });
     } catch (e) { store.remove([stored]); throw e; }
     return id;
@@ -275,16 +277,18 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
       ? db.prepare("SELECT * FROM photos WHERE owner_id = ? ORDER BY COALESCE(taken_at, uploaded_at) DESC").all(userId)
       : sharedWithMe(db, userId)) as unknown as PhotoRow[];
     const folder = String(req.query.folder ?? "");
+    const mineIn = scope === "mine" ? folderMap(db, userId) : new Map<string, string[]>();
     // a folder shared with you: everything in it and below it
     if (scope === "shared" && folder) {
       if (!sharedFolderIds(db, userId).has(folder)) throw notFound();
-      const inside = new Set(subtree(db, folder));
-      rows = rows.filter((p) => p.folder_id && inside.has(p.folder_id));
+      const inside = subtree(db, folder);
+      const ids = new Set((db.prepare(`SELECT DISTINCT photo_id FROM photo_folders WHERE folder_id IN (${inside.map(() => "?").join(",")})`).all(...inside) as { photo_id: string }[]).map((r) => r.photo_id));
+      rows = rows.filter((p) => ids.has(p.id));
     }
-    if (scope === "mine" && folder === "none") rows = rows.filter((p) => !p.folder_id);
+    if (scope === "mine" && folder === "none") rows = rows.filter((p) => !mineIn.has(p.id));
     else if (scope === "mine" && folder) {
       if (!db.prepare("SELECT 1 FROM folders WHERE id = ? AND owner_id = ?").get(folder, userId)) throw notFound();
-      rows = rows.filter((p) => p.folder_id === folder);
+      rows = rows.filter((p) => mineIn.get(p.id)?.includes(folder));
     }
     const years = new Map<string, number>();
     for (const p of rows) years.set(yearOf(p), (years.get(yearOf(p)) ?? 0) + 1);
@@ -293,7 +297,7 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     const names = new Map((db.prepare("SELECT id, username FROM users").all() as { id: string; username: string }[]).map((u) => [u.id, u.username]));
     res.json({
       total: rows.length,
-      photos: rows.slice(offset, offset + limit).map((p) => view(db, p, userId, (id) => names.get(id) ?? "")),
+      photos: rows.slice(offset, offset + limit).map((p) => view(db, p, userId, (id) => names.get(id) ?? "", mineIn.get(p.id) ?? [])),
       years: [...years.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([y, count]) => ({ year: y, count })),
     });
   });
@@ -328,14 +332,35 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     db.prepare("UPDATE photos SET caption = ?, taken_at = ? WHERE id = ?").run(b.caption ?? p.caption, b.takenAt !== undefined ? b.takenAt : p.taken_at, p.id);
     res.json({ ok: true });
   });
-  /** Move many of your photos and videos into one of your folders (or out of folders: null). */
+  /** Move many of your photos and videos into one of your folders, out of all others (or out of every folder: null). */
   r.post("/photos/move", (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({ ids: idsSchema, folderId: z.string().max(64).nullable() }).strict(), req.body);
     if (b.folderId && !db.prepare("SELECT 1 FROM folders WHERE id = ? AND owner_id = ?").get(b.folderId, me(res))) throw notFound();
     const photos = b.ids.map((id) => owned(req, res, db, id));
-    tx(db, () => { for (const p of photos) db.prepare("UPDATE photos SET folder_id = ? WHERE id = ?").run(b.folderId, p.id); });
+    const now = Date.now();
+    tx(db, () => {
+      for (const p of photos) {
+        db.prepare("DELETE FROM photo_folders WHERE photo_id = ? AND folder_id IS NOT ?").run(p.id, b.folderId);
+        if (b.folderId) db.prepare("INSERT OR IGNORE INTO photo_folders (photo_id, folder_id, added_at) VALUES (?, ?, ?)").run(p.id, b.folderId, now);
+      }
+    });
     res.json({ ok: true, moved: photos.length });
+  });
+  /** Add many of your photos and videos to one of your folders (they stay in their other folders), or take them out of it. */
+  r.post("/photos/folders", (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ ids: idsSchema, folderId: z.string().max(64), add: z.boolean() }).strict(), req.body);
+    if (!db.prepare("SELECT 1 FROM folders WHERE id = ? AND owner_id = ?").get(b.folderId, me(res))) throw notFound();
+    const photos = b.ids.map((id) => owned(req, res, db, id));
+    const now = Date.now();
+    tx(db, () => {
+      for (const p of photos) {
+        if (b.add) db.prepare("INSERT OR IGNORE INTO photo_folders (photo_id, folder_id, added_at) VALUES (?, ?, ?)").run(p.id, b.folderId, now);
+        else db.prepare("DELETE FROM photo_folders WHERE photo_id = ? AND folder_id = ?").run(p.id, b.folderId);
+      }
+    });
+    res.json({ ok: true, changed: photos.length });
   });
   r.post("/photos/delete", (req, res) => {
     const db = getDb();

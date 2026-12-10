@@ -170,6 +170,22 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       UPDATE users SET role = 'admin' WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
     `,
   },
+  {
+    // 1.1.0: a photo or video can be in several folders. Each item's folder moves to photo_folders;
+    // photos.folder_id is left in place, unused (like the old tags table).
+    version: 7,
+    sql: `
+      CREATE TABLE photo_folders (
+        photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+        folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY (photo_id, folder_id)
+      );
+      CREATE INDEX photo_folders_folder ON photo_folders(folder_id);
+      INSERT OR IGNORE INTO photo_folders (photo_id, folder_id, added_at)
+        SELECT p.id, p.folder_id, p.uploaded_at FROM photos p JOIN folders f ON f.id = p.folder_id;
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

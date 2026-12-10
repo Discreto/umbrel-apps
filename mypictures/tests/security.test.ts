@@ -30,6 +30,7 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["PATCH", `/api/photos/${ID}`],
   ["POST", `/api/photos/${ID}/thumb`],
   ["POST", "/api/photos/move"],
+  ["POST", "/api/photos/folders"],
   ["POST", "/api/photos/delete"],
   ["POST", "/api/photos/share"],
   ["GET", "/api/folders"],
