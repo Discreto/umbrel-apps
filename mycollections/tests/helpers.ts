@@ -71,6 +71,10 @@ export const fakeAi: typeof fetch = async (input, init) => {
     if (url.startsWith("http://ai-queue.test/queue/position?")) return fakeQueue.position ? new Response(JSON.stringify(fakeQueue.position), { status: 200 }) : new Response('{"error":"no"}', { status: 404 });
   }
   if (url.endsWith("/api/chat") && body.model === "slow-model") { await slowGate.wait; body.model = "qwen2.5vl:3b"; }
+  // a model stuck repeating itself: "loop-once" only on its first, most predictable try; "loop-model" every time
+  const repeating = new Response(JSON.stringify({ error: "prediction aborted, token repeat limit reached" }), { status: 500 });
+  if (url.endsWith("/api/chat") && body.model === "loop-model") return repeating;
+  if (url.endsWith("/api/chat") && body.model === "loop-once") { if (body.options.temperature < 0.5) return repeating; body.model = "qwen2.5vl:3b"; }
   if (url.endsWith("/api/chat") && body.model === "mistral:7b") return new Response(JSON.stringify({ error: "Multimodal data provided, but model does not support multimodal requests." }), { status: 500 });
   if (url.endsWith("/api/chat") && body.model === "missing-model") return new Response(JSON.stringify({ error: "model 'missing-model' not found, try pulling it first" }), { status: 404 });
   if (url.endsWith("/api/chat")) { const m = body.messages[0]; return new Response(JSON.stringify({ message: { content: answer(m.content, !!m.images?.length) } }), { status: 200 }); }

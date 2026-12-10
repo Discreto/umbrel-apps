@@ -7,6 +7,11 @@
 - A call through AI Queue may take up to 3 hours (waiting included); straight to Ollama it stays 60 minutes.
 - Settings → AI says when AI Queue is in use (GET /api/settings/ai has `queue`).
 
+## 1.2.5 (2026-12-10)
+
+- "Ollama: prediction aborted, token repeat limit reached": Ollama stops a model that keeps repeating the same words, which a 3B model sometimes does when asked for JSON. Requests now use a light repeat penalty (1.1), and when Ollama stops one for repeating, the app tries once more with a little more variety (temperature 0.6, repeat penalty 1.25). If that also loops, the message says so in plain words.
+- A Suggest from the photo error pops up as a notice and shows in a red box right under the Suggest button, instead of in small text at the bottom of the form.
+
 ## 1.2.4 (2026-12-10)
 
 - Suggest from the photo kept failing when Ollama was busy: Ollama answers one request at a time, and other apps (CV Matcher) use it too, so a step could wait 15 minutes or more. The page now waits up to 2 hours (was about 30 minutes), a running job is kept up to 3 hours instead of being cleared after 30 minutes, and each request to Ollama may take up to 60 minutes (was 25).

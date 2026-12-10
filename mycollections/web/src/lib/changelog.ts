@@ -16,13 +16,14 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: "1.2.4", date: "2026-12-10", title: "Research finds more facts",
+    version: "1.2.5", date: "2026-12-10", title: "Research finds more facts",
     summary: "Facts from the web are checked against what the sources say, not word for word.",
     items: [
       "Research now checks each fact against the sentences of its sources, so a fact in the AI's own words, or with the wrong source number, is no longer thrown out. Facts no source states still are.",
       "Text printed together on an item, such as “Rio2016”, also finds pages that write “Rio 2016”.",
       "Tags are gone. Items have a Category instead, which “Use it” fills in and the list shows as a column.",
       "The item form puts related fields side by side, such as Price and Estimated value, or Condition and Rarity.",
+      "When the AI gets stuck repeating itself it tries once more by itself, and a Suggest error now pops up instead of hiding at the bottom.",
       "Suggest from the photo shows your place in the queue, no longer gives up while Ollama is busy with another app, and pressing it again joins the same run.",
     ],
   },
