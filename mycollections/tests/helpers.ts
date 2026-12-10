@@ -59,10 +59,17 @@ function answer(prompt: string, images: boolean): string {
 /** "slow-model" answers only when the test opens the gate (a model busy behind other apps' requests). */
 export const slowGate = { open: () => {}, wait: Promise.resolve() };
 export const closeSlowGate = () => { slowGate.wait = new Promise<void>((ok) => { slowGate.open = ok; }); };
+/** A stand-in for the shared AI Queue app at http://ai-queue.test (tests/ai-queue.test.ts). */
+export const fakeQueue = { up: true, position: null as null | { position: number; ahead: string[] } };
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
   const body = JSON.parse(String(init?.body ?? "{}"));
   aiCalls.push({ url, body, headers: init?.headers as Record<string, string> });
+  if (url.startsWith("http://ai-queue.test/")) {
+    if (!fakeQueue.up) throw new TypeError("fetch failed");
+    if (url === "http://ai-queue.test/health") return new Response('{"ok":true}', { status: 200 });
+    if (url.startsWith("http://ai-queue.test/queue/position?")) return fakeQueue.position ? new Response(JSON.stringify(fakeQueue.position), { status: 200 }) : new Response('{"error":"no"}', { status: 404 });
+  }
   if (url.endsWith("/api/chat") && body.model === "slow-model") { await slowGate.wait; body.model = "qwen2.5vl:3b"; }
   if (url.endsWith("/api/chat") && body.model === "mistral:7b") return new Response(JSON.stringify({ error: "Multimodal data provided, but model does not support multimodal requests." }), { status: 500 });
   if (url.endsWith("/api/chat") && body.model === "missing-model") return new Response(JSON.stringify({ error: "model 'missing-model' not found, try pulling it first" }), { status: 404 });

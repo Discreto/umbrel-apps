@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 (2026-12-10)
+
+- Uses the new AI Queue app (ai-queue/, its own Umbrel app) when it is installed: every Ollama call of Suggest from the photo goes through it with this app's own token (AI_QUEUE_TOKEN, derived per install in exports.sh) and the run's ticket, so CV Matcher, MyCollections and later apps take turns in one line. Without AI Queue, or with another Ollama address in Settings → AI, Ollama is called directly as before.
+- While a run waits in that shared line, GET /api/describe-jobs/:id adds `shared: { ahead, apps }` and the item form says "Waiting for Ollama: 2 requests are ahead of yours (CV Matcher)." The app's own line (one photo at a time, at most 6 waiting) stays.
+- A call through AI Queue may take up to 3 hours (waiting included); straight to Ollama it stays 60 minutes.
+- Settings → AI says when AI Queue is in use (GET /api/settings/ai has `queue`).
+
 ## 1.2.4 (2026-12-10)
 
 - Suggest from the photo kept failing when Ollama was busy: Ollama answers one request at a time, and other apps (CV Matcher) use it too, so a step could wait 15 minutes or more. The page now waits up to 2 hours (was about 30 minutes), a running job is kept up to 3 hours instead of being cleared after 30 minutes, and each request to Ollama may take up to 60 minutes (was 25).

@@ -63,7 +63,7 @@ function AdminSettings(shared: ComponentProps<typeof SettingsPage>) {
     apis={<ApiSettings apis={apis} setApis={setApis} uses={uses} onChange={() => { void reload(); setTick((n) => n + 1); }} />} />;
 }
 
-interface Ai { provider: "ollama" | "anthropic"; ollamaUrl: string; ollamaModel: string; claudeModel: string; keySet: boolean; keyHint: string;
+interface Ai { provider: "ollama" | "anthropic"; queue?: boolean; ollamaUrl: string; ollamaModel: string; claudeModel: string; keySet: boolean; keyHint: string;
   visionModels: { name: string; size: string; note: string }[]; claudeModels: string[]; pulls: { model: string; status: string; percent: number | null; error: string }[] }
 
 /** Who writes the suggested descriptions: Ollama on this Umbrel (private) or Claude (the photo goes to Anthropic). */
@@ -99,7 +99,7 @@ function AiSettings({ apis, onProvider }: { apis: ApiState | null; onProvider: (
     </div>
     {f.provider === "ollama" ? <>
       <FormGrid className="lg:grid-cols-2">
-        <Field label="Ollama address" hint="On Umbrel, with Ollama from the App Store: http://ollama_ollama_1:11434"><Input value={f.ollamaUrl} onChange={(e) => setF({ ...f, ollamaUrl: e.target.value })} spellCheck={false} /></Field>
+        <Field label="Ollama address" hint={ai?.queue ? "Through AI Queue: your apps take turns with Ollama, and each shows who is ahead." : "On Umbrel, with Ollama from the App Store: http://ollama_ollama_1:11434"}><Input value={f.ollamaUrl} onChange={(e) => setF({ ...f, ollamaUrl: e.target.value })} spellCheck={false} /></Field>
         <Field label="Vision model" hint={have ? (!installed ? "Not in Ollama yet: download it below" : textOnly(f.ollamaModel) ? "Only reads text: it can't describe photos. Pick a model that reads photos." : "Downloaded in Ollama") : haveErr || " "}>
           <Input value={f.ollamaModel} onChange={(e) => setF({ ...f, ollamaModel: e.target.value })} spellCheck={false} list="vision-models" /></Field>
       </FormGrid>

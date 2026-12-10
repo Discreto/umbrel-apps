@@ -39,6 +39,10 @@ only a name, logo and Launch URL. A new app gets a tile by adding it there.
   person, same checks in each app (`notify.ts` / `notify.js`).
 - **Ollama calls** go through `ai/long-fetch.ts` (no 5-minute header timeout: Ollama answers one request at a
   time and may be busy with another app).
+- **AI Queue** (`ai-queue/`, Umbrel app `umbrel-apps-ai-queue`): one shared line for Ollama. An app that uses
+  Ollama computes its token in its `exports.sh` and gets `AI_QUEUE_URL`/`AI_QUEUE_TOKEN` in its compose; its
+  `ai/queue.ts` sends Ollama calls there when the queue answers and Settings has the default Ollama address
+  (see `ai-queue/README.md`, "Adding an app"). New apps that use Ollama should join it.
 
 ## Release process (per app)
 

@@ -22,6 +22,13 @@ updates:
   - package-ecosystem: docker
     directory: /streamscout
     schedule: { interval: weekly }
+  - package-ecosystem: npm
+    directory: /ai-queue
+    schedule: { interval: weekly }
+    groups: { minor-and-patch: { update-types: [minor, patch] } }
+  - package-ecosystem: docker
+    directory: /ai-queue
+    schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

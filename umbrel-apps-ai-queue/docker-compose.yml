@@ -1,0 +1,25 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: umbrel-apps-ai-queue_web_1
+      APP_PORT: 8080
+      # Umbrel login stays ON (default). No PROXY_AUTH_WHITELIST: nothing is public [U-05].
+
+  web:
+    image: ghcr.io/discreto/ai-queue:1.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # request bodies are streamed, never held while they wait: a small container is enough
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 100
+    environment:
+      CLIENT_KEY: ${APP_UMBREL_APPS_AI_QUEUE_CLIENT_KEY}
+      # The Ollama app from the Umbrel App Store
+      OLLAMA_URL: http://ollama_ollama_1:11434

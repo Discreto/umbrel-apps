@@ -11,7 +11,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { readSearch, saveSearch, SEARCH_PROVIDERS } from "../ai/research/search.js";
 import { API_IDS, API_KEYS, keyFits, readApis, saveApiKey, type ApiId } from "../apis.js";
-import { checkOllamaUrl, CLAUDE_MODELS, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, VISION_MODELS, type AiFetch } from "../ai.js";
+import { checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, VISION_MODELS, type AiFetch } from "../ai.js";
+import { ollamaRoute } from "../ai/queue.js";
+import { longFetch } from "../ai/long-fetch.js";
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
   const r = Router();
@@ -27,8 +29,11 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
   }
 
   // ---- AI: who writes the suggested descriptions
-  r.get("/settings/ai", (_req, res) => {
-    res.json({ ...readAi(getDb(), settingsKey), visionModels: VISION_MODELS, claudeModels: CLAUDE_MODELS, pulls: pullStatus() });
+  r.get("/settings/ai", async (_req, res) => {
+    const ai = readAi(getDb(), settingsKey);
+    // whether Ollama calls go through the shared AI Queue app (ai/queue.ts)
+    const queue = ai.provider === "ollama" && (await ollamaRoute(ai.ollamaUrl, DEFAULT_OLLAMA_URL, { model: ai.ollamaModel }, aiFetch ?? longFetch)).queued;
+    res.json({ ...ai, queue, visionModels: VISION_MODELS, claudeModels: CLAUDE_MODELS, pulls: pullStatus() });
   });
   r.get("/settings/ai/models", async (_req, res) => {
     const list = await ollamaModels(getDb(), settingsKey, aiFetch);

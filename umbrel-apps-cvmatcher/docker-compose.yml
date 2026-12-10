@@ -25,5 +25,8 @@ services:
       SECRET_KEY: ${APP_UMBREL_APPS_CVMATCHER_SECRET_KEY}
       # One proxy hop (Umbrel's app proxy) in front of the app.
       TRUST_PROXY: "1"
+      # The shared AI Queue app, used for Ollama when it is installed (otherwise Ollama is called directly).
+      AI_QUEUE_URL: http://umbrel-apps-ai-queue_web_1:8080
+      AI_QUEUE_TOKEN: ${APP_UMBREL_APPS_CVMATCHER_AI_QUEUE_TOKEN}
     volumes:
       - ${APP_DATA_DIR}/data:/data

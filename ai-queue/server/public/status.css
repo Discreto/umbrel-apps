@@ -1,0 +1,25 @@
+:root { color-scheme: light dark; --bg: #fafafa; --card: #fff; --fg: #0a0a0a; --muted: #737373; --line: #e5e5e5; --ok: #16a34a; --bad: #dc2626; --chip: #f5f5f5; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0a0a0a; --card: #171717; --fg: #fafafa; --muted: #a3a3a3; --line: #262626; --ok: #4ade80; --bad: #f87171; --chip: #262626; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; }
+main { max-width: 640px; margin: 0 auto; padding: 32px 16px; }
+header { display: flex; align-items: center; gap: 12px; }
+header img { border-radius: 8px; }
+h1 { font-size: 20px; margin: 0; flex: 1; white-space: nowrap; }
+h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 8px; text-transform: none; }
+.lead { color: var(--muted); margin: 8px 0 24px; }
+.lang { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.lang button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; white-space: nowrap; }
+.lang button[aria-pressed="true"] { background: var(--chip); color: var(--fg); font-weight: 600; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.04); }
+.rows { display: grid; gap: 8px; }
+.row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.pos { width: 28px; height: 28px; border-radius: 999px; background: var(--chip); display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+.who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who b { font-weight: 600; }
+.who span { color: var(--muted); margin-left: 6px; }
+.time { color: var(--muted); white-space: nowrap; }
+.empty { color: var(--muted); margin: 0; }
+.foot { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; margin-right: 6px; vertical-align: middle; }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
