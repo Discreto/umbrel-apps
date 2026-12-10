@@ -253,7 +253,7 @@ describe("collections, items and photos", () => {
     expect(JSON.stringify(bad.data)).not.toContain("w".repeat(20));
   });
 
-  it("pressing Suggest again while the model is busy joins the running job; it stays until it finishes", async () => {
+  it("runs wait in line with their place shown; pressing Suggest again joins the job instead of queueing it twice", async () => {
     const c = (await client.post("/api/collections", { name: "Pins" })).data.id;
     const item = (await client.post(`/api/collections/${c}/items`, { name: "X" })).data.item;
     const ph = (await upload(item.id, PNG)).data.id;
@@ -266,7 +266,22 @@ describe("collections, items and photos", () => {
       const again = await client.post(`/api/photos/${ph}/describe`, {});
       expect(again.data.job).toBe(first.data.job);                                        // the same job
       expect(aiCalls.filter((x) => x.url.endsWith("/api/chat"))).toHaveLength(1);         // the photo went to the model once
-      expect((await client.get(`/api/describe-jobs/${first.data.job}`)).data).toMatchObject({ status: "running", stage: "looking" });
+      expect((await client.get(`/api/describe-jobs/${first.data.job}`)).data).toMatchObject({ status: "running", stage: "looking", ahead: 0 });
+      expect(first.data.ahead).toBe(0);
+      // another item while the first runs: it waits, one ahead of it, and nothing goes to the model yet
+      const other = (await client.post(`/api/collections/${c}/items`, { name: "Y" })).data.item;
+      const ph2 = (await upload(other.id, PNG)).data.id;
+      const second = await client.post(`/api/photos/${ph2}/describe`, {});
+      expect(second.data.ahead).toBe(1);
+      expect((await client.get(`/api/describe-jobs/${second.data.job}`)).data).toMatchObject({ status: "running", stage: "queued", ahead: 1 });
+      expect(aiCalls.filter((x) => x.url.endsWith("/api/chat"))).toHaveLength(1);
+      // the first finishes, then the second runs: both end done
+      slowGate.open();
+      for (const job of [first.data.job, second.data.job]) {
+        let r: any;
+        for (let n = 0; n < 100; n++) { r = (await client.get(`/api/describe-jobs/${job}`)).data; if (r.status !== "running") break; await new Promise((ok) => setTimeout(ok, 20)); }
+        expect(r.status).toBe("done");
+      }
     } finally { slowGate.open(); }
   });
 

@@ -79,18 +79,18 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       onSaved();
     } catch (e) { setError(errorText(e)); } finally { setBusy(""); if (file.current) file.current.value = ""; }
   };
-  const [aiWait, setAiWait] = useState<{ elapsed: number; expected: number | null; stage?: string } | null>(null);
+  const [aiWait, setAiWait] = useState<{ elapsed: number; expected: number | null; stage?: string; ahead?: number } | null>(null);
   const suggest = async () => {
     if (!photos[0]) return;
     setError(""); setBusy("ai"); setSuggestion(null);
     try {
       // the AI works in the background (a local model can take minutes); ask how it's going every few seconds
-      const { job, expected } = await api<{ job: string; expected: number | null }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`, { lang: currentLang() === "pt-PT" ? "pt" : "en" });
-      setAiWait({ elapsed: 0, expected });
+      const { job, expected, ahead } = await api<{ job: string; expected: number | null; ahead?: number }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`, { lang: currentLang() === "pt-PT" ? "pt" : "en" });
+      setAiWait({ elapsed: 0, expected, stage: ahead ? "queued" : "", ahead: ahead ?? 0 });
       let drops = 0;
       for (let i = 0; i < 1800; i++) {      // up to 2 hours: the server keeps a running job for 3
         await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 4000));
-        let r: { status: string; stage?: string; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null };
+        let r: { status: string; stage?: string; ahead?: number; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null };
         // the AI keeps working on the Umbrel when the connection drops for a moment (tunnel, Wi-Fi, a phone
         // locking): keep asking for up to 2 minutes of drops instead of giving up on the first one
         try { r = await api("GET", `/api/describe-jobs/${encodeURIComponent(job)}`); drops = 0; }
@@ -99,7 +99,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           if (passing && ++drops < 30) continue;
           throw e;
         }
-        if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected, stage: r.stage ?? "" });
+        if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected, stage: r.stage ?? "", ahead: r.ahead ?? 0 });
         if (r.status === "done" && r.suggestion) { setSuggestion({ s: r.suggestion, model: r.model ?? "", provider: r.provider ?? "" }); return; }
         if (r.status === "failed") throw new Error(r.error || t("The AI couldn't describe the photo."));
       }
@@ -172,7 +172,9 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
           <Button variant="outline" disabled={!photos.length || busy !== "" || photos.length >= 12} onClick={() => void enhance()} title={photos.length >= 12 ? t("An item has at most 12 photos. Remove one first.") : undefined}>
             {busy === "enhance" ? <Loader2 className="animate-spin" /> : <Wand2 />}{t("Enhance photo")}</Button>
-          {busy === "ai" && aiWait && <>{STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{t(STAGES[aiWait.stage ?? ""]!)}</p>}
+          {busy === "ai" && aiWait && <>{aiWait.stage === "queued" && (aiWait.ahead ?? 0) > 0
+              ? <p className="text-xs text-muted-foreground">{aiWait.ahead === 1 ? t("Waiting in line: 1 photo is ahead of yours.") : t("Waiting in line: {n} photos are ahead of yours.", { n: aiWait.ahead ?? 0 })}</p>
+              : STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{t(STAGES[aiWait.stage ?? ""]!)}</p>}
             {aiWait.elapsed > Math.max(300, (aiWait.expected ?? 0) * 1.5) && <p className="text-xs text-muted-foreground">{t("Ollama answers one app at a time, so this takes longer while another app is using it. It keeps working if you close this window, and Suggest from the photo rejoins it.")}</p>}<AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} /></>}
 
         </div>

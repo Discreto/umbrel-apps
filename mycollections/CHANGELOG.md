@@ -3,7 +3,8 @@
 ## 1.2.4 (2026-12-10)
 
 - Suggest from the photo kept failing when Ollama was busy: Ollama answers one request at a time, and other apps (CV Matcher) use it too, so a step could wait 15 minutes or more. The page now waits up to 2 hours (was about 30 minutes), a running job is kept up to 3 hours instead of being cleared after 30 minutes, and each request to Ollama may take up to 60 minutes (was 25).
-- Pressing Suggest from the photo again while a run for that item is still going joins it instead of sending the photos to the model a second time.
+- Suggest runs now go one at a time, in order (at most 6 waiting), and a waiting run says how many photos are ahead of it ("Waiting in line: 2 photos are ahead of yours"). Requests from other apps to Ollama can't be seen from here, so the page still says Ollama may be busy with another app when a run takes long.
+- Pressing Suggest from the photo again while a run for that item is waiting or going joins it instead of sending the photos to the model a second time.
 - After 5 minutes (or 1.5 × the usual time) the page says that Ollama may be busy with another app, and that closing the window doesn't stop the run.
 
 ## 1.2.3 (2026-12-09)

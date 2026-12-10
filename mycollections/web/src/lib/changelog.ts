@@ -14,7 +14,7 @@ export const RELEASES: Release[] = [
       "Text printed together on an item, such as “Rio2016”, also finds pages that write “Rio 2016”.",
       "Tags are gone. Items have a Category instead, which “Use it” fills in and the list shows as a column.",
       "The item form puts related fields side by side, such as Price and Estimated value, or Condition and Rarity.",
-      "Suggest from the photo no longer gives up while Ollama is busy with another app, and pressing it again joins the same run.",
+      "Suggest from the photo shows your place in the queue, no longer gives up while Ollama is busy with another app, and pressing it again joins the same run.",
     ],
   },
   {
