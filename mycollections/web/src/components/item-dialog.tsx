@@ -1,5 +1,5 @@
 /** Add or edit an item: photos (the first is the cover), the details, and "Suggest from the photo" by the AI. */
-import { Check, ChevronLeft, ChevronRight, ImagePlus, Loader2, Sparkles, Star, Trash2, Wand2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ImagePlus, Loader2, Sparkles, Star, Trash2, TriangleAlert, Wand2, X } from "lucide-react";
 import { AiCountdown } from "@/components/kit/ai-countdown";
 import { useRef, useState } from "react";
 import { ConfirmButton, ErrorText, Field, FormGrid } from "@/components/kit/blocks";
@@ -35,7 +35,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
   const [extra, setExtra] = useState<Record<string, string>>(item?.extra ?? {});
   const [aiReport, setAiReport] = useState(item?.aiReport ?? "");
   const [viewing, setViewing] = useState<number | null>(null);
-  const [busy, setBusy] = useState(""), [error, setError] = useState("");
+  const [busy, setBusy] = useState(""), [error, setError] = useState(""), [aiError, setAiError] = useState("");
   const [suggestion, setSuggestion] = useState<{ s: Suggestion; model: string; provider: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
@@ -82,7 +82,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
   const [aiWait, setAiWait] = useState<{ elapsed: number; expected: number | null; stage?: string; ahead?: number } | null>(null);
   const suggest = async () => {
     if (!photos[0]) return;
-    setError(""); setBusy("ai"); setSuggestion(null);
+    setError(""); setAiError(""); setBusy("ai"); setSuggestion(null);
     try {
       // the AI works in the background (a local model can take minutes); ask how it's going every few seconds
       const { job, expected, ahead } = await api<{ job: string; expected: number | null; ahead?: number }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`, { lang: currentLang() === "pt-PT" ? "pt" : "en" });
@@ -105,7 +105,8 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       }
       throw new Error(t("The AI took too long. Try a smaller vision model in Settings → AI."));
     }
-    catch (e) { setError(errorText(e)); } finally { setBusy(""); setAiWait(null); }
+    // shown where you look (a toast over the window) as well as next to the Suggest button
+    catch (e) { setAiError(errorText(e)); notify(errorText(e), true); } finally { setBusy(""); setAiWait(null); }
   };
   /** "Enhance photo": a tidied copy of the cover photo, added right after it (the original stays as it was). */
   const enhance = async () => {
@@ -176,7 +177,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
               ? <p className="text-xs text-muted-foreground">{aiWait.ahead === 1 ? t("Waiting in line: 1 photo is ahead of yours.") : t("Waiting in line: {n} photos are ahead of yours.", { n: aiWait.ahead ?? 0 })}</p>
               : STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{t(STAGES[aiWait.stage ?? ""]!)}</p>}
             {aiWait.elapsed > Math.max(300, (aiWait.expected ?? 0) * 1.5) && <p className="text-xs text-muted-foreground">{t("Ollama answers one app at a time, so this takes longer while another app is using it. It keeps working if you close this window, and Suggest from the photo rejoins it.")}</p>}<AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} /></>}
-
+            {aiError && <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-sm text-destructive"><TriangleAlert className="mt-0.5 size-4 shrink-0" /><span>{aiError}</span></div>}
         </div>
         <div className="flex flex-col gap-3">
           <FormGrid className="sm:grid-cols-2 lg:grid-cols-2">

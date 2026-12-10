@@ -285,6 +285,21 @@ describe("collections, items and photos", () => {
     } finally { slowGate.open(); }
   });
 
+  it("a model stuck repeating itself is tried once more, less predictably; twice stuck says so plainly", async () => {
+    const c = (await client.post("/api/collections", { name: "Pins" })).data.id;
+    const item = (await client.post(`/api/collections/${c}/items`, { name: "X" })).data.item;
+    const ph = (await upload(item.id, PNG)).data.id;
+    app.db.prepare("INSERT INTO settings (key, value) VALUES ('ollama_url', 'http://127.0.0.1:11434')").run();
+    app.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('ollama_model', 'loop-once')").run();
+    aiCalls.length = 0;
+    expect((await describeNow(client, ph)).data.status).toBe("done");
+    const tries = aiCalls.filter((x) => x.url.endsWith("/api/chat")).slice(0, 2).map((x: any) => x.body.options);
+    expect(tries).toEqual([expect.objectContaining({ temperature: 0.2, repeat_penalty: 1.1 }), expect.objectContaining({ temperature: 0.6, repeat_penalty: 1.25 })]);
+    app.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('ollama_model', 'loop-model')").run();
+    const r = await describeNow(client, ph);
+    expect(r.data).toMatchObject({ status: "failed", code: "ai_repeating", error: "The AI got stuck repeating itself, twice. Try again, or try another photo of the item." });
+  });
+
   it("a failing AI reports its message through the job, and unknown jobs are 404", async () => {
     const c = (await client.post("/api/collections", { name: "Pins" })).data.id;
     const item = (await client.post(`/api/collections/${c}/items`, { name: "X" })).data.item;
