@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { ApiMenu, type ApiDef } from "@/components/kit/apis";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { CheckRow, ConfirmButton, ErrorText, Field, FormGrid, Section } from "@/components/kit/blocks";
-import { SettingsPage } from "@/components/kit/settings";
+import { ACTIVITY_PAGE, ActivitySection, SettingsPage, SignedInDevices } from "@/components/kit/settings";
 import { SearchSelect, type Option } from "@/components/kit/multi-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -37,6 +37,7 @@ export default function Settings() {
     pocketId={!TEST_PAGE && <PocketIdSettings />}
     publicAddress={!TEST_PAGE && <AdminOnly><PublicAddressSettings /></AdminOnly>}
     security={!TEST_PAGE && <SecuritySettings />}
+    activity={!TEST_PAGE && <ActivitySettings />}
     data={!TEST_PAGE && <YourData />}
     footer={<TmdbCredit />} />;
 }
@@ -164,17 +165,13 @@ const device = (ua = "") => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/
 const browser = (ua = "") => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
 
 function SecuritySettings() {
-  const { withReauth, signOut, isAdmin } = useAuth();
+  const { withReauth, signOut } = useAuth();
   const { me, reload } = useData();
-  const [sessions, setSessions] = useState<SessionRow[]>([]);
-  const [events, setEvents] = useState<SecEvent[]>([]);
-  const [page, setPage] = useState(0);
-  const [more, setMore] = useState(false);
+  const [sessions, setSessions] = useState<SessionRow[] | null>(null);
   const [pw, setPw] = useState({ next: "", again: "" });
   const [codes, setCodes] = useState<string[] | null>(null);
   const load = () => {
     api<{ sessions: SessionRow[] }>("api/sessions").then((r) => setSessions(r.sessions), () => {});
-    api<{ events: SecEvent[]; hasMore: boolean }>("api/security/events?limit=20").then((r) => { setEvents(r.events); setMore(r.hasMore); setPage(0); }, () => {});
   };
   useEffect(load, []);
   const fail = (e: unknown) => { if (!(e instanceof ApiError && e.code === "cancelled")) notify((e as Error).message, true); };
@@ -204,12 +201,11 @@ function SecuritySettings() {
         }}>Make new codes</Button></div>}
     </div>
 
-    <div className="flex flex-col gap-3 border-t pt-5">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div className="text-sm font-medium">Signed-in devices</div>
-        {sessions.length > 1 && <Button size="sm" variant="outline" onClick={async () => {
+    <SignedInDevices className="border-t pt-5" count={sessions ? sessions.length : null}
+      action={sessions && sessions.length > 1 && <Button size="sm" variant="outline" onClick={async () => {
           try { const r = await api<{ signedOut: number }>("api/sessions/revoke-others", { method: "POST", body: {} }); notify(`Signed out ${r.signedOut} other device${r.signedOut === 1 ? "" : "s"}`); load(); } catch (err) { fail(err); }
-        }}><LogOut />Sign out other devices</Button>}</div>
-      <div className="flex flex-col divide-y rounded-lg border">{sessions.map((x) => <div key={x.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+        }}><LogOut />Sign out other devices</Button>}>
+      <div className="flex flex-col divide-y rounded-lg border">{sessions?.map((x) => <div key={x.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
         <MonitorSmartphone className="size-4 text-muted-foreground" />
         <div className="min-w-0 flex-1"><div className="font-medium">{device(x.device)} {browser(x.device) && `· ${browser(x.device)}`} {x.current && <span className="ml-1 rounded-full bg-positive/10 px-2 py-0.5 text-xs text-positive">this device</span>}</div>
           <div className="text-xs text-muted-foreground">{x.createdAt ? `Signed in ${fmtDate(x.createdAt)} · ` : ""}last active {fmtDate(x.lastSeenAt)}{x.ip ? ` · ${x.ip}` : ""}</div></div>
@@ -217,11 +213,19 @@ function SecuritySettings() {
           try { await api(`api/sessions/${x.id}`, { method: "DELETE" }); if (x.current) await signOut(); else load(); } catch (err) { fail(err); }
         }}>{x.current ? "Sign out" : "Revoke"}</Button>
       </div>)}</div>
-    </div>
+    </SignedInDevices>
+  </Section>;
+}
 
-    <div className="flex flex-col gap-3 border-t pt-5">
-      <div className="text-sm font-medium">Activity{isAdmin && <span className="font-normal text-muted-foreground"> · everyone's</span>}</div>
-      <div className="activity-log max-h-80 overflow-auto rounded-lg border">
+/** Settings → Activity: the security log, newest first, a page at a time (admins see everyone's). */
+function ActivitySettings() {
+  const { isAdmin } = useAuth();
+  const [events, setEvents] = useState<SecEvent[]>([]);
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
+  useEffect(() => { api<{ events: SecEvent[]; hasMore: boolean }>(`api/security/events?limit=${ACTIVITY_PAGE}`).then((r) => { setEvents(r.events); setMore(r.hasMore); setPage(0); }, () => {}); }, []);
+  return <ActivitySection everyone={isAdmin}>
+      <div className="activity-log overflow-x-auto rounded-lg border">
         {events.length ? <ul className="divide-y">{events.map((e) => <li key={e.id} className="flex items-center gap-3 px-3 py-2 text-sm">
           <span className="w-40 shrink-0 text-muted-foreground">{fmtDate(e.ts)}</span>
           {isAdmin && <span className="w-24 shrink-0 truncate" translate="no">{e.username || "—"}</span>}
@@ -230,10 +234,9 @@ function SecuritySettings() {
           : <p className="py-4 text-center text-sm text-muted-foreground">Nothing yet.</p>}
       </div>
       {more && <div><Button size="sm" variant="outline" onClick={async () => {
-        try { const r = await api<{ events: SecEvent[]; hasMore: boolean }>(`api/security/events?limit=20&page=${page + 1}`); setEvents([...events, ...r.events]); setMore(r.hasMore); setPage(page + 1); } catch (err) { fail(err); }
+        try { const r = await api<{ events: SecEvent[]; hasMore: boolean }>(`api/security/events?limit=${ACTIVITY_PAGE}&page=${page + 1}`); setEvents([...events, ...r.events]); setMore(r.hasMore); setPage(page + 1); } catch (err) { notify((err as Error).message, true); }
       }}>Older events</Button></div>}
-    </div>
-  </Section>;
+  </ActivitySection>;
 }
 
 function YourData() {

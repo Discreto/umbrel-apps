@@ -152,7 +152,7 @@
   /* Segmented control */
   .segmented { @apply inline-flex flex-wrap items-center gap-0.5 rounded-lg bg-segment-track p-1; }
   .segmented > button { @apply inline-flex items-center justify-center rounded-md px-2.5 py-1 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground; }
-  .segmented > button[aria-pressed="true"] { @apply bg-segment-active text-foreground shadow-sm hover:bg-segment-active; }
+  .segmented > button[aria-pressed="true"], .segmented > button[aria-selected="true"] { @apply bg-segment-active text-foreground shadow-sm hover:bg-segment-active; }
 }
 
 /* Privacy mode (the eye button): blurs amounts */
