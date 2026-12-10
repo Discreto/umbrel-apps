@@ -298,6 +298,8 @@ export const PT: Record<string, string> = {
   "Not checked: {x}": "Não confirmado: {x}",
   "Not researched: {x}": "Não pesquisado: {x}",
   "Suggest from the photo shows your place in the queue, no longer gives up while Ollama is busy with another app, and pressing it again joins the same run.": "Sugerir a partir da fotografia mostra o seu lugar na fila, já não desiste enquanto o Ollama está ocupado com outra app, e voltar a carregar junta-se à mesma execução.",
+  "When the AI gets stuck repeating itself it tries once more by itself, and a Suggest error now pops up instead of hiding at the bottom.": "Quando a IA fica presa a repetir-se, tenta mais uma vez por si, e um erro de Sugerir aparece agora em destaque em vez de ficar escondido no fundo.",
+  "The AI got stuck repeating itself, twice. Try again, or try another photo of the item.": "A IA ficou presa a repetir-se, duas vezes. Tente novamente, ou experimente outra fotografia do item.",
   "Waiting in line: 1 photo is ahead of yours.": "Em fila: há 1 fotografia à frente da sua.",
   "Waiting in line: {n} photos are ahead of yours.": "Em fila: há {n} fotografias à frente da sua.",
   "Six photos are already waiting for the AI. Try again when one has finished.": "Já há seis fotografias à espera da IA. Tente novamente quando uma terminar.",

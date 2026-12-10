@@ -49,6 +49,16 @@ export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetche
     return { text: (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join(""), model: s.claudeModel, provider: "anthropic" };
   }
   const base = await checkOllamaUrl(s.ollamaUrl);
+  try { return await ollamaChat(base, s.ollamaModel, req, images, { temperature: 0.2, repeat_penalty: 1.1 }, fetcher); }
+  catch (e) {
+    // a small model can get stuck repeating itself; Ollama then stops it ("token repeat limit reached").
+    // One more try, a little less predictable and more strongly kept from repeating, usually gets through.
+    if (!(e instanceof HttpError && e.code === "ai_repeating")) throw e;
+    return await ollamaChat(base, s.ollamaModel, req, images, { temperature: 0.6, repeat_penalty: 1.25 }, fetcher);
+  }
+}
+
+async function ollamaChat(base: string, model: string, req: ChatRequest, images: { mime: string; b64: string }[], tune: { temperature: number; repeat_penalty: number }, fetcher: AiFetch): Promise<{ text: string; model: string; provider: "ollama" }> {
   let res: Response;
   try {
     res = await fetcher(`${base}/api/chat`, {
@@ -58,7 +68,7 @@ export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetche
       // format json: Ollama keeps the answer to one JSON object (a small model drifts otherwise).
       // num_gpu 0: keep the whole model on the CPU. Many home servers (Umbrel Home included) have an integrated
       // GPU that Ollama detects but can't load models on ("error loading model: Unsupported device").
-      body: JSON.stringify({ model: s.ollamaModel, stream: false, format: "json", options: { temperature: 0.2, num_predict: req.maxTokens, num_ctx: 8192, num_gpu: 0 },
+      body: JSON.stringify({ model, stream: false, format: "json", options: { ...tune, num_predict: req.maxTokens, num_ctx: 8192, num_gpu: 0 },
         messages: [{ role: "user", content: req.prompt, ...(images.length ? { images: images.map((p) => p.b64) } : {}) }] }),
     });
   } catch (e) {
@@ -69,13 +79,14 @@ export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetche
   if (!res.ok) {
     let msg = "";
     try { msg = tidy(String((JSON.parse(raw) as { error?: unknown }).error ?? "")); } catch { /* not JSON */ }
-    if (NOT_VISION.test(msg)) throw new HttpError(409, "ai_not_vision", `${s.ollamaModel} only reads text, not photos. Pick a vision model in Settings → AI, such as ${VISION_MODELS[0].name}.`);
-    if (/not found|pull/i.test(msg)) throw new HttpError(409, "ai_model_missing", `The model ${s.ollamaModel} isn't in Ollama yet. Download it in Settings → AI.`);
+    if (NOT_VISION.test(msg)) throw new HttpError(409, "ai_not_vision", `${model} only reads text, not photos. Pick a vision model in Settings → AI, such as ${VISION_MODELS[0].name}.`);
+    if (/not found|pull/i.test(msg)) throw new HttpError(409, "ai_model_missing", `The model ${model} isn't in Ollama yet. Download it in Settings → AI.`);
+    if (/repeat limit|repetition/i.test(msg)) throw new HttpError(502, "ai_repeating", "The AI got stuck repeating itself, twice. Try again, or try another photo of the item.");
     throw new HttpError(502, "ai_error", msg ? `Ollama: ${msg}` : "Ollama answered with an error.");
   }
   let text = "";
   try { const c = (JSON.parse(raw) as { message?: { content?: unknown } }).message?.content; text = typeof c === "string" ? c : ""; } catch { /* handled by the caller */ }
-  return { text, model: s.ollamaModel, provider: "ollama" };
+  return { text, model, provider: "ollama" };
 }
 
 /** The first JSON object in a model's answer (in a ```json block or bare), or null. */
