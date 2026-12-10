@@ -127,6 +127,11 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
     version: 5,
     sql: `ALTER TABLE items ADD COLUMN category TEXT NOT NULL DEFAULT '';`,
   },
+  {
+    // 1.3.1: how many of the same item you have (every item until now: 1)
+    version: 6,
+    sql: `ALTER TABLE items ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity BETWEEN 1 AND 100000);`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

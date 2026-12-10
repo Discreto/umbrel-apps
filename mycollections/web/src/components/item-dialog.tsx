@@ -26,7 +26,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
   const [id, setId] = useState(item?.id ?? "");
   const [photos, setPhotos] = useState<string[]>(item?.photos ?? []);
   const [f, setF] = useState({
-    name: item?.name ?? "", description: item?.description ?? "", category: item?.category ?? "", acquiredOn: item?.acquiredOn ?? "",
+    name: item?.name ?? "", description: item?.description ?? "", category: item?.category ?? "", quantity: String(item?.quantity ?? 1), acquiredOn: item?.acquiredOn ?? "",
     how: item?.how ?? "", price: centsText(item?.priceCents ?? null), condition: item?.condition ?? "", keptAt: item?.keptAt ?? "", notes: item?.notes ?? "",
     wishlist: item?.wishlist ?? wishlist, collectionId: item?.collectionId ?? collectionId,
     rarity: item?.rarity ?? "", value: centsText(item?.valueCents ?? null),
@@ -45,7 +45,9 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
     if (price === "bad") throw new Error(t("Enter the price like 12,50, or leave it empty."));
     const value = centsFrom(f.value);
     if (value === "bad") throw new Error(t("Enter the value like 12,50, or leave it empty."));
-    return { name: f.name.trim(), description: f.description.trim(), category: f.category.trim(), acquiredOn: f.acquiredOn.trim(),
+    const qty = /^\d{1,6}$/.test(f.quantity.trim()) ? Number(f.quantity.trim()) : NaN;
+    if (!(qty >= 1 && qty <= 100_000)) throw new Error(t("Enter how many you have, from 1 to 100,000."));
+    return { name: f.name.trim(), description: f.description.trim(), category: f.category.trim(), quantity: qty, acquiredOn: f.acquiredOn.trim(),
       how: f.how, priceCents: price, condition: f.condition, keptAt: f.keptAt.trim(), notes: f.notes.trim(), wishlist: f.wishlist, rarity: f.rarity, valueCents: value, aiReport,
       ...(fields ? { extra: Object.fromEntries(Object.entries(extra).filter(([k, v]) => fields.some((x) => x.id === k) && v.trim()).map(([k, v]) => [k, v.trim()])) } : {}) };
   };
@@ -186,7 +188,8 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           <FormGrid className="sm:grid-cols-2 lg:grid-cols-2">
             {/* similar things side by side: what it is, its state, how you got it, money, your own fields, where it is */}
             <Field label={t("Name")} className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name")(e.target.value)} maxLength={120} placeholder={t("e.g. Lisbon 2025")} autoFocus={!item} /></Field>
-            <Field label={t("Category")} className="sm:col-span-2"><Input value={f.category} onChange={(e) => set("category")(e.target.value)} placeholder={t("e.g. Lanyard")} maxLength={60} /></Field>
+            <Field label={t("Category")}><Input value={f.category} onChange={(e) => set("category")(e.target.value)} placeholder={t("e.g. Lanyard")} maxLength={60} /></Field>
+            <Field label={t("Quantity")}><Input inputMode="numeric" value={f.quantity} onChange={(e) => set("quantity")(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="1" /></Field>
             <Field label={t("Description")} className="sm:col-span-2"><Textarea rows={4} value={f.description} onChange={(e) => set("description")(e.target.value)} maxLength={4000} /></Field>
             <Field label={t("Condition")}><NativeSelect value={f.condition} onChange={(e) => set("condition")(e.target.value)}>{CONDITION.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Rarity")}><NativeSelect value={f.rarity} onChange={(e) => set("rarity")(e.target.value)}>{[...RARITY, ...OLD_RARITY.filter(([v]) => v === f.rarity)].map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>

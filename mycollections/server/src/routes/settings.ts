@@ -141,7 +141,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const data = {
       exportedAt: new Date().toISOString(),
       collections: db.prepare("SELECT id, name, description, position, created_at, updated_at FROM collections WHERE owner_id = ? ORDER BY position").all(me),
-      items: db.prepare("SELECT id, collection_id, name, category, description, tags, acquired_on, how, price_cents, condition, kept_at, notes, wishlist, created_at, updated_at FROM items WHERE collection_id IN (SELECT id FROM collections WHERE owner_id = ?) ORDER BY created_at").all(me),
+      items: db.prepare("SELECT id, collection_id, name, category, quantity, description, tags, acquired_on, how, price_cents, condition, kept_at, notes, wishlist, created_at, updated_at FROM items WHERE collection_id IN (SELECT id FROM collections WHERE owner_id = ?) ORDER BY created_at").all(me),
       photos: db.prepare("SELECT id, item_id, mime, size, position, created_at FROM photos WHERE item_id IN (SELECT id FROM items WHERE collection_id IN (SELECT id FROM collections WHERE owner_id = ?)) ORDER BY item_id, position").all(me),
       note: "Photos themselves are in the app's data folder (photos/) on your Umbrel, included in Umbrel backups.",
     };

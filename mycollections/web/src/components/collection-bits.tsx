@@ -10,19 +10,23 @@ import { cn } from "@/lib/utils";
 const TINTS = ["#fec84b", "#f97066", "#53b1fd", "#7a5af8", "#12b76a", "#0ba5ec", "#f63d68", "#fdb022"];
 const tint = (s: string) => TINTS[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length]!;
 
-/** Three latest photos side by side; coloured tiles when there are fewer. */
-export function Cover({ c, className }: { c: Collection; className?: string }) {
+/**
+ * Three latest photos side by side; coloured tiles when there are fewer. `square`: each photo a square, cut the
+ * same way as the item cards inside a collection (the overview); otherwise a strip of the given height (the panel).
+ */
+export function Cover({ c, className, square }: { c: Collection; className?: string; square?: boolean }) {
   const tiles = [0, 1, 2].map((n) => c.covers[n]);
+  const cell = square ? "aspect-square" : "";
   return <div className={cn("grid grid-cols-3 gap-0.5 overflow-hidden", className)}>
-    {tiles.map((p, n) => p ? <img key={n} src={photoUrl(p)} alt="" loading="lazy" className="size-full object-cover" />
-      : <div key={n} style={{ background: tint(c.name + n), opacity: 0.35 + n * 0.15 }} />)}
+    {tiles.map((p, n) => p ? <img key={n} src={photoUrl(p)} alt="" loading="lazy" className={cn("size-full bg-muted object-cover", cell)} />
+      : <div key={n} className={cell} style={{ background: tint(c.name + n), opacity: 0.35 + n * 0.15 }} />)}
   </div>;
 }
 
 export function CollectionCard({ c }: { c: Collection }) {
   const { go } = useNav();
   return <button type="button" onClick={() => go(`collection/${c.id}`)} className="overflow-hidden rounded-xl bg-card text-left shadow-border-xs transition-shadow hover:shadow-md">
-    <Cover c={c} className="h-32" />
+    <Cover c={c} square />
     <div className="flex items-center justify-between gap-3 px-4 py-3">
       <span className="min-w-0"><span className="block truncate font-medium" translate="no">{c.name}</span>
         <span className="block truncate text-xs text-muted-foreground">{plural(c.owned, "{n} item", "{n} items")}{c.wished ? ` · ${t("{n} wished", { n: c.wished })}` : ""}</span></span>
@@ -38,6 +42,7 @@ export function ItemCard({ i, onOpen, sub }: { i: Item; onOpen: () => void; sub?
       {i.photos[0] ? <img src={photoUrl(i.photos[0])} alt="" loading="lazy" className="size-full object-cover" />
         : <div className="flex size-full items-center justify-center text-muted-foreground"><Package className="size-8" /></div>}
       {i.wishlist && <span className="absolute top-2 right-2 flex size-7 items-center justify-center rounded-full bg-card/90 text-rose-500 shadow-sm"><Heart className="size-4" /></span>}
+      {(i.quantity ?? 1) > 1 && <span className="absolute bottom-2 left-2 rounded-full bg-black/55 px-1.5 text-xs text-white tabular-nums" title={t("Quantity")}>×{i.quantity}</span>}
       {i.photos.length > 1 && <span className="absolute right-2 bottom-2 rounded-full bg-black/55 px-1.5 text-xs text-white tabular-nums">{i.photos.length}</span>}
     </div>
     <div className="flex flex-col gap-0.5 px-3 py-2.5">
@@ -79,6 +84,7 @@ export function PhotoTile({ i, onOpen, sub }: { i: Item; onOpen: () => void; sub
     {i.photos[0] ? <img src={photoUrl(i.photos[0])} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
       : <span className="flex size-full flex-col items-center justify-center gap-1.5 p-2 text-center text-muted-foreground"><Package className="size-6" /><span className="line-clamp-2 text-xs" translate="no">{i.name}</span></span>}
     {i.photos.length > 1 && <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 text-xs font-medium text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,.8)]">{i.photos.length}<Copy className="size-3.5" /></span>}
+    {(i.quantity ?? 1) > 1 && <span className="absolute right-1.5 bottom-1.5 text-xs font-medium text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,.8)] transition-opacity group-hover:opacity-0" title={t("Quantity")}>×{i.quantity}</span>}
     {i.wishlist && <span className="absolute top-1.5 left-1.5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.8)]"><Heart className="size-4 fill-rose-500 text-rose-500" /></span>}
     {i.photos[0] && <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2 pt-6 pb-1.5 text-left text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" translate="no">
       <span className="line-clamp-2">{i.name}</span>{sub && <span className="block truncate font-normal opacity-80">{sub}</span>}</span>}

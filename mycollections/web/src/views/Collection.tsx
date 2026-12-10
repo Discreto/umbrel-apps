@@ -24,6 +24,7 @@ function cellOf(i: Item, key: string): string {
   if (key.startsWith("f:")) return i.extra[key.slice(2)] ?? "";
   switch (key) {
     case "category": return i.category;
+    case "quantity": return String(i.quantity ?? 1);
     case "acquiredOn": return i.acquiredOn;
     case "how": return i.how ? t(labelOf(HOW, i.how)) : "";
     case "price": return euros(i.priceCents);
