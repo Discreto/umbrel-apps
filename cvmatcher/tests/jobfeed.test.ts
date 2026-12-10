@@ -5,6 +5,7 @@ import { htmlToText } from "../server/src/jobs/sources.js";
 import { addPerson, setUp, startApp, type Client, type TestApp } from "./helpers.js";
 import { defaultNotifyFetch } from "../server/src/notify.js";
 import { useNotifyFetch } from "../server/src/jobs/notes.js";
+import { inNight, localTime, nightTick, type FeedDeps } from "../server/src/jobs/feed.js";
 
 // A CV long enough (over 1,500 characters) for full text confidence. Fictional [C-05].
 const CV = [
@@ -335,5 +336,84 @@ describe("job feed with several people", () => {
     expect(theirs.terms).toEqual(["Secret Platform Role"]);
     expect(theirs.lastRun.terms).toEqual(["Secret Platform Role"]);
     expect(mine.terms).toEqual(["Senior Backend Developer"]);
+  });
+});
+
+describe("job feed at night only", () => {
+  // 2026-12-10 in winter: Lisbon is UTC+0, Amsterdam UTC+1
+  const at = (iso: string) => Date.parse(iso);
+  const deps = (now: () => number): FeedDeps => ({ settingsKey: Buffer.alloc(32), aiFactory: () => app.ai, fetcher: fakeFetch(calls), now });
+  async function auto(timeZone: string, extra: Record<string, unknown> = {}) {
+    const s = (await client.get("/api/jobfeed")).data.settings;
+    expect((await client.put("/api/jobfeed/settings", { ...strip(s), auto: true, timeZone, ...extra })).status).toBe(200);
+  }
+
+  it("works out the local hour and date in the chosen time zone", () => {
+    expect(localTime(at("2026-12-09T23:30:00Z"), "Europe/Amsterdam")).toEqual({ date: "2026-12-10", hour: 0 });
+    expect(localTime(at("2026-12-09T23:30:00Z"), "Europe/Lisbon")).toEqual({ date: "2026-12-09", hour: 23 });
+    expect(inNight(at("2026-12-10T05:59:00Z"), "Europe/Lisbon")).toBe(true);
+    expect(inNight(at("2026-12-10T06:00:00Z"), "Europe/Lisbon")).toBe(false);
+    expect(inNight(at("2026-12-10T05:30:00Z"), "Europe/Amsterdam")).toBe(false); // 06:30 there
+    expect(inNight(at("2026-07-01T04:30:00Z"), "Europe/Lisbon")).toBe(true); // summer time: 05:30
+  });
+
+  it("never starts during the day, and runs once a night", async () => {
+    await addCv("Senior Backend Developer", "Sam");
+    await auto("Europe/Lisbon");
+    let now = at("2026-12-10T08:00:00Z");
+    expect(nightTick(app.db, deps(() => now))).toBeNull();
+    now = at("2026-12-10T23:59:00Z");
+    expect(nightTick(app.db, deps(() => now))).toBeNull();
+    expect(app.ai.calls.length).toBe(0);
+    expect(calls.length).toBe(0);
+    now = at("2026-12-11T00:10:00Z");
+    const run = nightTick(app.db, deps(() => now));
+    expect(run).not.toBeNull();
+    const summary = await run!;
+    expect(summary.scored).toBeGreaterThan(0);
+    const used = app.ai.calls.length;
+    now = at("2026-12-11T02:00:00Z");
+    expect(nightTick(app.db, deps(() => now))).toBeNull(); // already ran tonight
+    expect(app.ai.calls.length).toBe(used);
+  });
+
+  it("stops scoring at 06:00 and leaves the rest for the next night", async () => {
+    await addCv("Senior Backend Developer", "Sam");
+    await addCv("Platform Engineer", "Sam B");
+    await auto("Europe/Lisbon");
+    let now = at("2026-12-11T05:58:00Z");
+    // the clock passes 06:00 after the first AI call
+    const respond = app.ai.respond;
+    app.ai.respond = (c) => { now = at("2026-12-11T06:01:00Z"); return respond(c); };
+    const summary = await nightTick(app.db, deps(() => now))!;
+    expect(app.ai.calls.length).toBe(1);
+    expect(summary.errors).toContain("Scoring stops at 06:00. The postings still waiting are scored next night.");
+    // next night it carries on with what's left
+    app.ai.respond = respond;
+    now = at("2026-12-12T01:00:00Z");
+    await nightTick(app.db, deps(() => now))!;
+    expect(app.ai.calls.length).toBeGreaterThan(1);
+  });
+
+  it("does nothing when automatic search is off", async () => {
+    await addCv("Senior Backend Developer", "Sam");
+    expect(nightTick(app.db, deps(() => at("2026-12-11T01:00:00Z")))).toBeNull();
+  });
+
+  it("keeps the first admin browser's time zone, refuses bad ones and non-admins", async () => {
+    expect((await client.put("/api/jobfeed/timezone", { timeZone: "Not/AZone" })).status).toBe(400);
+    expect((await client.put("/api/jobfeed/timezone", { timeZone: "Europe/Amsterdam" })).data.timeZone).toBe("Europe/Amsterdam");
+    expect((await client.put("/api/jobfeed/timezone", { timeZone: "Europe/Lisbon" })).data.timeZone).toBe("Europe/Amsterdam"); // only once
+    expect((await client.get("/api/jobfeed")).data.timeZone).toBe("Europe/Amsterdam");
+    // Settings can change it; "" keeps what's saved; a bad one is refused
+    await auto("Europe/Lisbon");
+    await auto("");
+    expect((await client.get("/api/jobfeed")).data.settings.timeZone).toBe("Europe/Lisbon");
+    const s = (await client.get("/api/jobfeed")).data.settings;
+    expect((await client.put("/api/jobfeed/settings", { ...strip(s), timeZone: "Mars/Olympus" })).status).toBe(400);
+    const { client: other } = await addPerson(app, client);
+    expect((await other.put("/api/jobfeed/timezone", { timeZone: "Europe/Lisbon" })).status).toBe(403);
+    const { Client } = await import("./helpers.js");
+    expect((await new Client(app.base).put("/api/jobfeed/timezone", { timeZone: "Europe/Lisbon" })).status).toBe(401);
   });
 });

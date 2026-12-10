@@ -1,4 +1,6 @@
 import { Archive as ArchiveIcon, House, Radar } from "lucide-react";
+import { useEffect } from "react";
+import { api } from "./lib/api";
 import { LanguageProvider } from "@/lib/i18n";
 import { AppShell, type NavEntry } from "@/components/kit/app-shell";
 import { Notice } from "@/components/kit/blocks";
@@ -24,8 +26,10 @@ const SCREENS: Record<View, (p: { id: string; id2: string }) => React.JSX.Elemen
 
 function Shell() {
   const { view, id, id2, go, nonce } = useNav();
-  const { signOut } = useAuth();
+  const { signOut, isAdmin } = useAuth();
   const { crumbs } = useCrumbState();
+  // the night window for the job feed (00:00-06:00) follows local time: the server keeps the first admin browser's time zone
+  useEffect(() => { if (isAdmin) api("PUT", "/api/jobfeed/timezone", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }).catch(() => undefined); }, [isAdmin]);
   const Screen = SCREENS[view];
   return <AppShell nav={NAV} view={view} go={go} titles={TITLES} crumbs={view === "job" || view === "assessment" || view === "improve" ? crumbs ?? [] : undefined}
     activeNav={view === "job" || view === "assessment" || view === "improve" || view === "jobs" ? "cvs" : undefined} onSignOut={() => void signOut()}

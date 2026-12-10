@@ -12,10 +12,11 @@ import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { readSettings, type AiFactory } from "../settings.js";
 import { parseBody } from "../validation.js";
-import { aiUsedToday, feedGroups, feedProgressNow, recentPostings, isRunning, stopFeed, lastRun, readJobSettings, searchTerms, runFeed, saveJobSettings, saveSourceKey, SOURCES } from "../jobs/feed.js";
+import { aiUsedToday, feedGroups, feedProgressNow, recentPostings, isRunning, stopFeed, lastRun, readJobSettings, searchTerms, runFeed, saveJobSettings, saveSourceKey, SOURCES, timeZoneOf, validTimeZone } from "../jobs/feed.js";
 import { JOB_COUNTRIES, type JobFetch } from "../jobs/sources.js";
 import { logError } from "../security/log.js";
 
+const timeZone = z.string().trim().max(64).refine(validTimeZone, "Pick a time zone from the list, e.g. Europe/Lisbon.");
 const plain = (max: number) => z.string().trim().max(max).regex(/^[^<>\u0000-\u001f]*$/, "Use plain text.");
 
 export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: AiFactory, fetcher: JobFetch): Router {
@@ -33,7 +34,7 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
     const provider = ai.provider === "ollama" ? (ai.ollamaModel ? { provider: "ollama", model: ai.ollamaModel } : null) : ai.aiKeySet ? { provider: "anthropic", model: ai.model } : null;
     const progress = feedProgressNow();
     res.json({ ai: provider, settings: readJobSettings(db), canChange: admin, lastRun: last, running: isRunning(), progress: progress && !admin ? { ...progress, current: "" } : progress,
-      aiUsedToday: aiUsedToday(db), terms: searchTerms(db, owner), groups: feedGroups(db, owner), postings: recentPostings(db, owner) });
+      aiUsedToday: aiUsedToday(db), timeZone: timeZoneOf(db), terms: searchTerms(db, owner), groups: feedGroups(db, owner), postings: recentPostings(db, owner) });
   });
 
   r.put("/jobfeed/settings", requireAdmin(getDb), (req, res) => {
@@ -50,10 +51,22 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
       fantasticBoards: z.boolean(),
       minScore: z.number().int().min(50).max(100).default(75),
       minConfidence: z.number().int().min(0).max(100).default(50),
+      timeZone: z.union([z.literal(""), timeZone]).optional(), // "" = not chosen yet: keep what is saved
     }).strict(), req.body);
     saveJobSettings(db, b);
     logSecurityEvent(db, "job_feed_settings", ctx(req, res), { sources: b.sources, auto: b.auto });
     res.json({ settings: readJobSettings(db) });
+  });
+
+  /** The browser's time zone, sent once when an admin opens the app: the night window then follows local time. */
+  r.put("/jobfeed/timezone", requireAdmin(getDb), (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ timeZone }).strict(), req.body);
+    if (!readJobSettings(db).timeZone) {
+      saveJobSettings(db, { ...readJobSettings(db), timeZone: b.timeZone });
+      logSecurityEvent(db, "job_feed_settings", ctx(req, res), { timeZone: b.timeZone });
+    }
+    res.json({ timeZone: timeZoneOf(db) });
   });
 
   r.put("/jobfeed/keys", requireAdmin(getDb), requireRecentAuth, (req, res) => {

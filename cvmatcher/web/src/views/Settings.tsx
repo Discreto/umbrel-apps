@@ -213,7 +213,8 @@ const SOURCE_HINT: Record<string, string> = {
 function JobFeedSettings() {
   const [s, setS] = useState<JobSettings | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { api<{ settings: JobSettings }>("GET", "/api/jobfeed").then((r) => setS(r.settings), (e) => setError(errorText(e))); }, []);
+  // not saved yet: start from this browser's time zone
+  useEffect(() => { api<{ settings: JobSettings; timeZone: string }>("GET", "/api/jobfeed").then((r) => setS({ ...r.settings, timeZone: r.settings.timeZone || browserTimeZone() || r.timeZone }), (e) => setError(errorText(e))); }, []);
   if (!s) return error ? <Section title="Job feed"><ErrorText msg={error} /></Section> : null;
   const save = async (e: FormEvent) => {
     e.preventDefault(); setError("");
@@ -248,8 +249,10 @@ function JobFeedSettings() {
         <Field label="Postings scored per CV per run"><Input type="number" min={1} max={20} value={s.perCv} onChange={(e) => setS({ ...s, perCv: Number(e.target.value) })} /></Field>
         <Field label="Show as a match from score" hint="50-100. Postings below it stay under All postings."><Input type="number" min={50} max={100} value={s.minScore} onChange={(e) => setS({ ...s, minScore: Number(e.target.value) })} /></Field>
         <Field label="…and AI confidence from (%)" hint="0-100. How sure the AI is, based on how many of its quotes were found in your CV. Local models are often less sure: 50 is a good start."><Input type="number" min={0} max={100} value={s.minConfidence} onChange={(e) => setS({ ...s, minConfidence: Number(e.target.value) })} /></Field>
+        <Field label="Time zone of the night run" hint="New jobs are fetched and scored once a night, between 00:00 and 06:00 in this time zone. What isn't scored by 06:00 waits for the next night.">
+          <SearchSelect options={TIME_ZONES.map((z) => ({ value: z, label: z.replace(/_/g, " ") }))} value={[s.timeZone]} onChange={(v) => setS({ ...s, timeZone: v[0] ?? s.timeZone })} searchPlaceholder="Find a time zone…" /></Field>
       </FormGrid>
-      <CheckRow label="Look for new jobs automatically: fetched once a day, scored a little every hour"><Checkbox checked={s.auto} onCheckedChange={(v) => setS({ ...s, auto: v === true })} /></CheckRow>
+      <CheckRow label="Look for new jobs automatically, once a night between 00:00 and 06:00"><Checkbox checked={s.auto} onCheckedChange={(v) => setS({ ...s, auto: v === true })} /></CheckRow>
       <ErrorText msg={error} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit">Save</Button>
@@ -257,6 +260,13 @@ function JobFeedSettings() {
     </form>
   </Section>;
 }
+
+const browserTimeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ""; } };
+/** Every IANA time zone the browser knows (UTC first). */
+const TIME_ZONES: string[] = (() => {
+  const all = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
+  return ["UTC", ...all.filter((z) => z !== "UTC")];
+})();
 
 const CATALOG: ApiDef[] = [
   { id: "anthropic", name: "Anthropic (Claude)", group: "AI", placeholder: "sk-ant-…", link: "https://console.anthropic.com/settings/keys",

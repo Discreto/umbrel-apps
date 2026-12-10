@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.21.0 (2026-12-10)
+
+- The job feed looks for new jobs once a night, between 00:00 and 06:00, instead of a little every hour. Scoring stops at 06:00 and what's left is scored the next night, so the AI (one request at a time on Ollama) is free for your other apps during the day.
+- The night follows your time zone: the app takes it from an admin's browser the first time, and you can change it in Settings → Job feed. The daily AI limit now resets at local midnight.
+- "Look for new jobs" on the Job feed page still runs straight away when you press it.
+
 ## 1.20.1 (2026-12-09)
 
 - Settings has the same layout and order of sections in every app: the app's own settings first, then Notifications, APIs, People, Pocket ID, Public address, Security and Your data. Sections an app doesn't have are left out. Every setting and saved value stays as it was.
