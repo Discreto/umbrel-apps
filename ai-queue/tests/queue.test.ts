@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AiQueue, CancelledError, QueueFullError, WaitTimeoutError } from "../server/src/queue.js";
 import { appFromAuth, tokenFor } from "../server/src/auth.js";
 import { loadConfig } from "../server/src/config.js";
+import { validLabel, validModel, validTicket } from "../server/src/app.js";
 
 const KEY = "k".repeat(64);
 const t = (id: string, app = "a", label = app) => ({ id, app, label, model: "m" });
@@ -87,5 +88,23 @@ describe("the line", () => {
     const q = new AiQueue(limits);
     await q.enter(t("secret-ticket-1", "a", "App A"));
     expect(JSON.stringify(q.snapshot())).not.toContain("secret-ticket-1");
+  });
+});
+
+describe("header checks", () => {
+  it("accepts tickets, names and models as apps send them, and nothing else", () => {
+    expect(validTicket("abcDEF12_-")).toBe(true);
+    expect(validTicket("short")).toBe(false);
+    expect(validTicket("../../etc")).toBe(false);
+    expect(validTicket("a".repeat(65))).toBe(false);
+    expect(validLabel("CV Matcher")).toBe(true);
+    expect(validLabel("Coleções 2")).toBe(true);
+    expect(validLabel("<script>")).toBe(false);
+    expect(validLabel("")).toBe(false);
+    expect(validModel("qwen2.5vl:3b")).toBe(true);
+    expect(validModel("library/llama3.2")).toBe(true);
+    expect(validModel(":x")).toBe(false);
+    expect(validModel("a:b:c")).toBe(false);
+    expect(validModel("a b")).toBe(false);
   });
 });

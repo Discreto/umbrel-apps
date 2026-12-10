@@ -27,9 +27,18 @@ import { log } from "./log.js";
 
 const QUEUED = new Set(["POST /api/chat", "POST /api/generate", "POST /api/embed", "POST /api/embeddings"]);
 const PASS = new Set(["GET /api/tags", "GET /api/ps", "GET /api/version", "POST /api/show", "POST /api/pull"]);
-const TICKET_RE = /^[A-Za-z0-9_-]{8,64}$/;
-const LABEL_RE = /^[\p{L}\p{N} ._-]{1,40}$/u;
-const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._\-/]{0,80}(:[A-Za-z0-9._-]{1,40})?$/;
+/**
+ * Header values are checked by length and an allowed set of characters, without regular expressions, so no
+ * header can make a check slow [A05-4, A06-3].
+ */
+const ALNUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const only = (s: string, min: number, max: number, allowed: (ch: string) => boolean) => s.length >= min && s.length <= max && [...s].every(allowed);
+/** a ticket: 8 to 64 letters, digits, "-" or "_" */
+export const validTicket = (s: string) => only(s, 8, 64, (c) => ALNUM.includes(c) || c === "-" || c === "_");
+/** a display name: 1 to 40 letters (any alphabet), digits, spaces, ".", "_" or "-" */
+export const validLabel = (s: string) => only(s, 1, 40, (c) => c.toLowerCase() !== c.toUpperCase() || ALNUM.includes(c) || " ._-".includes(c));
+/** a model name as Ollama writes it, e.g. "qwen2.5vl:3b" or "library/llama3.2" */
+export const validModel = (s: string) => only(s, 1, 122, (c) => ALNUM.includes(c) || "._-/:".includes(c)) && ALNUM.includes(s[0]!) && s.split(":").length <= 2;
 
 const SECURITY_HEADERS: Record<string, string> = {
   "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
@@ -158,7 +167,7 @@ export function createAiQueueServer(cfg: Config, deps: Deps = {}): { server: htt
 
     if (route === "GET /queue/position") {
       const t = url.searchParams.get("ticket") ?? "";
-      if (!TICKET_RE.test(t)) { fail(res, 400, "Give the request's ticket."); return; }
+      if (!validTicket(t)) { fail(res, 400, "Give the request's ticket."); return; }
       const p = queue.position(app, t);
       if (!p) { fail(res, 404, "No such request in the line."); return; }
       send(res, 200, p);
@@ -174,7 +183,7 @@ export function createAiQueueServer(cfg: Config, deps: Deps = {}): { server: htt
     const given = String(req.headers["x-queue-ticket"] ?? "");
     const label = String(req.headers["x-queue-label"] ?? "").trim();
     const model = String(req.headers["x-queue-model"] ?? "").trim();
-    const ticket = { id: TICKET_RE.test(given) ? given : randomBytes(12).toString("base64url"), app, label: LABEL_RE.test(label) ? label : app, model: MODEL_RE.test(model) ? model : "" };
+    const ticket = { id: validTicket(given) ? given : randomBytes(12).toString("base64url"), app, label: validLabel(label) ? label : app, model: validModel(model) ? model : "" };
 
     const gone = new AbortController();
     res.on("close", () => { if (!res.writableFinished) gone.abort(); });
