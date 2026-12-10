@@ -58,12 +58,13 @@ function event(f: FlightRow, lang: "en" | "pt", now: number, appUrl: string): st
   if (start) {
     lines.push(`DTSTART:${stamp(start)}`);
     if (end && end > start) lines.push(`DTEND:${stamp(end)}`);
-  } else if (/^\d{4}-\d{2}-\d{2}$/.test(f.flight_date)) {
-    // no time known (e.g. added by hand without one): an all-day event on the flight's date
-    const d = f.flight_date.replace(/-/g, "");
-    const next = new Date(Date.parse(`${f.flight_date}T00:00:00Z`) + 86400e3).toISOString().slice(0, 10).replace(/-/g, "");
-    lines.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${next}`);
-  } else return null;
+  } else {
+    // no time known (e.g. added by hand without one): an all-day event on the flight's date (YYYY-MM-DD, checked on input)
+    const day = Date.parse(`${f.flight_date}T00:00:00Z`);
+    if (!Number.isFinite(day)) return null;
+    const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, "");
+    lines.push(`DTSTART;VALUE=DATE:${ymd(day)}`, `DTEND;VALUE=DATE:${ymd(day + 86400e3)}`);
+  }
   lines.push(
     `SUMMARY:${icsText(`✈ ${prefix}${f.number} ${route}`)}`,
     `LOCATION:${icsText(f.dep_name ? `${f.dep_name}${f.dep_iata ? ` (${f.dep_iata})` : ""}` : f.dep_iata)}`,
