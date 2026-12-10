@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 (2026-12-10)
+
+- Items have a Quantity (migration 6: a whole number from 1 to 100,000, 1 for every item until now). It sits next to Category in the item form, is a list column (shown by default in collections whose columns were never changed) and shows as ×3 on a photo when it is more than 1. Collection counts and totals still count items, not copies.
+- The collection cards on Your collections show their latest photos as squares in a tight row, cut the same way as the photo grid inside a collection, instead of a wide, low strip that cut tall items such as lanyards.
+
 ## 1.3.0 (2026-12-10)
 
 - Uses the new AI Queue app (ai-queue/, its own Umbrel app) when it is installed: every Ollama call of Suggest from the photo goes through it with this app's own token (AI_QUEUE_TOKEN, derived per install in exports.sh) and the run's ticket, so CV Matcher, MyCollections and later apps take turns in one line. Without AI Queue, or with another Ollama address in Settings → AI, Ollama is called directly as before.

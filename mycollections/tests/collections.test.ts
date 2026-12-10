@@ -28,10 +28,10 @@ describe("rarity, value, a collection's own fields and its table columns", () =>
   it("keeps rarity, estimated value and the collection's own fields per item", async () => {
     const c = (await client.post("/api/collections", { name: "Coins" })).data.id;
     let col = (await client.get(`/api/collections/${c}/items`)).data.collection;
-    expect(col).toMatchObject({ fields: [], columns: ["category", "condition", "acquiredOn", "price", "value"] });
+    expect(col).toMatchObject({ fields: [], columns: ["category", "quantity", "condition", "acquiredOn", "price", "value"] });
     col = (await client.post(`/api/collections/${c}/fields`, { name: "Country" })).data.collection;
     const country = col.fields[0].id;
-    expect(col.columns).toEqual(["category", "condition", "acquiredOn", "price", "value", `f:${country}`]);    // a new field shows as a column
+    expect(col.columns).toEqual(["category", "quantity", "condition", "acquiredOn", "price", "value", `f:${country}`]);    // a new field shows as a column
     expect((await client.post(`/api/collections/${c}/fields`, { name: "country" })).status).toBe(400); // same name
     expect((await client.post(`/api/collections/${c}/fields`, { name: "<b>" })).status).toBe(400);
     const it = await client.post(`/api/collections/${c}/items`, { name: "2 euro 2007", rarity: "scarce", valueCents: 450, extra: { [country]: "Portugal", deadbeef: "ignored" } });
@@ -78,6 +78,11 @@ describe("collections, items and photos", () => {
     expect((await client.get(`/api/collections/${pins}/items?q=strap`)).data.items.map((i: any) => i.name)).toEqual(["Rio lanyard"]);
     expect((await client.post(`/api/collections/${pins}/items`, { name: "x", category: "c".repeat(61) })).status).toBe(400);
     expect((await client.post(`/api/collections/${pins}/items`, { name: "x", category: "<b>" })).status).toBe(400);
+    // the quantity: 1 unless you say otherwise, kept on partial edits, a whole number from 1 to 100,000
+    expect(cat.quantity).toBe(1);
+    expect((await client.req("PATCH", `/api/items/${cat.id}`, { json: { quantity: 3 } })).data.item.quantity).toBe(3);
+    expect((await client.req("PATCH", `/api/items/${cat.id}`, { json: { notes: "two in the box" } })).data.item.quantity).toBe(3);
+    for (const bad of [0, -1, 1.5, 100_001, "3"]) expect((await client.req("PATCH", `/api/items/${cat.id}`, { json: { quantity: bad } })).status).toBe(400);
     await client.del(`/api/items/${cat.id}`);
     const ph = await upload(item.id, PNG);
     expect(ph.status).toBe(201);

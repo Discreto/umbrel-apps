@@ -3,7 +3,7 @@ import { api, request } from "./api";
 
 export interface Collection { id: string; name: string; description: string; owned: number; wished: number; spentCents: number; covers: string[] }
 export interface Item {
-  id: string; collectionId: string; name: string; category: string; description: string; acquiredOn: string; how: string;
+  id: string; collectionId: string; name: string; category: string; quantity: number; description: string; acquiredOn: string; how: string;
   priceCents: number | null; condition: string; keptAt: string; notes: string; wishlist: boolean; photos: string[]; createdAt: number; updatedAt: number;
   rarity: string; valueCents: number | null; extra: Record<string, string>; aiReport: string;
   collectionName?: string;
@@ -37,10 +37,10 @@ export function groupItems(items: Item[], sort: string, monthLabel: (ym: string)
 }
 export const labelOf = (list: readonly (readonly [string, string])[], v: string) => list.find(([k]) => k === v)?.[1] ?? "";
 /** The columns any collection's table can show (name and photo always show), with their headings. */
-export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["condition", "Condition"], ["rarity", "Rarity"],
+export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["quantity", "Quantity"], ["condition", "Condition"], ["rarity", "Rarity"],
   ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["value", "Estimated value"], ["keptAt", "Kept where"], ["description", "Description"], ["notes", "Notes"]];
 /** Money columns line up on the right. */
-export const NUMERIC_COLUMNS = new Set(["price", "value"]);
+export const NUMERIC_COLUMNS = new Set(["quantity", "price", "value"]);
 export const photoUrl = (id: string) => `/api/photos/${encodeURIComponent(id)}`;
 
 /** Tell the panel and other screens that collections changed. */
