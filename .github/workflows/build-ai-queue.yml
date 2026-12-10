@@ -1,0 +1,107 @@
+# AI Queue: checks on every push and pull request; on main also builds, scans, signs and publishes the
+# multi-arch image (CLAUDE.md A03), like the other apps. Actions are pinned by commit SHA (A03-6).
+# The image tag is the "version" in ai-queue/package.json. The store version in umbrel-apps-ai-queue/umbrel-app.yml is
+# bumped only together with the digest pin, once the image exists.
+name: Build AI Queue
+on:
+  push:
+    branches: [main]
+    paths: ["ai-queue/**", "umbrel-apps-ai-queue/**", ".github/workflows/build-ai-queue.yml"]
+  pull_request:
+    paths: ["ai-queue/**", "umbrel-apps-ai-queue/**", ".github/workflows/build-ai-queue.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: ai-queue/package-lock.json }
+      - name: Install (locked), type-check, test
+        working-directory: ai-queue
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Dependency scan (no known High/Critical)
+        working-directory: ai-queue
+        run: npm audit --audit-level=high
+      - name: SAST (semgrep, OWASP Top Ten + Node.js)
+        run: |
+          pipx install semgrep==1.187.0
+          semgrep scan --error --metrics off --config p/owasp-top-ten --config p/nodejsscan ai-queue/server/src ai-queue/server/public
+      - name: Secrets scan (gitleaks)
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  image:
+    needs: checks
+    if: github.event_name != 'pull_request'   # no registry credentials for pull requests or forks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write                          # keyless signing with cosign
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Refuse a placeholder base-image digest
+        run: ai-queue/scripts/check-pins.sh base
+      - name: Read version and image name
+        id: meta
+        run: |
+          echo "version=$(node -p 'require("./ai-queue/package.json").version')" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ai-queue" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build for scanning (amd64, not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ai-queue
+          platforms: linux/amd64
+          load: true
+          tags: ai-queue:scan
+      - name: Image scan (trivy, fail on fixable High/Critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ai-queue:scan
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push (amd64 + arm64, with SBOM and provenance)
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ai-queue
+          platforms: linux/amd64,linux/arm64
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign the image (keyless)
+        run: cosign sign --yes "${{ steps.meta.outputs.image }}@${{ steps.push.outputs.digest }}"
+      - name: Digest to pin in umbrel-apps-ai-queue/docker-compose.yml
+        run: |
+          echo "### Pin this in umbrel-apps-ai-queue/docker-compose.yml" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "image: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}@${{ steps.push.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"

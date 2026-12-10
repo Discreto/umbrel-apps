@@ -1,0 +1,25 @@
+# Plain Docker Compose deployment, outside Umbrel [U-01].
+#   CLIENT_KEY=$(openssl rand -hex 32) docker compose -f app/docker-compose.yml up -d
+# then, for each app that should use the queue:
+#   docker compose -f app/docker-compose.yml exec web node server/dist/token.js <app id>
+# and give that app the printed token (AI_QUEUE_TOKEN) and this address (AI_QUEUE_URL=http://<this machine>:8080).
+# The page at http://<this machine>:8080 shows the line.
+services:
+  web:
+    image: ghcr.io/discreto/ai-queue:1.0.0
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 100
+    ports:
+      - "8080:8080"
+    environment:
+      CLIENT_KEY: ${CLIENT_KEY:?set CLIENT_KEY, for example with openssl rand -hex 32}
+      # where Ollama runs (another container, or http://host.docker.internal:11434)
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}

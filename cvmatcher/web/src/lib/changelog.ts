@@ -7,11 +7,12 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.21.0", date: "2026-12-10", title: "Job feed at night",
+    version: "1.21.1", date: "2026-12-10", title: "Job feed at night",
     summary: "New jobs are looked for and scored once a night, so the AI is free during the day.",
     items: [
       "The job feed looks for new jobs once a night, between 00:00 and 06:00, instead of a little every hour. What isn't scored by 06:00 is scored the next night.",
       "The night follows your time zone, which you can change in Settings → Job feed.",
+      "With the new AI Queue app installed, CV Matcher takes turns with your other apps for Ollama, and they can see when it is ahead of them.",
     ],
   },
   {

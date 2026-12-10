@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.1 (2026-12-10)
+
+- Uses the new AI Queue app (ai-queue/, its own Umbrel app) when it is installed and Settings → AI has the default Ollama address: scoring calls go through it with this app's own token (AI_QUEUE_TOKEN, derived per install in exports.sh), labelled "CV Matcher", so other apps can show it ahead of them. Such a call may take up to 3 hours, waiting included (straight to Ollama it stays 15 minutes). Without AI Queue, Ollama is called directly as before.
+
 ## 1.21.0 (2026-12-10)
 
 - The job feed looks for new jobs once a night, between 00:00 and 06:00, instead of a little every hour. Scoring stops at 06:00 and what's left is scored the next night, so the AI (one request at a time on Ollama) is free for your other apps during the day.

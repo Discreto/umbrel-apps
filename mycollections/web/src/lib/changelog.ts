@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.3.0", date: "2026-12-10", title: "One line for the AI",
+    summary: "With the AI Queue app, your apps take turns with Ollama, and you see who is ahead.",
+    items: [
+      "Install AI Queue from the store and MyCollections, CV Matcher and later apps take turns with Ollama in one line.",
+      "Suggest from the photo then shows how many requests are ahead of yours, and from which apps, for example “Waiting for Ollama: 2 requests are ahead of yours (CV Matcher).”",
+      "Settings → AI says when AI Queue is in use.",
+    ],
+  },
+  {
     version: "1.2.5", date: "2026-12-10", title: "Research finds more facts",
     summary: "Facts from the web are checked against what the sources say, not word for word.",
     items: [

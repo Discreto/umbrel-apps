@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 (2026-12-10)
+
+- Uses the new AI Queue app (ai-queue/, its own Umbrel app) when it is installed: every Ollama call of Suggest from the photo goes through it with this app's own token (AI_QUEUE_TOKEN, derived per install in exports.sh) and the run's ticket, so CV Matcher, MyCollections and later apps take turns in one line. Without AI Queue, or with another Ollama address in Settings → AI, Ollama is called directly as before.
+- While a run waits in that shared line, GET /api/describe-jobs/:id adds `shared: { ahead, apps }` and the item form says "Waiting for Ollama: 2 requests are ahead of yours (CV Matcher)." The app's own line (one photo at a time, at most 6 waiting) stays.
+- A call through AI Queue may take up to 3 hours (waiting included); straight to Ollama it stays 60 minutes.
+- Settings → AI says when AI Queue is in use (GET /api/settings/ai has `queue`).
+
 ## 1.2.5 (2026-12-10)
 
 - "Ollama: prediction aborted, token repeat limit reached": Ollama stops a model that keeps repeating the same words, which a 3B model sometimes does when asked for JSON. Requests now use a light repeat penalty (1.1), and when Ollama stops one for repeating, the app tries once more with a little more variety (temperature 0.6, repeat penalty 1.25). If that also loops, the message says so in plain words.

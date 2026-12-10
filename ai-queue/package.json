@@ -1,0 +1,23 @@
+{
+  "name": "ai-queue",
+  "version": "1.0.0",
+  "private": true,
+  "description": "One shared line for Ollama on Umbrel: apps queue their AI requests and can see who is ahead.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "tsc -p server/tsconfig.json",
+    "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p tests/tsconfig.json --noEmit",
+    "lint": "npm run typecheck",
+    "test": "vitest run",
+    "start": "node server/dist/index.js"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

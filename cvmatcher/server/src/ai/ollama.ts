@@ -3,6 +3,7 @@ import net from "node:net";
 import { HttpError } from "../security/http.js";
 import { stopped, type AiClient, type ToolCall } from "./client.js";
 import { longFetch } from "./long-fetch.js";
+import { ollamaRoute } from "./queue.js";
 
 /** Where Ollama runs when installed from the Umbrel App Store (its container on Umbrel's app network). */
 export const DEFAULT_OLLAMA_URL = "http://ollama_ollama_1:11434";
@@ -19,6 +20,9 @@ export const OLLAMA_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._\-/]{0,80}(:[A-Za-z0-9._
 
 // A local model on a CPU can need minutes for one CV: generous timeout, small responses.
 const CHAT_TIMEOUT_MS = 15 * 60_000;
+// Through the shared AI Queue the wait for other apps comes first (a MyCollections photo run alone can take a
+// quarter of an hour on a CPU), so the whole call may take up to 3 hours.
+const QUEUED_CHAT_TIMEOUT_MS = 180 * 60_000;
 const SMALL_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
@@ -63,11 +67,11 @@ function blockedAddress(ip: string): boolean {
   return v === "::" || v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") || v.startsWith("ff");
 }
 
-async function request(url: string, init: { method: string; body?: unknown; timeoutMs: number; stop?: AbortSignal }): Promise<Response> {
+async function request(url: string, init: { method: string; body?: unknown; timeoutMs: number; stop?: AbortSignal; headers?: Record<string, string> }): Promise<Response> {
   try {
     return await longFetch(url, {
       method: init.method,
-      headers: init.body === undefined ? {} : { "content-type": "application/json" },
+      headers: { ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       redirect: "error",
       signal: init.stop ? AbortSignal.any([AbortSignal.timeout(init.timeoutMs), init.stop]) : AbortSignal.timeout(init.timeoutMs),
@@ -221,15 +225,18 @@ export class OllamaClient implements AiClient {
   readonly local = true;
   /** useGpu false (the default) asks Ollama to keep the whole model on the CPU (num_gpu 0): many home
    *  servers have an integrated GPU Ollama detects but can't run models on (e.g. Intel HD 4600). */
-  constructor(private readonly baseUrl: string, public readonly model: string, private readonly useGpu = false) {}
+  constructor(private readonly baseUrl: string, public readonly model: string, private readonly useGpu = false, private readonly fetcher: typeof fetch = longFetch) {}
 
   async callTool(call: ToolCall): Promise<unknown> {
     // Streamed: on a CPU the full answer can take longer than 5 minutes, and Node's fetch gives up
     // when no response has started after 5 minutes. With streaming, tokens arrive every second.
-    const res = await request(`${this.baseUrl}/api/chat`, {
+    // through the shared AI Queue when it is installed (ai/queue.ts), otherwise straight to Ollama
+    const route = await ollamaRoute(this.baseUrl, DEFAULT_OLLAMA_URL, { model: this.model }, this.fetcher);
+    const res = await request(`${route.base ?? this.baseUrl}/api/chat`, {
       method: "POST",
-      timeoutMs: CHAT_TIMEOUT_MS,
+      timeoutMs: route.queued ? QUEUED_CHAT_TIMEOUT_MS : CHAT_TIMEOUT_MS,
       stop: call.signal,
+      headers: route.headers,
       body: {
         model: this.model,
         stream: true,

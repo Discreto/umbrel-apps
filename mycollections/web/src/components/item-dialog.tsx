@@ -79,7 +79,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       onSaved();
     } catch (e) { setError(errorText(e)); } finally { setBusy(""); if (file.current) file.current.value = ""; }
   };
-  const [aiWait, setAiWait] = useState<{ elapsed: number; expected: number | null; stage?: string; ahead?: number } | null>(null);
+  const [aiWait, setAiWait] = useState<{ elapsed: number; expected: number | null; stage?: string; ahead?: number; shared?: { ahead: number; apps: string[] } } | null>(null);
   const suggest = async () => {
     if (!photos[0]) return;
     setError(""); setAiError(""); setBusy("ai"); setSuggestion(null);
@@ -90,7 +90,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       let drops = 0;
       for (let i = 0; i < 1800; i++) {      // up to 2 hours: the server keeps a running job for 3
         await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 4000));
-        let r: { status: string; stage?: string; ahead?: number; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null };
+        let r: { status: string; stage?: string; ahead?: number; shared?: { ahead: number; apps: string[] }; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null };
         // the AI keeps working on the Umbrel when the connection drops for a moment (tunnel, Wi-Fi, a phone
         // locking): keep asking for up to 2 minutes of drops instead of giving up on the first one
         try { r = await api("GET", `/api/describe-jobs/${encodeURIComponent(job)}`); drops = 0; }
@@ -99,7 +99,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           if (passing && ++drops < 30) continue;
           throw e;
         }
-        if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected, stage: r.stage ?? "", ahead: r.ahead ?? 0 });
+        if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected, stage: r.stage ?? "", ahead: r.ahead ?? 0, shared: r.shared });
         if (r.status === "done" && r.suggestion) { setSuggestion({ s: r.suggestion, model: r.model ?? "", provider: r.provider ?? "" }); return; }
         if (r.status === "failed") throw new Error(r.error || t("The AI couldn't describe the photo."));
       }
@@ -175,6 +175,9 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
             {busy === "enhance" ? <Loader2 className="animate-spin" /> : <Wand2 />}{t("Enhance photo")}</Button>
           {busy === "ai" && aiWait && <>{aiWait.stage === "queued" && (aiWait.ahead ?? 0) > 0
               ? <p className="text-xs text-muted-foreground">{aiWait.ahead === 1 ? t("Waiting in line: 1 photo is ahead of yours.") : t("Waiting in line: {n} photos are ahead of yours.", { n: aiWait.ahead ?? 0 })}</p>
+              : aiWait.shared && aiWait.shared.ahead > 0
+              // this photo's turn here, but Ollama is busy with requests from the shared AI Queue (other apps)
+              ? <p className="text-xs text-muted-foreground">{aiWait.shared.ahead === 1 ? t("Waiting for Ollama: 1 request is ahead of yours ({apps}).", { apps: aiWait.shared.apps.join(", ") }) : t("Waiting for Ollama: {n} requests are ahead of yours ({apps}).", { n: aiWait.shared.ahead, apps: aiWait.shared.apps.join(", ") })}</p>
               : STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{t(STAGES[aiWait.stage ?? ""]!)}</p>}
             {aiWait.elapsed > Math.max(300, (aiWait.expected ?? 0) * 1.5) && <p className="text-xs text-muted-foreground">{t("Ollama answers one app at a time, so this takes longer while another app is using it. It keeps working if you close this window, and Suggest from the photo rejoins it.")}</p>}<AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} /></>}
             {aiError && <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-sm text-destructive"><TriangleAlert className="mt-0.5 size-4 shrink-0" /><span>{aiError}</span></div>}

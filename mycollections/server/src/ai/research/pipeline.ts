@@ -340,7 +340,7 @@ export function reportOf(o: Observation, r: Research, identity: string): string 
   return cleanReport(L.join("\n"));
 }
 
-export interface ResearchIo { ai: AiFetch; page?: PageFetch; onStage?: (s: Stage) => void }
+export interface ResearchIo { ai: AiFetch; page?: PageFetch; onStage?: (s: Stage) => void; /** ticket in the shared AI Queue (ai/queue.ts) */ ticket?: string }
 
 /** The whole run. Throws a clear HttpError when the AI fails; search problems only make the research thinner. */
 export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes: Buffer; mime: string }[], collection: string, io: ResearchIo): Promise<{ suggestion: Suggestion; model: string; provider: string }> {
@@ -348,7 +348,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const stage = io.onStage ?? (() => {});
   // 1 look
   stage("looking");
-  const look = await chat(db, settingsKey, { prompt: LOOK(collection.slice(0, 60).replace(/["\n]/g, " "), images.length), images, maxTokens: 900 }, io.ai);
+  const look = await chat(db, settingsKey, { prompt: LOOK(collection.slice(0, 60).replace(/["\n]/g, " "), images.length), images, maxTokens: 900, ticket: io.ticket }, io.ai);
   const o = readObservation(jsonObject(look.text));
   if (!o.category && !o.name && !o.text.length && !o.summary) throw new HttpError(502, "ai_error", "The model didn't describe the photo. Is it a vision model? Pick one in Settings → AI.");
   // 2 search
@@ -383,7 +383,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   let checked: ReturnType<typeof checkClaims> = { identity: "", claims: [], disagreements: [] };
   if (sources.length) {
     stage("reading");
-    const read = await chat(db, settingsKey, { prompt: READ(o, sources), maxTokens: 1400 }, io.ai);
+    const read = await chat(db, settingsKey, { prompt: READ(o, sources), maxTokens: 1400, ticket: io.ticket }, io.ai);
     checked = checkClaims(jsonObject(read.text), sources, o);
   }
   // 5 rate
@@ -396,7 +396,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const objectFacts = checked.claims.filter((c) => c.status === "verified" && c.about === "object").map((c) => c.claim);
   const subjectFacts = checked.claims.filter((c) => c.status === "verified" && c.about === "subject").map((c) => c.claim);
   const allowed = [o.summary, ...o.text.map((t) => t.text), ...o.logos, ...o.features, ...o.subjects.map((s) => s.name), ...objectFacts, ...subjectFacts].join(" ");
-  const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts), maxTokens: 1200 }, io.ai);
+  const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts), maxTokens: 1200, ticket: io.ticket }, io.ai);
   const d = jsonObject(write.text) ?? {};
   const pt = tidyDescription(typeof d.pt === "string" ? d.pt : "", allowed), en = tidyDescription(typeof d.en === "string" ? d.en : "", allowed);
   // the name: the research's identification when an object fact backs it, otherwise what's visible

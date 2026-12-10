@@ -12,6 +12,7 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
 import { cleanReport, describeItem, MAX_AI_PHOTOS, type AiFetch } from "../ai.js";
+import { newTicket, queuePosition } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
 import { enhancePhoto } from "../photos/enhance.js";
 import type { PageFetch } from "../ai/research/page.js";
@@ -399,8 +400,10 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
    * ahead of it. Jobs live in memory: a finished one for 30 minutes, a running or waiting one for up to 3 hours
    * (Ollama may also be busy with other apps). At most 6 in line, and asking again for an item whose job hasn't
    * finished joins that job instead of queueing the photos a second time.
+   * Once it runs, its calls to Ollama may still wait in the shared AI Queue behind other apps (ai/queue.ts):
+   * GET then also tells how many requests are ahead there, and from which apps.
    */
-  type Job = { owner: string; item: string; status: "running" | "done" | "failed"; stage: Stage | "queued"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; started: number; expected: number | null };
+  type Job = { owner: string; item: string; status: "running" | "done" | "failed"; stage: Stage | "queued"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; started: number; expected: number | null; ticket: string };
   const jobs = new Map<string, Job>();
   const line: { id: string; run: () => Promise<void> }[] = [];   // waiting and running, in order; the first runs
   let busy = false;
@@ -431,14 +434,14 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const pics = [p, ...others].map((x) => ({ bytes: fs.readFileSync(photoPath(x.stored_name)), mime: x.mime }));
     const id = newId();
     const timing = describeTiming(db);
-    const job: Job = { owner: me(res), item: i.id, status: "running", stage: "queued", at: Date.now(), started: Date.now(), expected: timing.expected };
+    const job: Job = { owner: me(res), item: i.id, status: "running", stage: "queued", at: Date.now(), started: Date.now(), expected: timing.expected, ticket: newTicket() };
     jobs.set(id, job);
     const where = ctx(req, res);
     void b.lang; // the descriptions are always written in European Portuguese and British English
     line.push({ id, run: () => {
       const began = Date.now();
       job.stage = "looking";
-      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, onStage: (s) => { job.stage = s; } }).then((out) => {
+      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, onStage: (s) => { job.stage = s; }, ticket: job.ticket }).then((out) => {
         recordAiRun(db, timing.key, Date.now() - began);   // its own run, not the wait in line
         job.status = "done"; job.result = out; job.at = Date.now();
         logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length, sources: out.suggestion.research?.sources ?? 0 });
@@ -452,11 +455,14 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     next();
     res.status(202).json({ job: id, expected: timing.expected, ahead: n });
   });
-  r.get("/describe-jobs/:id", (req, res) => {
+  r.get("/describe-jobs/:id", async (req, res) => {
     const j = jobs.get(idParam(req, "id"));
     if (!j || j.owner !== me(res)) throw notFound();
     if (j.status === "failed") { res.json({ status: "failed", error: j.error!.message, code: j.error!.code }); return; }
-    res.json(j.status === "done" ? { status: "done", ...(j.result as object) } : { status: "running", stage: j.stage, ahead: j.stage === "queued" ? ahead(idParam(req, "id")) : 0, seconds: Math.round((Date.now() - j.started) / 1000), expected: j.expected });
+    if (j.status === "done") { res.json({ status: "done", ...(j.result as object) }); return; }
+    // running here, but its Ollama call may be waiting in the shared AI Queue behind other apps
+    const shared = j.stage !== "queued" ? await queuePosition(j.ticket, aiFetch ?? longFetch) : null;
+    res.json({ status: "running", stage: j.stage, ahead: j.stage === "queued" ? ahead(idParam(req, "id")) : 0, ...(shared ? { shared } : {}), seconds: Math.round((Date.now() - j.started) / 1000), expected: j.expected });
   });
 
   // ---- across collections

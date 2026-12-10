@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Queue</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/status.css">
+<script src="/status.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/icon.svg" alt="" width="32" height="32">
+    <h1>AI Queue</h1>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en-GB">EN</button><button type="button" data-lang="pt-PT">PT</button>
+    </div>
+  </header>
+  <p class="lead" data-t="lead">One line for Ollama: your apps' AI requests take turns, and each app can see who is ahead.</p>
+  <section class="card">
+    <h2 data-t="now">Now</h2>
+    <div id="running" class="rows"></div>
+  </section>
+  <section class="card">
+    <h2 data-t="waiting">Waiting</h2>
+    <div id="waiting" class="rows"></div>
+  </section>
+  <p class="foot"><span id="ollama"></span></p>
+</main>
+</body>
+</html>

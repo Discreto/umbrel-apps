@@ -25,5 +25,8 @@ services:
       # Set to 1 if you put a reverse proxy (Caddy, nginx, Traefik) in front.
       TRUST_PROXY: "0"
       # SECRET_KEY: "<64+ hex characters>"
+      # Optional: the shared AI Queue (ai-queue/app/docker-compose.yml) for Ollama, and this app's token from it.
+      # AI_QUEUE_URL: "http://<that machine>:8080"
+      # AI_QUEUE_TOKEN: "<printed by: docker compose exec web node server/dist/token.js <app id>>"
     volumes:
       - ./data:/data

@@ -1,0 +1,40 @@
+manifestVersion: 1
+id: umbrel-apps-ai-queue
+category: ai
+name: AI Queue
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-ai-queue/icon.svg
+version: "1.0.0"
+tagline: One line for Ollama, shared by your apps
+description: >-
+  Ollama answers one request at a time. When several apps use it (CV Matcher, MyCollections and any later app),
+  each one only knew about its own requests. With AI Queue installed, they all take turns in one line, and each
+  app can show who is ahead of it, for example "2 ahead of you: CV Matcher, MyCollections".
+
+
+  - Nothing to set up: apps from this store find it on their own and use it as their Ollama address
+
+  - Each app has its own key, made from your Umbrel; other apps on your Umbrel can't use Ollama through it
+
+  - The page shows what's running and waiting (app, model and how long), never what was asked
+
+  - Needs the Ollama app from the Umbrel App Store
+
+  - English (UK) and Portuguese (Portugal)
+releaseNotes: >-
+  First release: one shared line for Ollama, with each app's place in it.
+
+developer: AI Queue
+website: https://github.com/Discreto/umbrel-apps
+dependencies: []
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+
+port: 3973
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+submitter: AI Queue
+submission: https://github.com/Discreto/umbrel-apps

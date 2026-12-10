@@ -3,7 +3,8 @@
  * without photos, asking for one JSON object. The answer is untrusted [L-01]: callers read it key by key.
  * The research steps (research/pipeline.ts) use this; nothing here knows about collectibles.
  */
-import { checkOllamaUrl, NOT_VISION, readAi, VISION_MODELS, type AiFetch } from "../ai.js";
+import { checkOllamaUrl, DEFAULT_OLLAMA_URL, NOT_VISION, readAi, VISION_MODELS, type AiFetch } from "../ai.js";
+import { ollamaRoute } from "./queue.js";
 import type { DB } from "../db.js";
 import { apiKey } from "../apis.js";
 import { HttpError } from "../security/http.js";
@@ -16,6 +17,8 @@ export interface ChatRequest {
   images?: { mime: string; b64: string }[];
   /** at most this many tokens in the answer */
   maxTokens: number;
+  /** the run's ticket in the shared AI Queue (ai/queue.ts), to show its place in line */
+  ticket?: string;
 }
 
 /** Plain-text error from Ollama, without markup or control characters. */
@@ -48,23 +51,27 @@ export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetche
     if (j.stop_reason === "refusal") throw new HttpError(502, "ai_refused", "Claude declined to describe this photo.");
     return { text: (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join(""), model: s.claudeModel, provider: "anthropic" };
   }
-  const base = await checkOllamaUrl(s.ollamaUrl);
-  try { return await ollamaChat(base, s.ollamaModel, req, images, { temperature: 0.2, repeat_penalty: 1.1 }, fetcher); }
+  // through the shared AI Queue when it is installed (ai/queue.ts), otherwise straight to Ollama
+  const route = await ollamaRoute(s.ollamaUrl, DEFAULT_OLLAMA_URL, { model: s.ollamaModel, ticket: req.ticket }, fetcher);
+  const base = route.base ?? await checkOllamaUrl(s.ollamaUrl);
+  const via = { headers: route.headers, queued: route.queued };
+  try { return await ollamaChat(base, s.ollamaModel, req, images, { temperature: 0.2, repeat_penalty: 1.1 }, via, fetcher); }
   catch (e) {
     // a small model can get stuck repeating itself; Ollama then stops it ("token repeat limit reached").
     // One more try, a little less predictable and more strongly kept from repeating, usually gets through.
     if (!(e instanceof HttpError && e.code === "ai_repeating")) throw e;
-    return await ollamaChat(base, s.ollamaModel, req, images, { temperature: 0.6, repeat_penalty: 1.25 }, fetcher);
+    return await ollamaChat(base, s.ollamaModel, req, images, { temperature: 0.6, repeat_penalty: 1.25 }, via, fetcher);
   }
 }
 
-async function ollamaChat(base: string, model: string, req: ChatRequest, images: { mime: string; b64: string }[], tune: { temperature: number; repeat_penalty: number }, fetcher: AiFetch): Promise<{ text: string; model: string; provider: "ollama" }> {
+async function ollamaChat(base: string, model: string, req: ChatRequest, images: { mime: string; b64: string }[], tune: { temperature: number; repeat_penalty: number }, via: { headers: Record<string, string>; queued: boolean }, fetcher: AiFetch): Promise<{ text: string; model: string; provider: "ollama" }> {
   let res: Response;
   try {
     res = await fetcher(`${base}/api/chat`, {
       // long: Ollama answers one request at a time, so this one may wait behind other apps' requests first
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(60 * 60_000),
-      headers: { "content-type": "application/json" },
+      // (in AI Queue's line, up to 3 hours: a photo run on a CPU alone can take a quarter of an hour)
+      method: "POST", redirect: "error", signal: AbortSignal.timeout((via.queued ? 180 : 60) * 60_000),
+      headers: { "content-type": "application/json", ...via.headers },
       // format json: Ollama keeps the answer to one JSON object (a small model drifts otherwise).
       // num_gpu 0: keep the whole model on the CPU. Many home servers (Umbrel Home included) have an integrated
       // GPU that Ollama detects but can't load models on ("error loading model: Unsupported device").

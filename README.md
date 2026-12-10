@@ -12,6 +12,7 @@ This repository is your own **Umbrel Community App Store** (`umbrel-app-store.ym
 | **MyGallery** (was MyPictures): your photos and videos by month and tag, shared with people on the app or through links | `mypictures/` | `umbrel-apps-mypictures/` | 3967 |
 | **MyFlights**: your flights with delay, cancellation and gate-change notifications (ntfy) | `myflights/` | `umbrel-apps-myflights/` | 3969 |
 | **Pocket ID** (upstream app, packaged only): one passkey sign-in (OpenID Connect) for your apps | upstream image `pocketid/pocket-id` | `umbrel-apps-pocket-id/` | 3971 |
+| **AI Queue**: one line for Ollama, shared by your apps, so each one shows who is ahead (no account: nothing private on its page) | `ai-queue/` | `umbrel-apps-ai-queue/` | 3973 |
 
 ## Every app: a Public address setting
 
