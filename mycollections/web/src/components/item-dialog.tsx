@@ -88,7 +88,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       const { job, expected } = await api<{ job: string; expected: number | null }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`, { lang: currentLang() === "pt-PT" ? "pt" : "en" });
       setAiWait({ elapsed: 0, expected });
       let drops = 0;
-      for (let i = 0; i < 450; i++) {
+      for (let i = 0; i < 1800; i++) {      // up to 2 hours: the server keeps a running job for 3
         await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 4000));
         let r: { status: string; stage?: string; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null };
         // the AI keeps working on the Umbrel when the connection drops for a moment (tunnel, Wi-Fi, a phone
@@ -172,7 +172,8 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
           <Button variant="outline" disabled={!photos.length || busy !== "" || photos.length >= 12} onClick={() => void enhance()} title={photos.length >= 12 ? t("An item has at most 12 photos. Remove one first.") : undefined}>
             {busy === "enhance" ? <Loader2 className="animate-spin" /> : <Wand2 />}{t("Enhance photo")}</Button>
-          {busy === "ai" && aiWait && <>{STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{t(STAGES[aiWait.stage ?? ""]!)}</p>}<AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} /></>}
+          {busy === "ai" && aiWait && <>{STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{t(STAGES[aiWait.stage ?? ""]!)}</p>}
+            {aiWait.elapsed > Math.max(300, (aiWait.expected ?? 0) * 1.5) && <p className="text-xs text-muted-foreground">{t("Ollama answers one app at a time, so this takes longer while another app is using it. It keeps working if you close this window, and Suggest from the photo rejoins it.")}</p>}<AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} /></>}
 
         </div>
         <div className="flex flex-col gap-3">

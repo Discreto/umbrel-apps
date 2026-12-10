@@ -395,29 +395,38 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
    * "Suggest from the photo" runs in the background: a local model can take minutes, longer than a request
    * may stay open (the app's own limit, and Cloudflare's 100 s through a tunnel), which showed as a bare 502.
    * POST starts it and answers 202 with a job id; GET /describe-jobs/:id tells how it went. Jobs live in
-   * memory for 30 minutes; at most 2 run at once (Raspberry Pi CPU).
+   * memory: a finished one for 30 minutes, a running one for up to 3 hours (Ollama answers one app at a time, so
+   * a job can wait a long time behind other apps' requests). At most 2 run at once (Raspberry Pi CPU), and asking
+   * again for an item whose job is still running joins that job instead of queueing the photos a second time.
    */
-  type Job = { owner: string; status: "running" | "done" | "failed"; stage: Stage; result?: unknown; error?: { status: number; code: string; message: string }; at: number; expected: number | null };
+  type Job = { owner: string; item: string; status: "running" | "done" | "failed"; stage: Stage; result?: unknown; error?: { status: number; code: string; message: string }; at: number; started: number; expected: number | null };
   const jobs = new Map<string, Job>();
-  const sweep = () => { const old = Date.now() - 30 * 60_000; for (const [k, j] of jobs) if (j.at < old) jobs.delete(k); };
+  const sweep = () => {
+    const now = Date.now();
+    for (const [k, j] of jobs) if (j.status === "running" ? j.started < now - 3 * 3600_000 : j.at < now - 30 * 60_000) jobs.delete(k);
+  };
   r.post("/photos/:id/describe", aiLimit, (req, res) => {
     const db = getDb();
     const p = getPhoto(db, res, idParam(req, "id"));
     const b = parseBody(z.object({ lang: z.enum(["en", "pt"]).default("en") }).strict(), req.body ?? {});
     const i = getItem(db, res, p.item_id), c = getCollection(db, res, i.collection_id);
     sweep();
+    // the same item again while its job runs (a second press, or the window closed and opened): join that job
+    // instead of sending the photos to the model a second time ("Try again" after it finished starts a new one)
+    const same = [...jobs.entries()].find(([, j]) => j.status === "running" && j.owner === me(res) && j.item === i.id);
+    if (same) { res.status(202).json({ job: same[0], expected: same[1].expected }); return; }
     if ([...jobs.values()].filter((j) => j.status === "running").length >= 2) throw new HttpError(429, "ai_busy", "The AI is still working on other photos. Try again in a moment.");
     // the chosen photo first, then the item's others: different sides of the same item help the identification
     const others = db.prepare("SELECT * FROM photos WHERE item_id = ? AND id <> ? ORDER BY position, created_at LIMIT ?").all(p.item_id, p.id, MAX_AI_PHOTOS - 1) as unknown as PhotoRow[];
     const pics = [p, ...others].map((x) => ({ bytes: fs.readFileSync(photoPath(x.stored_name)), mime: x.mime }));
     const id = newId();
     const timing = describeTiming(db);
-    const job: Job = { owner: me(res), status: "running", stage: "looking", at: Date.now(), expected: timing.expected };
+    const job: Job = { owner: me(res), item: i.id, status: "running", stage: "looking", at: Date.now(), started: Date.now(), expected: timing.expected };
     jobs.set(id, job);
     const where = ctx(req, res);
     void b.lang; // the descriptions are always written in European Portuguese and British English
     describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, onStage: (s) => { job.stage = s; } }).then((out) => {
-      recordAiRun(db, timing.key, Date.now() - job.at);
+      recordAiRun(db, timing.key, Date.now() - job.started);
       job.status = "done"; job.result = out; job.at = Date.now();
       logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length, sources: out.suggestion.research?.sources ?? 0 });
     }, (e) => {
@@ -431,7 +440,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const j = jobs.get(idParam(req, "id"));
     if (!j || j.owner !== me(res)) throw notFound();
     if (j.status === "failed") { res.json({ status: "failed", error: j.error!.message, code: j.error!.code }); return; }
-    res.json(j.status === "done" ? { status: "done", ...(j.result as object) } : { status: "running", stage: j.stage, seconds: Math.round((Date.now() - j.at) / 1000), expected: j.expected });
+    res.json(j.status === "done" ? { status: "done", ...(j.result as object) } : { status: "running", stage: j.stage, seconds: Math.round((Date.now() - j.started) / 1000), expected: j.expected });
   });
 
   // ---- across collections

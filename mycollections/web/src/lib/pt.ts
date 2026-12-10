@@ -297,6 +297,8 @@ export const PT: Record<string, string> = {
   "No web search service is set up, so the object's origin wasn't researched.": "Não há serviço de pesquisa na web configurado, por isso a origem do objeto não foi pesquisada.",
   "Not checked: {x}": "Não confirmado: {x}",
   "Not researched: {x}": "Não pesquisado: {x}",
+  "Suggest from the photo no longer gives up while Ollama is busy with another app, and pressing it again joins the same run.": "Sugerir a partir da fotografia já não desiste enquanto o Ollama está ocupado com outra app, e voltar a carregar junta-se à mesma execução.",
+  "Ollama answers one app at a time, so this takes longer while another app is using it. It keeps working if you close this window, and Suggest from the photo rejoins it.": "O Ollama responde a uma app de cada vez, por isso demora mais enquanto outra app o está a usar. Continua a trabalhar se fechar esta janela, e Sugerir a partir da fotografia volta a juntar-se a ele.",
   "The model found no facts in the {n} sources it read.": "O modelo não encontrou factos nas {n} fontes que leu.",
   "No historical fact could be matched to the words of a source.": "Nenhum facto histórico corresponde às palavras de uma fonte.",
   "1 verified historical fact from 1 website.": "1 facto histórico verificado em 1 site.",

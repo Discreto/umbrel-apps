@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { columnsOf } from "../server/src/routes/collections.js";
-import { addPerson, aiCalls, Client, pageCalls, setUp, startApp, type TestApp, TAVILY_TEST_KEY } from "./helpers.js";
+import { addPerson, aiCalls, closeSlowGate, slowGate, Client, pageCalls, setUp, startApp, type TestApp, TAVILY_TEST_KEY } from "./helpers.js";
 
 // The smallest real images: a 1×1 PNG and the first bytes of a JPEG / WebP.
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c40000000049454e44ae426082", "hex");
@@ -251,6 +251,23 @@ describe("collections, items and photos", () => {
     expect(bad.data.status).toBe("done");
     expect(bad.data.suggestion.research.historical.why).toBe("Not checked: Tavily refused the API key. Check it in Settings → APIs.");
     expect(JSON.stringify(bad.data)).not.toContain("w".repeat(20));
+  });
+
+  it("pressing Suggest again while the model is busy joins the running job; it stays until it finishes", async () => {
+    const c = (await client.post("/api/collections", { name: "Pins" })).data.id;
+    const item = (await client.post(`/api/collections/${c}/items`, { name: "X" })).data.item;
+    const ph = (await upload(item.id, PNG)).data.id;
+    app.db.prepare("INSERT INTO settings (key, value) VALUES ('ollama_url', 'http://127.0.0.1:11434')").run();
+    app.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('ollama_model', 'slow-model')").run();
+    closeSlowGate();
+    try {
+      aiCalls.length = 0;
+      const first = await client.post(`/api/photos/${ph}/describe`, {});
+      const again = await client.post(`/api/photos/${ph}/describe`, {});
+      expect(again.data.job).toBe(first.data.job);                                        // the same job
+      expect(aiCalls.filter((x) => x.url.endsWith("/api/chat"))).toHaveLength(1);         // the photo went to the model once
+      expect((await client.get(`/api/describe-jobs/${first.data.job}`)).data).toMatchObject({ status: "running", stage: "looking" });
+    } finally { slowGate.open(); }
   });
 
   it("a failing AI reports its message through the job, and unknown jobs are 404", async () => {

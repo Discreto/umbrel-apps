@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4 (2026-12-10)
+
+- Suggest from the photo kept failing when Ollama was busy: Ollama answers one request at a time, and other apps (CV Matcher) use it too, so a step could wait 15 minutes or more. The page now waits up to 2 hours (was about 30 minutes), a running job is kept up to 3 hours instead of being cleared after 30 minutes, and each request to Ollama may take up to 60 minutes (was 25).
+- Pressing Suggest from the photo again while a run for that item is still going joins it instead of sending the photos to the model a second time.
+- After 5 minutes (or 1.5 × the usual time) the page says that Ollama may be busy with another app, and that closing the window doesn't stop the run.
+
 ## 1.2.3 (2026-12-09)
 
 - Settings has the same layout and order of sections in every app: the app's own settings first, then Notifications, APIs, People, Pocket ID, Public address, Security and Your data. Sections an app doesn't have are left out. Every setting and saved value stays as it was.
