@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.2.4"
+version: "1.2.5"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Suggest from the photo shows your place in the queue, keeps waiting while Ollama is busy with another app, and a second press joins the same run.
+  When the AI gets stuck repeating itself it tries once more by itself, and Suggest errors now pop up under the button.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
