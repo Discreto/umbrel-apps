@@ -5,7 +5,7 @@ storage:
 category: ai
 name: CV Matcher
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-cvmatcher/icon.svg
-version: "1.21.0"
+version: "1.21.1"
 tagline: Check how well your CV meets a job's requirements, and improve it
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -29,7 +29,7 @@ description: >-
 
   AI scores and tips are suggestions. They can be wrong: check them yourself.
 releaseNotes: >-
-  The job feed looks for new jobs once a night, between 00:00 and 06:00 in your time zone, so the AI is free for your other apps during the day. What isn't scored by 06:00 is scored the next night.
+  With the new AI Queue app installed, CV Matcher takes turns with your other apps for Ollama, and they can see when it is ahead of them.
 
 developer: CV Matcher
 website: https://github.com/Discreto/umbrel-apps
