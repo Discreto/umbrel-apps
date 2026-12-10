@@ -56,10 +56,14 @@ function answer(prompt: string, images: boolean): string {
     en: "A teal <b>Rio 2016</b> lanyard with a gold wave pattern. The Games ran from 5 to 21 August 2016. It was made in 1999. See www.evil.example for more." });
   return "{}";
 }
+/** "slow-model" answers only when the test opens the gate (a model busy behind other apps' requests). */
+export const slowGate = { open: () => {}, wait: Promise.resolve() };
+export const closeSlowGate = () => { slowGate.wait = new Promise<void>((ok) => { slowGate.open = ok; }); };
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
   const body = JSON.parse(String(init?.body ?? "{}"));
   aiCalls.push({ url, body, headers: init?.headers as Record<string, string> });
+  if (url.endsWith("/api/chat") && body.model === "slow-model") { await slowGate.wait; body.model = "qwen2.5vl:3b"; }
   if (url.endsWith("/api/chat") && body.model === "mistral:7b") return new Response(JSON.stringify({ error: "Multimodal data provided, but model does not support multimodal requests." }), { status: 500 });
   if (url.endsWith("/api/chat") && body.model === "missing-model") return new Response(JSON.stringify({ error: "model 'missing-model' not found, try pulling it first" }), { status: 404 });
   if (url.endsWith("/api/chat")) { const m = body.messages[0]; return new Response(JSON.stringify({ message: { content: answer(m.content, !!m.images?.length) } }), { status: 200 }); }

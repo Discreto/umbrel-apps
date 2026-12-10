@@ -52,7 +52,8 @@ export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetche
   let res: Response;
   try {
     res = await fetcher(`${base}/api/chat`, {
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(25 * 60_000),
+      // long: Ollama answers one request at a time, so this one may wait behind other apps' requests first
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(60 * 60_000),
       headers: { "content-type": "application/json" },
       // format json: Ollama keeps the answer to one JSON object (a small model drifts otherwise).
       // num_gpu 0: keep the whole model on the CPU. Many home servers (Umbrel Home included) have an integrated
