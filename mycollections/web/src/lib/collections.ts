@@ -27,12 +27,20 @@ export const CONDITION = [["", "—"], ["new", "New"], ["mint", "Mint"], ["very 
 export const RARITY = [["", "—"], ["common", "Common"], ["uncommon", "Uncommon"], ["rare", "Rare"], ["very rare", "Very rare"], ["extremely rare", "Extremely rare"], ["unknown", "Unknown"]] as const;
 /** Ratings from before the owner's scale (kept on the items that have them). */
 export const OLD_RARITY = [["scarce", "Scarce"], ["unique", "Unique"]] as const;
-/** Items grouped for the photo grid: by the month you got them, the month you added them, or not at all. */
+/**
+ * Items grouped for the photo grid: by the month (or year) you got them when ordered by that date, and not at
+ * all otherwise. Grouping "newest first" by the day an item was added put everything under the month it was
+ * typed in, whatever date the item itself has.
+ */
 export function groupItems(items: Item[], sort: string, monthLabel: (ym: string) => string, noDate: string): { label: string; items: Item[] }[] {
-  if (sort === "name") return [{ label: "", items }];
-  const key = (i: Item) => sort === "acquired" ? (i.acquiredOn ? i.acquiredOn.slice(0, 7) : "") : new Date(i.createdAt).toISOString().slice(0, 7);
+  if (sort !== "acquired") return [{ label: "", items }];
   const out: { label: string; items: Item[] }[] = [];
-  for (const i of items) { const k = key(i); const label = !k ? noDate : k.length === 4 ? k : monthLabel(k); const last = out.at(-1); if (last && last.label === label) last.items.push(i); else out.push({ label, items: [i] }); }
+  for (const i of items) {
+    const k = i.acquiredOn ? i.acquiredOn.slice(0, 7) : "";
+    const label = !k ? noDate : k.length === 4 ? k : monthLabel(k);
+    const last = out.at(-1);
+    if (last && last.label === label) last.items.push(i); else out.push({ label, items: [i] });
+  }
   return out;
 }
 export const labelOf = (list: readonly (readonly [string, string])[], v: string) => list.find(([k]) => k === v)?.[1] ?? "";

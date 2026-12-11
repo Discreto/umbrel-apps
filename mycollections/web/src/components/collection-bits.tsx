@@ -69,7 +69,7 @@ export function CollectionsPanel({ onNavigate }: { onNavigate: () => void }) {
     <div className="flex flex-col gap-2.5">
       {(list ?? []).map((c) => <button key={c.id} type="button" onClick={() => { go(`collection/${c.id}`); onNavigate(); }}
         className={cn("overflow-hidden rounded-xl bg-card text-left shadow-border-xs hover:shadow-md", view === "collection" && id === c.id && "ring-2 ring-primary")}>
-        <Cover c={c} className="h-16" />
+        <Cover c={c} square />
         <div className="flex items-center justify-between gap-2 px-3 py-2 text-sm"><span className="truncate font-medium" translate="no">{c.name}</span><span className="text-muted-foreground tabular-nums">{c.owned}</span></div>
       </button>)}
     </div>

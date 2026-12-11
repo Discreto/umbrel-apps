@@ -148,7 +148,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
         <DialogDescription>{t("Start with a photo: the AI can then suggest the description.")}</DialogDescription></DialogHeader>
       <div className="grid gap-5 md:grid-cols-[240px_1fr]">
         <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="mx-auto grid w-full max-w-60 grid-cols-3 gap-2 sm:max-w-none">
             {photos.map((p, n) => <div key={p} draggable={photos.length > 1} onDragStart={(e) => { setDragging(p); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDragging("")}
               onDragOver={(e) => { if (dragging && dragging !== p) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (dragging && dragging !== p) moveTo(dragging, n); setDragging(""); }}
               className={`group relative overflow-hidden rounded-lg border bg-muted ${n === 0 ? "col-span-3 aspect-square" : "aspect-square"} ${dragging === p ? "opacity-40" : ""} ${dragging && dragging !== p ? "ring-2 ring-primary/30" : ""}`}>

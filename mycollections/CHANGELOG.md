@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1 (2026-12-11)
+
+- Inside a collection, items were grouped under the month they were added ("December 2026"), whatever date they have. Now the grid is grouped by the date you got them (month, or year when only a year is set; "No date" last) and that is the default order. Ordering by when items were added shows them without headings; those choices are now called "Last added first" and "First added first".
+- The side panel's collection cards show square photos too, like Your collections and the grid inside a collection (they were a low strip that showed only the middle of tall photos).
+- Phone: the search box gets its own row above I have / Wishlist and the order (its placeholder was cut off), and the item form's photos are smaller so the fields come into view sooner.
+
 ## 1.4.0 (2026-12-10)
 
 - Settings → AI and Web research are one card. Provider, model, Claude model and web search save as soon as they are picked (same PUT endpoints, password confirmation unchanged); the Save buttons are gone.

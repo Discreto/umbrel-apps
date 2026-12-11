@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.4.0", date: "2026-12-10", title: "Simpler Settings",
+    version: "1.4.1", date: "2026-12-11", title: "Simpler Settings",
     summary: "Settings is split into four tabs, and the AI settings fit in one short card.",
     items: [
       "Settings → AI is one card: who describes the photo, the model and checking the facts on the web. Each choice is saved straight away.",
@@ -16,6 +16,7 @@ export const RELEASES: Release[] = [
       "Settings has four tabs: General for what the app does, Connections for APIs, Pocket ID and the public address, Account for your password, devices and people, and Data for the activity log and your data.",
       "Signed-in devices fold into one line with how many there are; open it to see the list.",
       "The activity log has its own section under Data and shows 10 events at a time.",
+      "Items are grouped by the date you got them, not the day you added them, and the side panel shows square photos too.",
     ],
   },
   {
