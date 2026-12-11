@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2 (2026-12-11)
+
+- Settings keeps the same size on every tab: the four panels share one grid cell, so the page has the height of the tallest tab and switching tabs no longer moves the page or shows and hides the scrollbar. The app's scroll area keeps room for its scrollbar (`scrollbar-gutter: stable`), so content never shifts sideways. Hidden tabs are invisible and inert.
+
 ## 1.4.1 (2026-12-11)
 
 - Inside a collection, items were grouped under the month they were added ("December 2026"), whatever date they have. Now the grid is grouped by the date you got them (month, or year when only a year is set; "No date" last) and that is the default order. Ordering by when items were added shows them without headings; those choices are now called "Last added first" and "First added first".
