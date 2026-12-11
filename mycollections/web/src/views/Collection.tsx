@@ -43,7 +43,7 @@ export default function CollectionView({ id }: { id: string }) {
   const { go } = useNav();
   const [d, setD] = useState<Data | null>(null), [error, setError] = useState("");
   const [all, setAll] = useState<Collection[]>([]);
-  const [q, setQ] = useState(""), [sort, setSort] = useState(() => keep("mycollections.sort") || "newest");
+  const [q, setQ] = useState(""), [sort, setSort] = useState(() => keep("mycollections.sort") || "acquired");
   const [mode, setMode] = useState<"grid" | "list">(() => (keep("mycollections.mode") === "list" ? "list" : "grid"));
   const [wish, setWish] = useState(false);
   const [open, setOpen] = useState<Item | "new" | null>(null);
@@ -77,11 +77,12 @@ export default function CollectionView({ id }: { id: string }) {
           <button type="button" aria-pressed={!wish} onClick={() => setWish(false)}>{t("I have")}</button>
           <button type="button" aria-pressed={wish} onClick={() => setWish(true)}><Heart className="mr-1.5 size-4" />{t("Wishlist")}</button>
         </div>
-        <div className="relative min-w-48 flex-1"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="relative min-w-48 flex-1 max-sm:order-first max-sm:basis-full"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search this collection…")} aria-label={t("Search")} /></div>
         <NativeSelect value={sort} onChange={(e) => { setSort(e.target.value); keep("mycollections.sort", e.target.value); }} aria-label={t("Order")}>
-          <NativeSelectOption value="newest">{t("Newest first")}</NativeSelectOption><NativeSelectOption value="oldest">{t("Oldest first")}</NativeSelectOption>
-          <NativeSelectOption value="name">{t("By name")}</NativeSelectOption><NativeSelectOption value="acquired">{t("By date got")}</NativeSelectOption>
+          <NativeSelectOption value="acquired">{t("By date got")}</NativeSelectOption>
+          <NativeSelectOption value="newest">{t("Last added first")}</NativeSelectOption><NativeSelectOption value="oldest">{t("First added first")}</NativeSelectOption>
+          <NativeSelectOption value="name">{t("By name")}</NativeSelectOption>
         </NativeSelect>
       </div>
       {!d.items.length ? <EmptyState icon={wish ? Heart : Package} title={q ? t("Nothing matches") : wish ? t("Nothing on the wishlist yet") : t("No items yet")}

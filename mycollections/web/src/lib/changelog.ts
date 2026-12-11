@@ -7,11 +7,12 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.3.1", date: "2026-12-10", title: "Quantity",
+    version: "1.3.2", date: "2026-12-11", title: "Quantity",
     summary: "Say how many of an item you have, and collection photos as squares.",
     items: [
       "Items have a Quantity, next to Category. It's a list column, and a photo shows ×3 when you have more than one.",
       "Your collections shows each collection's photos as squares, the same way as inside the collection.",
+      "Items are grouped by the date you got them, not the day you added them, and the side panel shows square photos too.",
     ],
   },
   {
