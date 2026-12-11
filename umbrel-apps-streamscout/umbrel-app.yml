@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.16.1"
+version: "2.17.0"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,7 +23,7 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  Settings has the same layout and order of sections in every app.
+  Settings is simpler: four tabs (General, Connections, Account, Data), signed-in devices folded into one line, and the activity log in its own section under Data.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
