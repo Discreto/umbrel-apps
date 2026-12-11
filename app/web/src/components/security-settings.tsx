@@ -1,5 +1,6 @@
-/** Settings → Security: password, recovery codes, signed-in devices and the activity log (CLAUDE.md A07, A09-4). */
+/** Settings → Security: password, recovery codes and signed-in devices (CLAUDE.md A07); Settings → Activity: the security log (A09-4). */
 import { KeyRound, LogOut, MonitorSmartphone, ShieldCheck } from "lucide-react";
+import { ACTIVITY_PAGE, ActivitySection, SignedInDevices } from "@/components/kit/settings";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,14 +31,13 @@ const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua)
 
 export function SecuritySettings() {
   const toast = useToast();
-  const { isAdmin, user } = useAuth();
+  const { user } = useAuth();
   const hasPassword = user?.hasPassword !== false; // someone who signs in only with Pocket ID has no password to change
   const [info, setInfo] = useState<Sessions | null>(null);
-  const [events, setEvents] = useState<SecEvent[]>([]);
   const [pw, setPw] = useState({ current: "", next: "", again: "" });
   const [codePw, setCodePw] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
-  const load = () => { api<Sessions>("/auth/sessions").then(setInfo); api<{ events: SecEvent[] }>("/auth/events").then((r) => setEvents(r.events)); };
+  const load = () => { api<Sessions>("/auth/sessions").then(setInfo); };
   useEffect(load, []);
 
   return <Section title={<><ShieldCheck className="size-4" />Security</>} contentClassName="flex flex-col gap-6"
@@ -71,28 +71,34 @@ export function SecuritySettings() {
         </form>}
     </div>}
 
-    <div className={`flex flex-col gap-3 ${hasPassword ? "border-t pt-5" : ""}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2"><div className="text-sm font-medium">Signed-in devices</div>
-        {info && info.sessions.length > 1 && <Button size="sm" variant="outline" onClick={async () => { await api("/auth/sessions", { method: "DELETE" }); toast("Other devices signed out"); load(); }}><LogOut />Sign out other devices</Button>}</div>
+    <SignedInDevices className={hasPassword ? "border-t pt-5" : ""} count={info ? info.sessions.length : null}
+      action={info && info.sessions.length > 1 && <Button size="sm" variant="outline" onClick={async () => { await api("/auth/sessions", { method: "DELETE" }); toast("Other devices signed out"); load(); }}><LogOut />Sign out other devices</Button>}>
       <div className="flex flex-col divide-y rounded-lg border">{info?.sessions.map((s) => <div key={s.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
         <MonitorSmartphone className="size-4 text-muted-foreground" />
         <div className="min-w-0 flex-1"><div className="font-medium">{device(s.userAgent)} {browser(s.userAgent) && `· ${browser(s.userAgent)}`} {s.current && <span className="ml-1 rounded-full bg-positive/10 px-2 py-0.5 text-xs text-positive">this device</span>}</div>
           <div className="text-xs text-muted-foreground">Signed in {when(s.createdAt)} · last active {when(s.lastSeenAt)}{s.ip ? ` · ${s.ip}` : ""}</div></div>
       </div>)}</div>
       <p className="text-xs text-muted-foreground">{user?.ssoLinked ? "You're signed out after 12 hours without activity, and after 30 days in any case (24 hours after signing in with Pocket ID)." : "You're signed out after 12 hours without activity, and after 30 days in any case."}</p>
-    </div>
+    </SignedInDevices>
+  </Section>;
+}
 
-    <div className="flex flex-col gap-3 border-t pt-5">
-      <div className="text-sm font-medium">Activity{isAdmin && <span className="font-normal text-muted-foreground"> · everyone's</span>}</div>
-      <div className="activity-log max-h-80 overflow-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible"><Table>
+/** The security log, newest first: 10 at a time (the server sends the last 100). Admins see everyone's. */
+export function ActivitySettings() {
+  const { isAdmin } = useAuth();
+  const [events, setEvents] = useState<SecEvent[]>([]);
+  const [shown, setShown] = useState(ACTIVITY_PAGE);
+  useEffect(() => { api<{ events: SecEvent[] }>("/auth/events").then((r) => setEvents(r.events.slice(0, 100))); }, []);
+  return <ActivitySection everyone={isAdmin}>
+      <div className="activity-log overflow-x-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible"><Table>
         <TableHeader className="sticky top-0 bg-container-inset [&_th]:bg-container-inset"><TableRow><TableHead>When</TableHead>{isAdmin && <TableHead>Who</TableHead>}<TableHead>What</TableHead><TableHead>From</TableHead></TableRow></TableHeader>
-        <TableBody>{events.length ? events.slice(0, 100).map((e) => <TableRow key={e.id}>
+        <TableBody>{events.length ? events.slice(0, shown).map((e) => <TableRow key={e.id}>
           <TableCell className="text-muted-foreground">{when(e.at)}</TableCell>
           {isAdmin && <TableCell translate="no">{e.username || "—"}</TableCell>}
           <TableCell className={/failed|lockout|refused/.test(e.event) ? "text-negative" : ""}>{EVENT_TEXT[e.event] || e.event}</TableCell>
           <TableCell className="text-muted-foreground">{e.ip}</TableCell></TableRow>)
           : <TableRow><TableCell colSpan={isAdmin ? 4 : 3} className="h-14 text-center text-muted-foreground">Nothing yet.</TableCell></TableRow>}</TableBody>
       </Table></div>
-    </div>
-  </Section>;
+      {events.length > shown && <div className="flex justify-end"><Button size="sm" variant="outline" onClick={() => setShown(shown + 25)}>Show more</Button></div>}
+  </ActivitySection>;
 }

@@ -10,7 +10,7 @@ export type SearchProvider = "none" | "tavily" | "rapidapi" | "brave" | "serper"
 
 export const CATALOG: ApiDef[] = [
   { id: "anthropic", name: "Anthropic (Claude)", group: "AI", placeholder: "sk-ant-…", link: "https://console.anthropic.com/settings/keys",
-    what: "Claude reads the photos and writes the suggested descriptions, when you choose Claude under AI descriptions. The photos go to Anthropic.",
+    what: "Claude reads the photos and writes the suggested descriptions, when you choose Claude in Settings → AI. The photos go to Anthropic.",
     how: "console.anthropic.com → API keys." },
   { id: "tavily", name: "Tavily", group: "Web search", placeholder: "tvly-…", link: "https://app.tavily.com",
     what: "Searches the web for the research behind “Suggest from the photo” and sends each page's text with the results, so research is quickest.",
@@ -27,7 +27,7 @@ export const CATALOG: ApiDef[] = [
 ];
 export const SEARCH_NAME: Record<Exclude<SearchProvider, "none">, string> = { tavily: "Tavily", rapidapi: "RapidAPI", brave: "Brave Search", serper: "Serper" };
 
-/** The keys' state, shared by Settings → APIs, AI descriptions and Web research. */
+/** The keys' state, shared by Settings → APIs and the AI card. */
 export function useApis() {
   const [apis, setApis] = useState<ApiState | null>(null);
   const reload = useCallback(() => api<{ apis: ApiState }>("GET", "/api/settings/apis").then((r) => setApis(r.apis), () => {}), []);

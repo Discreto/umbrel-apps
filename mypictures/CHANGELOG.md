@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 (2026-12-11)
+
+- Settings is split into four tabs in the shared UI kit (`SettingsPage`): General (the app's own settings, Notifications), Connections (APIs, Pocket ID, Public address), Account (Security, People) and Data (Activity, Your data). A tab with nothing in it for this person is hidden, every tab stays mounted (typed values survive a switch) and the chosen tab is kept for the browser tab's session.
+- The activity log moved out of Security into its own Activity section under Data (new `activity` slot) and loads 10 events at a time; Signed-in devices folds into one line with the count (`SignedInDevices`).
+- Hints that pointed to "APIs below" now say "Connections → APIs". No API, route or stored setting changed.
+
 ## 1.1.0 (2026-12-10)
 
 - A photo or video can be in several folders: select items and choose Add to folder, or use Add in the photo's side panel. Move still takes them out of every other folder.

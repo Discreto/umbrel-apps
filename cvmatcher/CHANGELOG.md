@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.22.0 (2026-12-10)
+
+- Settings is split into four tabs in the shared UI kit (`SettingsPage`): General (the app's own settings, Notifications), Connections (APIs, Pocket ID, Public address), Account (Security, People) and Data (Activity, Your data). A tab with nothing in it for this person is hidden, every tab stays mounted (typed values survive a switch) and the chosen tab is kept for the browser tab's session.
+- The activity log moved out of Security into its own Activity section under Data (new `activity` slot) and loads 10 events at a time; Signed-in devices folds into one line with the count (`SignedInDevices`).
+- Hints that pointed to "APIs below" now say "Connections → APIs". No API, route or stored setting changed.
+
 ## 1.21.1 (2026-12-10)
 
 - Uses the new AI Queue app (ai-queue/, its own Umbrel app) when it is installed and Settings → AI has the default Ollama address: scoring calls go through it with this app's own token (AI_QUEUE_TOKEN, derived per install in exports.sh), labelled "CV Matcher", so other apps can show it ahead of them. Such a call may take up to 3 hours, waiting included (straight to Ollama it stays 15 minutes). Without AI Queue, Ollama is called directly as before.

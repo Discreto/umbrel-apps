@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 (2026-12-10)
+
+- Settings → AI and Web research are one card. Provider, model, Claude model and web search save as soon as they are picked (same PUT endpoints, password confirmation unchanged); the Save buttons are gone.
+- When AI Queue is in use the Ollama address field is hidden behind "Use another Ollama server". The model list shows the vision models in Ollama and the chosen one (plus the recommended one when none is downloaded); other suggestions, text-only models and a free model name are under "More models".
+- Settings is split into four tabs in the shared UI kit (`SettingsPage`): General (the app's own settings, Notifications), Connections (APIs, Pocket ID, Public address), Account (Security, People) and Data (Activity, Your data). A tab with nothing in it for this person is hidden, every tab stays mounted (typed values survive a switch) and the chosen tab is kept for the browser tab's session.
+- The activity log moved out of Security into its own Activity section under Data (new `activity` slot) and loads 10 events at a time; Signed-in devices folds into one line with the count (`SignedInDevices`).
+- Hints that pointed to "APIs below" now say "Connections → APIs". No API, route or stored setting changed.
+
 ## 1.3.1 (2026-12-10)
 
 - Items have a Quantity (migration 6: a whole number from 1 to 100,000, 1 for every item until now). It sits next to Category in the item form, is a list column (shown by default in collections whose columns were never changed) and shows as ×3 on a photo when it is more than 1. Collection counts and totals still count items, not copies.
