@@ -1,10 +1,15 @@
 # Changelog
 
-## 1.2.0 (2026-12-10)
+## 1.3.0 (2026-12-11)
 
 - Settings is split into four tabs in the shared UI kit (`SettingsPage`): General (the app's own settings, Notifications), Connections (APIs, Pocket ID, Public address), Account (Security, People) and Data (Activity, Your data). A tab with nothing in it for this person is hidden, every tab stays mounted (typed values survive a switch) and the chosen tab is kept for the browser tab's session.
 - The activity log moved out of Security into its own Activity section under Data (new `activity` slot) and loads 10 events at a time; Signed-in devices folds into one line with the count (`SignedInDevices`).
 - Hints that pointed to "APIs below" now say "Connections → APIs". No API, route or stored setting changed.
+
+## 1.2.0 (2026-12-10)
+
+- Your flights in Google Calendar: Settings → Calendar makes a private calendar address that Google Calendar (or Apple Calendar, Outlook) subscribes to. Times, terminals, gates, delays and cancellations follow your flights; seat, booking reference and notes stay in the app.
+- Each flight has an Add to Google Calendar button, which opens Google's new-event page with the flight filled in.
 
 ## 1.1.1 (2026-12-09)
 

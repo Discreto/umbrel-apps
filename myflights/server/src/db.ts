@@ -106,6 +106,18 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
         WHERE key IN ('ntfy_server', 'ntfy_topic', 'ntfy_token', 'ntfy_token_hint', 'delay_minutes', 'notify_gate', 'notify_reminder', 'lang') AND EXISTS (SELECT 1 FROM users);
     `,
   },
+  {
+    // Calendar feed: one private address per person for Google Calendar & co. Only the token's hash is kept.
+    version: 3,
+    sql: `
+      CREATE TABLE calendar_feeds (
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER
+      );
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {
