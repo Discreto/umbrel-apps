@@ -14,6 +14,11 @@ Your flights on your own Umbrel, with delays, cancellations and gate changes sen
   threshold you choose), cancellations, diversions, gate and terminal changes, departure, landing with the
   baggage belt, and a reminder the day before; in English or Portuguese.
 - **Route map** on OpenStreetMap (tiles fetched and cached by the Umbrel), with the estimated position while in the air (from the times, not live tracking).
+- **Google Calendar** (or Apple Calendar, Outlook): Settings → Calendar makes a private calendar address (iCalendar
+  feed) to subscribe to; it lists your flights with times, terminals, gates and delays, not your seat, booking
+  reference or notes. The address is shown once and only its hash is stored. Google reads it from the internet, so
+  publish the app through your tunnel and switch off "Require Umbrel login" for MyFlights (the app's own sign-in
+  keeps everything else private). Each flight also has an **Add to Google Calendar** button.
 - English (UK) and Portuguese (Portugal); own account (username + password, recovery codes), Settings →
   Public address, export and delete-all, the same design and security base as the other apps of this store.
 

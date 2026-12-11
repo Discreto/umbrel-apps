@@ -1,14 +1,16 @@
-/** Settings: the AI that writes descriptions and web research, then the shared sections in the kit's order (SettingsPage). */
-import { Download, Globe, HardDrive, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+/** Settings: the AI behind "Suggest from the photo" (with its web research), then the shared sections in the kit's tabs and order (SettingsPage). */
+import { ChevronDown, Download, HardDrive, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type ComponentProps } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { Field, FormGrid, Section, tableHead } from "@/components/kit/blocks";
-import { SettingsPage } from "@/components/kit/settings";
+import { ACTIVITY_PAGE, ActivitySection, SettingsPage, SignedInDevices } from "@/components/kit/settings";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, download, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { t } from "@/lib/i18n";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
 import { PeopleSettings } from "@/components/people";
@@ -43,11 +45,12 @@ const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua)
 
 export default function Settings() {
   const { isAdmin } = useAuth();
-  const shared = { people: <PeopleSettings />, pocketId: <PocketIdSettings />, security: <SecuritySettings />, data: <YourData /> };
+  const shared = { people: <PeopleSettings />, pocketId: <PocketIdSettings />, security: <SecuritySettings />,
+    activity: <ActivitySettings />, data: <YourData /> };
   return isAdmin ? <AdminSettings {...shared} publicAddress={<PublicAddressSettings />} /> : <SettingsPage {...shared} />;
 }
 
-/** AI descriptions, Web research and APIs share the keys' state, so a key added under APIs shows up at once. */
+/** The AI card and APIs share the keys' state, so a key added under APIs shows up at once. */
 function AdminSettings(shared: ComponentProps<typeof SettingsPage>) {
   const { apis, setApis, reload } = useApis();
   const [use, setUse] = useState<{ ai: string; search: string }>({ ai: "", search: "" });
@@ -56,99 +59,125 @@ function AdminSettings(shared: ComponentProps<typeof SettingsPage>) {
   if (use.ai === "anthropic") uses.anthropic = "In use for AI descriptions.";
   if (use.search && use.search !== "none") uses[use.search] = "In use for web research.";
   return <SettingsPage {...shared}
-    app={<>
-      <AiSettings apis={apis} onProvider={(ai) => setUse((u) => ({ ...u, ai }))} />
-      <WebSearchSettings apis={apis} tick={tick} onProvider={(search) => setUse((u) => ({ ...u, search }))} />
-    </>}
+    app={<AiSettings apis={apis} tick={tick} onUse={(u) => setUse((was) => ({ ...was, ...u }))} />}
     apis={<ApiSettings apis={apis} setApis={setApis} uses={uses} onChange={() => { void reload(); setTick((n) => n + 1); }} />} />;
 }
 
 interface Ai { provider: "ollama" | "anthropic"; queue?: boolean; ollamaUrl: string; ollamaModel: string; claudeModel: string; keySet: boolean; keyHint: string;
   visionModels: { name: string; size: string; note: string }[]; claudeModels: string[]; pulls: { model: string; status: string; percent: number | null; error: string }[] }
+type AiChoice = Pick<Ai, "provider" | "ollamaUrl" | "ollamaModel" | "claudeModel">;
+interface Search { provider: SearchProvider; ready: Exclude<SearchProvider, "none">[] }
+interface ModelRow { name: string; size: string; note: string }
 
-/** Who writes the suggested descriptions: Ollama on this Umbrel (private) or Claude (the photo goes to Anthropic). */
-function AiSettings({ apis, onProvider }: { apis: ApiState | null; onProvider: (p: string) => void }) {
+/** One card for "Suggest from the photo": who writes (Ollama on this Umbrel, private; or Claude, the photo goes to
+ *  Anthropic), which model, and whether facts are checked on the web. Each choice is saved as soon as it is made.
+ *  With AI Queue the Ollama address is the default and stays out of sight. */
+function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number; onUse: (u: { ai?: string; search?: string }) => void }) {
   const [ai, setAi] = useState<Ai | null>(null);
-  const [f, setF] = useState({ provider: "ollama", ollamaUrl: "", ollamaModel: "", claudeModel: "", key: "" });
+  const [f, setF] = useState<AiChoice | null>(null);
+  const [url, setUrl] = useState(""), [otherServer, setOtherServer] = useState(false), [other, setOther] = useState("");
   const [have, setHave] = useState<string[] | null>(null), [haveErr, setHaveErr] = useState("");
   const [vision, setVision] = useState<Record<string, boolean | null>>({});
+  const [search, setSearch] = useState<Search | null>(null);
   const [busy, setBusy] = useState(false);
   const load = async () => {
     const a = await api<Ai>("GET", "/api/settings/ai");
-    setAi(a); onProvider(a.provider); setF((x) => (x.ollamaUrl ? x : { provider: a.provider, ollamaUrl: a.ollamaUrl, ollamaModel: a.ollamaModel, claudeModel: a.claudeModel, key: "" }));
+    setAi(a); onUse({ ai: a.provider });
+    const choice = { provider: a.provider, ollamaUrl: a.ollamaUrl, ollamaModel: a.ollamaModel, claudeModel: a.claudeModel };
+    setF(choice); setUrl(a.ollamaUrl);
     return a;
   };
   const check = () => api<{ models: string[]; vision?: Record<string, boolean | null> }>("GET", "/api/settings/ai/models").then((r) => { setHave(r.models); setVision(r.vision ?? {}); setHaveErr(""); }, (e) => { setHave(null); setHaveErr(errorText(e)); });
-  useEffect(() => { void load().then((a) => { if (a.provider === "ollama") void check(); }); }, []);
+  const loadSearch = () => api<Search>("GET", "/api/settings/search").then((r) => { setSearch(r); onUse({ search: r.provider }); }, () => {});
+  useEffect(() => { void load().then((a) => { if (a.provider === "ollama") void check(); }, () => {}); }, []);
+  useEffect(() => { void loadSearch(); }, [tick, apis]);
   useEffect(() => { if (!ai?.pulls.some((p) => !p.error && p.status !== "success")) return; const h = setInterval(() => { void load(); void check(); }, 3000); return () => clearInterval(h); }, [ai?.pulls]);
-  if (!ai) return null;
-  const save = async () => {
-    setBusy(true);
-    try { await api("PUT", "/api/settings/ai", { provider: f.provider, ollamaUrl: f.ollamaUrl, ollamaModel: f.ollamaModel, claudeModel: f.claudeModel }); await load(); notify("Saved"); if (f.provider === "ollama") void check(); }
-    catch (e) { notify(errorText(e), true); } finally { setBusy(false); }
+  if (!ai || !f) return null;
+
+  const save = async (change: Partial<AiChoice>) => {
+    const next = { ...f, ...change };
+    setBusy(true); setF(next);
+    try { await api("PUT", "/api/settings/ai", next); await load(); notify("Saved"); if (next.provider === "ollama") void check(); }
+    catch (e) { setF(f); setUrl(f.ollamaUrl); notify(errorText(e), true); } finally { setBusy(false); }
+  };
+  const saveSearch = async (provider: SearchProvider) => {
+    if (!search || provider === search.provider) return;
+    try { await api("PUT", "/api/settings/search", { provider }); await loadSearch(); notify("Saved"); } catch (e) { notify(errorText(e), true); }
   };
   const pull = async (model: string) => { try { await api("POST", "/api/settings/ai/pull", { model }); notify("Downloading the model into Ollama"); await load(); } catch (e) { notify(errorText(e), true); } };
-  const textOnly = (name: string) => vision[name] === false;
-  const installed = !!have?.some((m) => m === f.ollamaModel || m.split(":")[0] === f.ollamaModel && !f.ollamaModel.includes(":"));
-  const pulling = ai.pulls.find((p) => p.model === f.ollamaModel);
-  return <Section title={<><Sparkles className="size-4" />AI descriptions</>} contentClassName="flex flex-col gap-4"
-    description="“Suggest from the photo” asks an AI to describe an item. Ollama runs on your Umbrel, so photos stay home (slower); Claude is quicker but the photo goes to Anthropic.">
-    <div className="segmented self-start" role="group" aria-label="AI provider">
-      <button type="button" aria-pressed={f.provider === "ollama"} onClick={() => setF({ ...f, provider: "ollama" })}>Ollama (on your Umbrel)</button>
-      <button type="button" aria-pressed={f.provider === "anthropic"} onClick={() => setF({ ...f, provider: "anthropic" })}>Claude (Anthropic, cloud)</button>
-    </div>
-    {f.provider === "ollama" ? <>
-      <FormGrid className="lg:grid-cols-2">
-        <Field label="Ollama address" hint={ai?.queue ? "Through AI Queue: your apps take turns with Ollama, and each shows who is ahead." : "On Umbrel, with Ollama from the App Store: http://ollama_ollama_1:11434"}><Input value={f.ollamaUrl} onChange={(e) => setF({ ...f, ollamaUrl: e.target.value })} spellCheck={false} /></Field>
-        <Field label="Vision model" hint={have ? (!installed ? "Not in Ollama yet: download it below" : textOnly(f.ollamaModel) ? "Only reads text: it can't describe photos. Pick a model that reads photos." : "Downloaded in Ollama") : haveErr || " "}>
-          <Input value={f.ollamaModel} onChange={(e) => setF({ ...f, ollamaModel: e.target.value })} spellCheck={false} list="vision-models" /></Field>
-      </FormGrid>
-      {/* every model in Ollama (also ones downloaded later, by any app), then the suggested vision models not downloaded yet */}
-      <datalist id="vision-models">{[...new Set([...(have ?? []).filter((n) => !textOnly(n)), ...ai.visionModels.map((m) => m.name)])].map((n) => <option key={n} value={n} />)}</datalist>
-      <div className="flex flex-col divide-y rounded-lg border text-sm">{[
-        // models that read photos first; text-only ones (like mistral) last, marked as such
-        ...[...(have ?? [])].sort((a, b) => Number(textOnly(a)) - Number(textOnly(b))).map((name) => { const known = ai.visionModels.find((m) => m.name === name);
-          return { name, size: known?.size ?? "", note: known ? known.note : vision[name] === true ? "Installed in Ollama. Reads photos." : textOnly(name) ? "Only reads text: can't describe photos." : "Installed in Ollama. Only vision models can read photos." }; }),
-        ...ai.visionModels.filter((m) => !have?.includes(m.name)),
-      ].map((m) => {
-        const p = ai.pulls.find((x) => x.model === m.name), here = !!have?.some((x) => x === m.name);
-        return <div key={m.name} className="flex flex-wrap items-center gap-3 px-3 py-2">
-          <span className="min-w-0 flex-1"><span className="font-medium" translate="no">{m.name}</span> <span className="text-muted-foreground">{[m.size, m.note].filter(Boolean).map((x) => `· ${x}`).join(" ")}</span></span>
-          {here ? <span className="text-xs text-positive">Downloaded</span>
-            : p && !p.error && p.status !== "success" ? <span className="text-xs text-muted-foreground tabular-nums">{p.percent !== null ? `${p.percent}%` : p.status}</span>
-            : <Button size="sm" variant="outline" onClick={() => void pull(m.name)}><Download />Download</Button>}
-          {!textOnly(m.name) && <Button size="sm" variant={f.ollamaModel === m.name ? "secondary" : "ghost"} onClick={() => setF({ ...f, ollamaModel: m.name })}>{f.ollamaModel === m.name ? "Chosen" : "Use"}</Button>}
-        </div>;
-      })}</div>
-      {pulling?.error && <p className="text-sm text-destructive">{pulling.error}</p>}
-    </> : <FormGrid className="lg:grid-cols-2">
-      <Field label="Model" hint={apis?.anthropic?.keySet ? `Anthropic key saved (${apis.anthropic.keyHint}) under APIs.` : "Add your Anthropic key under APIs below."}>
-        <select className="h-9 rounded-md border bg-transparent px-3 text-sm" value={f.claudeModel} onChange={(e) => setF({ ...f, claudeModel: e.target.value })}>{ai.claudeModels.map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>
-    </FormGrid>}
-    <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>Save</Button></div>
-  </Section>;
-}
 
-/** Which web search the research behind "Suggest from the photo" uses: one of the search APIs with a key saved. */
-function WebSearchSettings({ apis, tick, onProvider }: { apis: ApiState | null; tick: number; onProvider: (p: string) => void }) {
-  const [s, setS] = useState<{ provider: SearchProvider; ready: Exclude<SearchProvider, "none">[] } | null>(null);
-  const [provider, setProvider] = useState<SearchProvider>("none"), [busy, setBusy] = useState(false);
-  const load = () => api<{ provider: SearchProvider; ready: Exclude<SearchProvider, "none">[] }>("GET", "/api/settings/search").then((r) => { setS(r); setProvider(r.provider); onProvider(r.provider); });
-  useEffect(() => { void load().catch(() => {}); }, [tick, apis]);
-  if (!s) return null;
-  const save = async () => {
-    setBusy(true);
-    try { await api("PUT", "/api/settings/search", { provider }); await load(); notify("Saved"); }
-    catch (e) { notify(errorText(e), true); } finally { setBusy(false); }
+  const textOnly = (name: string) => vision[name] === false;
+  const isHere = (name: string) => !!have?.some((m) => m === name || m.split(":")[0] === name && !name.includes(":"));
+  const known = (name: string) => ai.visionModels.find((m) => m.name === name);
+  // the short list: the vision models in Ollama and the chosen one; with none downloaded yet, the recommended one too
+  const readers = (have ?? []).filter((n) => !textOnly(n));
+  const main: ModelRow[] = [...new Set([...readers, ...(isHere(f.ollamaModel) ? [] : [f.ollamaModel]), ...(readers.length ? [] : [ai.visionModels[0]!.name])])]
+    .map((name) => ({ name, size: known(name)?.size ?? "", note: known(name)?.note ?? (vision[name] === true ? "Reads photos." : "") }));
+  // "More models": the other suggested vision models, and the ones in Ollama that only read text
+  const more: ModelRow[] = [
+    ...ai.visionModels.filter((m) => !main.some((x) => x.name === m.name)),
+    ...(have ?? []).filter(textOnly).map((name) => ({ name, size: "", note: "Only reads text: can't describe photos." })),
+  ];
+  const modelRow = (m: ModelRow) => {
+    const p = ai.pulls.find((x) => x.model === m.name), here = isHere(m.name), chosen = f.ollamaModel === m.name;
+    return <div key={m.name} className="flex items-center gap-3 px-3 py-2">
+      <span className="min-w-0 flex-1"><span className="font-medium" translate="no">{m.name}</span> <span className="text-muted-foreground">{[m.size, m.note].filter(Boolean).map((x) => `· ${x}`).join(" ")}</span></span>
+      {!here && (p && !p.error && p.status !== "success" ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{p.percent !== null ? `${p.percent}%` : p.status}</span>
+        : have && <Button size="sm" variant="outline" className="shrink-0" onClick={() => void pull(m.name)}><Download />Download</Button>)}
+      {!textOnly(m.name) && (chosen ? <span className="shrink-0 rounded-full bg-positive/10 px-2 py-0.5 text-xs text-positive">In use</span>
+        : <Button size="sm" variant="ghost" className="shrink-0" disabled={busy} onClick={() => void save({ ollamaModel: m.name })}>Use</Button>)}
+    </div>;
   };
-  const choices = [...new Set([...s.ready, ...(s.provider !== "none" ? [s.provider] : [])])] as Exclude<SearchProvider, "none">[];
-  return <Section title={<><Globe className="size-4" />Web research</>} contentClassName="flex flex-col gap-4"
-    description="“Suggest from the photo” searches the web to check what the item represents, and lists its sources. Only the search words (never the photos) go to the search service.">
-    {choices.length ? <div className="segmented self-start" role="group" aria-label="Web search">
-      <button type="button" aria-pressed={provider === "none"} onClick={() => setProvider("none")}>Off</button>
-      {choices.map((p) => <button key={p} type="button" aria-pressed={provider === p} onClick={() => setProvider(p)} translate="no">{SEARCH_NAME[p]}</button>)}
-    </div> : <p className="text-sm text-muted-foreground">Add a web search API under APIs below (Tavily, RapidAPI, Brave Search or Serper), then choose it here.</p>}
-    {choices.length > 0 && <div className="flex flex-wrap gap-2"><Button disabled={busy || provider === s.provider} onClick={() => void save()}>Save</Button></div>}
+  const pulling = ai.pulls.find((p) => p.model === f.ollamaModel && p.error);
+  const choices = search ? [...new Set([...search.ready, ...(search.provider !== "none" ? [search.provider] : [])])] as Exclude<SearchProvider, "none">[] : [];
+  const row = "flex flex-col gap-3 border-t pt-5";
+
+  return <Section title={<><Sparkles className="size-4" />AI</>} contentClassName="flex flex-col gap-5"
+    description="“Suggest from the photo” asks an AI to describe an item and can check the facts on the web.">
+    <div className="flex flex-col gap-3">
+      <div className="text-sm font-medium">Who describes the photo</div>
+      <div className="segmented self-start" role="group" aria-label="AI provider">
+        <button type="button" disabled={busy} aria-pressed={f.provider === "ollama"} onClick={() => f.provider !== "ollama" && void save({ provider: "ollama" })}>Ollama (on your Umbrel)</button>
+        <button type="button" disabled={busy} aria-pressed={f.provider === "anthropic"} onClick={() => f.provider !== "anthropic" && void save({ provider: "anthropic" })}>Claude (Anthropic, cloud)</button>
+      </div>
+      <p className="text-sm text-muted-foreground">{f.provider === "ollama" ? "Photos stay on your Umbrel. Slower." : "Quicker, but the photo goes to Anthropic."}</p>
+    </div>
+
+    {f.provider === "ollama" ? <div className={row}>
+      <div className="text-sm font-medium">Model</div>
+      {ai.queue && !otherServer
+        ? <p className="text-sm text-muted-foreground">Ollama, through AI Queue: your apps take turns with Ollama, and each shows who is ahead. <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setOtherServer(true)}>Use another Ollama server</button></p>
+        : <Field label="Ollama address" className="max-w-md" hint={ai.queue ? "Clear it to go back to AI Queue." : "On Umbrel, with Ollama from the App Store: http://ollama_ollama_1:11434"}>
+          <Input value={url} onChange={(e) => setUrl(e.target.value)} onBlur={() => url !== f.ollamaUrl && void save({ ollamaUrl: url })}
+            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} spellCheck={false} /></Field>}
+      {!have && haveErr && <p className="text-sm text-muted-foreground">{haveErr}</p>}
+      {!isHere(f.ollamaModel) && have && <p className="text-sm text-muted-foreground">The chosen model isn't in Ollama yet: download it below.</p>}
+      {textOnly(f.ollamaModel) && <p className="text-sm text-destructive">{t("{x} only reads text: it can't describe photos. Pick a model that reads photos.", { x: f.ollamaModel })}</p>}
+      <div className="flex flex-col divide-y rounded-lg border text-sm">{main.map(modelRow)}</div>
+      {pulling && <p className="text-sm text-destructive">{pulling.error}</p>}
+      <Collapsible className="group/more">
+        <CollapsibleTrigger asChild><Button variant="ghost" size="sm" className="-ml-2">More models<ChevronDown className="transition-transform group-data-[state=open]/more:rotate-180" /></Button></CollapsibleTrigger>
+        <CollapsibleContent className="flex flex-col gap-3 pt-2">
+          {more.length > 0 && <div className="flex flex-col divide-y rounded-lg border text-sm">{more.map(modelRow)}</div>}
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (other.trim()) void save({ ollamaModel: other.trim() }).then(() => setOther("")); }}>
+            <Field label="Another model" hint="Any vision model from ollama.com/library, e.g. qwen2.5vl:7b" className="w-full sm:w-80"><Input value={other} onChange={(e) => setOther(e.target.value)} spellCheck={false} /></Field>
+            <Button type="submit" variant="secondary" disabled={busy || !other.trim()}>Use</Button>
+          </form>
+        </CollapsibleContent>
+      </Collapsible>
+    </div> : <div className={row}>
+      <Field label="Model" className="max-w-md" hint={apis?.anthropic?.keySet ? `Anthropic key saved (${apis.anthropic.keyHint}) in Connections → APIs.` : "Add your Anthropic key in Connections → APIs."}>
+        <select className="h-9 rounded-md border bg-transparent px-3 text-sm" disabled={busy} value={f.claudeModel} onChange={(e) => void save({ claudeModel: e.target.value })}>{ai.claudeModels.map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>
+    </div>}
+
+    {search && <div className={row}>
+      <div className="text-sm font-medium">Check the facts on the web</div>
+      {choices.length ? <div className="segmented self-start" role="group" aria-label="Web search">
+        <button type="button" aria-pressed={search.provider === "none"} onClick={() => void saveSearch("none")}>Off</button>
+        {choices.map((p) => <button key={p} type="button" aria-pressed={search.provider === p} onClick={() => void saveSearch(p)} translate="no">{SEARCH_NAME[p]}</button>)}
+      </div> : null}
+      <p className="text-sm text-muted-foreground">{choices.length ? "Only the search words (never the photos) go to the search service, and the suggestion lists its sources." : "Add a web search API in Connections → APIs (Tavily, RapidAPI, Brave Search or Serper), then choose it here."}</p>
+    </div>}
   </Section>;
 }
 
@@ -156,8 +185,6 @@ function SecuritySettings() {
   const { refresh, user } = useAuth();
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
   const [left, setLeft] = useState<number | null>(null);
-  const [events, setEvents] = useState<EventRow[]>([]);
-  const [offset, setOffset] = useState(0);
   const [pw, setPw] = useState({ current: "", next: "", again: "" });
   const [codes, setCodes] = useState<string[] | null>(null);
   const load = () => {
@@ -165,7 +192,6 @@ function SecuritySettings() {
     api<{ remaining: number }>("GET", "/api/auth/recovery-codes/status").then((r) => setLeft(r.remaining), () => {});
   };
   useEffect(load, []);
-  useEffect(() => { api<{ events: EventRow[] }>("GET", `/api/security/events?limit=25&offset=${offset}`).then((r) => setEvents(r.events), () => {}); }, [offset]);
 
   return <Section title={<><ShieldCheck className="size-4" />Security</>} contentClassName="flex flex-col gap-6"
     description="Your own password protects the app, also when Umbrel's login is switched off or the app is opened over Tor or another device on your network.">
@@ -193,21 +219,26 @@ function SecuritySettings() {
         }}>Make new codes</Button></div>}
     </div>
 
-    <div className="flex flex-col gap-3 border-t pt-5">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div className="text-sm font-medium">Signed-in devices</div>
-        {sessions && sessions.length > 1 && <Button size="sm" variant="outline" onClick={async () => {
+    <SignedInDevices className="border-t pt-5" count={sessions ? sessions.length : null}
+      action={sessions && sessions.length > 1 && <Button size="sm" variant="outline" onClick={async () => {
           try { const r = await api<{ signedOut: number }>("POST", "/api/auth/logout-others"); notify(`Signed out ${r.signedOut} other device${r.signedOut === 1 ? "" : "s"}`); load(); } catch (err) { notify(errorText(err), true); }
-        }}><LogOut />Sign out other devices</Button>}</div>
+        }}><LogOut />Sign out other devices</Button>}>
       <div className="flex flex-col divide-y rounded-lg border">{sessions?.map((s, i) => <div key={i} className="flex items-center gap-3 px-3 py-2.5 text-sm">
         <MonitorSmartphone className="size-4 text-muted-foreground" />
         <div className="min-w-0 flex-1"><div className="font-medium">{device(s.userAgent)} {browser(s.userAgent) && `· ${browser(s.userAgent)}`} {s.current && <span className="ml-1 rounded-full bg-positive/10 px-2 py-0.5 text-xs text-positive">this device</span>}</div>
           <div className="text-xs text-muted-foreground">Signed in {fmtDate(s.createdAt)} · last active {fmtDate(s.lastSeenAt)}{s.ip ? ` · ${s.ip}` : ""}</div></div>
       </div>)}</div>
-    </div>
+    </SignedInDevices>
+  </Section>;
+}
 
-    <div className="flex flex-col gap-3 border-t pt-5">
-      <div className="text-sm font-medium">Activity</div>
-      <div className="activity-log max-h-80 overflow-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible"><Table>
+/** Settings → Activity: the security log, newest first, a page at a time. */
+function ActivitySettings() {
+  const [events, setEvents] = useState<EventRow[]>([]);
+  const [offset, setOffset] = useState(0);
+  useEffect(() => { api<{ events: EventRow[] }>("GET", `/api/security/events?limit=${ACTIVITY_PAGE}&offset=${offset}`).then((r) => setEvents(r.events), () => {}); }, [offset]);
+  return <ActivitySection>
+      <div className="activity-log overflow-x-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible"><Table>
         <TableHeader className={`sticky top-0 ${tableHead} [&_th]:bg-container-inset`}><TableRow><TableHead>When</TableHead><TableHead>What</TableHead><TableHead>From</TableHead></TableRow></TableHeader>
         <TableBody>{events.length ? events.map((e) => <TableRow key={e.requestId + e.ts + e.event}>
           <TableCell className="text-muted-foreground">{fmtDate(e.ts)}</TableCell>
@@ -215,11 +246,10 @@ function SecuritySettings() {
           <TableCell className="text-muted-foreground">{e.ip}</TableCell></TableRow>)
           : <TableRow><TableCell colSpan={3} className="h-14 text-center text-muted-foreground">Nothing yet.</TableCell></TableRow>}</TableBody>
       </Table></div>
-      {(offset > 0 || events.length === 25) && <div className="flex justify-end gap-2">
-        <Button size="sm" variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 25))}>Newer</Button>
-        <Button size="sm" variant="outline" disabled={events.length < 25} onClick={() => setOffset(offset + 25)}>Older</Button></div>}
-    </div>
-  </Section>;
+      {(offset > 0 || events.length === ACTIVITY_PAGE) && <div className="flex justify-end gap-2">
+        <Button size="sm" variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - ACTIVITY_PAGE))}>Newer</Button>
+        <Button size="sm" variant="outline" disabled={events.length < ACTIVITY_PAGE} onClick={() => setOffset(offset + ACTIVITY_PAGE)}>Older</Button></div>}
+  </ActivitySection>;
 }
 
 function YourData() {

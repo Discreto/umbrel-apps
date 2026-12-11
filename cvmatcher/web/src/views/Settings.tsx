@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { SearchSelect } from "@/components/kit/multi-select";
 import { CheckRow, ErrorText, Field, FormGrid, Section, tableHead } from "@/components/kit/blocks";
-import { SettingsPage } from "@/components/kit/settings";
+import { ACTIVITY_PAGE, ActivitySection, SettingsPage, SignedInDevices } from "@/components/kit/settings";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SOURCE_NAMES, type JobSettings } from "./Feed";
 import { Badge } from "@/components/ui/badge";
@@ -70,6 +70,7 @@ export default function Settings() {
     pocketId={<PocketIdSettings />}
     publicAddress={isAdmin && <PublicAddressSettings />}
     security={<SecuritySettings />}
+    activity={<ActivitySettings />}
     data={<YourData />}
   />;
 }
@@ -111,7 +112,7 @@ function AnthropicSettings({ s, reload }: { s: SettingsData; reload: () => Promi
   };
   return <form className="flex flex-col gap-4" onSubmit={save}>
     <FormGrid>
-      <Field label="Model" hint={s.aiKeySet ? t("Anthropic key saved ({x}) under APIs.", { x: s.aiKeyHint ?? "" }) : t("Add your Anthropic key under APIs below.")}><NativeSelect value={model} onChange={(e) => setModel(e.target.value)}>
+      <Field label="Model" hint={s.aiKeySet ? t("Anthropic key saved ({x}) in Connections → APIs.", { x: s.aiKeyHint ?? "" }) : t("Add your Anthropic key in Connections → APIs.")}><NativeSelect value={model} onChange={(e) => setModel(e.target.value)}>
         {s.allowedModels.map((m) => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}</NativeSelect></Field>
     </FormGrid>
     <ErrorText msg={error} />
@@ -232,7 +233,7 @@ function JobFeedSettings() {
             <Checkbox checked={s.sources[k]} onCheckedChange={(v) => setS({ ...s, sources: { ...s.sources, [k]: v === true } })} /></CheckRow>)}</div>
       </div>
       {s.sources.fantastic && <div className="flex flex-col gap-3 rounded-lg border p-3">
-        <div className="text-sm font-medium">fantastic.jobs {!s.fantasticKeySet && <span className="font-normal text-muted-foreground">· {t("add its key under APIs below")}</span>}</div>
+        <div className="text-sm font-medium">fantastic.jobs {!s.fantasticKeySet && <span className="font-normal text-muted-foreground">· {t("add its key in Connections → APIs")}</span>}</div>
         <FormGrid>
           <Field label="Most jobs per search" hint="Each job fantastic.jobs returns costs one credit. Later searches only ask for jobs added since the last one.">
             <Input type="number" min={10} max={1000} value={s.fantasticMaxJobs} onChange={(e) => setS({ ...s, fantasticMaxJobs: Number(e.target.value) })} /></Field>
@@ -295,8 +296,6 @@ function SecuritySettings() {
   const { refresh, user } = useAuth();
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
   const [left, setLeft] = useState<number | null>(null);
-  const [events, setEvents] = useState<EventRow[]>([]);
-  const [offset, setOffset] = useState(0);
   const [pw, setPw] = useState({ current: "", next: "", again: "" });
   const [codes, setCodes] = useState<string[] | null>(null);
   const load = () => {
@@ -304,7 +303,6 @@ function SecuritySettings() {
     api<{ remaining: number }>("GET", "/api/auth/recovery-codes/status").then((r) => setLeft(r.remaining), () => {});
   };
   useEffect(load, []);
-  useEffect(() => { api<{ events: EventRow[] }>("GET", `/api/security/events?limit=25&offset=${offset}`).then((r) => setEvents(r.events), () => {}); }, [offset]);
 
   return <Section title={<><ShieldCheck className="size-4" />Security</>} contentClassName="flex flex-col gap-6"
     description="Your own password protects the app, also when Umbrel's login is switched off or the app is opened over Tor or another device on your network.">
@@ -332,21 +330,26 @@ function SecuritySettings() {
         }}>Make new codes</Button></div>}
     </div>
 
-    <div className="flex flex-col gap-3 border-t pt-5">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div className="text-sm font-medium">Signed-in devices</div>
-        {sessions && sessions.length > 1 && <Button size="sm" variant="outline" onClick={async () => {
+    <SignedInDevices className="border-t pt-5" count={sessions ? sessions.length : null}
+      action={sessions && sessions.length > 1 && <Button size="sm" variant="outline" onClick={async () => {
           try { const r = await api<{ signedOut: number }>("POST", "/api/auth/logout-others"); notify(`Signed out ${r.signedOut} other device${r.signedOut === 1 ? "" : "s"}`); load(); } catch (err) { notify(errorText(err), true); }
-        }}><LogOut />Sign out other devices</Button>}</div>
+        }}><LogOut />Sign out other devices</Button>}>
       <div className="flex flex-col divide-y rounded-lg border">{sessions?.map((s, i) => <div key={i} className="flex items-center gap-3 px-3 py-2.5 text-sm">
         <MonitorSmartphone className="size-4 text-muted-foreground" />
         <div className="min-w-0 flex-1"><div className="font-medium">{device(s.userAgent)} {browser(s.userAgent) && `· ${browser(s.userAgent)}`} {s.current && <span className="ml-1 rounded-full bg-positive/10 px-2 py-0.5 text-xs text-positive">this device</span>}</div>
           <div className="text-xs text-muted-foreground">Signed in {fmtDate(s.createdAt)} · last active {fmtDate(s.lastSeenAt)}{s.ip ? ` · ${s.ip}` : ""}</div></div>
       </div>)}</div>
-    </div>
+    </SignedInDevices>
+  </Section>;
+}
 
-    <div className="flex flex-col gap-3 border-t pt-5">
-      <div className="text-sm font-medium">Activity</div>
-      <div className="activity-log max-h-80 overflow-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible"><Table>
+/** Settings → Activity: the security log, newest first, a page at a time. */
+function ActivitySettings() {
+  const [events, setEvents] = useState<EventRow[]>([]);
+  const [offset, setOffset] = useState(0);
+  useEffect(() => { api<{ events: EventRow[] }>("GET", `/api/security/events?limit=${ACTIVITY_PAGE}&offset=${offset}`).then((r) => setEvents(r.events), () => {}); }, [offset]);
+  return <ActivitySection>
+      <div className="activity-log overflow-x-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible"><Table>
         <TableHeader className={`sticky top-0 ${tableHead} [&_th]:bg-container-inset`}><TableRow><TableHead>When</TableHead><TableHead>What</TableHead><TableHead>From</TableHead></TableRow></TableHeader>
         <TableBody>{events.length ? events.map((e) => <TableRow key={e.requestId + e.ts + e.event}>
           <TableCell className="text-muted-foreground">{fmtDate(e.ts)}</TableCell>
@@ -354,11 +357,10 @@ function SecuritySettings() {
           <TableCell className="text-muted-foreground">{e.ip}</TableCell></TableRow>)
           : <TableRow><TableCell colSpan={3} className="h-14 text-center text-muted-foreground">Nothing yet.</TableCell></TableRow>}</TableBody>
       </Table></div>
-      {(offset > 0 || events.length === 25) && <div className="flex justify-end gap-2">
-        <Button size="sm" variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 25))}>Newer</Button>
-        <Button size="sm" variant="outline" disabled={events.length < 25} onClick={() => setOffset(offset + 25)}>Older</Button></div>}
-    </div>
-  </Section>;
+      {(offset > 0 || events.length === ACTIVITY_PAGE) && <div className="flex justify-end gap-2">
+        <Button size="sm" variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - ACTIVITY_PAGE))}>Newer</Button>
+        <Button size="sm" variant="outline" disabled={events.length < ACTIVITY_PAGE} onClick={() => setOffset(offset + ACTIVITY_PAGE)}>Older</Button></div>}
+  </ActivitySection>;
 }
 
 function YourData() {

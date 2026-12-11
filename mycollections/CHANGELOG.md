@@ -1,10 +1,18 @@
 # Changelog
 
-## 1.3.2 (2026-12-11)
+## 1.4.1 (2026-12-11)
 
 - Inside a collection, items were grouped under the month they were added ("December 2026"), whatever date they have. Now the grid is grouped by the date you got them (month, or year when only a year is set; "No date" last) and that is the default order. Ordering by when items were added shows them without headings; those choices are now called "Last added first" and "First added first".
 - The side panel's collection cards show square photos too, like Your collections and the grid inside a collection (they were a low strip that showed only the middle of tall photos).
 - Phone: the search box gets its own row above I have / Wishlist and the order (its placeholder was cut off), and the item form's photos are smaller so the fields come into view sooner.
+
+## 1.4.0 (2026-12-10)
+
+- Settings → AI and Web research are one card. Provider, model, Claude model and web search save as soon as they are picked (same PUT endpoints, password confirmation unchanged); the Save buttons are gone.
+- When AI Queue is in use the Ollama address field is hidden behind "Use another Ollama server". The model list shows the vision models in Ollama and the chosen one (plus the recommended one when none is downloaded); other suggestions, text-only models and a free model name are under "More models".
+- Settings is split into four tabs in the shared UI kit (`SettingsPage`): General (the app's own settings, Notifications), Connections (APIs, Pocket ID, Public address), Account (Security, People) and Data (Activity, Your data). A tab with nothing in it for this person is hidden, every tab stays mounted (typed values survive a switch) and the chosen tab is kept for the browser tab's session.
+- The activity log moved out of Security into its own Activity section under Data (new `activity` slot) and loads 10 events at a time; Signed-in devices folds into one line with the count (`SignedInDevices`).
+- Hints that pointed to "APIs below" now say "Connections → APIs". No API, route or stored setting changed.
 
 ## 1.3.1 (2026-12-10)
 

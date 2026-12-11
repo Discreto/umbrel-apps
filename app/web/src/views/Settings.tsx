@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge, ConfirmButton, Field, FormGrid, Icon, Section } from "@/components/finance";
 import { SettingsPage } from "@/components/kit/settings";
 import { RemoveExampleButton, ShowExampleButton } from "@/components/example";
-import { SecuritySettings } from "@/components/security-settings";
+import { ActivitySettings, SecuritySettings } from "@/components/security-settings";
 import { PocketIdSettings } from "@/components/sso";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PeopleSettings } from "@/components/people";
@@ -158,6 +158,7 @@ export default function Settings() {
         pocketId={<PocketIdSettings />}
         publicAddress={isAdmin && <PublicAddressSettings />}
         security={<SecuritySettings />}
+        activity={<ActivitySettings />}
         data={
         <Section title={<><HardDrive className="size-4" />Your data</>} contentClassName="flex flex-col gap-3"
           description={`${settings.transaction_count} transactions, stored in a SQLite database on your Umbrel (in the app's data folder, included in Umbrel backups). Amounts are exported in cents.`}>
