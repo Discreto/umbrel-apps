@@ -12,9 +12,9 @@ import { cn } from "@/lib/utils";
 
 /** Folders, kept fresh when photos or folders change anywhere. */
 export function useFolders() {
-  const [data, setData] = useState<{ folders: Folder[]; notInFolder: number } | null>(null);
+  const [data, setData] = useState<{ folders: Folder[]; notInFolder: number; total: number } | null>(null);
   useEffect(() => {
-    const load = () => listFolders().then(setData, () => setData({ folders: [], notInFolder: 0 }));
+    const load = () => listFolders().then(setData, () => setData({ folders: [], notInFolder: 0, total: 0 }));
     void load();
     window.addEventListener("photos-changed", load);
     return () => window.removeEventListener("photos-changed", load);
@@ -53,7 +53,8 @@ export function FoldersPanel({ onNavigate }: { onNavigate: () => void }) {
     for (let cur = folders.find((f) => f.id === id); cur?.parentId; cur = folders.find((f) => f.id === cur!.parentId)) next.add(cur.parentId);
     setOpen(next);
   }, [view, id, folders.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const total = folders.reduce((a, f) => a + f.count, 0) + (data?.notInFolder ?? 0);
+  // an item in several folders counts once
+  const total = data?.total ?? 0;
   const row = (label: React.ReactNode, active: boolean, onClick: () => void, count?: number, depth = 0, toggle?: React.ReactNode) =>
     <div className={cn("flex items-center rounded-md hover:bg-accent", active && "bg-accent font-medium")} style={{ paddingLeft: depth * 14 }}>
       <span className="flex w-6 shrink-0 justify-center">{toggle}</span>
@@ -81,8 +82,8 @@ export function FoldersPanel({ onNavigate }: { onNavigate: () => void }) {
   </div>;
 }
 
-/** Pick a folder (or "not in a folder"); folders listed as an indented tree. */
-export function FolderPicker({ folders, value, onChange, exclude }: { folders: Folder[]; value: string | null; onChange: (id: string | null) => void; exclude?: string }) {
+/** Pick a folder (or "not in a folder", unless `noNone`); folders listed as an indented tree. */
+export function FolderPicker({ folders, value, onChange, exclude, noNone }: { folders: Folder[]; value: string | null; onChange: (id: string | null) => void; exclude?: string; noNone?: boolean }) {
   const items: { f: Folder; depth: number }[] = [];
   const walk = (parent: string | null, depth: number) => { for (const f of folders.filter((x) => x.parentId === parent && x.id !== exclude)) { items.push({ f, depth }); walk(f.id, depth + 1); } };
   walk(null, 0);
@@ -90,7 +91,7 @@ export function FolderPicker({ folders, value, onChange, exclude }: { folders: F
     className={cn("flex w-full items-center gap-2 rounded-md py-1.5 pr-2 text-left text-sm hover:bg-accent", value === id && "bg-primary text-primary-foreground hover:bg-primary")} style={{ paddingLeft: 8 + depth * 16 }}>
     <FolderIcon className="size-4 shrink-0 opacity-70" /><span className="truncate">{label}</span></button>;
   return <div className="flex max-h-72 flex-col overflow-y-auto rounded-lg border p-1">
-    {opt(null, t("Not in a folder"))}
+    {!noNone && opt(null, t("Not in a folder"))}
     {items.map(({ f, depth }) => opt(f.id, <span translate="no">{f.name}</span>, depth))}
   </div>;
 }

@@ -19,7 +19,7 @@ import { hashPassword, verifyPassword } from "../security/passwords.js";
 import { rateLimit, RateLimiter } from "../security/ratelimit.js";
 import { idParam, parseBody } from "../validation.js";
 import { fileStore, sendPhoto, type PhotoRow } from "./photos.js";
-import { subtree } from "../access.js";
+import { inFolders, subtree } from "../access.js";
 
 interface LinkRow { id: string; token_hash: string; owner_id: string; title: string; password_hash: string | null; allow_download: number; expires_at: number | null; created_at: number; revoked_at: number | null; views: number; folder_id: string | null }
 const ACCESS_MS = 12 * 60 * 60_000;
@@ -29,7 +29,7 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
 function linkPhotos(db: DB, l: Pick<LinkRow, "id" | "folder_id">): PhotoRow[] {
   if (l.folder_id) {
     const ids = subtree(db, l.folder_id);
-    return db.prepare(`SELECT * FROM photos WHERE folder_id IN (${ids.map(() => "?").join(",")}) ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 5000`).all(...ids) as unknown as PhotoRow[];
+    return db.prepare(`SELECT * FROM photos WHERE ${inFolders(ids.length)} ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 5000`).all(...ids) as unknown as PhotoRow[];
   }
   return db.prepare("SELECT p.* FROM share_link_photos s JOIN photos p ON p.id = s.photo_id WHERE s.link_id = ? ORDER BY s.position").all(l.id) as unknown as PhotoRow[];
 }

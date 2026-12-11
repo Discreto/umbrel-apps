@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
+import { folderMap } from "../access.js";
 import { ctx, HttpError } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
@@ -41,9 +42,11 @@ export function settingsRouter(getDb: () => DB, dataDir: string): Router {
   r.get("/export/all", rateLimit("export-all", 5, 10 * 60_000), requireRecentAuth, (req, res) => {
     const db = getDb();
     const me = String(res.locals.userId);
+    const inFolder = folderMap(db, me);
     const data = {
       exportedAt: new Date().toISOString(),
-      photos: db.prepare("SELECT id, mime, size, width, height, taken_at, uploaded_at, original_name, caption, kind, duration, folder_id FROM photos WHERE owner_id = ? ORDER BY uploaded_at").all(me),
+      photos: (db.prepare("SELECT id, mime, size, width, height, taken_at, uploaded_at, original_name, caption, kind, duration FROM photos WHERE owner_id = ? ORDER BY uploaded_at").all(me) as { id: string }[])
+        .map((p) => ({ ...p, folder_ids: inFolder.get(p.id) ?? [] })),
       folders: db.prepare("SELECT id, parent_id, name, created_at FROM folders WHERE owner_id = ? ORDER BY name").all(me),
       links: db.prepare("SELECT id, title, allow_download, expires_at, created_at, revoked_at, views FROM share_links WHERE owner_id = ?").all(me),
       note: "Photos themselves are in the app's data folder (photos/) on your Umbrel, included in Umbrel backups.",

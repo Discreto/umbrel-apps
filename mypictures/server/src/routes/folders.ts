@@ -1,5 +1,5 @@
 /**
- * Folders: each person's own, nested (up to 6 levels), each photo or video in one folder or none.
+ * Folders: each person's own, nested (up to 6 levels); a photo or video can be in several folders, or none.
  * Behind the session and CSRF middleware. Someone else's folder is "not found" [A01-2].
  * Deleting a folder never deletes photos: its photos and subfolders move up to where the folder was.
  */
@@ -10,7 +10,7 @@ import { newId } from "../security/crypto.js";
 import { ctx, HttpError, notFound } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { idParam, parseBody } from "../validation.js";
-import { subtree } from "../access.js";
+import { inFolders, subtree } from "../access.js";
 
 const MAX_FOLDERS = 2000, MAX_DEPTH = 6;
 const nameSchema = z.string().trim().min(1, "Give the folder a name.").max(80).regex(/^[^<>\u0000-\u001f/\\]+$/, "Folder names can't hold / \\ < or >.");
@@ -38,19 +38,22 @@ export function foldersRouter(getDb: () => DB): Router {
   r.get("/folders", (_req, res) => {
     const db = getDb();
     const rows = db.prepare("SELECT * FROM folders WHERE owner_id = ? ORDER BY name COLLATE NOCASE").all(me(res)) as unknown as FolderRow[];
-    const counts = new Map((db.prepare("SELECT folder_id, COUNT(*) AS n FROM photos WHERE owner_id = ? AND folder_id IS NOT NULL GROUP BY folder_id").all(me(res)) as { folder_id: string; n: number }[]).map((x) => [x.folder_id, x.n]));
+    const counts = new Map((db.prepare("SELECT pf.folder_id, COUNT(*) AS n FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id WHERE f.owner_id = ? GROUP BY pf.folder_id").all(me(res)) as { folder_id: string; n: number }[]).map((x) => [x.folder_id, x.n]));
     // a folder holding only subfolders shows pictures from them
     const covers = (id: string, depth = 0): string[] => {
-      const own = (db.prepare("SELECT id FROM photos WHERE folder_id = ? ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 4").all(id) as { id: string }[]).map((x) => x.id);
+      const own = (db.prepare(`SELECT id FROM photos WHERE ${inFolders(1)} ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 4`).all(id) as { id: string }[]).map((x) => x.id);
       if (own.length >= 4 || depth >= MAX_DEPTH) return own;
-      for (const c of rows.filter((x) => x.parent_id === id)) { own.push(...covers(c.id, depth + 1)); if (own.length >= 4) break; }
+      // the same item can be in a subfolder too: show it once
+      for (const c of rows.filter((x) => x.parent_id === id)) { for (const x of covers(c.id, depth + 1)) if (!own.includes(x)) own.push(x); if (own.length >= 4) break; }
       return own.slice(0, 4);
     };
-    const loose = (db.prepare("SELECT COUNT(*) AS n FROM photos WHERE owner_id = ? AND folder_id IS NULL").get(me(res)) as { n: number }).n;
+    const loose = (db.prepare("SELECT COUNT(*) AS n FROM photos p WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM photo_folders pf WHERE pf.photo_id = p.id)").get(me(res)) as { n: number }).n;
+    const total = (db.prepare("SELECT COUNT(*) AS n FROM photos WHERE owner_id = ?").get(me(res)) as { n: number }).n;
     res.json({
       folders: rows.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, subfolders: rows.filter((x) => x.parent_id === f.id).length, covers: covers(f.id),
         sharedWith: (db.prepare("SELECT COUNT(*) AS n FROM folder_access WHERE folder_id = ?").get(f.id) as { n: number }).n })),
       notInFolder: loose,
+      total,
     });
   });
 
@@ -81,7 +84,7 @@ export function foldersRouter(getDb: () => DB): Router {
       WHERE a.user_id = ? ORDER BY f.name COLLATE NOCASE`).all(me(res)) as unknown as (FolderRow & { owner: string })[];
     res.json({ folders: rows.map((f) => {
       const ids = subtree(db, f.id);
-      const q = `folder_id IN (${ids.map(() => "?").join(",")})`;
+      const q = inFolders(ids.length);
       return { id: f.id, name: f.name, owner: f.owner,
         count: (db.prepare(`SELECT COUNT(*) AS n FROM photos WHERE ${q}`).get(...ids) as { n: number }).n,
         covers: (db.prepare(`SELECT id FROM photos WHERE ${q} ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 4`).all(...ids) as { id: string }[]).map((x) => x.id) };
@@ -128,7 +131,9 @@ export function foldersRouter(getDb: () => DB): Router {
         for (let n = 2; taken(db, f.owner_id, f.parent_id, name, c.id); n++) name = `${c.name} (${n})`;
         db.prepare("UPDATE folders SET parent_id = ?, name = ? WHERE id = ?").run(f.parent_id, name, c.id);
       }
-      db.prepare("UPDATE photos SET folder_id = ? WHERE folder_id = ?").run(f.parent_id, f.id);
+      // items go to the folder above (if they aren't there already); at the top they just leave this folder
+      if (f.parent_id) db.prepare("INSERT OR IGNORE INTO photo_folders (photo_id, folder_id, added_at) SELECT photo_id, ?, added_at FROM photo_folders WHERE folder_id = ?").run(f.parent_id, f.id);
+      db.prepare("DELETE FROM photo_folders WHERE folder_id = ?").run(f.id);
       db.prepare("DELETE FROM folders WHERE id = ?").run(f.id);
     });
     logSecurityEvent(db, "delete", ctx(req, res), { what: "folder", folderId: f.id });

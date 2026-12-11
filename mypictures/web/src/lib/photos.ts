@@ -3,7 +3,7 @@ import { api, request } from "./api";
 
 export interface Photo {
   id: string; mine: boolean; owner: string; takenAt: number | null; uploadedAt: number; width: number | null; height: number | null;
-  caption: string; name: string; folderId: string | null; year: string; hasThumb: boolean; edited: boolean; rev: string; edit: { rotate: 0 | 90 | 180 | 270; crop: { x: number; y: number; w: number; h: number } | null; origW?: number; origH?: number } | null; kind: "photo" | "video"; duration: number | null;
+  caption: string; name: string; folderIds: string[]; year: string; hasThumb: boolean; edited: boolean; rev: string; edit: { rotate: 0 | 90 | 180 | 270; crop: { x: number; y: number; w: number; h: number } | null; origW?: number; origH?: number } | null; kind: "photo" | "video"; duration: number | null;
 }
 export interface YearCount { year: string; count: number }
 export interface Folder { id: string; parentId: string | null; name: string; count: number; subfolders: number; covers: string[]; sharedWith?: number }
@@ -32,7 +32,9 @@ export const listPhotos = (q: { scope?: "mine" | "shared"; folder?: string; year
   if (q.year) s.set("year", q.year);
   return api<{ total: number; photos: Photo[]; years: YearCount[] }>("GET", `/api/photos?${s}`);
 };
-export const listFolders = () => api<{ folders: Folder[]; notInFolder: number }>("GET", "/api/folders");
+export const listFolders = () => api<{ folders: Folder[]; notInFolder: number; total: number }>("GET", "/api/folders");
+/** Your photos and videos into one more folder (`add`), or out of one. */
+export const setInFolder = (ids: string[], folderId: string, add: boolean) => api("POST", "/api/photos/folders", { ids, folderId, add });
 export const listPeople = () => api<{ people: Person[] }>("GET", "/api/people").then((r) => r.people);
 /** "Trips / Porto": the names from the top down to this folder. */
 export function pathOf(folders: Folder[], id: string | null): Folder[] {

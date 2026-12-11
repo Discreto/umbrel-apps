@@ -1,5 +1,5 @@
-/** The side of the viewer: date, caption, folder, who it is shared with; editable when the photo is yours. */
-import { CalendarDays, ChevronDown, Crop, Folder as FolderIcon, FolderInput, Info, Pencil, Trash2, Users } from "lucide-react";
+/** The side of the viewer: date, caption, folders, who it is shared with; editable when the photo is yours. */
+import { CalendarDays, ChevronDown, Crop, Folder as FolderIcon, FolderInput, FolderPlus, Info, Pencil, Trash2, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ConfirmButton } from "@/components/kit/blocks";
 import { photoDate } from "@/components/photo-bits";
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorText } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { pathOf, when, type Photo } from "@/lib/photos";
+import { pathOf, setInFolder, when, type Photo } from "@/lib/photos";
 import { folderPath, useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 
@@ -56,10 +56,15 @@ function FileDetails({ photo }: { photo: Photo }) {
 export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; onChanged: () => void; onDeleted: () => void }) {
   const { go } = useNav();
   const [caption, setCaption] = useState(photo.caption);
-  const [moving, setMoving] = useState(false);
+  const [moving, setMoving] = useState<"move" | "add" | null>(null);
   const [editing, setEditing] = useState(false);
   const folders = useFolders();
-  const path = folders && photo.folderId ? pathOf(folders.folders, photo.folderId) : [];
+  // every folder it's in, as "Trips / Porto", in name order
+  const paths = folders ? photo.folderIds.map((id) => ({ id, path: pathOf(folders.folders, id) })).filter((x) => x.path.length)
+    .map((x) => ({ id: x.id, text: x.path.map((f) => f.name).join(" / ") })).sort((a, b) => a.text.localeCompare(b.text)) : [];
+  const takeOut = async (folderId: string) => {
+    try { await setInFolder([photo.id], folderId, false); notify(t("Taken out of this folder")); onChanged(); } catch (e) { notify(errorText(e), true); }
+  };
   const [sharedWith, setSharedWith] = useState<{ id: string; username: string }[]>([]);
   useEffect(() => { if (photo.mine) api<{ sharedWith: { id: string; username: string }[] }>("GET", `/api/photos/${encodeURIComponent(photo.id)}`).then((r) => setSharedWith(r.sharedWith), () => {}); }, [photo.id, photo.mine]);
 
@@ -96,14 +101,16 @@ export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; on
       : photo.caption && <p className="text-sm whitespace-pre-wrap" translate="no">{photo.caption}</p>}
 
     {photo.mine && <div className="flex flex-col gap-2">
-      <div className="text-sm font-medium">{t("Folder")}</div>
-      <div className="flex items-center justify-between gap-2">
-        <button type="button" className="flex min-w-0 items-center gap-1.5 text-left text-sm hover:underline" onClick={() => go(folderPath(photo.folderId))}>
-          <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate" translate={path.length ? "no" : undefined}>{path.length ? path.map((f) => f.name).join(" / ") : t("Not in a folder")}</span></button>
-        <Button size="sm" variant="secondary" onClick={() => setMoving(true)}><FolderInput />{t("Move")}</Button>
-      </div>
-      {moving && <MoveDialog ids={[photo.id]} current={photo.folderId} onClose={() => setMoving(false)} onDone={onChanged} />}
+      <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">{t("Folders")}</span>
+        <div className="flex gap-1.5">
+          <Button size="sm" variant="secondary" onClick={() => setMoving("add")}><FolderPlus />{t("Add")}</Button>
+          <Button size="sm" variant="secondary" onClick={() => setMoving("move")}><FolderInput />{t("Move")}</Button></div></div>
+      {paths.length ? paths.map((f) => <div key={f.id} className="flex items-center justify-between gap-2">
+        <button type="button" className="flex min-w-0 items-center gap-1.5 text-left text-sm hover:underline" onClick={() => go(folderPath(f.id))}>
+          <FolderIcon className="size-4 shrink-0 text-muted-foreground" /><span className="truncate" translate="no">{f.text}</span></button>
+        <Button size="icon" variant="ghost" className="size-7 shrink-0 text-muted-foreground" title={t("Take out of this folder")} aria-label={t("Take out of this folder")} onClick={() => void takeOut(f.id)}><X className="size-3.5" /></Button>
+      </div>) : <div className="flex items-center gap-1.5 text-sm text-muted-foreground"><FolderIcon className="size-4 shrink-0" />{t("Not in a folder")}</div>}
+      {moving && <MoveDialog mode={moving} ids={[photo.id]} current={paths.length === 1 ? paths[0]!.id : null} onClose={() => setMoving(null)} onDone={onChanged} />}
     </div>}
 
     {photo.mine && photo.kind !== "video" && <div className="flex items-center justify-between gap-2">

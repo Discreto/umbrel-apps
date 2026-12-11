@@ -7,12 +7,22 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.1.0", date: "2026-12-10", title: "Simpler Settings",
+    version: "1.2.0", date: "2026-12-11", title: "Simpler Settings",
     summary: "Settings is split into four tabs: General, Connections, Account and Data.",
     items: [
       "Settings has four tabs: General for what the app does, Connections for APIs, Pocket ID and the public address, Account for your password, devices and people, and Data for the activity log and your data.",
       "Signed-in devices fold into one line with how many there are; open it to see the list.",
       "The activity log has its own section under Data and shows 10 events at a time.",
+    ],
+  },
+  {
+    version: "1.1.0", date: "2026-12-10", title: "Photos in several folders",
+    summary: "Put a photo or video in more than one folder.",
+    items: [
+      "A photo or video can be in several folders: select items and choose Add to folder, or use Add in the photo's side panel. Move still takes them out of every other folder.",
+      "Take a photo out of one folder without moving it: Take out of folder in a folder, or the × next to the folder in the photo's side panel.",
+      "The folder names are now below each photo and video, not on top of the picture. Inside a folder you see the other folders an item is also in.",
+      "On Shared, the name of the person who shared a photo is below it too.",
     ],
   },
   {
