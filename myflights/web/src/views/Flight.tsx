@@ -1,5 +1,5 @@
 /** One flight: both airports with terminal, gate, check-in and belt, the times, the route, what changed, and your notes. */
-import { Bell, BellOff, Clock, Loader2, Plane, RefreshCw, Trash2 } from "lucide-react";
+import { Bell, BellOff, CalendarPlus, Clock, Loader2, Plane, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Side, StatusPill } from "@/components/flight-bits";
 import { ConfirmButton, ErrorText, Field, FormGrid, Loading, PageHeader, Section } from "@/components/kit/blocks";
@@ -30,6 +30,24 @@ function eventText(e: FlightEvent, f: Flight): string {
     case "reminder": return t("Day-before reminder sent");
     default: return e.kind;
   }
+}
+
+const icsStamp = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+/** Google Calendar's "new event" page with this flight filled in (nothing is sent until you save it there). */
+function googleEventUrl(f: Flight): string {
+  const dep = when(f.dep), arr = when(f.arr);
+  const day = f.date.replace(/-/g, "");
+  const dates = dep ? `${icsStamp(dep)}/${icsStamp(arr && arr > dep ? arr : dep)}`
+    : `${day}/${new Date(Date.parse(`${f.date}T00:00:00Z`) + 86400e3).toISOString().slice(0, 10).replace(/-/g, "")}`;
+  const side = (p: Place, k: "dep" | "arr") => [`${k === "dep" ? t("Departure") : t("Arrival")}: ${p.iata} ${clock(when(p), p.offset)}`, p.terminal && `${t("Terminal")} ${p.terminal}`, p.gate && `${t("Gate")} ${p.gate}`].filter(Boolean).join(", ");
+  const q = new URLSearchParams({
+    action: "TEMPLATE",
+    text: `✈ ${f.number} ${f.dep.city || f.dep.iata} → ${f.arr.city || f.arr.iata}`,
+    dates,
+    details: [[f.airline, f.number].filter(Boolean).join(" "), side(f.dep, "dep"), side(f.arr, "arr")].join("\n"),
+    location: f.dep.name ? `${f.dep.name}${f.dep.iata ? ` (${f.dep.iata})` : ""}` : f.dep.iata,
+  });
+  return `https://calendar.google.com/calendar/render?${q.toString()}`;
 }
 
 function Airport({ p, kind }: { p: Place; kind: "dep" | "arr" }) {
@@ -70,7 +88,8 @@ export default function FlightView({ id }: { id: string }) {
   return <>
     <PageHeader title={<span className="flex flex-wrap items-center gap-3"><span translate="no">{f.number}</span><StatusPill f={f} className="text-sm" /></span>}
       description={<span translate="no">{[f.airline, dayAt(f.dep.scheduled, f.dep.offset, true), f.aircraft].filter(Boolean).join(" · ")}</span>}
-      action={<div className="flex gap-2">
+      action={<div className="flex flex-wrap gap-2 sm:justify-end">
+        <Button variant="outline" asChild><a href={googleEventUrl(f)} target="_blank" rel="noopener noreferrer"><CalendarPlus />{t("Add to Google Calendar")}</a></Button>
         <Button variant="outline" onClick={() => void patch({ notify: !f.notify })} title={f.notify ? t("Notifications on") : t("Notifications off")}>{f.notify ? <Bell /> : <BellOff />}{f.notify ? t("Notifications on") : t("Notifications off")}</Button>
         {f.source === "api" && <Button variant="outline" disabled={busy} onClick={() => void refresh()}>{busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}{t("Check now")}</Button>}
       </div>} />

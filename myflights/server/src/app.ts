@@ -11,6 +11,7 @@ import { tilesRouter, type TileFetch } from "./routes/tiles.js";
 import type { FlightFetch } from "./flights/aerodatabox.js";
 import type { NotifyFetch } from "./flights/notify.js";
 import { settingsRouter } from "./routes/settings.js";
+import { calendarRouter, isFeedRequest } from "./routes/calendar.js";
 
 export interface AppOptions {
   db: DB;
@@ -41,7 +42,8 @@ export function createApp(opts: AppOptions): Express {
   app.use(publicAddressRedirect(getDb));
   app.use(csrfGuard(getDb));
   app.use(loadSession(getDb));
-  app.use(requireSession(getDb));
+  // the calendar feed: read by Google Calendar & co. without a session (routes/calendar.ts checks its token)
+  app.use(requireSession(getDb, isFeedRequest));
   app.use(bodyLimit);
 
   // Minimal health: no version, no paths [U-14].
@@ -54,6 +56,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", flightsRouter(getDb, opts.settingsKey, opts.flightFetch, opts.notifyFetch));
   app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.notifyFetch));
+  app.use("/api", calendarRouter(getDb));
   app.use("/api", tilesRouter(opts.dataDir, opts.tileFetch));
   app.use("/api", () => {
     throw notFound();

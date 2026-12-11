@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 (2026-12-10)
+
+- Your flights in Google Calendar: Settings → Calendar makes a private calendar address that Google Calendar (or Apple Calendar, Outlook) subscribes to. Times, terminals, gates, delays and cancellations follow your flights; seat, booking reference and notes stay in the app.
+- Each flight has an Add to Google Calendar button, which opens Google's new-event page with the flight filled in.
+
 ## 1.1.1 (2026-12-09)
 
 - Settings has the same layout and order of sections in every app: the app's own settings first, then Notifications, APIs, People, Pocket ID, Public address, Security and Your data. Sections an app doesn't have are left out. Every setting and saved value stays as it was.

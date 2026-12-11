@@ -1,4 +1,4 @@
-/** Settings: flight data, notifications, public address, security (in the kit's Settings order) and your data. */
+/** Settings: flight data, calendar, notifications, public address, security (in the kit's Settings order) and your data. */
 import { Bell, Download, KeyRound, LogOut, MonitorSmartphone, Plane, Send, ShieldCheck, Trash2, HardDrive } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiMenu, type ApiDef } from "@/components/kit/apis";
@@ -14,6 +14,7 @@ import { api, download, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
+import { CalendarSettings } from "@/components/calendar";
 import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PocketIdSettings } from "@/components/sso";
@@ -39,6 +40,8 @@ const EVENT_TEXT: Record<string, string> = {
   owner_reset_started: "Owner password reset started",
   password_reset_by_owner: "Password reset by the server's owner",
   permission_denied: "Access refused",
+  calendar_feed_created: "Calendar address made",
+  calendar_feed_removed: "Calendar address turned off",
 };
 const device = (ua: string) => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Browser";
 const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
@@ -47,7 +50,7 @@ export default function Settings() {
   const { isAdmin } = useAuth();
   const fs = useFlightSettings();
   return <SettingsPage
-    app={isAdmin && fs.s && <FlightData fs={{ ...fs, s: fs.s }} />}
+    app={<>{isAdmin && fs.s && <FlightData fs={{ ...fs, s: fs.s }} />}<CalendarSettings /></>}
     notifications={fs.s && <FlightNotifications fs={{ ...fs, s: fs.s }} />}
     apis={isAdmin && <ApiSettings onChange={() => void fs.load()} />}
     people={<PeopleSettings />}
