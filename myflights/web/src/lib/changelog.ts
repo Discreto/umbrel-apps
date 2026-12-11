@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.0", date: "2026-12-10", title: "Google Calendar",
+    summary: "Your flights in Google Calendar.",
+    items: [
+      "Your flights in Google Calendar: Settings → Calendar makes a private calendar address that Google Calendar (or Apple Calendar, Outlook) subscribes to. Times, terminals, gates, delays and cancellations follow your flights; seat, booking reference and notes stay in the app.",
+      "Each flight has an Add to Google Calendar button, which opens Google's new-event page with the flight filled in.",
+    ],
+  },
+  {
     version: "1.1.1", date: "2026-12-09", title: "APIs",
     summary: "The AeroDataBox key under Settings → APIs.",
     items: [
