@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.1.0", date: "2026-12-10", title: "Photos in several folders",
+    summary: "Put a photo or video in more than one folder.",
+    items: [
+      "A photo or video can be in several folders: select items and choose Add to folder, or use Add in the photo's side panel. Move still takes them out of every other folder.",
+      "Take a photo out of one folder without moving it: Take out of folder in a folder, or the × next to the folder in the photo's side panel.",
+      "The folder names are now below each photo and video, not on top of the picture. Inside a folder you see the other folders an item is also in.",
+      "On Shared, the name of the person who shared a photo is below it too.",
+    ],
+  },
+  {
     version: "1.0.1", date: "2026-12-09", title: "Version 1.0",
     summary: "A shorter What's new, and version 1.0.",
     items: [

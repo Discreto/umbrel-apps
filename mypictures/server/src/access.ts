@@ -15,8 +15,25 @@ export function sharedFolderIds(db: DB, userId: string): Set<string> {
   return new Set((db.prepare(`WITH RECURSIVE t(id, depth) AS (SELECT folder_id, 0 FROM folder_access WHERE user_id = ?
     UNION SELECT f.id, t.depth + 1 FROM folders f JOIN t ON f.parent_id = t.id WHERE t.depth < 10) SELECT id FROM t`).all(userId) as { id: string }[]).map((r) => r.id));
 }
-export function canSee(db: DB, p: { id: string; owner_id: string; folder_id: string | null }, userId: string): boolean {
+/** The folders one photo or video is in (it can be in several, or none). */
+export function foldersOf(db: DB, photoId: string): string[] {
+  return (db.prepare("SELECT folder_id FROM photo_folders WHERE photo_id = ?").all(photoId) as { folder_id: string }[]).map((r) => r.folder_id);
+}
+/** Which folders each of one person's photos and videos is in. */
+export function folderMap(db: DB, ownerId: string): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const r of db.prepare("SELECT pf.photo_id, pf.folder_id FROM photo_folders pf JOIN photos p ON p.id = pf.photo_id WHERE p.owner_id = ? ORDER BY pf.added_at, pf.folder_id").all(ownerId) as { photo_id: string; folder_id: string }[])
+    out.set(r.photo_id, [...(out.get(r.photo_id) ?? []), r.folder_id]);
+  return out;
+}
+/** SQL that is true when photo `p` is in one of the given folders (one `?` per folder). */
+export const inFolders = (n: number, alias = "photos") => `EXISTS (SELECT 1 FROM photo_folders pf WHERE pf.photo_id = ${alias}.id AND pf.folder_id IN (${Array.from({ length: n }, () => "?").join(",")}))`;
+
+export function canSee(db: DB, p: { id: string; owner_id: string }, userId: string): boolean {
   if (p.owner_id === userId) return true;
   if (db.prepare("SELECT 1 FROM photo_access WHERE photo_id = ? AND user_id = ?").get(p.id, userId)) return true;
-  return !!p.folder_id && sharedFolderIds(db, userId).has(p.folder_id);
+  const mine = foldersOf(db, p.id);
+  if (!mine.length) return false;
+  const shared = sharedFolderIds(db, userId);
+  return mine.some((f) => shared.has(f));
 }

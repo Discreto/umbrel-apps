@@ -51,7 +51,7 @@ function WithMe() {
     </section>}
     {!inFolder && folders.length > 0 && photos.length > 0 && <h2 className="-mb-3 text-sm font-medium text-muted-foreground">{t("All shared photos")}</h2>}
     {photos.length ? <PhotoGrid photos={photos} src={(p) => fileUrl(p.id, p.hasThumb ? "thumb" : "full", p.rev)} onOpen={setOpen}
-      badge={(p) => <span className="rounded-full bg-black/55 px-1.5 py-0.5 text-[11px] text-white" translate="no">{p.owner}</span>} />
+      label={(p) => <span className="truncate" translate="no" title={p.owner}>{p.owner}</span>} />
       : <EmptyState icon={Images} title={t("This folder is empty")}>{t("Photos added to it later show here.")}</EmptyState>}
     {open !== null && <Viewer photos={photos} start={open} src={(p) => fileUrl(p.id, "full", p.rev)} downloadHref={(p) => `${fileUrl(p.id, "full", p.rev)}&download=1`} onClose={() => setOpen(null)}>
       {(p) => <PhotoDetails key={p.id} photo={p} onChanged={() => void load()} onDeleted={() => setOpen(null)} />}

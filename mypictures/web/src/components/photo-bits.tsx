@@ -23,17 +23,21 @@ function groups<P extends GridPhoto>(photos: P[]): [string, P[]][] {
 }
 
 /** Photos by month. In select mode a click toggles; otherwise it opens the photo. */
-export function PhotoGrid<P extends GridPhoto>({ photos, src, selected, onToggle, onOpen, badge }:
-  { photos: P[]; src: (p: P) => string; selected?: Set<string>; onToggle?: (p: P, range: boolean) => void; onOpen: (index: number) => void; badge?: (p: P) => ReactNode }) {
+export function PhotoGrid<P extends GridPhoto>({ photos, src, selected, onToggle, onOpen, label }:
+  { photos: P[]; src: (p: P) => string; selected?: Set<string>; onToggle?: (p: P, range: boolean) => void; onOpen: (index: number) => void; label?: (p: P) => ReactNode }) {
   const index = new Map(photos.map((p, i) => [p.id, i]));
+  // a line below each tile (e.g. its folders), kept on every tile so the rows line up; left out when no tile has one
+  const labels = label ? new Map(photos.map((p) => [p.id, label(p)])) : null;
+  const withLabels = !!labels && [...labels.values()].some((x) => x !== null && x !== undefined && x !== false);
   const selecting = !!selected && selected.size > 0;
   return <div className="flex flex-col gap-6">
     {groups(photos).map(([month, list]) => <section key={month} className="flex flex-col gap-2">
       <h2 className="flex items-center gap-2 text-sm font-medium">{monthText(month)}<span className="font-normal text-muted-foreground tabular-nums">{list.length}</span></h2>
-      <div className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
+      <div className={cn("grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8", withLabels && "gap-y-2")}>
         {list.map((p) => {
           const on = !!selected?.has(p.id);
-          return <div key={p.id} className="group relative aspect-square overflow-hidden rounded-md bg-muted">
+          return <div key={p.id} className="flex min-w-0 flex-col gap-1">
+          <div className="group relative aspect-square overflow-hidden rounded-md bg-muted">
             <button type="button" className="block size-full" aria-label={p.caption || t("Open photo")}
               onClick={(e) => (selecting && onToggle ? onToggle(p, e.shiftKey) : onOpen(index.get(p.id)!))}>
               {p.kind === "video" && p.hasThumb === false
@@ -46,8 +50,8 @@ export function PhotoGrid<P extends GridPhoto>({ photos, src, selected, onToggle
               className={cn("absolute top-1.5 left-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white/90 shadow transition-opacity",
                 on ? "bg-primary text-primary-foreground opacity-100" : "bg-black/20 opacity-0 group-hover:opacity-100 focus-visible:opacity-100", selecting && "opacity-100")}>
               {on && <Check className="size-3.5" />}</button>}
-            {/* the badge stays inside the tile (and clear of a video's duration), shortening long names */}
-            {badge && <div className={cn("pointer-events-none absolute right-1.5 bottom-1.5 flex min-w-0 justify-end", p.kind === "video" ? "left-16" : "left-1.5")}>{badge(p)}</div>}
+          </div>
+          {withLabels && <div className="flex h-4 min-w-0 items-center px-0.5 text-xs leading-4 text-muted-foreground">{labels!.get(p.id)}</div>}
           </div>;
         })}
       </div>
