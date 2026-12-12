@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 (2026-12-12)
+
+- The AI report lists every field, also when nothing was seen or found ("—" in Layer 1; "not found", or "not researched" without web search, under Details), so every report has the same shape. Reports already kept with items change when Suggest from the photo runs again.
+- A claim that only repeats the text printed on the item (e.g. "THE LAST SHIP BY STING THE MUSICAL") is no longer a verified fact: "It only repeats the text on the item."
+- Subjects can be a "work" (show, musical, film, series, book, album, artwork) or a "person". The photo prompt explains each type; a "brand" or "organisation" whose name or inscription says musical, film, show… becomes a work. A work's or person's own website ranks like an event's (5).
+
 ## 1.5.0 (2026-12-12)
 
 - Items have four new fields under **Origin**: Year or period, Maker or issuer, Series or edition, and Catalogue reference with a link (migration 7: five text columns, empty for existing items). They can be list columns, are searched and are in the data export (which now also holds rarity, value and the collection's own fields).

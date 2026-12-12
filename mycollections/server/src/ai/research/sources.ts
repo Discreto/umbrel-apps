@@ -18,7 +18,8 @@ export const TIER_LABEL: Record<number, string> = {
   6: "Cultural institution", 7: "Reputable publication", 8: "Collector database", 9: "Other website",
 };
 
-export interface Subject { name: string; type: "organisation" | "event" | "place" | "brand" }
+/** What an item refers to. "work": a show, musical, film, series, book, album or artwork; "person": an artist, athlete… */
+export interface Subject { name: string; type: "organisation" | "event" | "place" | "brand" | "work" | "person" }
 
 const squash = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
 
@@ -46,7 +47,7 @@ export function sourceTier(url: string, subjects: Subject[]): { tier: number; ki
         const n = squash(s.name);
         return (n.length >= 4 && (n.includes(l) || l.includes(n))) || s.name.split(/\s+/).map(squash).some((w) => w.length >= 5 && (l.startsWith(w) || w.startsWith(l)));
       });
-      if (hit) return hit.type === "brand" ? 4 : hit.type === "event" ? 5 : 1;
+      if (hit) return hit.type === "brand" ? 4 : hit.type === "event" || hit.type === "work" || hit.type === "person" ? 5 : 1;
     }
     if (is(/muse(u|um|o|e)|smithsonian|vam\.ac\.uk|britishmuseum|rijksmuseum|louvre|metmuseum|museu/)) return 2;
     if (is(/archive|arquivo|archiv|archivo|nationalarchives|europeana|loc\.gov|bnportugal|hemeroteca/)) return 3;

@@ -67,6 +67,8 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? cleanDescripti
 const strs = (v: unknown, n: number, max: number) => (Array.isArray(v) ? v.map((x) => str(x, max)).filter(Boolean).slice(0, n) : []);
 const unknownish = (s: string) => (/^(unknown|n\/a|none|not visible|illegible|-|—)\.?$/i.test(s) ? "" : s);
 
+const WORK_WORDS = /\b(musical|the movie|film|filme|show|espet[aá]culo|album|[aá]lbum|opera|[oó]pera|ballet|bailado|the play|series|s[eé]rie|tour|digress[aã]o|novel|romance)\b/i;
+
 export function readObservation(o: Record<string, unknown> | null): Observation {
   const j = o ?? {};
   const text = (Array.isArray(j.text) ? j.text : []).slice(0, 12).map((t) => {
@@ -74,11 +76,15 @@ export function readObservation(o: Record<string, unknown> | null): Observation 
     const x = (t && typeof t === "object" ? t : {}) as Record<string, unknown>;
     return { text: str(x.text, 200), clear: x.clear !== false && x.legible !== false };
   }).filter((t) => unknownish(t.text));
-  const types = ["organisation", "event", "place", "brand"] as const;
+  const types = ["organisation", "event", "place", "brand", "work", "person"] as const;
   const subjects = (Array.isArray(j.subjects) ? j.subjects : []).slice(0, 8).map((s) => {
     const x = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
-    const type = types.find((k) => k === String(x.type ?? "").toLowerCase()) ?? "organisation";
-    return { name: unknownish(str(x.name, 100)), type, basis: String(x.basis ?? "").toLowerCase() === "observed" ? "observed" as const : "interpreted" as const };
+    let type: Subject["type"] = types.find((k) => k === String(x.type ?? "").toLowerCase()) ?? "organisation";
+    const name = unknownish(str(x.name, 100));
+    // a small model calls a show "brand": a name (or the inscription holding it) that says musical, film… is a work
+    const said = [name, ...(Array.isArray(j.text) ? j.text : []).map((t) => (typeof t === "string" ? t : String((t as Record<string, unknown>)?.text ?? "")))].filter((t) => name && normal(t).includes(normal(name))).join(" ");
+    if ((type === "brand" || type === "organisation") && WORK_WORDS.test(said)) type = "work";
+    return { name, type, basis: String(x.basis ?? "").toLowerCase() === "observed" ? "observed" as const : "interpreted" as const };
   }).filter((s) => s.name);
   const cond = String(j.condition ?? "").toLowerCase().trim();
   return {
@@ -107,7 +113,7 @@ Answer with one JSON object with these keys:
 "numbers": edition, serial, batch or catalogue numbers printed on it;
 "language": the language of the words on the item (e.g. "Portuguese", "English"), or "";
 "country": the country the item comes from or refers to, ONLY if written or shown on it (a country name, a flag, "Made in …"), else "";
-"subjects": organisations, events, places and brands the item refers to, as [{"name": "...", "type": "organisation|event|place|brand", "basis": "observed|interpreted"}] (observed = written or shown on the item; interpreted = your inference);
+"subjects": what the item refers to, as [{"name": "...", "type": "organisation|event|place|brand|work|person", "basis": "observed|interpreted"}]. Types: "work" = a show, musical, play, film, TV series, book, album or artwork; "person" = an artist, author, athlete or other person; "event" = a one-off or recurring event (games, festival, fair, tour); "brand" = a company's product or trademark only, never a show or a film; "organisation" = a club, company, institution or team; "place" = a city, country, venue or landmark. Name each separately: "THE LAST SHIP BY STING THE MUSICAL" is the work "The Last Ship" and the person "Sting". Basis: observed = written or shown on the item; interpreted = your inference;
 "condition": one of "new", "mint", "very good", "good", "fair", "poor", or "" if you can't tell;
 "queries": up to 3 web search queries that would find this exact item or what it represents (use the exact visible text);
 "local_query": one search query for this item in the language of its text (e.g. in Portuguese for Portuguese text), or "".`;
@@ -219,6 +225,10 @@ export function checkClaims(raw: Record<string, unknown> | null, sources: Source
     const quote = str(pick(x, ["quote", "evidence", "excerpt"]), 400);
     const out: Claim = { claim, about, sources: cited, quote, status: "unverified", why: "" };
     claims.push(out);
+    // the text printed on the item, said back as a "fact", tells nothing new: every word of it is on the item
+    const own = new Set(contentWords([...o.text.map((t) => t.text), o.category, ...o.subjects.map((x) => x.name)].join(" ")));
+    const cw = contentWords(claim);
+    if (cw.length && cw.every((w) => own.has(w)) && !numbers(claim).some((n) => !o.text.some((t) => gives(t.text, n)))) { out.why = "It only repeats the text on the item."; continue; }
     // every source that says it counts (a cited one first); a model often cites the wrong number
     const order = [...cited.map((id) => byId.get(id)!), ...sources.filter((s) => !cited.includes(s.id))];
     const results = order.map((s) => support(claim, quote, s, objectWords, about));
@@ -469,29 +479,30 @@ const LEVEL: Record<Level, string> = { high: "HIGH", medium: "MEDIUM", low: "LOW
 const euroText = (c: number) => `€ ${(c / 100).toFixed(2).replace(".", ",")}`;
 export function reportOf(o: Observation, r: Research, identity: string): string {
   const L: string[] = [];
-  const list = (title: string, xs: string[]) => { if (xs.length) L.push(`**${title}:** ${xs.join(", ")}`); };
   const cite = (ids: string[]) => (ids.length ? ` [${ids.join(", ")}]` : "");
   L.push("## Confidence", `- **Visual identification: ${LEVEL[r.visual.level]}** – ${r.visual.why}`, `- **Historical verification: ${LEVEL[r.historical.level]}** – ${r.historical.why}`,
     `- **Object provenance: ${LEVEL[r.provenance.level]}** – ${r.provenance.why}`, "");
+  // every field is listed, also when nothing was seen or found, so the report always has the same shape
+  const NONE = "—";
+  const field = (title: string, xs: string[], none = NONE) => L.push(`**${title}:** ${xs.length ? xs.join(", ") : none}`);
   L.push("## Layer 1: object identity (A. visually observed)");
-  if (o.summary) L.push(o.summary);
-  list("Category", o.category ? [o.category] : []);
-  if (o.text.length) L.push(`**Inscriptions:** ${o.text.map((t) => `“${t.text}”${t.clear ? "" : " (partly legible)"}`).join(", ")}`);
-  list("Dates printed", o.dates.map((d) => `“${d}”`)); list("Marks and small print", o.marks.map((m) => `“${m}”`)); list("Numbers", o.numbers.map((m) => `“${m}”`));
-  list("Logos", o.logos); list("Colours", o.colours); list("Materials", o.materials); list("Features", o.features);
-  list("Language of the text", o.language ? [o.language] : []); list("Country shown", o.country ? [o.country] : []);
+  L.push(o.summary || "No summary.");
+  field("Category", o.category ? [o.category] : []);
+  field("Inscriptions", o.text.map((t) => `“${t.text}”${t.clear ? "" : " (partly legible)"}`));
+  field("Dates printed", o.dates.map((d) => `“${d}”`)); field("Marks and small print", o.marks.map((m) => `“${m}”`)); field("Numbers", o.numbers.map((m) => `“${m}”`));
+  field("Logos", o.logos); field("Colours", o.colours); field("Materials", o.materials); field("Features", o.features);
+  field("Language of the text", o.language ? [o.language] : []); field("Country shown", o.country ? [o.country] : []);
   const seen = o.subjects.filter((s) => s.basis === "observed"), guessed = o.subjects.filter((s) => s.basis === "interpreted");
-  list("Shown on the item", seen.map((s) => `${s.name} (${s.type})`));
-  list("Possible interpretation, not shown on the item", guessed.map((s) => `${s.name} (${s.type})`));
-  if (identity) L.push(`**Research identification:** ${identity}`);
-  const d = r.details, rows: string[] = [];
-  if (d.year) rows.push(`- **Year or period:** ${d.year.value}${cite(d.year.sources)}`);
-  if (d.maker) rows.push(`- **Maker or issuer:** ${d.maker.value}${cite(d.maker.sources)}`);
-  if (d.series) rows.push(`- **Series or edition:** ${d.series.value}${cite(d.series.sources)}`);
-  if (d.catalogue) rows.push(`- **Catalogue reference:** ${d.catalogue.url ? `[${d.catalogue.value}](${d.catalogue.url})` : d.catalogue.value}${cite(d.catalogue.sources)}`);
-  if (d.rarity) rows.push(`- **Rarity:** ${d.rarity.value}${cite(d.rarity.sources)}`);
-  if (d.value) rows.push(`- **Value:** ${d.value.lowCents === d.value.highCents ? euroText(d.value.lowCents) : `${euroText(d.value.lowCents)} to ${euroText(d.value.highCents)}`}${cite(d.value.sources)} (price guides and sold listings)`);
-  if (r.searched) L.push("", "## Details found (checked in the sources)", ...(rows.length ? rows : ["No page about this exact item gave its year, maker, series, catalogue number or value."]));
+  field("Shown on the item", seen.map((s) => `${s.name} (${s.type})`));
+  field("Possible interpretation, not shown on the item", guessed.map((s) => `${s.name} (${s.type})`));
+  field("Research identification", identity ? [identity] : []);
+  const d = r.details, none = r.searched ? "not found" : "not researched";
+  const item = (title: string, v: string, ids: string[] | undefined) => `- **${title}:** ${v ? `${v}${cite(ids ?? [])}` : none}`;
+  L.push("", r.searched ? "## Details found (checked in the sources)" : "## Details (not researched: no web search)",
+    item("Year or period", d.year?.value ?? "", d.year?.sources), item("Maker or issuer", d.maker?.value ?? "", d.maker?.sources), item("Series or edition", d.series?.value ?? "", d.series?.sources),
+    item("Catalogue reference", d.catalogue ? (d.catalogue.url ? `[${d.catalogue.value}](${d.catalogue.url})` : d.catalogue.value) : "", d.catalogue?.sources),
+    item("Rarity", d.rarity?.value ?? "", d.rarity?.sources),
+    item("Value", d.value ? `${d.value.lowCents === d.value.highCents ? euroText(d.value.lowCents) : `${euroText(d.value.lowCents)} to ${euroText(d.value.highCents)}`}` : "", d.value?.sources) + (d.value ? " (price guides and sold listings)" : ""));
   if (r.prices.length) L.push("", "**Other prices seen (not used: another currency, or not a sold listing or price guide):** " + r.prices.map((p) => `${p.text} [${p.source}]`).join("; "));
   const subj = r.claims.filter((c) => c.status === "verified" && c.about === "subject"), obj = r.claims.filter((c) => c.status === "verified" && c.about === "object");
   const line = (c: Claim) => `- ${c.claim}${cite(c.sources)}${c.listings ? " (said by 2 or more shops or listings)" : ""}`;
