@@ -86,7 +86,8 @@ export function reportLinePt(line: string, dictionary?: (s: string) => string | 
     for (const [re, pt] of VALUES) v = v.replace(re, pt);
     v = v.replace(/ \((organisation|event|place|brand|work|person)\)/g, (_, t: string) => ` (${TYPES[t]})`)
       .replace(/ \(partly legible\)/g, " (parcialmente legível)").replace(/ \(price guides and sold listings\)/, " (guias de preços e vendas concluídas)")
-      .replace(/^(€ [\d.,]+) to (€ [\d.,]+)/, "$1 a $2").replace(/ \(collector catalogues and listings\)”/g, " (catálogos de colecionadores e anúncios)”").replace(/ \(Wikipedia\)”/g, " (Wikipédia)”");
+      .replace(/^(€ [\d.,]+) to (€ [\d.,]+)/, "$1 a $2").replace(/ \(collector catalogues and listings\)/g, " (catálogos de colecionadores e anúncios)").replace(/ \(Wikipedia\)/g, " (Wikipédia)")
+      .replace(/ \(local marketplaces: /g, " (mercados locais: ").replace(/ – 1 result”/g, " – 1 resultado”").replace(/ – (\d+) results”/g, " – $1 resultados”");
     if (lab[2] === "Colours") v = v.split(", ").map((c) => COLOURS[c.trim().toLowerCase()] ?? c).join(", ");
     return `${lab[1] ?? ""}**${LABELS[lab[2]!]}:** ${v}`;
   }

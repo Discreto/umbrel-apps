@@ -2,7 +2,8 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { fetchableUrl, fetchPage, htmlToText, privateAddress } from "../server/src/ai/research/page.js";
-import { aboutThisItem, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
+import { isListingHost, localMarkets } from "../server/src/ai/research/markets.js";
+import { aboutThisItem, pickSources, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
 import { excerpt, keywords, sourceTier } from "../server/src/ai/research/sources.js";
 
 describe("reading source pages safely [A01-4]", () => {
@@ -167,7 +168,7 @@ describe("more to go on (1.5.0): searches, looser background facts, the item's d
 
   it("builds the searches itself: exact text in quotes, what it shows, the text's language, then collector catalogues and Wikipedia", () => {
     expect(queriesFor(o).map((q) => [q.q, q.domains?.[0] ?? ""])).toEqual([
-      ['"EXPO 98" pin', ""], ["Expo 98 Lisbon pin", ""], ["pin expo 98 lisboa", ""], ["EXPO 98 pin", "colnect.com"], ["Expo 98", "wikipedia.org"],
+      ['"EXPO 98" pin', ""], ["Expo 98 Lisbon pin", ""], ["pin expo 98 lisboa", ""], ["EXPO 98 pin", "colnect.com"], ["pin expo 98 lisboa", "olx.pt"], ["Expo 98", "wikipedia.org"],
     ]);
     // English text: no local query; nothing legible or shown: only what the model suggested, and no round 2 for Wikipedia
     expect(queriesFor(readObservation({ category: "keychain", language: "English", local_query: "x y z", queries: ["blue keychain"] })).map((q) => q.q)).toEqual(["blue keychain", "keychain"]);
@@ -273,5 +274,45 @@ describe("the report and the subjects (1.5.1)", () => {
     expect(rep).toContain("## Layer 2: subject history");
     expect(rep).toContain("## Layer 3: verified object connection");
     expect(reportOf(readObservation({ category: "pin" }), { ...base, searched: false }, "")).toContain("- **Year or period:** not researched");
+  });
+});
+
+describe("object provenance (1.5.3): pages about the item get read, checked details count, local marketplaces", () => {
+  const o = readObservation({ category: "pin", text: [{ text: "EXPO 98", clear: true }, { text: "LISBOA", clear: true }], language: "Portuguese", country: "Portugal",
+    subjects: [{ name: "Expo 98", type: "event", basis: "observed" }] });
+  const r = (url: string, tier: number, order: number, item = false, title = "") => ({ url, title, snippet: "", content: "", order, item, tier });
+
+  it("keeps places for catalogue and listing pages, even when better-ranked pages about the subject fill the list", () => {
+    const subject = Array.from({ length: 10 }, (_, i) => r(`https://site${i}.org/expo`, 7, i));
+    const items = [r("https://colnect.com/en/pins/1", 8, 20, true), r("https://www.ebay.de/itm/2", 9, 21, true), r("https://olx.pt/d/3", 9, 22, true),
+      r("https://shop.example/expo-98-lisboa-pin", 9, 23, false, "EXPO 98 LISBOA pin"), r("https://blog.example/x", 9, 24)];
+    const picked = pickSources([...subject, ...items], o).map((x) => x.url);
+    expect(picked).toHaveLength(8);
+    expect(picked).toEqual(expect.arrayContaining(["https://colnect.com/en/pins/1", "https://www.ebay.de/itm/2", "https://olx.pt/d/3", "https://shop.example/expo-98-lisboa-pin"]));
+    expect(picked).not.toContain("https://blog.example/x");
+    // at most 2 pages of one website
+    const shop = Array.from({ length: 5 }, (_, i) => r(`https://www.ebay.de/itm/${i}`, 9, i, true));
+    expect(pickSources(shop, o)).toHaveLength(2);
+  });
+
+  it("counts the item's checked details towards provenance", () => {
+    const s = (id: string, url: string, tier: number): Source => ({ id, url, title: id, tier, kind: "", excerpt: "", full: "" });
+    const sources = [s("S1", "https://colnect.com/en/pins/1", 8), s("S2", "https://www.ebay.de/itm/2", 9), s("S3", "https://expo98.pt/", 5)];
+    expect(rateProvenance([], sources, true, "", {}).level).toBe("unverified");
+    expect(rateProvenance([], sources, true, "", { year: { value: "1998", sources: ["S2"] } }).level).toBe("low");
+    const cat = rateProvenance([], sources, true, "", { catalogue: { value: "Colnect 1", sources: ["S1"], url: "" }, year: { value: "1998", sources: ["S1"] } });
+    expect(cat.level).toBe("medium");
+    expect(cat.why).toBe("2 details of this item (year, maker, series or catalogue number) checked on 1 website.");
+    expect(rateProvenance([], sources, true, "", { maker: { value: "X", sources: ["S3"] }, year: { value: "1998", sources: ["S1", "S2"] } }).level).toBe("high");
+  });
+
+  it("picks local marketplaces by the country shown, else by the language of the text", () => {
+    expect(localMarkets("Portugal", "")).toContain("olx.pt");
+    expect(localMarkets("", "Japanese")).toContain("auctions.yahoo.co.jp");
+    expect(localMarkets("Brazil", "Portuguese")).toContain("mercadolivre.com.br");
+    expect(localMarkets("", "English")).toEqual([]);
+    expect(localMarkets("Atlantis", "")).toEqual([]);
+    expect(["www.ebay.co.uk", "ebay.com.au", "olx.pt", "www.leboncoin.fr", "auctions.yahoo.co.jp"].every(isListingHost)).toBe(true);
+    expect(["colnect.com", "numista.com", "en.wikipedia.org", "ebay"].some(isListingHost)).toBe(false);
   });
 });
