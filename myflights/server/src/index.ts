@@ -7,6 +7,7 @@ import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
 import { scheduleRefresh } from "./flights/refresh.js";
 import { GoogleSync, scheduleGoogleSync } from "./flights/google.js";
+import { aiConfig } from "./flights/ai.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
 import { logError, logInfo } from "./security/log.js";
 
@@ -44,7 +45,11 @@ async function boot(attempt = 1): Promise<void> {
     const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
     const googleSync = new GoogleSync(() => db, encryption);
-    handler = createApp({ db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR, googleSync });
+    handler = createApp({
+      db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR, googleSync,
+      inbound: { secret: config.INBOUND_EMAIL_SECRET ? Buffer.from(config.INBOUND_EMAIL_SECRET, "utf8") : null, address: config.INBOUND_EMAIL_ADDRESS ?? null },
+      ai: aiConfig(),
+    });
     scheduleRefresh(() => db, { settingsKey: encryption });
     scheduleGoogleSync(googleSync);
     logInfo("ready");

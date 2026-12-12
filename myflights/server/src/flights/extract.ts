@@ -109,6 +109,15 @@ export function fromBarcode(text: string, today = new Date()): { number: string;
 
 /** Flight number + date pairs: each number with the nearest date (preferring one after it); the most likely 8, by date. */
 export function findFlights(raw: string, today = new Date()): { number: string; date: string | null }[] {
+  return findFlightsScored(raw, today).map(({ number, date }) => ({ number, date }));
+}
+
+/** A score from findFlightsScored at or above this: a barcode, or a number with a date and a word like "flight"
+ *  close by. Only these are trusted without a person picking them (automatic e-mail import). */
+export const SURE_SCORE = 13;
+
+/** findFlights with how sure each pair is (higher is surer; see SURE_SCORE). */
+export function findFlightsScored(raw: string, today = new Date()): { number: string; date: string | null; score: number }[] {
   const text = raw.slice(0, MAX_TEXT);
   const found = new Map<string, { number: string; date: string | null; score: number }>();
   for (const b of fromBarcode(text, today)) found.set(`${b.number}|${b.date}`, { ...b, score: 1000 });
@@ -128,5 +137,5 @@ export function findFlights(raw: string, today = new Date()): { number: string; 
     if (!prev || prev.score < score) found.set(k, { number: n.value, date, score });
   }
   return [...found.values()].sort((a, b) => b.score - a.score).slice(0, 8)
-    .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999") || b.score - a.score).map(({ number, date }) => ({ number, date }));
+    .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999") || b.score - a.score);
 }

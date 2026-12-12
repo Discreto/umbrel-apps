@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.5.0", date: "2026-12-12", title: "Flights from your e-mail",
+    summary: "Forward a booking confirmation and its flights are added for you.",
+    items: [
+      "Import from e-mail: forward a booking confirmation to the address in Settings → General → Import from e-mail and MyFlights adds its flights, checks them at AeroDataBox and sends you a notification. Google Calendar follows as usual.",
+      "Only e-mails from the addresses you list there are accepted, and each person's flights go to their own account. When the usual rules can't tell the flights apart, the local AI on your Umbrel reads the e-mail; nothing leaves your Umbrel.",
+    ],
+  },
+  {
     version: "1.4.0", date: "2026-12-12", title: "Google Calendar sync",
     summary: "Your flights straight into a Google calendar you choose, updated within a minute.",
     items: [

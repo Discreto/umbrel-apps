@@ -91,7 +91,7 @@ export default function FlightView({ id }: { id: string }) {
       action={<div className="flex flex-wrap gap-2 sm:justify-end">
         <Button variant="outline" asChild><a href={googleEventUrl(f)} target="_blank" rel="noopener noreferrer"><CalendarPlus />{t("Add to Google Calendar")}</a></Button>
         <Button variant="outline" onClick={() => void patch({ notify: !f.notify })} title={f.notify ? t("Notifications on") : t("Notifications off")}>{f.notify ? <Bell /> : <BellOff />}{f.notify ? t("Notifications on") : t("Notifications off")}</Button>
-        {f.source === "api" && <Button variant="outline" disabled={busy} onClick={() => void refresh()}>{busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}{t("Check now")}</Button>}
+        {f.source !== "manual" && <Button variant="outline" disabled={busy} onClick={() => void refresh()}>{busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}{t("Check now")}</Button>}
       </div>} />
     <ErrorText msg={error || f.lastError} />
     <div className="flex flex-col gap-4">

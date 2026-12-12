@@ -14,6 +14,9 @@ import { settingsRouter } from "./routes/settings.js";
 import { calendarRouter, isFeedRequest } from "./routes/calendar.js";
 import { googleRouter, isGoogleCallback } from "./routes/google.js";
 import { GoogleSync, type GoogleFetch } from "./flights/google.js";
+import { emailSettingsRouter, inboundWebhook } from "./routes/email.js";
+import { INBOUND_PATH } from "./flights/inbound.js";
+import type { AiConfig, AiFetch } from "./flights/ai.js";
 
 export interface AppOptions {
   db: DB;
@@ -29,6 +32,13 @@ export interface AppOptions {
   /** Google Calendar sync (index.ts shares it with the every-minute loop); tests pass a fake transport. */
   googleSync?: GoogleSync;
   googleFetch?: GoogleFetch;
+  /** Flights from forwarded e-mails: off without a secret (INBOUND_EMAIL_SECRET). */
+  inbound?: { secret: Buffer | null; address: string | null };
+  /** Local AI for e-mails the rules can't read (AI Queue / Ollama, from the environment). */
+  ai?: AiConfig | null;
+  aiFetch?: AiFetch;
+  /** today, for the e-mail import's date checks (tests set it) */
+  today?: () => Date;
 }
 
 /**
@@ -43,6 +53,13 @@ export function createApp(opts: AppOptions): Express {
 
   app.use(requestId);
   app.use(securityHeaders);
+  const google = opts.googleSync ?? new GoogleSync(getDb, opts.settingsKey, opts.googleFetch);
+  // The Email Worker's webhook: before the public-address redirect, CSRF and session, which are for browsers;
+  // it checks its own signature (flights/inbound.ts) and has its own body limit.
+  app.post(INBOUND_PATH, ...inboundWebhook(getDb, {
+    settingsKey: opts.settingsKey, secret: opts.inbound?.secret ?? null, ai: opts.ai ?? null,
+    flightFetch: opts.flightFetch, notifyFetch: opts.notifyFetch, aiFetch: opts.aiFetch, today: opts.today, onAdded: (userId) => google.kick(userId),
+  }));
   // opened through Umbrel's local link while a public address (tunnel) is set: go there [see public-address.ts]
   app.use(publicAddressRedirect(getDb));
   app.use(csrfGuard(getDb));
@@ -60,7 +77,6 @@ export function createApp(opts: AppOptions): Express {
   const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts), settingsKey: opts.settingsKey };
   app.use("/api/auth", authRouter(getDb, people));
   app.use("/api/admin", usersRouter(getDb, people));
-  const google = opts.googleSync ?? new GoogleSync(getDb, opts.settingsKey, opts.googleFetch);
   // a flight added, changed or deleted: bring that person's Google Calendar up to date at once
   app.use(["/api/flights", "/api/data/delete-all"], (req, res, next) => {
     if (req.method !== "GET") res.on("finish", () => { if (res.statusCode < 400 && res.locals.userId) google.kick(res.locals.userId as string); });
@@ -71,6 +87,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api", calendarRouter(getDb, opts.settingsKey));
   app.use("/api", googleRouter(getDb, opts.settingsKey, google));
   app.use("/api", tilesRouter(opts.dataDir, opts.tileFetch));
+  app.use("/api", emailSettingsRouter(getDb, { enabled: !!opts.inbound?.secret, address: opts.inbound?.address ?? null, ai: !!opts.ai }));
   app.use("/api", () => {
     throw notFound();
   });

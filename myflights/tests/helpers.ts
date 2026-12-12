@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { createApp } from "../server/src/app.js";
+import { createApp, type AppOptions } from "../server/src/app.js";
 import { openDatabase, type DB } from "../server/src/db.js";
 import { deriveKey, loadSecretKey } from "../server/src/security/crypto.js";
 export const PASSWORD = "plum tractor violet harbour";
@@ -88,11 +88,11 @@ export function resetFakes() {
   flightCalls.length = 0; notes.length = 0; googleCalls.length = 0; googleState.events.clear(); googleState.refreshOk = true; googleState.accessOk = true;
 }
 
-export async function startApp(): Promise<TestApp> {
+export async function startApp(extra: Partial<AppOptions> = {}): Promise<TestApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "myflights-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
-  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, flightFetch: fakeFlights, notifyFetch: fakeNotify, tileFetch: fakeTiles, googleFetch: fakeGoogle });
+  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, flightFetch: fakeFlights, notifyFetch: fakeNotify, tileFetch: fakeTiles, googleFetch: fakeGoogle, ...extra });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });

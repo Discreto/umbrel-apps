@@ -47,7 +47,13 @@ export type SecurityEventName =
   // Google Calendar sync (routes/google.ts)
   | "google_connected"
   | "google_disconnected"
-  | "google_failed";
+  | "google_failed"
+  // flights from forwarded e-mails (flights/inbound.ts, routes/email.ts)
+  | "email_sender_added"
+  | "email_sender_removed"
+  | "email_received"
+  | "email_refused"
+  | "email_import";
 
 const SENSITIVE_KEY = /pass|token|cookie|secret|key|auth|session|code|number|postcode|address|shop|text|label|name|email|phone|body/i;
 
@@ -69,7 +75,7 @@ export function redact(value: unknown, depth = 0): unknown {
 }
 
 // Keys that match the sensitive pattern but only ever carry ids or enums.
-const ALLOWED_KEYS = new Set(["linkId", "settingKeys", "reason", "route", "method"]);
+const ALLOWED_KEYS = new Set(["linkId", "settingKeys", "reason", "route", "method", "authserv"]);
 
 export function escapeLine(s: string): string {
   return s.replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "?");

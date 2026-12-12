@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyFlights
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
-version: "1.4.0"
+version: "1.5.0"
 tagline: Your flights, with delays and gate changes on your phone
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -15,6 +15,8 @@ description: >-
 
   - Add a flight by its number and date (AeroDataBox, with your own free RapidAPI key), from a booking PDF, boarding pass or e-mail text, or by hand
 
+  - Forward booking e-mails and the flights are added for you (Cloudflare Email Routing; the local AI reads what the rules can't)
+
   - Times at each airport, terminal, gate, check-in desks and baggage belt, checked automatically and more often as departure nears
 
   - Notifications with ntfy (ntfy.sh or the ntfy app on your Umbrel): delays, cancellations, diversions, gate changes and a reminder the day before
@@ -23,7 +25,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Google Calendar sync: sign in with Google once in Settings → General → Google Calendar and pick a calendar (also a shared one); flights go straight into it and change there within a minute.
+  Import from e-mail: forward a booking confirmation to the address in Settings → General → Import from e-mail and MyFlights adds its flights, checks them at AeroDataBox and sends you a notification. Only e-mails from the addresses you list are accepted, and the local AI on your Umbrel reads what the usual rules can't.
 
 developer: MyFlights
 website: https://github.com/Discreto/umbrel-apps

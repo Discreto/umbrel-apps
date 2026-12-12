@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 (2026-12-12)
+
+- Import from e-mail: forward a booking confirmation to the address in Settings → General → Import from e-mail and MyFlights adds its flights, checks them at AeroDataBox and sends you a notification. Google Calendar follows as usual.
+- Only e-mails from the addresses you list there are accepted (verified by Cloudflare's mail server: SPF for the sender, or DMARC/DKIM for the From address), and each person's flights go to their own account. Flights come from the existing rules; when those aren't sure, the local AI (Ollama, through AI Queue) reads the e-mail, and its answer only counts as flight number + date pairs that AeroDataBox must confirm and whose airport the e-mail must name.
+- A Cloudflare Email Worker (`email-worker/`) passes each e-mail to `POST /api/inbound/email`, signed with HMAC-SHA256 and a timestamp (`INBOUND_EMAIL_SECRET`). Flights added from e-mail are checked for changes like any other.
+
 ## 1.4.0 (2026-12-12)
 
 - Google Calendar sync: sign in with Google once in Settings → General → Google Calendar and pick a calendar, also one shared with you. Your flights go straight into it and change there within a minute of changing here: delays, gates, cancellations, new and deleted flights. Seat, booking reference and notes stay in the app.

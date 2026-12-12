@@ -147,6 +147,30 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       );
     `,
   },
+  {
+    // Flights from forwarded e-mails (flights/inbound.ts): each person's own sender addresses, and what each e-mail added.
+    version: 6,
+    sql: `
+      CREATE TABLE email_senders (
+        address TEXT PRIMARY KEY COLLATE NOCASE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX email_senders_user ON email_senders(user_id);
+      CREATE TABLE email_imports (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        received_at INTEGER NOT NULL,
+        msg_hash TEXT NOT NULL,
+        subject TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL,
+        flights TEXT NOT NULL DEFAULT '[]',
+        via TEXT NOT NULL DEFAULT '',
+        UNIQUE (user_id, msg_hash)
+      );
+      CREATE INDEX email_imports_user ON email_imports(user_id, received_at);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {
