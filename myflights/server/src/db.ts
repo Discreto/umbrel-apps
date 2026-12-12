@@ -118,6 +118,11 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       );
     `,
   },
+  {
+    // Calendar feed: the address stays visible in Settings, so the token is also kept encrypted (AES-GCM).
+    version: 4,
+    sql: `ALTER TABLE calendar_feeds ADD COLUMN token_enc TEXT;`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

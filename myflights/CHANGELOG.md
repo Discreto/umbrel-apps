@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2 (2026-12-12)
+
+- Settings → General → Calendar always shows your calendar address, with Copy, so you can add it again or give it to someone who shares your calendar. An address made with 1.3.0 or 1.3.1 couldn't be shown: make a new one once (Make a new address), then subscribe with it.
+
 ## 1.3.1 (2026-12-11)
 
 - Settings keeps the same size on every tab: the four panels share one grid cell, so the page has the height of the tallest tab and switching tabs no longer moves the page or shows and hides the scrollbar. The app's scroll area keeps room for its scrollbar (`scrollbar-gutter: stable`), so content never shifts sideways. Hidden tabs are invisible and inert.
