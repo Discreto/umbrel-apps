@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.6.0", date: "2026-12-12", title: "Statistics",
+    summary: "All your flights in figures, on a map and in charts.",
+    items: [
+      "Statistics: a new screen with all your flights, past and upcoming, for one year or all of them: flights, distance, time flying, airports, countries and airlines.",
+      "Every route on one map, flights per month or year, and the airports, routes, airlines, aircraft and countries you fly most.",
+      "Punctuality from real times (on time, average and worst delay, cancelled and diverted) and records such as your longest flight and earliest departure.",
+    ],
+  },
+  {
     version: "1.5.4", date: "2026-12-12", title: "Flights from your e-mail",
     summary: "Forward a booking confirmation and its flights are added for you.",
     items: [

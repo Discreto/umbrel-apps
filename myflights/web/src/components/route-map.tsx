@@ -8,11 +8,11 @@ import { useEffect, useRef, useState } from "react";
 import { when, type Flight } from "@/lib/flights";
 import { t } from "@/lib/i18n";
 
-const rad = (d: number) => (d * Math.PI) / 180, deg = (r: number) => (r * 180) / Math.PI;
-const TILE = 256;
+export const rad = (d: number) => (d * Math.PI) / 180, deg = (r: number) => (r * 180) / Math.PI;
+export const TILE = 256;
 
 /** Points along the great circle from a to b ([lon, lat]), longitudes unwrapped across the date line. */
-function greatCircle(a: [number, number], b: [number, number], n = 96): [number, number][] {
+export function greatCircle(a: [number, number], b: [number, number], n = 96): [number, number][] {
   const [l1, p1] = [rad(a[0]), rad(a[1])], [l2, p2] = [rad(b[0]), rad(b[1])];
   const d = 2 * Math.asin(Math.sqrt(Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin((l2 - l1) / 2) ** 2));
   const out: [number, number][] = [];
@@ -28,7 +28,7 @@ function greatCircle(a: [number, number], b: [number, number], n = 96): [number,
   return out;
 }
 /** World pixel position at zoom z. */
-const project = (lon: number, lat: number, z: number) => {
+export const project = (lon: number, lat: number, z: number) => {
   const s = TILE * 2 ** z, l = Math.max(-85, Math.min(85, lat));
   return { x: ((lon + 180) / 360) * s, y: ((1 - Math.log(Math.tan(rad(l)) + 1 / Math.cos(rad(l))) / Math.PI) / 2) * s };
 };

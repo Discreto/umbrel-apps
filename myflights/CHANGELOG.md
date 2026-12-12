@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 (2026-12-12)
+
+- Statistics: a new screen in the side rail (bottom bar on a phone) with all your flights, past and upcoming, for one year or all of them. Headline figures (flights, distance, time flying, airports, countries, airlines), every route on one map (thicker lines for routes you fly more often), flights per month or year, punctuality from real times (on time, average and worst delay, cancelled and diverted), top airports, routes, airlines, aircraft and countries, and records (longest, shortest, earliest departure, first flight, busiest month).
+- Worked out on your Umbrel from the flights you have (`GET /api/stats`, your own flights only). A missing distance is worked out from the airports' coordinates.
+
 ## 1.5.4 (2026-12-12)
 
 - E-mail import keeps a forwarded booking's own year: a date with only day and month ("Sun 1 Jun") is read from when the booking was first sent (the forwarded message's Date / Sent / Data line, else the e-mail's Date), not from today. The local AI is told the same date. Before, an old booking forwarded now could be added on this year's date, since AeroDataBox knows a regular flight number on any day.

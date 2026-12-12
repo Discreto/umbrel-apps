@@ -67,3 +67,15 @@ key and your ntfy settings.
   app without passing Cloudflare and the signature.
 - Dependency added: `postal-mime` 4.2.1 (MIT-0, no dependencies; by the author of Nodemailer; recommended in
   Cloudflare's own Email Workers docs), checked on the npm registry for name, maintainer and recent release.
+
+## Statistics (1.6.0)
+
+- Entry point: `GET /api/stats?year=&scope=` behind the session middleware (deny by default) and CSRF guard;
+  read-only. The query is fixed SQL scoped to `owner_id = <signed-in person>` [A01-2], so nobody sees another
+  person's figures; tests cover 401 without a session and two people's separate totals.
+- Input: `year` (`all` or 1950-2100) and `scope` (`all|past|upcoming`) checked by a strict zod schema, anything
+  else 400 [A05-4]. Output is numbers, airport/airline/aircraft names already stored, and flight ids of the
+  person's own flights; the browser renders them as text (React escaping, no HTML) [A05-3].
+- Cost [A06-3]: at most 2,000 flights per person (existing cap), aggregated in memory, top lists capped at 10,
+  the map at 300 airports / 500 routes; 120 requests a minute per IP. No outside calls (the map uses the
+  existing cached tiles route). No new dependencies, no migration.

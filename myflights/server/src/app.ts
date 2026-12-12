@@ -7,6 +7,7 @@ import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions 
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { flightsRouter } from "./routes/flights.js";
+import { statsRouter } from "./routes/stats.js";
 import { tilesRouter, type TileFetch } from "./routes/tiles.js";
 import type { FlightFetch } from "./flights/aerodatabox.js";
 import type { NotifyFetch } from "./flights/notify.js";
@@ -83,6 +84,7 @@ export function createApp(opts: AppOptions): Express {
     next();
   });
   app.use("/api", flightsRouter(getDb, opts.settingsKey, opts.flightFetch, opts.notifyFetch));
+  app.use("/api", statsRouter(getDb));
   app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.notifyFetch));
   app.use("/api", calendarRouter(getDb, opts.settingsKey));
   app.use("/api", googleRouter(getDb, opts.settingsKey, google));
