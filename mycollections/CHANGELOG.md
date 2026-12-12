@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.7 (2026-12-12)
+
+- The time left during the first step (looking at the photo, which also loads the model from disk) no longer falls back to the whole run's usual time, which showed "Almost done…" at step 1 of 10. Until a step has finished, the usual time is shared over the steps still to come (at least a minute each, at least 3 minutes for the first), so "Almost done…" only shows in the last step.
+
 ## 1.5.6 (2026-12-12)
 
 - The time left while "Suggest from the photo" runs follows the run itself: the server counts the model calls (look at the photo, read each page, write) and how long the finished ones took on this machine, and estimates the rest from that (server/src/ai/progress.ts). Before, it counted down from the median of past runs, which ended in "Almost done…" for many minutes once a run read more pages than earlier ones. Before the first call ends it still starts from the usual time.
