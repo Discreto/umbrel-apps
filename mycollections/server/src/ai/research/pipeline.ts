@@ -31,6 +31,7 @@ import { HttpError } from "../../security/http.js";
 import { chat, jsonObject } from "../chat.js";
 import { fetchPage, type PageFetch } from "./page.js";
 import { COLLECTOR_DOMAINS, searchReady, webSearch } from "./search.js";
+import { LISTING_HOSTS, localMarkets } from "./markets.js";
 import { excerpt, keywords, normal, sourceTier, STOP, type Subject } from "./sources.js";
 
 export type { Level, Rating };
@@ -59,7 +60,7 @@ export interface Research {
   /** pages about this same item in collector catalogues, shops and listings */ similar: { title: string; url: string }[];
 }
 
-const MAX_QUERIES = 3, RESULTS_PER_QUERY = 5, MAX_SOURCES = 6, EXCERPT_CHARS = 1500, CLAIMS_PER_SOURCE = 4, MAX_CLAIMS = 24;
+const MAX_QUERIES = 3, RESULTS_PER_QUERY = 5, MAX_SOURCES = 8, /** places kept for pages about the item itself (catalogues, listings) */ ITEM_SLOTS = 4, EXCERPT_CHARS = 1500, CLAIMS_PER_SOURCE = 4, MAX_CLAIMS = 24;
 const CONDITIONS = ["new", "mint", "very good", "good", "fair", "poor"];
 
 // ---------- reading the model's answers (untrusted: expected keys only, plain text, capped)
@@ -297,7 +298,7 @@ export function catalogueFromUrl(url: string): string {
   if (/(^|\.)numista\.com$/.test(h)) { const m = u.pathname.match(/pieces(\d{2,9})/) ?? u.search.match(/[?&]id=(\d{2,9})/); return m ? `Numista N# ${m[1]}` : ""; }
   return "";
 }
-const isListing = (url: string) => /(^|\.)ebay\.[a-z.]+$|(^|\.)olx\.[a-z.]+$|(^|\.)vinted\.[a-z.]+$|(^|\.)todocoleccion\.net$|(^|\.)delcampe\.net$|(^|\.)catawiki\.[a-z.]+$/.test(hostOf(url));
+const isListing = (url: string) => LISTING_HOSTS.test(hostOf(url));
 
 /**
  * The details each page gives about the item, checked: the page must be about this item (aboutThisItem) and hold
@@ -419,12 +420,25 @@ export function rateHistory(claims: Claim[], sources: Source[], disagreements: n
  *   medium: 1+ verified object fact from a source ranked 1–5, or from 2+ websites
  *   low: 1 verified object fact from a lower-ranked source; unverified: none (the usual case for small souvenirs)
  */
-export function rateProvenance(claims: Claim[], sources: Source[], searched: boolean, problem = ""): Rating {
+export function rateProvenance(claims: Claim[], sources: Source[], searched: boolean, problem = "", details: Details = {}): Rating {
   if (!searched) return rating("unverified", [problem ? { k: "Not researched: {x}", v: { x: problem } } : { k: "No web search service is set up, so the object's origin wasn't researched." }]);
   const e = evidence(claims, "object", sources);
-  if (!e.n) return rating("unverified", [{ k: "No source documents this exact object (maker, date or official status). Its branding alone doesn't prove where or when it was made." }]);
-  const level: Level = e.n >= 2 && e.sites >= 2 && e.best <= 5 ? "high" : e.best <= 5 || e.sites >= 2 ? "medium" : "low";
-  return rating(level, [counted(e, "object")]);
+  // the item's details checked on pages about this item (readDetails): year, maker, series, catalogue number
+  const found = (["year", "maker", "series", "catalogue"] as const).filter((k) => details[k]);
+  const dSrc = sources.filter((s) => found.some((k) => details[k]!.sources.includes(s.id)));
+  const d = { n: found.length, sites: new Set(dSrc.map((s) => hostOf(s.url))).size, best: Math.min(9, ...dSrc.map((s) => s.tier)) };
+  if (!e.n && !d.n) return rating("unverified", [{ k: "No source documents this exact object (maker, date or official status). Its branding alone doesn't prove where or when it was made." }]);
+  const n = e.n + d.n;
+  const sites = new Set([...sources.filter((s) => claims.some((c) => c.status === "verified" && c.about === "object" && c.sources.includes(s.id))), ...dSrc].map((s) => hostOf(s.url))).size;
+  const best = Math.min(e.n ? e.best : 9, d.best);
+  // a collector catalogue entry that also gives the maker or the year identifies the item: at least medium
+  const catalogued = !!details.catalogue && !!(details.maker || details.year);
+  const level: Level = n >= 2 && sites >= 2 && best <= 5 ? "high" : best <= 5 || sites >= 2 || catalogued ? "medium" : "low";
+  const parts: Part[] = [];
+  if (e.n) parts.push(counted(e, "object"));
+  if (d.n) parts.push({ k: d.n === 1 ? (d.sites === 1 ? "1 detail of this item (year, maker, series or catalogue number) checked on 1 website." : "1 detail of this item (year, maker, series or catalogue number) checked on {n2} websites.")
+    : d.sites === 1 ? "{n} details of this item (year, maker, series or catalogue number) checked on 1 website." : "{n} details of this item (year, maker, series or catalogue number) checked on {n2} websites.", v: { n: d.n, n2: d.sites } });
+  return rating(level, parts);
 }
 
 // ---------- step 6: write
@@ -523,7 +537,7 @@ export function reportOf(o: Observation, r: Research, identity: string): string 
 export interface ResearchIo { ai: AiFetch; page?: PageFetch; onStage?: (s: Stage) => void; /** ticket in the shared AI Queue (ai/queue.ts) */ ticket?: string }
 
 /** A search the app makes: its words, and the websites it is limited to (round 2). */
-export interface Query { q: string; domains?: string[]; label: string }
+export interface Query { q: string; domains?: string[]; label: string; /** looks for this item itself (catalogues, listings) */ item?: boolean }
 
 /**
  * The searches, built by the app from what the photo shows (a 3B model's own queries are often vague):
@@ -546,10 +560,36 @@ export function queriesFor(o: Observation): Query[] {
   for (const q of round1) { if (q.length < 3 || seen.has(q.toLowerCase())) continue; seen.add(q.toLowerCase()); out.push({ q, label: q }); if (out.length >= MAX_QUERIES) break; }
   // round 2 needs something that names this item (not only "keychain")
   const ident = longest || shown || o.name, item = cap([ident, o.category].filter(Boolean).join(" "));
-  if (ident && item.length >= 3) out.push({ q: item, domains: COLLECTOR_DOMAINS, label: `${item} (collector catalogues and listings)` });
+  if (ident && item.length >= 3) out.push({ q: item, domains: COLLECTOR_DOMAINS, label: `${item} (collector catalogues and listings)`, item: true });
+  // where the item comes from: its local marketplaces, in the language of its text when that isn't English
+  const local = localMarkets(o.country, o.language);
+  const localQ = o.language && !/^english$/i.test(o.language) && o.localQuery ? cap(o.localQuery) : item;
+  if (ident && local.length && localQ.length >= 3) out.push({ q: localQ, domains: local, label: `${localQ} (local marketplaces: ${local.join(", ")})`, item: true });
   const subject = o.subjects.find((s) => s.basis === "observed")?.name ?? o.subjects[0]?.name ?? "";
   if (subject) out.push({ q: cap(subject), domains: ["wikipedia.org"], label: `${cap(subject)} (Wikipedia)` });
   return out;
+}
+
+/**
+ * Which results are read. Before 1.5.3 the best-ranked six won, so catalogue and listing pages (ranks 8 and 9), the
+ * only ones that describe the item itself, rarely got a place. Now up to ITEM_SLOTS places go to pages about the
+ * item: results of the item searches, or any result whose title and text hold most of the item's words; the
+ * rest to the best-ranked. At most 2 pages of one website, so one shop can't fill every place.
+ */
+export function pickSources<T extends { url: string; title: string; snippet: string; content: string; order: number; item: boolean; tier: number }>(all: T[], o: Observation): T[] {
+  const words = keywords(o.text.filter((t) => t.clear).map((t) => t.text));
+  const looksLikeItem = (r: T) => {
+    if (r.item) return true;
+    if (r.tier < 8 || !words.length) return false;
+    const t = ` ${normal(`${r.title} ${r.snippet} ${r.content.slice(0, 5000)}`)} `;
+    return words.filter((w) => t.includes(` ${normal(w)}`)).length / words.length >= 0.6;
+  };
+  const byRank = [...all].sort((a, b) => a.tier - b.tier || a.order - b.order);
+  const perHost = new Map<string, number>(), out: T[] = [];
+  const take = (r: T) => { const h = hostOf(r.url), k = perHost.get(h) ?? 0; if (k >= 2 || out.includes(r)) return false; perHost.set(h, k + 1); out.push(r); return true; };
+  for (const r of byRank.filter(looksLikeItem)) { if (out.length >= ITEM_SLOTS) break; take(r); }
+  for (const r of byRank) { if (out.length >= MAX_SOURCES) break; take(r); }
+  return out.sort((a, b) => a.tier - b.tier || a.order - b.order);
 }
 
 /** The whole run. Throws a clear HttpError when the AI fails; search problems only make the research thinner. */
@@ -565,23 +605,23 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   let searched = searchReady(db, settingsKey), problem = "";
   const clearText = o.text.filter((t) => t.clear).map((t) => t.text).join(" ");
   const queries = queriesFor(o);
+  const counts: number[] = [];
   let sources: Source[] = [];
   if (searched && queries.length) {
     stage("searching");
     const subjects: Subject[] = o.subjects;
-    const found = new Map<string, { title: string; snippet: string; content: string; order: number }>();
+    const found = new Map<string, { title: string; snippet: string; content: string; order: number; item: boolean }>();
     let n = 0;
     for (const q of queries) {
       let results: Awaited<ReturnType<typeof webSearch>> = [];
       // a failed search makes the research thinner, not the suggestion impossible: the report says why
       try { results = await webSearch(db, settingsKey, q.q, RESULTS_PER_QUERY, io.ai, { domains: q.domains, deep: !q.domains }); } catch (e) { problem ||= e instanceof HttpError ? e.publicMessage : "The web search failed."; }
-      for (const r of results) if (!found.has(r.url)) found.set(r.url, { ...r, order: n++ });
+      for (const r of results) if (!found.has(r.url)) found.set(r.url, { ...r, order: n++, item: !!q.item });
+      counts.push(results.length);
     }
     const words = keywords([clearText, ...o.logos, ...o.subjects.map((s) => s.name), o.category]);
     // the best-ranked first, at most 2 pages of one website, so one shop can't fill every place
-    const perHost = new Map<string, number>();
-    const ranked = [...found.entries()].map(([url, r]) => ({ url, ...r, ...sourceTier(url, subjects) })).sort((a, b) => a.tier - b.tier || a.order - b.order)
-      .filter((r) => { const h = hostOf(r.url), k = perHost.get(h) ?? 0; perHost.set(h, k + 1); return k < 2; }).slice(0, MAX_SOURCES);
+    const ranked = pickSources([...found.entries()].map(([url, r]) => ({ url, ...r, ...sourceTier(url, subjects) })), o);
     const pages = await Promise.all(ranked.map(async (r) => (r.content ? r.content : await (io.page ?? fetchPage)(r.url).catch(() => null)) ?? ""));
     sources = ranked.map((r, i) => {
       const full = pages[i] || r.snippet;
@@ -610,8 +650,8 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   // 5 rate
   const disagreements = [...checked.disagreements, ...found.disagreements];
   const research: Research = {
-    searched, queries: searched ? queries.map((q) => q.label) : [], sources, claims: checked.claims, disagreements,
-    visual: rateVisual(o), historical: rateHistory(checked.claims, sources, disagreements.length, searched && queries.length > 0, problem), provenance: rateProvenance(checked.claims, sources, searched && queries.length > 0, problem),
+    searched, queries: searched ? queries.map((q, i) => `${q.label} – ${counts[i] ?? 0} ${counts[i] === 1 ? "result" : "results"}`) : [], sources, claims: checked.claims, disagreements,
+    visual: rateVisual(o), historical: rateHistory(checked.claims, sources, disagreements.length, searched && queries.length > 0, problem), provenance: rateProvenance(checked.claims, sources, searched && queries.length > 0, problem, found.details),
     details: found.details, prices: found.prices, similar: found.similar,
   };
   // 6 write: from the observation, verified facts and checked details only

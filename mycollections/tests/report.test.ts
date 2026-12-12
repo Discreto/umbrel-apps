@@ -40,6 +40,8 @@ describe("the AI report in Portuguese (1.5.2)", async () => {
     expect(reportLinePt("- Rio 2016 had 50,000 volunteers. [S3] – The source doesn't give 50,000.")).toBe("- Rio 2016 had 50,000 volunteers. [S3] – A fonte não indica 50,000.");
     expect(reportLinePt("- **Visual identification: HIGH** – lanyard: clearly legible text and at least one logo or named subject seen on it.").startsWith("- **Identificação visual: ALTA** – ")).toBe(true);
     expect(reportLinePt("Nothing verified.")).toBe("Nada verificado.");
+    expect(reportLinePt("**Searched for:** “EXPO 98 pin (collector catalogues and listings) – 1 result”; “pin expo 98 (local marketplaces: olx.pt) – 4 results”"))
+      .toBe("**Pesquisas feitas:** “EXPO 98 pin (catálogos de colecionadores e anúncios) – 1 resultado”; “pin expo 98 (mercados locais: olx.pt) – 4 resultados”");
     expect(reportLinePt("**Colours:** black, red, navy blue, teal")).toBe("**Cores:** preto, vermelho, azul-marinho, teal");
     const two = "No source documents this exact object. Its branding alone doesn't prove it.";
     expect(reportLinePt(`- **Object provenance: UNVERIFIED** – ${two}`, (s) => (s === two ? "Frase inteira." : null))).toBe("- **Proveniência do objeto: NÃO VERIFICADA** – Frase inteira.");

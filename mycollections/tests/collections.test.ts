@@ -253,13 +253,15 @@ describe("collections, items and photos", () => {
     expect(s.report).toContain("- **Value:** € 4,50 [S4] (price guides and sold listings)");
     expect(s.report).toContain("€ 12,50 [S5]");                                          // a shop's asking price: shown, not used
     expect(s.report).toContain("## Similar items found\n- [Rio 2016 Volunteer Lanyard - Colnect](https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard) – colnect.com\n- [Rio lanyard for sale]");
-    expect(s.report).toContain("**Searched for:** “\"RIO 2016\" lanyard”; “Rio 2016 Olympic Games lanyard”; “Rio 2016 lanyard”; “RIO 2016 lanyard (collector catalogues and listings)”; “Rio 2016 Olympic Games (Wikipedia)”");
+    expect(s.report).toContain("**Searched for:** “\"RIO 2016\" lanyard – 4 results”; “Rio 2016 Olympic Games lanyard – 4 results”; “Rio 2016 lanyard – 4 results”; “RIO 2016 lanyard (collector catalogues and listings) – 1 result”; “Rio 2016 Olympic Games (Wikipedia) – 1 result”");
     expect(s).toMatchObject({ year: "2016", maker: "Acme", series: "Rio 2016 volunteers", catalogueRef: "Colnect 412345", catalogueUrl: "https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard",
       valueLowCents: 450, valueHighCents: 450, rarity: "", inscriptions: ["RIO 2016"], country: "", place: "",
       from: { year: ["museum.example.org", "colnect.com"], maker: ["colnect.com", "shop.example.com"], value: ["colnect.com"], rarity: [] } });   // "legendary" isn't on the scale
     expect(s.similar.map((x: { url: string }) => new URL(x.url).hostname)).toEqual(["colnect.com", "shop.example.com"]);
     // 5 rate: three levels, each explained
-    expect(s.research).toMatchObject({ searched: true, sources: 5, verified: 3, visual: { level: "high" }, historical: { level: "medium" }, provenance: { level: "medium" } });
+    expect(s.research).toMatchObject({ searched: true, sources: 5, verified: 3, visual: { level: "high" }, historical: { level: "medium" }, provenance: { level: "high" } });
+    // 1.5.3: the details checked on pages about this item (a museum page among them) count towards provenance
+    expect(s.research.provenance.why).toMatch(/^1 verified fact about this object from 1 website\. \d details of this item \(year, maker, series or catalogue number\) checked on \d websites\.$/);
     expect(s.research.historical.why).toBe("2 verified historical facts from 2 websites.");
     expect(s.research.historical.parts).toEqual([{ k: "{n} verified historical facts from {n2} websites.", v: { n: 2, n2: 2 } }]);
     // 6 write: three parts in Portuguese and English, no URLs, no year the facts don't hold, no markup

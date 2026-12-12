@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.3 (2026-12-12)
+
+- Object provenance was nearly always "Unverified": of up to 25 search results only the six best-ranked were read, so catalogue and listing pages (ranks 8 and 9), the only ones about the item itself, rarely got a place. Now 8 pages are read and up to 4 places go to pages about the item (results of the item searches, or pages whose title and text hold most of the item's words); at most 2 pages of one website (pickSources).
+- The item's details checked on pages about this item (year, maker, series, catalogue number) now count towards object provenance, with the documented levels: high with 2+ facts or details from 2+ websites, one ranked 1–5; medium with a source ranked 1–5, 2+ websites, or a catalogue entry that also gives the maker or year; else low.
+- One more search in local marketplaces, chosen by the country shown on the item or else the language of its text (e.g. OLX and CustoJusto for Portugal, Leboncoin for France, Kleinanzeigen for Germany, Marktplaats, Subito, Allegro, Mercado Livre, Yahoo Auctions Japan…), in the language of the text (server/src/ai/research/markets.ts). Their pages count as listings.
+- The report's "Searched for" shows how many results each search returned.
+
 ## 1.5.2 (2026-12-12)
 
 - The AI report reads in European Portuguese when the app is in Portuguese: headings, field names, levels, subject types, source kinds and the fixed reasons are put into Portuguese line by line (web/src/lib/report-pt.ts), also for reports already kept with items. What the model or a web page wrote stays as written. The report is marked translate="no", so the page translator no longer mixes English and Portuguese word by word.
