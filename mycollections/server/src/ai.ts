@@ -98,7 +98,7 @@ export interface Suggestion {
   /** the whole report (markdown, plain text only), shown in the item and kept with it when used */
   report: string;
   /** the research's three confidence ratings and what it found (research/pipeline.ts) */
-  research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number };
+  research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number; /** "off", "failed" or "N pages" (no content) */ imageSearch?: string };
 }
 
 /**
