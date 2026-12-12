@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyFlights
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
-version: "1.5.3"
+version: "1.5.4"
 tagline: Your flights, with delays and gate changes on your phone
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -25,7 +25,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Import from e-mail: forward a booking confirmation to the address in Settings → General → Import from e-mail and MyFlights adds its flights, checks them at AeroDataBox and sends you a notification. Past flights count too, so forwarding old bookings builds up the history of your trips.
+  Import from e-mail: forward a booking confirmation to the address in Settings → General → Import from e-mail and MyFlights adds its flights, checks them at AeroDataBox and sends you a notification. Past flights count too, and old bookings keep their own year.
 
 developer: MyFlights
 website: https://github.com/Discreto/umbrel-apps
