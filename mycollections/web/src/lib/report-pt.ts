@@ -94,8 +94,9 @@ export function reportLinePt(line: string, dictionary?: (s: string) => string | 
   if (whole) return whole;
   if (line.startsWith("Not researched. ")) return `Não pesquisado. ${reason(line.slice(16))}`;
   // - claim [S1] – reason   /   (said by 2 or more shops or listings)
-  const un = line.match(/^(- .*) – ([^–]+)$/);
-  let out = un && (SENTENCES[un[2]!.trim()] || /^The source doesn't give /.test(un[2]!)) ? `${un[1]} – ${reason(un[2]!)}` : line;
+  const cut = line.startsWith("- ") ? line.lastIndexOf(" – ") : -1;
+  const head = cut > 0 ? line.slice(0, cut) : "", tail = cut > 0 ? line.slice(cut + 3) : "";
+  let out = tail && (SENTENCES[tail.trim()] || tail.startsWith("The source doesn't give ")) ? `${head} – ${reason(tail)}` : line;
   out = out.replace(" (said by 2 or more shops or listings)", " (dito por 2 ou mais lojas ou anúncios)").replace(/^- Year: /, "- Ano: ");
   return out;
 }
