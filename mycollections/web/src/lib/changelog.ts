@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.5.0", date: "2026-12-12", title: "Where it comes from",
+    version: "1.5.1", date: "2026-12-12", title: "Where it comes from",
     summary: "Suggest from the photo finds more, and the item form is grouped by topic.",
     items: [
       "Items have a year or period, a maker or issuer, a series or edition, and a catalogue reference with a link. They can be columns in the list.",
@@ -17,6 +17,8 @@ export const RELEASES: Release[] = [
       "Prices come only from price guides and sold listings, in euros; other prices are in the report.",
       "The description has three short paragraphs: what it is, what it represents and its details. The text on the item goes into Notes.",
       "The suggestion lists similar items it found, with links.",
+      "The AI report shows every field, also the ones where nothing was found.",
+      "Shows, musicals, films and books are named as such, and the text on the item no longer counts as a checked fact.",
     ],
   },
   {

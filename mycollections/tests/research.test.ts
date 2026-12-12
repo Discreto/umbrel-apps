@@ -2,7 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { fetchableUrl, fetchPage, htmlToText, privateAddress } from "../server/src/ai/research/page.js";
-import { aboutThisItem, catalogueFromUrl, checkClaims, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
+import { aboutThisItem, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
 import { excerpt, keywords, sourceTier } from "../server/src/ai/research/sources.js";
 
 describe("reading source pages safely [A01-4]", () => {
@@ -241,5 +241,37 @@ describe("more to go on (1.5.0): searches, looser background facts, the item's d
       .toBe("An Expo 98 pin.\n\nExpo 98 was held in Lisboa in 1998.\n\nIt is round.");
     expect(descriptionOf("A round pin.", "")).toBe("A round pin.");
     expect(descriptionOf({ what: 5, represents: null }, "")).toBe("");
+  });
+});
+
+describe("the report and the subjects (1.5.1)", () => {
+  const o = readObservation({ category: "lanyard", text: [{ text: "THE LAST SHIP BY STING THE MUSICAL", clear: true }],
+    subjects: [{ name: "The Last Ship", type: "brand", basis: "observed" }, { name: "Sting", type: "person", basis: "observed" }, { name: "Acme", type: "brand", basis: "interpreted" }] });
+  const src = (id: string, url: string, tier: number, text: string): Source => ({ id, url, title: id, tier, kind: "", excerpt: text, full: text });
+
+  it("calls a musical, film or book a work, not a brand, and knows people", () => {
+    expect(o.subjects.map((x) => [x.name, x.type])).toEqual([["The Last Ship", "work"], ["Sting", "person"], ["Acme", "brand"]]);
+    expect(sourceTier("https://www.thelastshipmusical.com/", o.subjects).tier).toBe(5);       // the show's own website
+  });
+
+  it("doesn't count the item's own text said back as a fact", () => {
+    const pages = [src("S1", "https://a.example/x", 7, "THE LAST SHIP BY STING THE MUSICAL. Tickets on sale."), src("S2", "https://b.example/y", 7, "The Last Ship is a musical with music and lyrics by Sting, first staged in Chicago in 2014.")];
+    const r = checkClaims({ claims: [
+      { claim: "THE LAST SHIP BY STING THE MUSICAL.", about: "subject", sources: ["S1"] },
+      { claim: "The Last Ship is a musical with music and lyrics by Sting.", about: "subject", sources: ["S2"] },
+    ] }, pages, o);
+    expect(r.claims.map((c) => [c.status, c.why])).toEqual([["unverified", "It only repeats the text on the item."], ["verified", ""]]);
+  });
+
+  it("lists every field, also when nothing was seen or found", () => {
+    const none = { level: "unverified" as const, why: "x", parts: [] };
+    const base = { searched: true, queries: [], sources: [], claims: [], disagreements: [], visual: none, historical: none, provenance: none, details: {}, prices: [], similar: [] };
+    const rep = reportOf(readObservation({ category: "pin" }), base, "");
+    for (const f of ["Inscriptions", "Dates printed", "Marks and small print", "Numbers", "Logos", "Colours", "Materials", "Features", "Language of the text", "Country shown", "Shown on the item", "Possible interpretation, not shown on the item", "Research identification"])
+      expect(rep).toContain(`**${f}:** —`);
+    for (const f of ["Year or period", "Maker or issuer", "Series or edition", "Catalogue reference", "Rarity", "Value"]) expect(rep).toContain(`- **${f}:** not found`);
+    expect(rep).toContain("## Layer 2: subject history");
+    expect(rep).toContain("## Layer 3: verified object connection");
+    expect(reportOf(readObservation({ category: "pin" }), { ...base, searched: false }, "")).toContain("- **Year or period:** not researched");
   });
 });
