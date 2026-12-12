@@ -95,9 +95,16 @@ describe("Settings → APIs", () => {
       expect(aiCalls[0]!.url.startsWith(host)).toBe(true);
       expect(results.map((x) => x.url)).toEqual([
         "https://www.olympics.com/en/olympic-games/rio-2016", "https://shop.example.com/rio-lanyard", "https://en.wikipedia.org/wiki/2016_Summer_Olympics", "https://museum.example.org/collection/rio-lanyard",
+        "https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard",
       ]); // javascript: dropped
       expect(results.every((x) => x.content === "" && !x.snippet.includes("<"))).toBe(true);
       expect(results[0]!.snippet).toBe("Rio 2016 Olympic Games");
+      // limited to some websites: "site:" terms in the query (Brave reads only a few); odd domain names are left out
+      aiCalls.length = 0;
+      await webSearch(app.db, app.settingsKey, "Rio 2016 lanyard", 5, fakeAi, { domains: ["colnect.com", "numista.com", "worthpoint.com", "ebay.com", "delcampe.net", "x y"] });
+      const sent = id === "serper" ? (aiCalls[0]!.body as { q: string }).q : new URL(aiCalls[0]!.url).searchParams.get("q");
+      expect(sent).toBe(id === "brave" ? "Rio 2016 lanyard (site:colnect.com OR site:numista.com OR site:worthpoint.com OR site:ebay.com)"
+        : "Rio 2016 lanyard (site:colnect.com OR site:numista.com OR site:worthpoint.com OR site:ebay.com OR site:delcampe.net)");
     }
     // a wrong key is reported as such, without the key
     app.db.prepare("DELETE FROM settings WHERE key = 'serper_key'").run();

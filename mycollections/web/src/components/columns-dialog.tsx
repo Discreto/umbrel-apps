@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
-import { BUILTIN_COLUMNS, type CollectionInfo } from "@/lib/collections";
+import { BUILTIN_COLUMNS, GROUPS, groupOf, type CollectionInfo } from "@/lib/collections";
 import { t } from "@/lib/i18n";
 
 const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : t("Something went wrong."));
@@ -21,8 +21,9 @@ export function ColumnsDialog({ collection, onClose, onChanged }: { collection: 
   const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(collection.fields.map((f) => [f.id, f.name])));
   const base = `/api/collections/${encodeURIComponent(c.id)}`;
   const label = (key: string) => key.startsWith("f:") ? c.fields.find((f) => `f:${f.id}` === key)?.name ?? "" : t(BUILTIN_COLUMNS.find(([k]) => k === key)?.[1] ?? key);
-  // the shown columns in their order, then the rest
+  // topic by topic (as the list shows them): the shown columns in their order, then the rest
   const all = [...c.columns, ...[...BUILTIN_COLUMNS.map(([k]) => k), ...c.fields.map((f) => `f:${f.id}`)].filter((k) => !c.columns.includes(k))];
+  const topics = GROUPS.map((g) => ({ ...g, keys: all.filter((k) => groupOf(k) === g.id) })).filter((g) => g.keys.length);
   const run = async (fn: () => Promise<{ collection: CollectionInfo }>) => {
     setBusy(true); setError("");
     try { const r = await fn(); setC(r.collection); setNames(Object.fromEntries(r.collection.fields.map((f) => [f.id, f.name]))); onChanged(r.collection); }
@@ -30,20 +31,31 @@ export function ColumnsDialog({ collection, onClose, onChanged }: { collection: 
   };
   const setColumns = (columns: string[]) => run(() => api("PATCH", base, { columns }));
   const toggle = (k: string, on: boolean) => setColumns(on ? [...c.columns, k] : c.columns.filter((x) => x !== k));
-  const move = (k: string, by: -1 | 1) => { const i = c.columns.indexOf(k), j = i + by; if (i < 0 || j < 0 || j >= c.columns.length) return; const n = [...c.columns]; [n[i], n[j]] = [n[j]!, n[i]!]; void setColumns(n); };
+  /** Up or down within its topic: swaps places with the shown column of the same topic before or after it. */
+  const sameTopic = (k: string) => c.columns.filter((x) => groupOf(x) === groupOf(k));
+  const move = (k: string, by: -1 | 1) => {
+    const peers = sameTopic(k), other = peers[peers.indexOf(k) + by];
+    if (!other) return;
+    const n = [...c.columns], i = n.indexOf(k), j = n.indexOf(other); [n[i], n[j]] = [n[j]!, n[i]!]; void setColumns(n);
+  };
 
   return <Dialog open onOpenChange={(o) => !o && onClose()}>
     <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto sm:max-w-lg" onOpenAutoFocus={(e) => e.preventDefault()}>
       <DialogHeader><DialogTitle>{t("Columns and fields")}</DialogTitle>
-        <DialogDescription>{t("Choose what the list shows for this collection, and in what order. Name and photo always show.")}</DialogDescription></DialogHeader>
-      <div className="flex flex-col divide-y rounded-lg border">
-        {all.map((k) => { const on = c.columns.includes(k), i = c.columns.indexOf(k); return <div key={k} className="flex min-h-11 items-center gap-3 px-3 py-1.5 text-sm">
-          <Checkbox checked={on} disabled={busy} onCheckedChange={(v) => void toggle(k, v === true)} aria-label={label(k)} />
-          <span className="min-w-0 flex-1 truncate" translate={k.startsWith("f:") ? "no" : undefined}>{label(k)}{k.startsWith("f:") && <span className="ml-1.5 text-xs text-muted-foreground">{t("your field")}</span>}</span>
-          {on && <span className="flex gap-0.5">
-            <Button size="icon" variant="ghost" className="size-7" disabled={busy || i === 0} onClick={() => move(k, -1)} title={t("Move up")} aria-label={t("Move up")}><ArrowUp /></Button>
-            <Button size="icon" variant="ghost" className="size-7" disabled={busy || i === c.columns.length - 1} onClick={() => move(k, 1)} title={t("Move down")} aria-label={t("Move down")}><ArrowDown /></Button></span>}
-        </div>; })}
+        <DialogDescription>{t("Choose what the list shows for this collection, and in what order within each topic. Name and photo always show.")}</DialogDescription></DialogHeader>
+      <div className="flex flex-col overflow-hidden rounded-lg border">
+        {topics.map((g) => <section key={g.id} aria-label={t(g.title)} className="border-b last:border-b-0">
+          <h3 className="bg-container-inset px-3 py-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{t(g.title)}</h3>
+          <div className="flex flex-col divide-y border-t">
+            {g.keys.map((k) => { const on = c.columns.includes(k), peers = sameTopic(k), i = peers.indexOf(k); return <div key={k} className="flex min-h-11 items-center gap-3 px-3 py-1.5 text-sm">
+              <Checkbox checked={on} disabled={busy} onCheckedChange={(v) => void toggle(k, v === true)} aria-label={label(k)} />
+              <span className="min-w-0 flex-1 truncate" translate={k.startsWith("f:") ? "no" : undefined}>{label(k)}</span>
+              {on && <span className="flex gap-0.5">
+                <Button size="icon" variant="ghost" className="size-7" disabled={busy || i === 0} onClick={() => move(k, -1)} title={t("Move up")} aria-label={t("Move up")}><ArrowUp /></Button>
+                <Button size="icon" variant="ghost" className="size-7" disabled={busy || i === peers.length - 1} onClick={() => move(k, 1)} title={t("Move down")} aria-label={t("Move down")}><ArrowDown /></Button></span>}
+            </div>; })}
+          </div>
+        </section>)}
       </div>
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">{t("Fields of this collection")}</h3>

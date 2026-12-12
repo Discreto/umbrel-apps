@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
-import { BUILTIN_COLUMNS, CONDITION, HOW, NUMERIC_COLUMNS, OLD_RARITY, RARITY, collectionsChanged, euros, groupItems, labelOf, listCollections, photoUrl, type Collection, type CollectionInfo, type Item } from "@/lib/collections";
+import { BUILTIN_COLUMNS, CONDITION, GROUPS, HOW, NOWRAP_COLUMNS, NUMERIC_COLUMNS, OLD_RARITY, RARITY, collectionsChanged, euros, groupItems, groupOf, groupedColumns, labelOf, listCollections, photoUrl, type Collection, type CollectionInfo, type Item } from "@/lib/collections";
 import { useCrumbs } from "@/lib/crumbs";
 import { monthText, plural, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
@@ -31,12 +31,19 @@ function cellOf(i: Item, key: string): string {
     case "value": return euros(i.valueCents);
     case "condition": return i.condition ? t(labelOf(CONDITION, i.condition)) : "";
     case "rarity": return i.rarity ? t(labelOf([...RARITY, ...OLD_RARITY], i.rarity)) : "";
+    case "year": return i.year;
+    case "maker": return i.maker;
+    case "series": return i.series;
+    case "catalogue": return i.catalogueRef;
     case "keptAt": return i.keptAt;
     case "description": return i.description;
     case "notes": return i.notes;
     default: return "";
   }
 }
+/** Long text cut to one line (the whole text on hover); short values never wrap. */
+const WIDE = new Set(["description", "notes"]), MEDIUM = new Set(["category", "maker", "series", "keptAt"]);
+const RAW = new Set(["category", "maker", "series", "catalogue", "keptAt", "description", "notes"]);
 const keep = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k) ?? ""; localStorage.setItem(k, v); } catch { /* not kept */ } return v ?? ""; };
 
 export default function CollectionView({ id }: { id: string }) {
@@ -90,16 +97,7 @@ export default function CollectionView({ id }: { id: string }) {
           {wish ? t("Keep track of what you're still looking for, with a photo.") : t("Add the first one with a photo; the AI can suggest its description.")}</EmptyState>
         : mode === "grid"
           ? <PhotoGrid groups={groupItems(d.items, sort, monthText, t("No date"))} onOpen={setOpen} />
-          : <div className="overflow-x-auto rounded-lg border bg-card"><Table>
-            <TableHeader className="bg-container-inset"><TableRow><TableHead /><TableHead>{t("Name")}</TableHead>
-              {d.collection.columns.map((k) => <TableHead key={k} className={cn("whitespace-nowrap", NUMERIC_COLUMNS.has(k) && "text-right")} translate={k.startsWith("f:") ? "no" : undefined}>
-                {k.startsWith("f:") ? d.collection.fields.find((f) => `f:${f.id}` === k)?.name : t(BUILTIN_COLUMNS.find(([x]) => x === k)?.[1] ?? k)}</TableHead>)}</TableRow></TableHeader>
-            <TableBody>{d.items.map((i) => <TableRow key={i.id} className="cursor-pointer" onClick={() => setOpen(i)}>
-              <TableCell className="w-12">{i.photos[0] ? <img src={photoUrl(i.photos[0])} alt="" loading="lazy" className="size-9 rounded-md object-cover" /> : <span className="flex size-9 items-center justify-center rounded-md bg-muted"><Package className="size-4 text-muted-foreground" /></span>}</TableCell>
-              <TableCell className="font-medium" translate="no">{i.name}</TableCell>
-              {d.collection.columns.map((k) => <TableCell key={k} className={cn(NUMERIC_COLUMNS.has(k) ? "text-right tabular-nums whitespace-nowrap" : "text-muted-foreground", (k === "description" || k === "notes") && "max-w-72 truncate")}
-                translate={["category", "keptAt", "description", "notes"].includes(k) || k.startsWith("f:") ? "no" : undefined} title={k === "description" || k === "notes" ? cellOf(i, k) : undefined}>{cellOf(i, k)}</TableCell>)}
-            </TableRow>)}</TableBody></Table></div>}
+          : <ItemTable d={d} onOpen={setOpen} />}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4 text-sm">
         {renaming ? <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); try { await api("PATCH", `/api/collections/${encodeURIComponent(id)}`, { name: newName }); setRenaming(false); changed(); } catch (err) { notify(err instanceof ApiError ? err.message : t("Something went wrong."), true); } }}>
             <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} autoFocus aria-label={t("Collection name")} /><Button type="submit">{t("Save")}</Button><Button type="button" variant="ghost" onClick={() => setRenaming(false)}>{t("Cancel")}</Button></form>
@@ -112,4 +110,36 @@ export default function CollectionView({ id }: { id: string }) {
     {open && <ItemDialog item={open === "new" ? null : open} collectionId={id} collections={all} fields={d.collection.fields} wishlist={wish} onClose={() => setOpen(null)} onSaved={changed} />}
     {columnsOpen && <ColumnsDialog collection={d.collection} onClose={() => setColumnsOpen(false)} onChanged={(c) => setD((x) => (x ? { ...x, collection: c } : x))} />}
   </>;
+}
+
+/**
+ * The list: photo and name, then the chosen columns topic by topic (What it is, Origin, Condition and value, How
+ * you got it, Your fields, Storage and notes). With columns from two or more topics, a heading row names each
+ * topic over its columns, and a thin line separates the topics in every row. Numbers line up on the right.
+ */
+function ItemTable({ d, onOpen }: { d: Data; onOpen: (i: Item) => void }) {
+  const cols = groupedColumns(d.collection.columns);
+  const spans: { id: string; title: string; n: number }[] = [];
+  for (const k of cols) { const g = groupOf(k), last = spans.at(-1); if (last?.id === g) last.n++; else spans.push({ id: g, title: GROUPS.find((x) => x.id === g)!.title, n: 1 }); }
+  const starts = new Set(cols.filter((k, n) => n === 0 || groupOf(cols[n - 1]!) !== groupOf(k)));
+  const headed = spans.length >= 2;
+  const label = (k: string) => (k.startsWith("f:") ? d.collection.fields.find((f) => `f:${f.id}` === k)?.name : t(BUILTIN_COLUMNS.find(([x]) => x === k)?.[1] ?? k));
+  const edge = (k: string) => headed && starts.has(k) && "border-l";
+  return <div className="overflow-x-auto rounded-lg border bg-card"><Table>
+    <TableHeader className="bg-container-inset">
+      {headed && <TableRow className="hover:bg-transparent">
+        <TableHead colSpan={2} className="h-8" />
+        {spans.map((g, n) => <TableHead key={`${g.id}${n}`} colSpan={g.n} className="h-8 border-l text-[11px] font-semibold tracking-wide text-foreground/80">{t(g.title)}</TableHead>)}
+      </TableRow>}
+      <TableRow className="hover:bg-transparent"><TableHead className="w-14 min-w-14" /><TableHead>{t("Name")}</TableHead>
+        {cols.map((k) => <TableHead key={k} className={cn(NUMERIC_COLUMNS.has(k) && "text-right", edge(k))} translate={k.startsWith("f:") ? "no" : undefined}>{label(k)}</TableHead>)}</TableRow>
+    </TableHeader>
+    <TableBody>{d.items.map((i) => <TableRow key={i.id} className="cursor-pointer" onClick={() => onOpen(i)}>
+      {/* a wide table must not squeeze the photo away (an image's max-width is 100% of its cell) */}
+      <TableCell className="w-14 min-w-14">{i.photos[0] ? <img src={photoUrl(i.photos[0])} alt="" loading="lazy" className="size-9 max-w-none rounded-md object-cover" /> : <span className="flex size-9 items-center justify-center rounded-md bg-muted"><Package className="size-4 text-muted-foreground" /></span>}</TableCell>
+      <TableCell className="max-w-72 min-w-40 truncate font-medium" translate="no" title={i.name}>{i.name}</TableCell>
+      {cols.map((k) => { const v = cellOf(i, k);
+        return <TableCell key={k} className={cn(NUMERIC_COLUMNS.has(k) ? "text-right tabular-nums" : "text-muted-foreground", NOWRAP_COLUMNS.has(k) && "tabular-nums", WIDE.has(k) && "max-w-72 truncate", (MEDIUM.has(k) || k.startsWith("f:")) && "max-w-56 truncate", edge(k))}
+          translate={RAW.has(k) || k.startsWith("f:") ? "no" : undefined} title={WIDE.has(k) || MEDIUM.has(k) || k.startsWith("f:") ? v : undefined}>{v}</TableCell>; })}
+    </TableRow>)}</TableBody></Table></div>;
 }

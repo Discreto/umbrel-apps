@@ -81,9 +81,20 @@ export type Level = "high" | "medium" | "low" | "unverified";
 /** A confidence level, its reason in English (for the report) and as fixed texts with values (the page translates those). */
 export interface Rating { level: Level; why: string; parts: { k: string; v?: Record<string, string | number> }[] }
 export interface Suggestion {
-  name: string; category: string; country: string; region: string; descriptionEn: string; descriptionPt: string;
+  name: string; category: string; descriptionEn: string; descriptionPt: string;
+  /** the country only when the item shows it; a place shown on it (a city, a venue) */
+  country: string; place: string;
+  /** where it comes from (1.5.0), each from pages about this item (year: or "c. 2016" from a year printed on it) */
+  year: string; maker: string; series: string; catalogueRef: string; catalogueUrl: string;
+  /** only when a source says so: rarity in the scale's own words; value in euros from price guides or sold listings */
   rarity: (typeof RARITIES)[number] | ""; valueLowCents: number | null; valueHighCents: number | null;
-  condition: string; confidence: "low" | "medium" | "high" | "";
+  condition: string;
+  /** the clearly legible text on the item, as written (kept in the item's notes when used) */
+  inscriptions: string[];
+  /** which websites each detail came from ("photo" for a year printed on the item) */
+  from: Record<"year" | "maker" | "series" | "catalogue" | "rarity" | "value", string[]>;
+  /** pages about this same item in collector catalogues, shops and listings */
+  similar: { title: string; url: string }[];
   /** the whole report (markdown, plain text only), shown in the item and kept with it when used */
   report: string;
   /** the research's three confidence ratings and what it found (research/pipeline.ts) */

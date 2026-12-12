@@ -6,6 +6,7 @@ export interface Item {
   id: string; collectionId: string; name: string; category: string; quantity: number; description: string; acquiredOn: string; how: string;
   priceCents: number | null; condition: string; keptAt: string; notes: string; wishlist: boolean; photos: string[]; createdAt: number; updatedAt: number;
   rarity: string; valueCents: number | null; extra: Record<string, string>; aiReport: string;
+  year: string; maker: string; series: string; catalogueRef: string; catalogueUrl: string;
   collectionName?: string;
 }
 /** A collection's own field (e.g. "Country"); its values are in Item.extra under its id. */
@@ -15,8 +16,13 @@ export interface CollectionInfo { id: string; name: string; description: string;
 export interface Rating { level: string; why: string; parts?: { k: string; v?: Record<string, string | number> }[] }
 /** What the AI suggests for an item; nothing is kept until you use it. */
 export interface Suggestion {
-  name: string; category: string; country: string; region: string; descriptionEn: string; descriptionPt: string;
-  rarity: string; valueLowCents: number | null; valueHighCents: number | null; condition: string; confidence: string;
+  name: string; category: string; country: string; place: string; descriptionEn: string; descriptionPt: string;
+  year: string; maker: string; series: string; catalogueRef: string; catalogueUrl: string;
+  rarity: string; valueLowCents: number | null; valueHighCents: number | null; condition: string;
+  inscriptions: string[];
+  /** which websites each detail came from ("photo": a year printed on the item) */
+  from: Partial<Record<"year" | "maker" | "series" | "catalogue" | "rarity" | "value", string[]>>;
+  similar: { title: string; url: string }[];
   /** the whole report (markdown as plain text) */
   report: string;
   /** the research's three confidence ratings (high, medium, low, unverified) with their reasons */
@@ -45,10 +51,33 @@ export function groupItems(items: Item[], sort: string, monthLabel: (ym: string)
 }
 export const labelOf = (list: readonly (readonly [string, string])[], v: string) => list.find(([k]) => k === v)?.[1] ?? "";
 /** The columns any collection's table can show (name and photo always show), with their headings. */
-export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["quantity", "Quantity"], ["condition", "Condition"], ["rarity", "Rarity"],
-  ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["value", "Estimated value"], ["keptAt", "Kept where"], ["description", "Description"], ["notes", "Notes"]];
-/** Money columns line up on the right. */
+export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["quantity", "Quantity"], ["description", "Description"],
+  ["year", "Year"], ["maker", "Maker"], ["series", "Series"], ["catalogue", "Catalogue ref."],
+  ["condition", "Condition"], ["rarity", "Rarity"], ["value", "Estimated value"],
+  ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["keptAt", "Kept where"], ["notes", "Notes"]];
+/**
+ * The topics an item's details are grouped under, in this order: in the item form (each under its heading), the
+ * list's columns (a heading row over each topic's columns) and the Columns dialog. A collection's own fields are
+ * "Your fields".
+ */
+export const GROUPS: { id: string; title: string; columns: string[] }[] = [
+  { id: "what", title: "What it is", columns: ["category", "quantity", "description"] },
+  { id: "origin", title: "Origin", columns: ["year", "maker", "series", "catalogue"] },
+  { id: "state", title: "Condition and value", columns: ["condition", "rarity", "value"] },
+  { id: "got", title: "How you got it", columns: ["acquiredOn", "how", "price"] },
+  { id: "own", title: "Your fields", columns: [] },
+  { id: "kept", title: "Storage and notes", columns: ["keptAt", "notes"] },
+];
+export const groupOf = (key: string) => (key.startsWith("f:") ? "own" : GROUPS.find((g) => g.columns.includes(key))?.id ?? "what");
+const groupIndex = (key: string) => GROUPS.findIndex((g) => g.id === groupOf(key));
+/** The shown columns, topic by topic; within a topic in the order chosen. */
+export const groupedColumns = (columns: string[]) => columns.map((k, i) => ({ k, i })).sort((a, b) => groupIndex(a.k) - groupIndex(b.k) || a.i - b.i).map((x) => x.k);
+/** Numbers line up on the right. */
 export const NUMERIC_COLUMNS = new Set(["quantity", "price", "value"]);
+/** Short values that never wrap (dates, years, catalogue numbers). */
+export const NOWRAP_COLUMNS = new Set(["quantity", "price", "value", "acquiredOn", "year", "catalogue", "condition", "rarity", "how"]);
+/** A link the page may open: http(s) only. */
+export const safeUrl = (u: string) => { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.href : null; } catch { return null; } };
 export const photoUrl = (id: string) => `/api/photos/${encodeURIComponent(id)}`;
 
 /** Tell the panel and other screens that collections changed. */

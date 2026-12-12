@@ -2,7 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { fetchableUrl, fetchPage, htmlToText, privateAddress } from "../server/src/ai/research/page.js";
-import { checkClaims, rateHistory, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
+import { aboutThisItem, catalogueFromUrl, checkClaims, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
 import { excerpt, keywords, sourceTier } from "../server/src/ai/research/sources.js";
 
 describe("reading source pages safely [A01-4]", () => {
@@ -151,5 +151,95 @@ describe("checking claims and rating confidence (deterministic)", () => {
     expect(tidyDescription("Made in 1999 by hand. A teal lanyard from Rio 2016. Visit https://x.example/a.b for more.", "Rio 2016 teal lanyard")).toBe("A teal lanyard from Rio 2016.");
     const long = Array.from({ length: 40 }, (_, i) => `Sentence ${["one", "two"][i % 2]} has six words.`).join(" ");
     expect(tidyDescription(long, "").split(/\s+/).length).toBeLessThanOrEqual(200);
+  });
+});
+
+describe("more to go on (1.5.0): searches, looser background facts, the item's details", () => {
+  const src = (id: string, url: string, tier: number, text: string, title = id): Source => ({ id, url, title, tier, kind: "", excerpt: text, full: text });
+  const o = readObservation({ category: "pin", text: [{ text: "EXPO 98", clear: true }, { text: "LISBOA", clear: true }], logos: ["Gil"], language: "Portuguese",
+    subjects: [{ name: "Expo 98", type: "event", basis: "observed" }, { name: "Lisbon", type: "place", basis: "observed" }], queries: ["expo 98 pin"], local_query: "pin expo 98 lisboa",
+    dates: ["1998"], marks: ["© EXPO 98"], numbers: ["N.º 0457"], country: "Portugal" });
+
+  it("reads the new observations, capped and without placeholders", () => {
+    expect(o).toMatchObject({ dates: ["1998"], marks: ["© EXPO 98"], numbers: ["N.º 0457"], language: "Portuguese", country: "Portugal", localQuery: "pin expo 98 lisboa" });
+    expect(readObservation({ country: "unknown", language: "n/a", marks: ["none", "x".repeat(500)] })).toMatchObject({ country: "", language: "", marks: ["x".repeat(160)] });
+  });
+
+  it("builds the searches itself: exact text in quotes, what it shows, the text's language, then collector catalogues and Wikipedia", () => {
+    expect(queriesFor(o).map((q) => [q.q, q.domains?.[0] ?? ""])).toEqual([
+      ['"EXPO 98" pin', ""], ["Expo 98 Lisbon pin", ""], ["pin expo 98 lisboa", ""], ["EXPO 98 pin", "colnect.com"], ["Expo 98", "wikipedia.org"],
+    ]);
+    // English text: no local query; nothing legible or shown: only what the model suggested, and no round 2 for Wikipedia
+    expect(queriesFor(readObservation({ category: "keychain", language: "English", local_query: "x y z", queries: ["blue keychain"] })).map((q) => q.q)).toEqual(["blue keychain", "keychain"]);
+  });
+
+  it("verifies a background fact in looser words, never a number it doesn't give, and stays strict for the object", () => {
+    const expo = src("S1", "https://en.wikipedia.org/wiki/Expo_98", 7, "The 1998 Lisbon World Exposition (Expo 98) ran from 22 May to 30 September 1998 and was visited by about 11 million people.");
+    const r = checkClaims({ claims: [
+      { claim: "Expo 98 in Lisbon welcomed about 11 million visitors in 1998.", about: "subject", sources: ["S1"] },           // paraphrase: 4 of 6 words
+      { claim: "Expo 98 in Lisbon welcomed about 12 million visitors in 1998.", about: "subject", sources: ["S1"] },
+      { claim: "This pin was sold at Expo 98 in Lisbon to 11 million visitors.", about: "object", sources: ["S1"] },
+    ] }, [expo], o);
+    expect(r.claims.map((c) => c.status)).toEqual(["verified", "unverified", "unverified"]);
+    expect(r.claims[1]!.why).toBe("The source doesn't give 12.");
+  });
+
+  it("lets shops and listings count only when two different websites say the same, and says so", () => {
+    const a = src("S1", "https://shop-a.example/p", 9, "Official Expo 98 pin made by Acme in Portugal.");
+    const b = src("S2", "https://www.ebay.com/itm/1", 9, "Vintage official Expo 98 pin made by Acme in Portugal, enamel.");
+    const c = src("S3", "https://shop-a.example/q", 9, "Official Expo 98 pin made by Acme in Portugal.");
+    const claim = { claim: "The official Expo 98 pin was made by Acme in Portugal.", about: "object", sources: ["S1"] };
+    const two = checkClaims({ claims: [claim] }, [a, b], o).claims[0]!;
+    expect(two).toMatchObject({ status: "verified", listings: true, sources: ["S1", "S2"] });
+    expect(checkClaims({ claims: [claim] }, [a, c], o).claims[0]).toMatchObject({ status: "unverified", why: "Only shops, forums or unranked websites say this." });   // one website twice
+  });
+
+  it("reads prices in euros only, and catalogue numbers from the catalogue's address", () => {
+    expect([euroCents("€ 4,50"), euroCents("4.50 EUR"), euroCents("1.200,00 €"), euroCents("€1,200.50"), euroCents("12 euros"), euroCents("$ 4.50"), euroCents("£3"), euroCents("€ 0"), euroCents("4,50")])
+      .toEqual([450, 450, 120000, 120050, 1200, null, null, null, null]);
+    expect(catalogueFromUrl("https://colnect.com/en/pins/item/412345-Expo_98")).toBe("Colnect 412345");
+    expect(catalogueFromUrl("https://en.numista.com/catalogue/pieces1234.html")).toBe("Numista N# 1234");
+    expect(catalogueFromUrl("https://colnect.com.evil.example/item/412345")).toBe("");
+    expect(catalogueFromUrl("https://www.ebay.com/itm/412345")).toBe("");
+  });
+
+  it("takes a detail only from a page about this item that holds its words; value from a price guide or a sold listing", () => {
+    const item = (x: object) => ({ same_item: true, item: { year: "", maker: "", series: "", catalogue: "", price: "", sold: false, rarity: "", ...x } });
+    const colnect = src("S1", "https://colnect.com/en/pins/item/412345-Expo_98_Lisboa", 8, "Expo 98 Lisboa pin. Issued 1998 by Vista Alegre. Series: Expo 98 official. Value € 3,00. Rare.");
+    const wiki = src("S2", "https://en.wikipedia.org/wiki/Expo_98", 7, "Expo 98 was held in Lisboa in 1998, designed by Acme.");                      // not about a pin
+    const ebay = src("S3", "https://www.ebay.com/itm/9", 9, "Expo 98 Lisboa pin, sold for € 5,50. Made in 1997 by Vista Alegre.");
+    const shop = src("S4", "https://shop.example/pin", 9, "Expo 98 Lisboa pin for € 9,00. Made in 1999.");
+    const r = readDetails([
+      { src: colnect, j: item({ year: "1998", maker: "Vista Alegre", series: "Expo 98 official", price: "€ 3,00", rarity: "rare", catalogue: "EX-98" }) },
+      { src: wiki, j: item({ maker: "Acme", year: "1998" }) },
+      { src: ebay, j: item({ year: "1997", maker: "Vista Alegre", price: "€ 5,50", sold: true }) },
+      { src: shop, j: item({ year: "1999", price: "€ 9,00", maker: "Nobody" }) },
+    ], o);
+    expect(aboutThisItem(wiki, o)).toBe(false);
+    expect(r.details).toEqual({
+      year: { value: "1998", sources: ["S1"] },                                          // the catalogue; 1997 and 1999 from single listings don't count
+      maker: { value: "Vista Alegre", sources: ["S1", "S3"] },
+      series: { value: "Expo 98 official", sources: ["S1"] },
+      catalogue: { value: "Colnect 412345", sources: ["S1"], url: colnect.url },         // "EX-98" isn't on the page: the address gives the number
+      rarity: { value: "rare", sources: ["S1"] },
+      value: { lowCents: 300, highCents: 550, sources: ["S1", "S3"] },
+    });
+    expect(r.prices).toEqual([{ text: "€ 9,00", source: "S4" }]);                      // an asking price: shown, not used
+    expect(r.similar.map((x) => x.url)).toEqual([colnect.url, ebay.url, shop.url]);
+    expect(r.disagreements).toEqual([]);
+    // two ranked sources with different years: a disagreement, and the better-supported one wins
+    const museum = src("S5", "https://museu.example.pt/pin", 2, "Expo 98 Lisboa pin, made in 1997.");
+    const d = readDetails([{ src: colnect, j: item({ year: "1998" }) }, { src: museum, j: item({ year: "1997" }) }], o);
+    expect(d.details.year).toEqual({ value: "1997", sources: ["S5"] });
+    expect(d.disagreements[0]!.about).toBe("Year: 1997 [S5] / 1998 [S1]");
+    // a model that says "same item" about a page that isn't (or gives nothing usable) adds nothing
+    expect(readDetails([{ src: wiki, j: item({ year: "1998" }) }, { src: colnect, j: null }], o).details).toEqual({ catalogue: { value: "Colnect 412345", sources: ["S1"], url: colnect.url } });
+  });
+
+  it("writes the description in three parts, each tidied, and takes a single text too", () => {
+    expect(descriptionOf({ what: "An Expo 98 pin.", represents: "Expo 98 was held in Lisboa in 1998. See https://x.example.", details: "Made in 1950 of enamel. It is round." }, "Expo 98 Lisboa 1998"))
+      .toBe("An Expo 98 pin.\n\nExpo 98 was held in Lisboa in 1998.\n\nIt is round.");
+    expect(descriptionOf("A round pin.", "")).toBe("A round pin.");
+    expect(descriptionOf({ what: 5, represents: null }, "")).toBe("");
   });
 });

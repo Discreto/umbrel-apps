@@ -132,6 +132,18 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
     version: 6,
     sql: `ALTER TABLE items ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity BETWEEN 1 AND 100000);`,
   },
+  {
+    // 1.5.0: where an item comes from (the AI fills them in from checked sources): its year or period, maker or
+    // issuer, series or edition, and its number in a collector catalogue (Colnect, Numista…) with a link
+    version: 7,
+    sql: `
+      ALTER TABLE items ADD COLUMN year TEXT NOT NULL DEFAULT '';
+      ALTER TABLE items ADD COLUMN maker TEXT NOT NULL DEFAULT '';
+      ALTER TABLE items ADD COLUMN series TEXT NOT NULL DEFAULT '';
+      ALTER TABLE items ADD COLUMN catalogue_ref TEXT NOT NULL DEFAULT '';
+      ALTER TABLE items ADD COLUMN catalogue_url TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {
