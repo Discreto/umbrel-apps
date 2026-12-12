@@ -32,17 +32,19 @@ import { newId } from "../security/crypto.js";
 import { HttpError } from "../security/http.js";
 import { logError, logSecurityEvent } from "../security/log.js";
 import { countCall, readKey, readSettings } from "../settings.js";
-import { aiFlights, defaultAiFetch, EARLIEST_DATE, type AiConfig, type AiFetch } from "./ai.js";
-import { lookupFlight, type FlightFetch, type FlightInfo } from "./aerodatabox.js";
+import { aiFlights, defaultAiFetch, EARLIEST_DATE, type Pair, type AiConfig, type AiFetch } from "./ai.js";
+import { lookupAirport, lookupFlight, zoneOffset, type FlightFetch, type FlightInfo } from "./aerodatabox.js";
 import { findDates, findFlightsScored, pdfText, SURE_SCORE } from "./extract.js";
 import { sendNote, type NotifyFetch } from "./notify.js";
 import { columns, saveColumns } from "./store.js";
+import { unzip } from "./zip.js";
 
 export const INBOUND_PATH = "/api/inbound/email";
+/** postal-mime limits for an untrusted e-mail (and an e-mail attached to it). */
+const PARSE_LIMITS = { attachmentEncoding: "arraybuffer", rfc822Attachments: true, maxNestingDepth: 20, maxPartCount: 300, maxHeadersSize: 256 * 1024, maxRfc822NestingDepth: 3 } as const;
 export const MAX_EMAIL_BYTES = 10 * 1024 * 1024;
 export const MAX_SENDERS = 5;
 const MAX_FLIGHTS_PER_EMAIL = 6;
-const MAX_PDFS = 3;
 const SKEW_MS = 5 * 60_000;
 /** Cloudflare's mail servers name themselves so in the results they add. */
 export const TRUSTED_AUTHSERV = new Set(["mx.cloudflare.net"]);
@@ -141,17 +143,66 @@ export function htmlText(html: string): string {
     .trim();
 }
 
-export async function emailText(mail: Email): Promise<string> {
+/** An .ics calendar file as text: lines unfolded, escapes undone, and DTSTART/DTEND dates written as YYYY-MM-DD
+ *  (with the time) so the date rules read them. */
+export function icsText(ics: string): string {
+  return ics.replace(/\r?\n[ \t]/g, "").split(/\r?\n/)
+    .filter((l) => /^(SUMMARY|DESCRIPTION|LOCATION|DTSTART|DTEND)\b/i.test(l))
+    .map((l) => {
+      const dt = /^(DTSTART|DTEND)[^:]*:(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/i.exec(l);
+      if (dt) return `${dt[1]!.toUpperCase() === "DTSTART" ? "Departs" : "Arrives"} ${dt[2]}-${dt[3]}-${dt[4]}${dt[5] ? ` ${dt[5]}:${dt[6]}` : ""}`;
+      return l.replace(/^[A-Z-]+[^:]*:/i, "").replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
+    })
+    .join("\n");
+}
+
+/** Every text value of an Apple Wallet pass.json (flight, airports, date…), one per line. */
+export function passText(json: string): string {
+  const out: string[] = [];
+  const walk = (v: unknown, depth: number) => {
+    if (depth > 6 || out.length > 400) return;
+    if (typeof v === "string" || typeof v === "number") { const s = String(v).trim(); if (s && s.length < 300) out.push(s); }
+    else if (Array.isArray(v)) v.forEach((x) => walk(x, depth + 1));
+    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { if (!/^(barcodes?|webServiceURL|authenticationToken|serialNumber|passTypeIdentifier|teamIdentifier)$/.test(k)) walk(x, depth + 1); }
+  };
+  try { walk(JSON.parse(json), 0); } catch { return ""; }
+  // ISO times ("2025-06-14T10:05+01:00") read as a date and a time
+  return out.join("\n").replace(/\b(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})[^\s]*/g, "$1 $2");
+}
+
+const MAX_ATTACHMENTS = 6;
+const lower = (s: string | null | undefined) => (s ?? "").toLowerCase();
+
+/**
+ * The text of an e-mail and of the attachments that can hold a booking: PDFs (booking, boarding pass), calendar
+ * files (.ics), Apple Wallet passes (.pkpass), Word files (.docx), HTML and text files, and e-mails attached to
+ * the e-mail (one level deep). Pictures can't be read. At most 6 attachments, 5 MB each.
+ */
+export async function emailText(mail: Email, depth = 0): Promise<string> {
   const parts = [mail.subject ?? "", mail.text?.trim() ? mail.text : htmlText(mail.html ?? "")];
-  let pdfs = 0;
+  let read = 0;
   for (const a of mail.attachments) {
-    if (pdfs >= MAX_PDFS) break;
-    const content = a.content;
-    if (!(content instanceof ArrayBuffer) || content.byteLength > 5 * 1024 * 1024) continue;
-    const buf = Buffer.from(content);
-    if (buf.subarray(0, 5).toString("latin1") !== "%PDF-") continue;
-    pdfs++;
-    try { parts.push(await pdfText(buf)); } catch { /* a damaged PDF: the rest of the e-mail still counts */ }
+    if (read >= MAX_ATTACHMENTS) break;
+    // an ArrayBuffer, or for some text parts a Uint8Array
+    const content: unknown = a.content;
+    const buf = content instanceof ArrayBuffer ? Buffer.from(content) : content instanceof Uint8Array ? Buffer.from(content.buffer, content.byteOffset, content.byteLength) : null;
+    if (!buf || buf.length > 5 * 1024 * 1024) continue;
+    const type = lower(a.mimeType), name = lower(a.filename);
+    let text = "";
+    try {
+      if (buf.subarray(0, 1024).includes("%PDF-")) text = await pdfText(buf.subarray(buf.indexOf("%PDF-")));
+      else if (type === "text/calendar" || name.endsWith(".ics")) text = icsText(buf.toString("utf8"));
+      else if (type === "application/vnd.apple.pkpass" || name.endsWith(".pkpass")) text = passText(unzip(buf, (n) => n === "pass.json").get("pass.json")?.toString("utf8") ?? "");
+      else if (name.endsWith(".docx") || type.includes("wordprocessingml")) text = htmlText(unzip(buf, (n) => n === "word/document.xml").get("word/document.xml")?.toString("utf8").replace(/<\/w:p>/g, "</p>") ?? "");
+      else if (type === "text/html" || name.endsWith(".htm") || name.endsWith(".html")) text = htmlText(buf.toString("utf8"));
+      else if (type === "text/plain" || name.endsWith(".txt")) text = buf.toString("utf8");
+      else if ((type === "message/rfc822" || name.endsWith(".eml")) && depth === 0) {
+        const inner = await PostalMime.parse(buf, PARSE_LIMITS);
+        // its own Date line, so a date without a year counts from when it was sent (sentDate)
+        text = `${inner.date && /^\d{4}-\d{2}-\d{2}/.test(inner.date) ? `Date: ${inner.date.slice(0, 10)}\n` : ""}${await emailText(inner, 1)}`;
+      }
+    } catch { text = ""; /* a damaged attachment: the rest of the e-mail still counts */ }
+    if (text.trim()) { parts.push(text.slice(0, 100_000)); read++; }
   }
   // quoted lines of a forward ("> ") read like the rest
   return parts.join("\n").replace(/^[ \t]*(>[ \t]?)+/gm, "").slice(0, 200_000);
@@ -222,7 +273,7 @@ export interface Received { importId: string; userId: string; duplicate: boolean
 export async function receive(db: DB, raw: Buffer, envelopeFrom: string, ctxBase: { ip: string; requestId: string }): Promise<{ received: Received; mail: Email }> {
   let mail: Email;
   try {
-    mail = await PostalMime.parse(raw, { attachmentEncoding: "arraybuffer", maxNestingDepth: 20, maxPartCount: 300, maxHeadersSize: 256 * 1024, maxRfc822NestingDepth: 3 });
+    mail = await PostalMime.parse(raw, PARSE_LIMITS);
   } catch { throw new HttpError(400, "bad_email", "The e-mail could not be read."); }
   const verdict = cloudflareVerdict(mail.headers);
   const headerFrom = mail.from && "address" in mail.from && mail.from.address ? mail.from.address : null;
@@ -277,7 +328,7 @@ async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Em
   const since = sent && sent.getTime() < today.getTime() ? sent : today;
   const scored = findFlightsScored(text, since).filter((f) => inRange(f.date)) as { number: string; date: string; score: number }[];
   let via: ImportResult["via"] = "rules";
-  let pairs = scored.filter((f) => f.score >= SURE_SCORE).map(({ number, date }) => ({ number, date }));
+  let pairs: Pair[] = scored.filter((f) => f.score >= SURE_SCORE).map(({ number, date }) => ({ number, date }));
   if (!pairs.length) {
     const ai = await aiFlights(deps.ai, text, deps.aiFetch ?? defaultAiFetch, today, since);
     if (ai?.flights.length) { pairs = ai.flights; via = "ai"; }
@@ -292,13 +343,21 @@ async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Em
   const added: ImportResult["added"] = [];
   let already = 0;
   const ref = bookingRef(text);
+  const todayIso = today.toISOString().slice(0, 10);
   for (const p of pairs) {
     if (db.prepare("SELECT 1 FROM flights WHERE owner_id = ? AND number = ? AND flight_date = ?").get(userId, p.number, p.date)) { already++; continue; }
     if ((db.prepare("SELECT COUNT(*) AS n FROM flights WHERE owner_id = ?").get(userId) as { n: number }).n >= 2000) break;
     countCall(db);
     let legs: FlightInfo[];
     try { legs = await lookupFlight(key, p.number, p.date, deps.flightFetch); }
-    catch (e) { if (e instanceof HttpError && (e.code === "flight_key_refused" || e.code === "flight_quota")) break; continue; }
+    catch (e) { if (e instanceof HttpError && (e.code === "flight_key_refused" || e.code === "flight_quota")) break; if (p.date >= todayIso) continue; legs = []; }
+    // a past flight AeroDataBox doesn't know (its plans don't reach far back): added as the e-mail tells it
+    if (!legs.length && p.date < todayIso) {
+      const f = await pastFlight(db, deps, key, userId, p, text, ref);
+      if (f === "already") already++;
+      else if (f) added.push(f);
+      continue;
+    }
     // the leg whose departure airport the e-mail names, else the first that names either airport
     const leg = legs.find((l) => namesPlace(text, l.dep.airport)) ?? legs.find((l) => namesAirport(text, l));
     if (!leg) continue;
@@ -313,6 +372,71 @@ async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Em
   }
   if (added.length) return { status: "added", via, added };
   return { status: already ? "already_added" : "not_confirmed", via, added };
+}
+
+/** Words of three capitals that aren't airports in booking e-mails. */
+const NOT_AIRPORTS = new Set(["PNR", "REF", "EUR", "USD", "GBP", "CHF", "VAT", "IVA", "BTW", "TEL", "FAX", "NIF", "THE", "AND", "FOR", "YOU", "ARE", "NOT", "ALL", "NEW", "SEAT", "PDF", "FAQ", "APP", "WWW", "COM", "MIN", "MAX", "KGS", "BAG", "ECO", "ADT", "CHD", "INF", "MRS", "MR", "DEP", "ARR", "UTC", "GMT", "CET", "CEST", "WET", "WEST", "BST", "OK", "TAP", "KLM", "SAS", "LOT", "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN", "SEG", "TER", "QUA", "QUI", "SEX", "SAB", "DOM", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC", "FEV", "ABR", "MAI", "AGO", "SET", "OUT", "DEZ"]);
+
+/** The route the e-mail gives next to a flight number: the first two airport-like codes just after it (or just
+ *  before), each with the time written right after it, if any. */
+export function routeNear(text: string, number: string): { from?: string; to?: string; departs?: string; arrives?: string } {
+  const spaced = number.replace(/^([A-Z0-9]{2})(\d+)$/, "$1 $2");
+  for (const n of [number, spaced]) {
+    for (let at = text.indexOf(n); at !== -1; at = text.indexOf(n, at + 1)) {
+      for (const win of [text.slice(at + n.length, at + n.length + 250), text.slice(Math.max(0, at - 200), at)]) {
+        const hits: { code: string; time?: string }[] = [];
+        for (const m of win.matchAll(/(?:^|[^A-Za-z])([A-Z]{3})(?![A-Za-z])(?:[^0-9\n]{0,25}?\b(\d{1,2}[:h.]\d{2})\b)?/g)) {
+          if (NOT_AIRPORTS.has(m[1]!) || hits.some((h) => h.code === m[1])) continue;
+          const t = m[2]?.replace(/[h.]/, ":");
+          hits.push({ code: m[1]!, time: t && /^([01]?\d|2[0-3]):[0-5]\d$/.test(t) ? t.padStart(5, "0") : undefined });
+          if (hits.length === 2) break;
+        }
+        if (hits.length === 2) return { from: hits[0]!.code, to: hits[1]!.code, departs: hits[0]!.time, arrives: hits[1]!.time };
+      }
+    }
+  }
+  return {};
+}
+
+const rad = (d: number) => (d * Math.PI) / 180;
+/** Great-circle distance in km. */
+export function distanceKm(a: { lat: number | null; lon: number | null }, b: { lat: number | null; lon: number | null }): number | null {
+  if (a.lat === null || a.lon === null || b.lat === null || b.lon === null) return null;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
+  return Math.round(2 * 6371 * Math.asin(Math.sqrt(h)));
+}
+
+/**
+ * Adds a past flight that AeroDataBox doesn't know, from the e-mail: its route must be two airports AeroDataBox
+ * does know (so a made-up code adds nothing), with the local times if the e-mail gives them (else midday).
+ * Added like a flight entered by hand (never checked for changes), with a note saying where it came from.
+ */
+async function pastFlight(db: DB, deps: InboundDeps, key: string, userId: string, p: Pair, text: string, bookingRefCode: string): Promise<ImportResult["added"][number] | "already" | null> {
+  const r = p.from && p.to ? p : { ...routeNear(text, p.number), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v)) };
+  if (!r.from || !r.to || r.from === r.to) return null;
+  countCall(db);
+  const dep = await lookupAirport(key, r.from, deps.flightFetch);
+  if (!dep) return null;
+  countCall(db);
+  const arr = await lookupAirport(key, r.to, deps.flightFetch);
+  if (!arr) return null;
+  if (db.prepare("SELECT 1 FROM flights WHERE owner_id = ? AND number = ? AND flight_date = ?").get(userId, p.number, p.date)) return "already";
+  const noon = Date.parse(`${p.date}T12:00:00Z`);
+  const depOff = zoneOffset(dep.timeZone, noon) ?? 0, arrOff = zoneOffset(arr.timeZone, noon) ?? 0;
+  const at = (hm: string | undefined, off: number) => (hm ? Date.parse(`${p.date}T${hm}:00Z`) - off * 60_000 : null);
+  const depAt = at(r.departs, depOff) ?? noon;
+  let arrAt = at(r.arrives, arrOff);
+  if (arrAt !== null && arrAt <= depAt) arrAt += 86400e3;
+  const lang = readSettings(db, userId).lang;
+  const note = lang === "pt" ? `Do seu e-mail. A AeroDataBox não conhece este voo nesta data${r.departs ? "" : "; horas desconhecidas"}.` : `From your e-mail. AeroDataBox doesn't know this flight on this date${r.departs ? "" : "; times unknown"}.`;
+  const id = newId(), now = Date.now();
+  db.prepare(`INSERT INTO flights (id, owner_id, number, flight_date, airline_iata, status, dep_iata, dep_name, dep_city, dep_country, dep_lat, dep_lon, dep_offset,
+      arr_iata, arr_name, arr_city, arr_country, arr_lat, arr_lon, arr_offset, sched_dep, sched_arr, distance_km, booking_ref, note, notify, source, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 'Unknown', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'manual', ?, ?)`)
+    .run(id, userId, p.number, p.date, /^[A-Z0-9]{2}\d/.test(p.number) ? p.number.slice(0, 2) : "", dep.iata, dep.name, dep.city, dep.country, dep.lat, dep.lon, depOff,
+      arr.iata, arr.name, arr.city, arr.country, arr.lat, arr.lon, arrOff, depAt, arrAt ?? depAt, distanceKm(dep, arr), bookingRefCode, note, now, now);
+  logSecurityEvent(db, "flight_added", { ip: "system", requestId: "email", userId }, { flightId: id, source: "email_past" });
+  return { id, number: p.number, date: p.date, from: dep.iata, to: arr.iata };
 }
 
 const shortDate = (iso: string, lang: "en" | "pt") => new Date(`${iso}T12:00:00Z`).toLocaleDateString(lang === "pt" ? "pt-PT" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" });

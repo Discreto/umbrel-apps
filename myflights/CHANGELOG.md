@@ -5,6 +5,11 @@
 - Statistics: a new screen in the side rail (bottom bar on a phone) with all your flights, past and upcoming, for one year or all of them. Headline figures (flights, distance, time flying, airports, countries, airlines), every route on one map (thicker lines for routes you fly more often), flights per month or year, punctuality from real times (on time, average and worst delay, cancelled and diverted), top airports, routes, airlines, aircraft and countries, and records (longest, shortest, earliest departure, first flight, busiest month).
 - Worked out on your Umbrel from the flights you have (`GET /api/stats`, your own flights only). A missing distance is worked out from the airports' coordinates.
 
+## 1.5.5 (2026-12-13)
+
+- E-mail import reads more attachments: calendar files (.ics), Apple Wallet passes (.pkpass), Word files (.docx), HTML and text files, and e-mails attached to the e-mail (with their own date). Attachments that come as a Uint8Array (some text parts) were skipped before. Up to 6 attachments, 5 MB each; pictures still can't be read.
+- A past flight AeroDataBox doesn't know (its plans don't reach far back) is added from the e-mail: the two airports next to the flight number (or the AI's), each confirmed at AeroDataBox's airport list, the local times if given (else midday), the distance, and a note saying where it came from. It is kept like a flight added by hand and never checked for changes. Future flights still need AeroDataBox.
+
 ## 1.5.4 (2026-12-12)
 
 - E-mail import keeps a forwarded booking's own year: a date with only day and month ("Sun 1 Jun") is read from when the booking was first sent (the forwarded message's Date / Sent / Data line, else the e-mail's Date), not from today. The local AI is told the same date. Before, an old booking forwarded now could be added on this year's date, since AeroDataBox knows a regular flight number on any day.

@@ -61,6 +61,11 @@ key and your ntfy settings.
   validated (format, 2000-01-01 to a year ahead, so past trips count too; at most 6). Every pair, from either source, must be known to
   AeroDataBox and one of its airports must be named in the e-mail before it is added, so neither an injected
   instruction nor a made-up answer can add an unrelated flight.
+- Attachments (1.5.5): PDF, .ics, .pkpass and .docx (ZIP: central directory only, ≤ 2 MB per inflated file via
+  `maxOutputLength`, so no zip bomb), HTML/text and one level of attached e-mail; at most 6, 5 MB each.
+- Past flights AeroDataBox doesn't know (1.5.5) are added from the e-mail: both airport codes must exist in
+  AeroDataBox's airport list; number, date and times are validated; stored as a hand-entered flight (never
+  refreshed) with a note. Only past dates: a future flight still needs AeroDataBox's confirmation.
 - Data: the e-mail itself is not kept; the subject, time, result and flights added are (newest 50 per person,
   deleted with the person). Logs carry ids, outcomes and verdicts, never addresses or text [A09-2].
 - Abuse: AeroDataBox calls are bounded by 6 per e-mail and the hourly limit; a flooded inbox can't reach the
