@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { fetchableUrl, fetchPage, htmlToText, privateAddress } from "../server/src/ai/research/page.js";
 import { isListingHost, localMarkets } from "../server/src/ai/research/markets.js";
-import { aboutThisItem, pickSources, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
+import { aboutThisItem, identifiable, pickSources, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
 import { excerpt, keywords, sourceTier } from "../server/src/ai/research/sources.js";
 
 describe("reading source pages safely [A01-4]", () => {
@@ -314,5 +314,40 @@ describe("object provenance (1.5.3): pages about the item get read, checked deta
     expect(localMarkets("Atlantis", "")).toEqual([]);
     expect(["www.ebay.co.uk", "ebay.com.au", "olx.pt", "www.leboncoin.fr", "auctions.yahoo.co.jp"].every(isListingHost)).toBe(true);
     expect(["colnect.com", "numista.com", "en.wikipedia.org", "ebay"].some(isListingHost)).toBe(false);
+  });
+});
+
+describe("an item that only shows a date (1.5.4): no made-up identity, history or provenance", () => {
+  // the owner's pin: a green character and "2013"; the run found Wikipedia's "2013" and other 2013 pins
+  const o = readObservation({ category: "enamel pin", text: [{ text: "2013", clear: true }], logos: ["2013"], colours: ["green", "red"],
+    subjects: [{ name: "2013", type: "event", basis: "observed" }], queries: ["2013 enamel pin green character"] });
+  const src = (id: string, url: string, tier: number, text: string, title = id): Source => ({ id, url, title, tier, kind: "", excerpt: text, full: text });
+  const wiki = src("S1", "https://en.wikipedia.org/wiki/2013", 7, "2013 was the first year since 1987 to contain four different digits. Edward Snowden leaked NSA documents in 2013.");
+  const pokemon = src("S2", "https://www.ebay.com/itm/1", 9, "Pokemon TCG Vancouver Pikachu 2013 enamel pin official, made by Pin Museum. Sold for EUR 9.", "Pokemon 2013 Enamel Pin");
+  const museum = src("S3", "https://pinmuseum.org/2013", 8, "2013 enamel pin by Pin Museum, 2013.");
+
+  it("a date or number alone is no subject, no logo and doesn't identify the item", () => {
+    expect(o.subjects).toEqual([]);
+    expect(o.logos).toEqual([]);
+    expect(identifiable(o)).toBe(false);
+    expect(rateVisual(o)).toMatchObject({ level: "low", why: "enamel pin: only a date or a number is legible, and no logo or named subject." });
+  });
+
+  it("doesn't search catalogues, listings or Wikipedia for it, and no page is about this item", () => {
+    expect(queriesFor(o).filter((q) => q.domains)).toEqual([]);
+    expect([wiki, pokemon, museum].some((s) => aboutThisItem(s, o))).toBe(false);
+    const read = [pokemon, museum].map((s) => ({ src: s, j: { same_item: true, item: { year: "2013", maker: "Pin Museum", price: "EUR 9", sold: true } } }));
+    expect(readDetails(read, o)).toMatchObject({ details: {}, similar: [] });
+  });
+
+  it("checks no history for it, and says why", () => {
+    const r = checkClaims({ claims: [{ claim: "Edward Snowden leaked NSA documents in 2013.", about: "subject", sources: ["S1"], quote: "Edward Snowden leaked NSA documents in 2013." }] }, [wiki], o);
+    expect(r.claims[0]).toMatchObject({ status: "unverified", why: "Nothing on the item names what it shows, so this can't be about it." });
+    expect(rateHistory(r.claims, [wiki], 0, true, "", identifiable(o)).level).toBe("unverified");
+  });
+
+  it("still identifies items with words on them", () => {
+    expect(identifiable(readObservation({ category: "pin", text: [{ text: "EXPO 98", clear: true }] }))).toBe(true);
+    expect(identifiable(readObservation({ category: "pin", logos: ["Coca-Cola"] }))).toBe(true);
   });
 });
