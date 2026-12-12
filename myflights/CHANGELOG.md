@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.3 (2026-12-12)
+
+- E-mail import adds past flights too (from 2000 on), so forwarding old bookings builds up the history of your trips. Flights more than a year ahead are still left out.
+
 ## 1.5.2 (2026-12-12)
 
 - E-mail import: the local AI answers in about a minute instead of giving up after 5. Thinking models (qwen3, deepseek-r1) are asked to answer directly, the answer is streamed (no 5-minute wait for the first byte), links and long tracking codes are left out of what the model reads, and the context is 4096 tokens.

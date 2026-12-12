@@ -32,7 +32,7 @@ import { newId } from "../security/crypto.js";
 import { HttpError } from "../security/http.js";
 import { logError, logSecurityEvent } from "../security/log.js";
 import { countCall, readKey, readSettings } from "../settings.js";
-import { aiFlights, defaultAiFetch, type AiConfig, type AiFetch } from "./ai.js";
+import { aiFlights, defaultAiFetch, EARLIEST_DATE, type AiConfig, type AiFetch } from "./ai.js";
 import { lookupFlight, type FlightFetch, type FlightInfo } from "./aerodatabox.js";
 import { findFlightsScored, pdfText, SURE_SCORE } from "./extract.js";
 import { sendNote, type NotifyFetch } from "./notify.js";
@@ -252,7 +252,7 @@ export async function processEmail(db: DB, deps: InboundDeps, r: Received, mail:
 async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Email, today: Date): Promise<ImportResult> {
   const text = await emailText(mail);
   const lastIso = new Date(today.getTime() + 366 * 86400e3).toISOString().slice(0, 10);
-  const inRange = (d: string | null): d is string => !!d && d >= new Date(today.getTime() - 86400e3).toISOString().slice(0, 10) && d <= lastIso;
+  const inRange = (d: string | null): d is string => !!d && d >= EARLIEST_DATE && d <= lastIso;
   const scored = findFlightsScored(text, today).filter((f) => inRange(f.date)) as { number: string; date: string; score: number }[];
   let via: ImportResult["via"] = "rules";
   let pairs = scored.filter((f) => f.score >= SURE_SCORE).map(({ number, date }) => ({ number, date }));
