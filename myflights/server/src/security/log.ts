@@ -43,7 +43,11 @@ export type SecurityEventName =
   | "notification_failed"
   // calendar feed (routes/calendar.ts)
   | "calendar_feed_created"
-  | "calendar_feed_removed";
+  | "calendar_feed_removed"
+  // Google Calendar sync (routes/google.ts)
+  | "google_connected"
+  | "google_disconnected"
+  | "google_failed";
 
 const SENSITIVE_KEY = /pass|token|cookie|secret|key|auth|session|code|number|postcode|address|shop|text|label|name|email|phone|body/i;
 

@@ -14,7 +14,13 @@ Your flights on your own Umbrel, with delays, cancellations and gate changes sen
   threshold you choose), cancellations, diversions, gate and terminal changes, departure, landing with the
   baggage belt, and a reminder the day before; in English or Portuguese.
 - **Route map** on OpenStreetMap (tiles fetched and cached by the Umbrel), with the estimated position while in the air (from the times, not live tracking).
-- **Google Calendar** (or Apple Calendar, Outlook): Settings → Calendar makes a private calendar address (iCalendar
+- **Google Calendar sync**: each person signs in with Google once (Settings → General → Google Calendar) and picks
+  a calendar they can write to, also a shared one. Flights are written there and updated within a minute of a
+  change (every write here triggers it, and a sync runs every minute). Scopes: `calendar.events` and
+  `calendar.calendarlist.readonly`. An admin creates the OAuth client once in Google Cloud (steps on the screen,
+  publish the app "In production" or Google ends the sign-in after 7 days); its secret and each refresh token are
+  stored encrypted. Needs the Public address (Google redirects back to it).
+- **Calendar address** (Apple Calendar, Outlook, Google): Settings → Calendar makes a private calendar address (iCalendar
   feed) to subscribe to; it lists your flights with times, terminals, gates and delays, not your seat, booking
   reference or notes. The address is shown once and only its hash is stored. Google reads it from the internet, so
   publish the app through your tunnel and switch off "Require Umbrel login" for MyFlights (the app's own sign-in

@@ -1,6 +1,6 @@
 {
   "name": "myflights",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "private": true,
   "description": "Self-hosted catalogue for your collections (pins, lanyards, coins…): photos, details, wishlist and AI descriptions, on Umbrel.",
   "type": "module",

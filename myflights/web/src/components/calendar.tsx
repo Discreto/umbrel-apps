@@ -38,8 +38,8 @@ export function CalendarSettings() {
     try { await navigator.clipboard.writeText(address); notify(t("Copied")); } catch { notify(t("Select the address and copy it"), true); }
   };
 
-  return <Section title={<><CalendarDays className="size-4" />Calendar</>} contentClassName="flex flex-col gap-4"
-    description="See your flights in Google Calendar (or Apple Calendar, Outlook): make a private calendar address and subscribe to it. Times, terminals, gates and delays follow your flights; seat, booking reference and notes stay here.">
+  return <Section title={<><CalendarDays className="size-4" />Calendar address</>} contentClassName="flex flex-col gap-4"
+    description="A private address any calendar app can subscribe to (Apple Calendar, Outlook, or Google for someone who doesn't use your calendars). Calendars read it again every few hours. Seat, booking reference and notes stay here.">
     {!reachable && <Notice tone="warn" title={t("Google needs to reach this app from the internet")}>
       {t("Set a public https address under Public address (your Cloudflare tunnel) and switch off “Require Umbrel login” for MyFlights in Umbrel. The app's own sign-in keeps everything else private.")}</Notice>}
 

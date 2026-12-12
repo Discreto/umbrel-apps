@@ -123,6 +123,30 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
     version: 4,
     sql: `ALTER TABLE calendar_feeds ADD COLUMN token_enc TEXT;`,
   },
+  {
+    // Google Calendar sync (flights/google.ts): one Google account per person, and the events written for them.
+    version: 5,
+    sql: `
+      CREATE TABLE google_accounts (
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        refresh_enc TEXT NOT NULL,
+        email TEXT NOT NULL DEFAULT '',
+        calendar_id TEXT NOT NULL DEFAULT '',
+        calendar_name TEXT NOT NULL DEFAULT '',
+        connected_at INTEGER NOT NULL,
+        last_sync_at INTEGER,
+        last_error TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE google_events (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        flight_id TEXT NOT NULL,
+        calendar_id TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        PRIMARY KEY (user_id, flight_id)
+      );
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

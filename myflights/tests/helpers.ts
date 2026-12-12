@@ -54,18 +54,45 @@ export const fakeFlights = async (url: string, init: { headers: Record<string, s
 /** A fake tile server: a tiny PNG for any tile, counting calls. */
 export const tileCalls: string[] = [];
 export const fakeTiles = async (url: string) => { tileCalls.push(url); return { status: 200, body: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]) }; };
+/** A fake Google: OAuth token endpoint, calendar list and events, recording every call. */
+export const googleCalls: { method: string; url: string; body?: string; auth?: string }[] = [];
+export const googleState = { events: new Map<string, any>(), refreshOk: true, accessOk: true, writable: ["me@example.com", "family123@group.calendar.google.com"] };
+export const fakeGoogle = async (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
+  googleCalls.push({ method: init.method, url, body: init.body, auth: init.headers.Authorization });
+  const json = (status: number, body: unknown) => ({ status, text: JSON.stringify(body) });
+  if (url === "https://oauth2.googleapis.com/token") {
+    const q = new URLSearchParams(init.body);
+    if (q.get("grant_type") === "authorization_code") return q.get("code") === "good-code" && q.get("code_verifier")
+      ? json(200, { access_token: "ya29.access", refresh_token: "1//refresh-secret", expires_in: 3599, scope: "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly" })
+      : json(400, { error: "invalid_grant" });
+    return googleState.refreshOk ? json(200, { access_token: "ya29.access2", expires_in: 3599 }) : json(400, { error: "invalid_grant" });
+  }
+  if (url === "https://oauth2.googleapis.com/revoke") return json(200, {});
+  if (init.headers.Authorization?.startsWith("Bearer ya29.") !== true || !googleState.accessOk) return json(401, {});
+  if (url.includes("/users/me/calendarList")) return json(200, { items: [{ id: "me@example.com", summary: "Me", primary: true }, { id: "family123@group.calendar.google.com", summary: "Family" }] });
+  const m = url.match(/\/calendars\/([^/]+)\/events(?:\/([a-v0-9]+))?$/);
+  if (!m) return json(404, {});
+  const cal = decodeURIComponent(m[1]!), id = m[2];
+  if (!googleState.writable.includes(cal)) return json(403, {});
+  const k = `${cal}/${id ?? JSON.parse(init.body!).id}`;
+  if (init.method === "DELETE") return googleState.events.delete(k) ? { status: 204, text: "" } : json(404, {});
+  if (init.method === "PUT") { if (!googleState.events.has(k)) return json(404, {}); googleState.events.set(k, JSON.parse(init.body!)); return json(200, {}); }
+  if (init.method === "POST") { googleState.events.set(k, JSON.parse(init.body!)); return json(200, {}); }
+  return json(405, {});
+};
+
 export const notes: { url: string; headers: Record<string, string>; body: string }[] = [];
 export const fakeNotify = async (url: string, init: { headers: Record<string, string>; body: string }) => { notes.push({ url, headers: init.headers, body: init.body }); return { status: 200 }; };
 export function resetFakes() {
   Object.assign(flightState, { status: "Expected", depRevised: "", depActual: "", arrActual: "", gate: "", terminal: "2", belt: "", calls: 0, answer: 200 });
-  flightCalls.length = 0; notes.length = 0;
+  flightCalls.length = 0; notes.length = 0; googleCalls.length = 0; googleState.events.clear(); googleState.refreshOk = true; googleState.accessOk = true;
 }
 
 export async function startApp(): Promise<TestApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "myflights-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
-  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, flightFetch: fakeFlights, notifyFetch: fakeNotify, tileFetch: fakeTiles });
+  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, flightFetch: fakeFlights, notifyFetch: fakeNotify, tileFetch: fakeTiles, googleFetch: fakeGoogle });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
