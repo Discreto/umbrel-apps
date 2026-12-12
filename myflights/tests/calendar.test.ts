@@ -19,8 +19,10 @@ describe("calendar feed", () => {
     const made = await client.post("/api/calendar");
     expect(made.status).toBe(201);
     expect(made.data.path).toMatch(/^\/api\/public\/calendar\.ics\?k=[A-Za-z0-9_-]{43}$/);
-    // stored hashed: the token itself is nowhere in the database
+    // stored hashed and encrypted: the token itself is nowhere in the database in the clear
     expect(JSON.stringify(app.db.prepare("SELECT * FROM calendar_feeds").all())).not.toContain(tokenOf(made.data.path));
+    // and its owner sees the same address again later
+    expect((await client.get("/api/calendar")).data.path).toBe(made.data.path);
 
     const anon = new Client(app.base, null); // a calendar server: no cookie, no Origin
     const r = await anon.get(made.data.path);
@@ -39,6 +41,8 @@ describe("calendar feed", () => {
     // someone else's flights never show
     const other = await addPerson(app, client);
     await other.client.post("/api/flights/manual", { ...manual, number: "KL 1001" });
+    // nor their address: each person only ever sees their own
+    expect((await other.client.get("/api/calendar")).data).toMatchObject({ on: false, path: null });
     expect((await anon.get(made.data.path)).text).not.toContain("KL1001");
   });
 
@@ -54,7 +58,15 @@ describe("calendar feed", () => {
     expect((await anon.get(second)).status).toBe(200);
     expect((await client.del("/api/calendar")).status).toBe(200);
     expect((await anon.get(second)).status).toBe(404);
-    expect((await client.get("/api/calendar")).data.on).toBe(false);
+    expect((await client.get("/api/calendar")).data).toMatchObject({ on: false, path: null });
+  });
+
+  it("an address made before 1.3.2 (hash only) keeps working but isn't shown", async () => {
+    const { client } = await setUp(app);
+    const path = (await client.post("/api/calendar")).data.path;
+    app.db.prepare("UPDATE calendar_feeds SET token_enc = NULL").run();
+    expect((await client.get("/api/calendar")).data).toMatchObject({ on: true, path: null });
+    expect((await new Client(app.base, null).get(path)).status).toBe(200);
   });
 
   it("stops when the owner's account is turned off", async () => {

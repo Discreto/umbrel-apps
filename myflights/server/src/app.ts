@@ -56,7 +56,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", flightsRouter(getDb, opts.settingsKey, opts.flightFetch, opts.notifyFetch));
   app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.notifyFetch));
-  app.use("/api", calendarRouter(getDb));
+  app.use("/api", calendarRouter(getDb, opts.settingsKey));
   app.use("/api", tilesRouter(opts.dataDir, opts.tileFetch));
   app.use("/api", () => {
     throw notFound();

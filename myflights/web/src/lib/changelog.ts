@@ -7,9 +7,10 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.3.1", date: "2026-12-11", title: "Simpler Settings",
+    version: "1.3.2", date: "2026-12-12", title: "Simpler Settings",
     summary: "Settings is split into four tabs: General, Connections, Account and Data.",
     items: [
+      "Settings → General → Calendar always shows your calendar address, with Copy, so you can add it again or give it to someone who shares your calendar. An address made with 1.3.0 or 1.3.1 couldn't be shown: make a new one once (Make a new address), then subscribe with it.",
       "Settings has four tabs: General for what the app does, Connections for APIs, Pocket ID and the public address, Account for your password, devices and people, and Data for the activity log and your data.",
       "Signed-in devices fold into one line with how many there are; open it to see the list.",
       "The activity log has its own section under Data and shows 10 events at a time.",

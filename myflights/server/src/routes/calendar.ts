@@ -3,7 +3,9 @@
  * subscribes to, and that lists their own flights as iCalendar.
  *
  * Threat note: the feed is read without a session (calendar servers can't sign in), so the address itself is
- * the key. It carries 256 random bits; only its SHA-256 is stored, so it is shown once [A07-6]. Making a new one
+ * the key. It carries 256 random bits; it is looked up by its SHA-256 and also kept encrypted (AES-256-GCM with
+ * the settings key, bound to its owner) so its owner can see and copy it again in Settings (the owner's choice,
+ * December 2026: it is shared with family calendars). Only its owner's session reads it back. Making a new one
  * or turning it off revokes the old one at once. It is only readable (GET), lists only its owner's flights, and
  * stops when the owner's account is turned off or removed. The token is in the query string, never the path,
  * so request logs (which record the path) never contain it. Seat, booking reference and notes stay out of the
@@ -13,7 +15,7 @@
 import { Router, type Request, type Response } from "express";
 import { type DB } from "../db.js";
 import { requireRecentAuth } from "../security/auth.js";
-import { randomToken, sha256 } from "../security/crypto.js";
+import { decrypt, encrypt, randomToken, sha256 } from "../security/crypto.js";
 import { ctx, notFound } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { readPublicAddress } from "../security/public-address.js";
@@ -30,22 +32,28 @@ export const isFeedRequest = (req: Request) => (req.method === "GET" || req.meth
 
 interface FeedRow { user_id: string; created_at: number; last_used_at: number | null }
 
-export function calendarRouter(getDb: () => DB): Router {
+export function calendarRouter(getDb: () => DB, settingsKey: Buffer): Router {
   const r = Router();
   const me = (res: Response) => res.locals.userId as string;
+  const aad = (userId: string) => `calendar_feed:${userId}`;
+  /** The owner's address (path + token), or null for one made before it was kept (only its hash). */
+  const pathOf = (userId: string, enc: string | null) => {
+    if (!enc) return null;
+    try { return `${FEED_PATH}?k=${decrypt(settingsKey, enc, aad(userId))}`; } catch { return null; }
+  };
 
   r.get("/calendar", (_req, res) => {
     const db = getDb();
-    const row = db.prepare("SELECT created_at, last_used_at FROM calendar_feeds WHERE user_id = ?").get(me(res)) as Omit<FeedRow, "user_id"> | undefined;
-    res.json({ on: !!row, createdAt: row?.created_at ?? null, lastUsedAt: row?.last_used_at ?? null, publicAddress: readPublicAddress(db).url });
+    const row = db.prepare("SELECT created_at, last_used_at, token_enc FROM calendar_feeds WHERE user_id = ?").get(me(res)) as (Omit<FeedRow, "user_id"> & { token_enc: string | null }) | undefined;
+    res.json({ on: !!row, createdAt: row?.created_at ?? null, lastUsedAt: row?.last_used_at ?? null, path: row ? pathOf(me(res), row.token_enc) : null, publicAddress: readPublicAddress(db).url });
   });
 
-  /** A new address (the old one stops working). Shown once. */
+  /** A new address (the old one stops working). */
   r.post("/calendar", rateLimit("calendar-new", 10, 60 * 60_000), requireRecentAuth, (req, res) => {
     const db = getDb();
     const token = randomToken(32);
-    db.prepare("INSERT INTO calendar_feeds (user_id, token_hash, created_at, last_used_at) VALUES (?, ?, ?, NULL) ON CONFLICT(user_id) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at, last_used_at = NULL")
-      .run(me(res), sha256(token), Date.now());
+    db.prepare("INSERT INTO calendar_feeds (user_id, token_hash, created_at, last_used_at, token_enc) VALUES (?, ?, ?, NULL, ?) ON CONFLICT(user_id) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at, last_used_at = NULL, token_enc = excluded.token_enc")
+      .run(me(res), sha256(token), Date.now(), encrypt(settingsKey, token, aad(me(res))));
     logSecurityEvent(db, "calendar_feed_created", ctx(req, res));
     res.status(201).json({ path: `${FEED_PATH}?k=${token}` });
   });
