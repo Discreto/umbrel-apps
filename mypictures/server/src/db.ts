@@ -186,6 +186,18 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
         SELECT p.id, p.folder_id, p.uploaded_at FROM photos p JOIN folders f ON f.id = p.folder_id;
     `,
   },
+  {
+    // 1.3.0: the photos you choose as a folder's cover (none chosen: its latest ones, as before)
+    version: 8,
+    sql: `
+      CREATE TABLE folder_covers (
+        folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+        photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        PRIMARY KEY (folder_id, photo_id)
+      );
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

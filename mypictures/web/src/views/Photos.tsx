@@ -3,7 +3,7 @@
  * (#folder/<id>, or #folder/none for those in no folder). Upload into where you are, filter by year, select
  * many to move, share, link or delete, and open one full size.
  */
-import { Folder, FolderInput, FolderMinus, FolderPlus, ImagePlus, Images, Link2, Loader2, MoreHorizontal, Pencil, Trash2, Users, X } from "lucide-react";
+import { Folder, FolderInput, FolderMinus, FolderPlus, ImageIcon, ImagePlus, Images, Link2, Loader2, MoreHorizontal, Pencil, Trash2, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FolderCard, FolderNameDialog, useFolders } from "@/components/folder-bits";
 import { ConfirmButton, EmptyState, FormPanel, Loading, PageHeader } from "@/components/kit/blocks";
@@ -16,7 +16,7 @@ import { Progress } from "@/components/ui/progress";
 import { api, errorText } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { plural, t } from "@/lib/i18n";
-import { IMAGE_TYPES, VIDEO_TYPES, fileUrl, listPhotos, pathOf, photosChanged, setInFolder, uploadPhoto, uploadVideo, type Photo, type YearCount } from "@/lib/photos";
+import { IMAGE_TYPES, VIDEO_TYPES, fileUrl, listPhotos, pathOf, photosChanged, setCover, setInFolder, uploadPhoto, uploadVideo, type Photo, type YearCount } from "@/lib/photos";
 import { folderPath, useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 
@@ -43,7 +43,8 @@ export default function Photos({ id }: { id: string }) {
 
   const path = folder && folders ? pathOf(folders.folders, folder.id) : [];
   useCrumbs(view === "folder"
-    ? [{ label: t("Folders"), onClick: () => go("folders") }, ...(here === "none" ? [{ label: t("Not in a folder") }]
+    // the app's home is Folders, so the trail starts there already
+    ? [...(here === "none" ? [{ label: t("Not in a folder") }]
       : path.map((f, i) => ({ label: <span translate="no">{f.name}</span>, onClick: i < path.length - 1 ? () => go(folderPath(f.id)) : undefined })))]
     : undefined, [view, here, path.map((f) => f.name).join("/")]);
 
@@ -94,6 +95,12 @@ export default function Photos({ id }: { id: string }) {
     try { await setInFolder(ids, folder.id, false); notify(t("Taken out of this folder")); setSelected(new Set()); photosChanged(); }
     catch (e) { notify(errorText(e), true); }
   };
+  /** The selected items (up to 4, in grid order) become the folder's cover; none: back to the latest ones. */
+  const cover = async (chosen: string[]) => {
+    if (!folder) return;
+    try { await setCover(folder.id, chosen); notify(chosen.length ? t("Folder cover set") : t("The cover shows the latest photos again")); setSelected(new Set()); photosChanged(); }
+    catch (e) { notify(errorText(e), true); }
+  };
   const folderLabel = (p: Photo) => {
     const names = p.folderIds.filter((f) => f !== folder?.id).map((f) => folderName.get(f)).filter((n): n is string => !!n).sort((a, b) => a.localeCompare(b));
     return names.length ? <span className="flex min-w-0 items-center gap-1" title={names.join(", ")}><Folder className="size-3 shrink-0" /><span className="truncate" translate="no">{names.join(", ")}</span></span> : null;
@@ -119,6 +126,7 @@ export default function Photos({ id }: { id: string }) {
             <DropdownMenuItem onSelect={() => setDialog("folder-share")}><Users />{t("Share folder…")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setDialog("folder-link")}><Link2 />{t("Link to this folder…")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setDialog("rename")}><Pencil />{t("Rename folder")}</DropdownMenuItem>
+            {folder.coverChosen && <DropdownMenuItem onSelect={() => void cover([])}><ImageIcon />{t("Cover: latest photos")}</DropdownMenuItem>}
             <DropdownMenuItem onSelect={() => setDialog("delete")} className="text-destructive"><Trash2 />{t("Delete folder")}</DropdownMenuItem>
           </DropdownMenuContent></DropdownMenu>}
         {view !== "folders" && <Button disabled={!!upload} onClick={() => file.current?.click()}>{upload ? <Loader2 className="animate-spin" /> : <ImagePlus />}{t("Upload")}</Button>}
@@ -153,7 +161,12 @@ export default function Photos({ id }: { id: string }) {
         <span className="px-2 text-sm font-medium tabular-nums whitespace-nowrap">{plural(selected.size, "{n} selected", "{n} selected")}</span>
         <Button size="sm" variant="ghost" onClick={() => setDialog("add")}><FolderPlus />{t("Add to folder")}</Button>
         <Button size="sm" variant="ghost" onClick={() => setDialog("move")}><FolderInput />{t("Move")}</Button>
-        {folder && <Button size="sm" variant="ghost" onClick={() => void takeOut()}><FolderMinus />{t("Take out of folder")}</Button>}
+        {folder && <DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-8" aria-label={t("More")}><MoreHorizontal /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="top">
+            <DropdownMenuItem onSelect={() => void takeOut()}><FolderMinus />{t("Take out of folder")}</DropdownMenuItem>
+            <DropdownMenuItem disabled={selected.size > 4} onSelect={() => void cover(photos.filter((p) => selected.has(p.id)).map((p) => p.id))}>
+              <ImageIcon />{selected.size > 4 ? t("Choose up to 4 for the cover") : t("Use as cover")}</DropdownMenuItem>
+          </DropdownMenuContent></DropdownMenu>}
         <Button size="sm" variant="ghost" onClick={() => setDialog("share")}><Users />{t("Share")}</Button>
         <Button size="sm" variant="ghost" onClick={() => setDialog("link")}><Link2 />{t("Link")}</Button>
         <ConfirmButton confirmText={plural(selected.size, "Delete {n} item?", "Delete {n} items?")} onConfirm={del}><Trash2 />{t("Delete")}</ConfirmButton>

@@ -37,6 +37,7 @@ const PRIVATE_ROUTES: [string, string][] = [
   ["POST", "/api/folders"],
   ["PATCH", `/api/folders/${ID}`],
   ["DELETE", `/api/folders/${ID}`],
+  ["PUT", `/api/folders/${ID}/cover`],
   ["POST", "/api/videos"],
   ["PUT", `/api/videos/${ID}?offset=0`],
   ["POST", `/api/videos/${ID}/finish`],

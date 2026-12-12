@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.3.0", date: "2026-12-12", title: "Folders first, and your own folder covers",
+    summary: "The app opens on your folders, and you choose what's on their covers.",
+    items: [
+      "The app now opens on Folders. All photos and videos are one click away under Photos.",
+      "Choose a folder's cover: in the folder, select up to 4 photos or videos and choose Use as cover. Without a choice, the cover shows the latest ones, as before.",
+      "Each folder in the side panel shows a small picture from its cover.",
+    ],
+  },
+  {
     version: "1.2.1", date: "2026-12-11", title: "Simpler Settings",
     summary: "Settings is split into four tabs: General, Connections, Account and Data.",
     items: [

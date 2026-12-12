@@ -26,6 +26,15 @@ export function folderMap(db: DB, ownerId: string): Map<string, string[]> {
     out.set(r.photo_id, [...(out.get(r.photo_id) ?? []), r.folder_id]);
   return out;
 }
+/**
+ * The cover photos chosen for a folder, in order, that are still in it or in a folder below it (a photo taken out
+ * later drops off the cover, so a shared folder's cover never shows anything outside the share).
+ */
+export function chosenCovers(db: DB, folderId: string): string[] {
+  const ids = subtree(db, folderId);
+  return (db.prepare(`SELECT c.photo_id FROM folder_covers c WHERE c.folder_id = ? AND EXISTS (SELECT 1 FROM photo_folders pf WHERE pf.photo_id = c.photo_id
+    AND pf.folder_id IN (${ids.map(() => "?").join(",")})) ORDER BY c.position`).all(folderId, ...ids) as { photo_id: string }[]).map((r) => r.photo_id);
+}
 /** SQL that is true when photo `p` is in one of the given folders (one `?` per folder). */
 export const inFolders = (n: number, alias = "photos") => `EXISTS (SELECT 1 FROM photo_folders pf WHERE pf.photo_id = ${alias}.id AND pf.folder_id IN (${Array.from({ length: n }, () => "?").join(",")}))`;
 

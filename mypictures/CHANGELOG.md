@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 (2026-12-12)
+
+- The app now opens on Folders. All photos and videos are one click away under Photos. Folders is first in the menu, and the logo leads there too.
+- Choose a folder's cover: in the folder, select up to 4 photos or videos and choose Use as cover. Without a choice, the cover shows the latest ones, as before. The folder's ⋯ menu has "Cover: latest photos" to go back.
+- Each folder in the side panel shows a small picture from its cover.
+- Under the hood: migration 8 adds `folder_covers`; `PUT /api/folders/:id/cover` takes up to 4 of your items that are in the folder or below it. A cover photo that later leaves the folder drops off the cover, so a shared folder's cover never shows anything outside the share.
+
 ## 1.2.1 (2026-12-11)
 
 - Settings keeps the same size on every tab: the four panels share one grid cell, so the page has the height of the tallest tab and switching tabs no longer moves the page or shows and hides the scrollbar. The app's scroll area keeps room for its scrollbar (`scrollbar-gutter: stable`), so content never shifts sideways. Hidden tabs are invisible and inert.

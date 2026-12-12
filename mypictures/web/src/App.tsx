@@ -14,7 +14,8 @@ import PublicLink from "./views/PublicLink";
 import Settings from "./views/Settings";
 import Shared from "./views/Shared";
 
-const NAV: NavEntry[] = [{ id: "photos", label: "Photos", icon: Images }, { id: "folders", label: "Folders", icon: Folder }, { id: "shared", label: "Shared", icon: Share2 }];
+// Folders first: the app opens on them (the logo goes there too)
+const NAV: NavEntry[] = [{ id: "folders", label: "Folders", icon: Folder }, { id: "photos", label: "Photos", icon: Images }, { id: "shared", label: "Shared", icon: Share2 }];
 const TITLES: Record<string, string> = { photos: "Photos", folders: "Folders", shared: "Shared", settings: "Settings", whatsnew: "What's new" };
 const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { photos: Photos, folders: Photos, folder: Photos, shared: Shared, settings: Settings, whatsnew: WhatsNewPage };
 
