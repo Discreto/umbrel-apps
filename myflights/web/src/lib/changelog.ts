@@ -7,22 +7,22 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.6.0", date: "2026-12-12", title: "Statistics",
+    version: "1.6.1", date: "2026-12-13", title: "Statistics",
     summary: "All your flights in figures, on a map and in charts.",
     items: [
       "Statistics: a new screen with all your flights, past and upcoming, for one year or all of them: flights, distance, time flying, airports, countries and airlines.",
       "Every route on one map, flights per month or year, and the airports, routes, airlines, aircraft and countries you fly most.",
       "Punctuality from real times (on time, average and worst delay, cancelled and diverted) and records such as your longest flight and earliest departure.",
+      "Import from e-mail reads calendar files, Apple Wallet passes, Word files and attached e-mails too, and a past flight AeroDataBox no longer knows is added as the e-mail tells it (marked in its note).",
     ],
   },
   {
-    version: "1.5.5", date: "2026-12-13", title: "Flights from your e-mail",
+    version: "1.5.4", date: "2026-12-12", title: "Flights from your e-mail",
     summary: "Forward a booking confirmation and its flights are added for you.",
     items: [
       "Import from e-mail: forward a booking confirmation to the address in Settings → General → Import from e-mail and MyFlights adds its flights, checks them at AeroDataBox and sends you a notification. Google Calendar follows as usual.",
       "Only e-mails from the addresses you list there are accepted, and each person's flights go to their own account. When the usual rules can't tell the flights apart, the local AI on your Umbrel reads the e-mail; nothing leaves your Umbrel.",
       "Past flights count too: forward old bookings to build up the history of your trips.",
-      "Old bookings and attachments: calendar files, Apple Wallet passes, Word files and attached e-mails are read too, and a past flight AeroDataBox no longer knows is added as the e-mail tells it (marked in its note).",
     ],
   },
   {
