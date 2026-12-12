@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1 (2026-12-12)
+
+- Re-release of 1.5.0 so umbrelOS installs it: 1.5.0's manifest reached the app store before its image was pinned, so devices that updated right away kept running 1.4.0 under the 1.5.0 label. No code change.
+
 ## 1.5.0 (2026-12-12)
 
 - Import from e-mail: forward a booking confirmation to the address in Settings → General → Import from e-mail and MyFlights adds its flights, checks them at AeroDataBox and sends you a notification. Google Calendar follows as usual.
