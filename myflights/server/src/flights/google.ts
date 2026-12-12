@@ -14,7 +14,7 @@
  */
 import crypto from "node:crypto";
 import { getSetting, setSetting, deleteSetting, type DB } from "../db.js";
-import { decrypt, encrypt } from "../security/crypto.js";
+import { decrypt, encrypt, safeEqual } from "../security/crypto.js";
 import { HttpError } from "../security/http.js";
 import { logError } from "../security/log.js";
 import { readPublicAddress } from "../security/public-address.js";
@@ -206,7 +206,7 @@ export class GoogleSync {
         const body = googleEvent(e, appUrl), hash = crypto.createHash("sha256").update(JSON.stringify(body)).digest("hex");
         const k = known.get(f.id);
         known.delete(f.id);
-        if (k?.hash === hash) continue;
+        if (k && safeEqual(k.hash, hash)) continue;
         const id = eventId(f.id);
         let r = await this.api(userId, "PUT", `${cal}/${id}`, { ...body, id });
         if (r.status === 404) r = await this.api(userId, "POST", cal, { ...body, id });
