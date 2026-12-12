@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.2.0", date: "2026-12-11", title: "Simpler Settings",
+    version: "1.2.1", date: "2026-12-11", title: "Simpler Settings",
     summary: "Settings is split into four tabs: General, Connections, Account and Data.",
     items: [
       "Settings has four tabs: General for what the app does, Connections for APIs, Pocket ID and the public address, Account for your password, devices and people, and Data for the activity log and your data.",

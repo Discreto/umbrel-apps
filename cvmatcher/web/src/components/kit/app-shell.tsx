@@ -161,7 +161,7 @@ export function AppShell({ nav, view, go, crumbs, titles, activeNav, onSignOut, 
         <div className="px-1">{sidebar.render(() => setDrawer(false))}</div>
       </div>}
 
-      <main id="main" className={cn("view w-full grow px-3 lg:overflow-y-auto lg:px-10 lg:pb-10", nav.length > 1 ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]" : "pb-[calc(2rem+env(safe-area-inset-bottom))]")}>
+      <main id="main" className={cn("view w-full grow px-3 lg:overflow-y-auto lg:px-10 lg:pb-10 lg:[scrollbar-gutter:stable]", nav.length > 1 ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]" : "pb-[calc(2rem+env(safe-area-inset-bottom))]")}>
         <div className="sticky top-0 z-10 -mx-10 mb-6 hidden items-center justify-between gap-2 border-b bg-background px-10 py-4 lg:flex">
           <div className="flex min-w-0 items-center gap-2">
             <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">

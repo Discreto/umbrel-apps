@@ -9,7 +9,8 @@
  *    Data         8. Activity (the security log)   9. Your data (with "Delete all data", always last)
  *  General comes first because it is what people open Settings for; the things set up once and then left alone
  *  (keys, sign-in, address) sit together under Connections. Every tab stays mounted, so typed values and loaded
- *  data survive a switch; the tab is remembered for the browser tab's session. */
+ *  data survive a switch; the tab is remembered for the browser tab's session. All tabs take the same space (the
+ *  tallest one's), so the page doesn't change size or jump when you switch. */
 import { ChevronDown, History } from "lucide-react";
 import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { APP } from "@/app.config";
@@ -69,10 +70,15 @@ export function SettingsPage({ footer, ...sections }: Partial<Record<SettingsSlo
       {SETTINGS_TABS.filter((g) => filled.includes(g.id)).map((g) => <button key={g.id} id={`settings-tab-${g.id}`} type="button" role="tab"
         aria-selected={shown === g.id} aria-controls={`settings-panel-${g.id}`} tabIndex={shown === g.id ? 0 : -1} onClick={() => pick(g.id)}>{t(g.label)}</button>)}
     </div>}
-    {SETTINGS_TABS.map((g) => <div key={g.id} id={`settings-panel-${g.id}`} role="tabpanel" aria-labelledby={`settings-tab-${g.id}`}
-      ref={(el) => { panels.current[g.id] = el; }} hidden={shown !== g.id} className="settings-sections flex flex-col gap-4">
-      {g.slots.map((k) => sections[k] ? <Fragment key={k}>{sections[k]}</Fragment> : null)}
-    </div>)}
+    {/* the panels share one grid cell, so the page keeps the height (and the scrollbar) of the tallest tab:
+        switching tabs never moves or resizes anything. The others are invisible and inert. */}
+    <div className="settings-panels grid">
+      {SETTINGS_TABS.map((g) => <div key={g.id} id={`settings-panel-${g.id}`} role="tabpanel" aria-labelledby={`settings-tab-${g.id}`}
+        ref={(el) => { panels.current[g.id] = el; }} inert={shown !== g.id} aria-hidden={shown !== g.id || undefined}
+        className={cn("settings-sections col-start-1 row-start-1 flex min-w-0 flex-col gap-4", shown !== g.id && "invisible")}>
+        {g.slots.map((k) => sections[k] ? <Fragment key={k}>{sections[k]}</Fragment> : null)}
+      </div>)}
+    </div>
     {footer}
   </>;
 }

@@ -1,6 +1,6 @@
 {
   "name": "mypictures",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Self-hosted photo library for Umbrel: upload, tag, search by tags and share with people or links.",
   "type": "module",
