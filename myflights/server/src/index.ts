@@ -47,7 +47,7 @@ async function boot(attempt = 1): Promise<void> {
     const googleSync = new GoogleSync(() => db, encryption);
     handler = createApp({
       db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR, googleSync,
-      inbound: { hmacKey: inboundKey(config), address: config.INBOUND_EMAIL_ADDRESS ?? null },
+      inbound: { hmacKey: inboundKey(config.INBOUND_EMAIL_SECRET), address: config.INBOUND_EMAIL_ADDRESS ?? null },
       ai: aiConfig(),
     });
     scheduleRefresh(() => db, { settingsKey: encryption });
@@ -62,8 +62,8 @@ async function boot(attempt = 1): Promise<void> {
 }
 
 /** The Email Worker's HMAC key: INBOUND_EMAIL_SECRET's text, as the Worker uses it. null = e-mail import off. */
-function inboundKey(c: Config): Buffer | null {
-  return c.INBOUND_EMAIL_SECRET ? Buffer.from(c.INBOUND_EMAIL_SECRET, "utf8") : null;
+function inboundKey(hex: string | undefined): Buffer | null {
+  return hex ? Buffer.from(hex, "utf8") : null;
 }
 
 function escapeHtml(s: string): string {
