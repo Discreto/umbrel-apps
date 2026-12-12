@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { signedRequest } from "../email-worker/worker.js";
-import { checkAnswer, chooseModel } from "../server/src/flights/ai.js";
+import { checkAnswer, chooseModel, promptText } from "../server/src/flights/ai.js";
 import { bookingRef, cloudflareVerdict, forgetSignatures, htmlText, normaliseAddress, provenSenders } from "../server/src/flights/inbound.js";
 import { addPerson, Client, notes, resetFakes, setUp, startApp, type TestApp } from "./helpers.js";
 
@@ -35,7 +35,8 @@ const fakeAi = async (url: string, init: { headers: Record<string, string>; body
   aiCalls.push({ url, body: init.body, auth: init.headers.authorization });
   if (url.endsWith("/health")) return { status: 200, text: "{}" };
   if (url.endsWith("/api/tags")) return { status: 200, text: JSON.stringify({ models: [{ name: "nomic-embed-text:latest" }, { name: "qwen2.5vl:3b" }] }) };
-  if (url.endsWith("/api/chat")) return { status: 200, text: JSON.stringify({ message: { content: aiAnswer } }) };
+  // streamed: the answer in two pieces, one JSON object per line
+  if (url.endsWith("/api/chat")) { const half = Math.floor(aiAnswer.length / 2); return { status: 200, text: [aiAnswer.slice(0, half), aiAnswer.slice(half)].map((c) => JSON.stringify({ message: { content: c }, done: false })).join("\n") + "\n" + JSON.stringify({ done: true }) + "\n" }; }
   return { status: 404, text: "" };
 };
 
@@ -159,7 +160,8 @@ describe("the local AI", () => {
     expect(s.imports[0]).toMatchObject({ status: "added", via: "ai" });
     const chat = aiCalls.find((c) => c.url === "http://queue.test:8080/api/chat")!;
     expect(chat.auth).toBe("Bearer myflights." + "0".repeat(64));
-    expect(JSON.parse(chat.body!).model).toBe("qwen2.5vl:3b");
+    expect(JSON.parse(chat.body!)).toMatchObject({ model: "qwen2.5vl:3b", stream: true });
+    expect(JSON.parse(chat.body!).think).toBeUndefined();
   });
 
   it("adds nothing the e-mail doesn't name, and ignores answers that aren't flight + date", async () => {
@@ -182,6 +184,7 @@ describe("the local AI", () => {
     expect(chooseModel(["nomic-embed-text", "llama3.2:3b", "gemma3:4b"], null)).toBe("gemma3:4b");
     expect(chooseModel(["llama3.2:3b"], "mistral")).toBe("llama3.2:3b");
     expect(chooseModel(["bge-m3"], null)).toBeNull();
+    expect(promptText("Flight TP1351 https://track.example.com/" + "x".repeat(300) + "\n\n\n  LIS")).toBe("Flight TP1351\nLIS");
   });
 });
 
