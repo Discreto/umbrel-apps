@@ -1,6 +1,6 @@
 {
   "name": "mycollections",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "private": true,
   "description": "Self-hosted catalogue for your collections (pins, lanyards, coins…): photos, details, wishlist and AI descriptions, on Umbrel.",
   "type": "module",

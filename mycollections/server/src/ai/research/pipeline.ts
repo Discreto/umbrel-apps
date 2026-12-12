@@ -441,8 +441,11 @@ Write three short parts in each language, with the same facts in both:
 "what": what the object is (type, maker, year and series if verified), in 1 or 2 sentences;
 "represents": what it depicts or commemorates, from the verified history (${subjectFacts.length ? "2 to 4 sentences" : "one sentence, or \"\" if nothing is verified"});
 "details": notable physical details: inscriptions, colours, materials, attachments (1 to 3 sentences).
-"pt": European Portuguese (Portugal; not Brazilian wording or spelling); "en": British English (UK spelling).
-Answer with one JSON object: {"pt": {"what": "...", "represents": "...", "details": "..."}, "en": {"what": "...", "represents": "...", "details": "..."}}`;
+Write "en" first, in British English (UK spelling). Then "pt": the same text in correct, natural European Portuguese as written in Portugal, with the same facts and nothing added:
+- Portugal's usage, never Brazil's: "está a ser" (not "está sendo"), "facto", "equipa", "autocarro", "telemóvel", "ecrã", "registo"; no "você"; AO90 spelling ("ação", "ótimo", "coleção").
+- collectibles in Portugal's words: lanyard = "fita porta-crachás", pin = "pin" or "alfinete", badge = "crachá", sugar packet = "pacote de açúcar", keychain = "porta-chaves", souvenir = "recordação".
+- keep names, titles and inscriptions exactly as written (do not translate "The Last Ship" or "RIO 2016"); good grammar and agreement (o/a, os/as).
+Answer with one JSON object: {"en": {"what": "...", "represents": "...", "details": "..."}, "pt": {"what": "...", "represents": "...", "details": "..."}}`;
 
 /** The three parts of one language as one text (a paragraph each); a model that wrote one text instead is taken as it is. */
 export function descriptionOf(raw: unknown, allowed: string): string {
@@ -618,7 +621,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const objectFacts = [...detailFacts, ...checked.claims.filter((c) => c.status === "verified" && c.about === "object").map((c) => c.claim)];
   const subjectFacts = checked.claims.filter((c) => c.status === "verified" && c.about === "subject").map((c) => c.claim);
   const allowed = [o.summary, ...o.text.map((t) => t.text), ...o.logos, ...o.marks, ...o.features, ...o.subjects.map((s) => s.name), ...objectFacts, ...subjectFacts].join(" ");
-  const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts), maxTokens: 1400, ticket: io.ticket }, io.ai);
+  const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts), maxTokens: 1600, ticket: io.ticket }, io.ai);
   const w = jsonObject(write.text) ?? {};
   const pt = descriptionOf(w.pt, allowed), en = descriptionOf(w.en, allowed);
   // the name: the research's identification when a page about this item backs it, otherwise what's visible
