@@ -66,6 +66,8 @@ export function chooseModel(installed: string[], wanted: string | null): string 
 }
 
 const MAX_PROMPT = 6_000;
+/** Models that write their reasoning first unless told not to. */
+const THINKING = ["qwen3", "deepseek-r1", "magistral"];
 const SYSTEM = [
   "You read airline booking confirmations, itineraries and boarding passes and list the flights in them.",
   "Answer only with JSON: {\"flights\": [{\"number\": \"TP1351\", \"date\": \"2027-07-10\"}]}.",
@@ -132,7 +134,7 @@ export async function aiFlights(cfg: AiConfig | null, text: string, fetcher: AiF
     // streamed, so the answer's first bytes come at once and no proxy or client gives up on a slow CPU
     model, stream: true, format: "json", keep_alive: "5m",
     // thinking models (qwen3, deepseek-r1) would first write long reasoning: answer directly
-    ...(/^(qwen3|deepseek-r1|magistral)/i.test(model) ? { think: false } : {}),
+    ...(THINKING.some((p) => model.toLowerCase().startsWith(p)) ? { think: false } : {}),
     options: { temperature: 0, num_ctx: 4096 },
     messages: [
       { role: "system", content: SYSTEM },
