@@ -40,6 +40,12 @@ export function FolderCard({ f, onOpen, note }: { f: Pick<Folder, "name" | "coun
   </button>;
 }
 
+/** A folder's icon: its first cover photo (chosen or latest), or a folder outline when it's empty. */
+export function FolderThumb({ f }: { f: Pick<Folder, "covers"> }) {
+  return f.covers[0] ? <img src={fileUrl(f.covers[0])} alt="" loading="lazy" className="size-5 shrink-0 rounded object-cover" />
+    : <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground"><FolderIcon className="size-3.5" /></span>;
+}
+
 /** The tree in the side panel: All, Not in a folder, then your folders (open the ones on the way to where you are). */
 export function FoldersPanel({ onNavigate }: { onNavigate: () => void }) {
   const { go, view, id } = useNav();
@@ -65,7 +71,7 @@ export function FoldersPanel({ onNavigate }: { onNavigate: () => void }) {
   const branch = (parent: string | null, depth: number): React.ReactNode => folders.filter((f) => f.parentId === parent).map((f) => {
     const kids = folders.some((x) => x.parentId === f.id), isOpen = open.has(f.id);
     return <div key={f.id}>
-      {row(<span translate="no">{f.name}</span>, view === "folder" && id === f.id, () => go(folderPath(f.id)), f.count, depth,
+      {row(<span className="flex min-w-0 items-center gap-2"><FolderThumb f={f} /><span className="truncate" translate="no">{f.name}</span></span>, view === "folder" && id === f.id, () => go(folderPath(f.id)), f.count, depth,
         kids && <button type="button" aria-label={isOpen ? t("Close") : t("Open")} onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}
           className="rounded p-0.5 text-muted-foreground hover:text-foreground"><ChevronRight className={cn("size-3.5 transition-transform", isOpen && "rotate-90")} /></button>)}
       {kids && isOpen && branch(f.id, depth + 1)}

@@ -10,7 +10,7 @@ import { newId } from "../security/crypto.js";
 import { ctx, HttpError, notFound } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { idParam, parseBody } from "../validation.js";
-import { inFolders, subtree } from "../access.js";
+import { chosenCovers, inFolders, subtree } from "../access.js";
 
 const MAX_FOLDERS = 2000, MAX_DEPTH = 6;
 const nameSchema = z.string().trim().min(1, "Give the folder a name.").max(80).regex(/^[^<>\u0000-\u001f/\\]+$/, "Folder names can't hold / \\ < or >.");
@@ -34,13 +34,14 @@ export function foldersRouter(getDb: () => DB): Router {
   const taken = (db: DB, owner: string, parent: string | null, name: string, except = "") =>
     !!db.prepare("SELECT 1 FROM folders WHERE owner_id = ? AND parent_id IS ? AND name = ? COLLATE NOCASE AND id <> ?").get(owner, parent, name, except);
 
-  /** All your folders with how many items each holds directly, its subfolder count and up to 4 cover ids. */
+  /** All your folders with how many items each holds directly, its subfolder count and up to 4 cover ids (chosen, or the latest). */
   r.get("/folders", (_req, res) => {
     const db = getDb();
     const rows = db.prepare("SELECT * FROM folders WHERE owner_id = ? ORDER BY name COLLATE NOCASE").all(me(res)) as unknown as FolderRow[];
     const counts = new Map((db.prepare("SELECT pf.folder_id, COUNT(*) AS n FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id WHERE f.owner_id = ? GROUP BY pf.folder_id").all(me(res)) as { folder_id: string; n: number }[]).map((x) => [x.folder_id, x.n]));
     // a folder holding only subfolders shows pictures from them
     const covers = (id: string, depth = 0): string[] => {
+      if (depth === 0) { const chosen = chosenCovers(db, id); if (chosen.length) return chosen; }
       const own = (db.prepare(`SELECT id FROM photos WHERE ${inFolders(1)} ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 4`).all(id) as { id: string }[]).map((x) => x.id);
       if (own.length >= 4 || depth >= MAX_DEPTH) return own;
       // the same item can be in a subfolder too: show it once
@@ -51,6 +52,7 @@ export function foldersRouter(getDb: () => DB): Router {
     const total = (db.prepare("SELECT COUNT(*) AS n FROM photos WHERE owner_id = ?").get(me(res)) as { n: number }).n;
     res.json({
       folders: rows.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, subfolders: rows.filter((x) => x.parent_id === f.id).length, covers: covers(f.id),
+        coverChosen: chosenCovers(db, f.id).length > 0,
         sharedWith: (db.prepare("SELECT COUNT(*) AS n FROM folder_access WHERE folder_id = ?").get(f.id) as { n: number }).n })),
       notInFolder: loose,
       total,
@@ -87,7 +89,7 @@ export function foldersRouter(getDb: () => DB): Router {
       const q = inFolders(ids.length);
       return { id: f.id, name: f.name, owner: f.owner,
         count: (db.prepare(`SELECT COUNT(*) AS n FROM photos WHERE ${q}`).get(...ids) as { n: number }).n,
-        covers: (db.prepare(`SELECT id FROM photos WHERE ${q} ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 4`).all(...ids) as { id: string }[]).map((x) => x.id) };
+        covers: ((c) => c.length ? c : (db.prepare(`SELECT id FROM photos WHERE ${q} ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 4`).all(...ids) as { id: string }[]).map((x) => x.id))(chosenCovers(db, f.id)) };
     }) });
   });
 
@@ -117,6 +119,28 @@ export function foldersRouter(getDb: () => DB): Router {
     const name = b.name ?? f.name;
     if (taken(db, me(res), parent, name, f.id)) throw new HttpError(409, "exists", "There's already a folder with that name here.");
     db.prepare("UPDATE folders SET name = ?, parent_id = ? WHERE id = ?").run(name, parent, f.id);
+    res.json({ ok: true });
+  });
+
+  /**
+   * Choose up to 4 photos or videos as the folder's cover, in order; each must be yours and in this folder or one
+   * below it. An empty list goes back to the latest ones.
+   */
+  r.put("/folders/:id/cover", (req, res) => {
+    const db = getDb();
+    const f = mine(db, req, res, idParam(req, "id"));
+    const b = parseBody(z.object({ ids: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(4) }).strict(), req.body);
+    const inside = new Set(subtree(db, f.id));
+    for (const pid of b.ids) {
+      const p = db.prepare("SELECT owner_id FROM photos WHERE id = ?").get(pid) as { owner_id: string } | undefined;
+      if (!p || p.owner_id !== me(res)) throw notFound();
+      const where = (db.prepare("SELECT folder_id FROM photo_folders WHERE photo_id = ?").all(pid) as { folder_id: string }[]).map((x) => x.folder_id);
+      if (!where.some((x) => inside.has(x))) throw new HttpError(400, "bad_request", "A cover can only use photos from this folder.");
+    }
+    tx(db, () => {
+      db.prepare("DELETE FROM folder_covers WHERE folder_id = ?").run(f.id);
+      [...new Set(b.ids)].forEach((pid, i) => db.prepare("INSERT INTO folder_covers (folder_id, photo_id, position) VALUES (?, ?, ?)").run(f.id, pid, i));
+    });
     res.json({ ok: true });
   });
 

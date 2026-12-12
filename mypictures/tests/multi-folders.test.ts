@@ -131,3 +131,44 @@ describe("migration 7", () => {
     expect((await client.get("/api/folders")).data).toMatchObject({ notInFolder: 1, total: 2 });
   });
 });
+
+describe("folder covers", () => {
+  it("uses the chosen photos in order, drops one taken out, and goes back to the latest", async () => {
+    const { client } = await setUp(app);
+    const f = (await client.post("/api/folders", { name: "Trips" })).data.id;
+    const sub = (await client.post("/api/folders", { name: "Porto", parentId: f })).data.id;
+    const a = await upload(client, f), b = await upload(client, f), c = await upload(client, sub);
+    const folder = async () => (await client.get("/api/folders")).data.folders.find((x: { id: string }) => x.id === f);
+    expect((await folder()).coverChosen).toBe(false);
+    expect((await client.put(`/api/folders/${f}/cover`, { ids: [c, a] })).status).toBe(200); // a subfolder's photo is fine
+    expect(await folder()).toMatchObject({ covers: [c, a], coverChosen: true });
+    await client.post("/api/photos/folders", { ids: [c], folderId: sub, add: false });
+    expect((await folder()).covers).toEqual([a]);
+    expect((await client.put(`/api/folders/${f}/cover`, { ids: [] })).status).toBe(200);
+    expect(await folder()).toMatchObject({ coverChosen: false });
+    expect((await folder()).covers.sort()).toEqual([a, b].sort());
+  });
+
+  it("a shared folder shows its chosen cover to the people it's shared with", async () => {
+    const { client: admin } = await setUp(app);
+    const { client: other, id: otherId } = await second(admin);
+    const f = (await admin.post("/api/folders", { name: "Shared" })).data.id;
+    const a = await upload(admin, f); await upload(admin, f);
+    await admin.put(`/api/folders/${f}/cover`, { ids: [a] });
+    await admin.post(`/api/folders/${f}/share`, { people: [otherId], share: true });
+    expect((await other.get("/api/shared-folders")).data.folders[0].covers).toEqual([a]);
+  });
+
+  it("refuses photos outside the folder (400), someone else's folder or photo (404), and more than 4 (400)", async () => {
+    const { client: admin } = await setUp(app);
+    const { client: other } = await second(admin);
+    const f = (await admin.post("/api/folders", { name: "Mine" })).data.id;
+    const inside = await upload(admin, f), outside = await upload(admin);
+    const theirs = await upload(other);
+    expect((await admin.put(`/api/folders/${f}/cover`, { ids: [outside] })).status).toBe(400);
+    expect((await admin.put(`/api/folders/${f}/cover`, { ids: [theirs] })).status).toBe(404);
+    expect((await other.put(`/api/folders/${f}/cover`, { ids: [] })).status).toBe(404);
+    expect((await admin.put(`/api/folders/${f}/cover`, { ids: [inside, inside, inside, inside, inside] })).status).toBe(400);
+    expect((await admin.put(`/api/folders/${f}/cover`, { ids: "x" })).status).toBe(400);
+  });
+});

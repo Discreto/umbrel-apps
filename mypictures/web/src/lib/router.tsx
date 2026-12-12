@@ -1,4 +1,4 @@
-/** Hash navigation: #photos, #folders, #folder/<id> (or #folder/none), #shared, #settings, #whatsnew. Share links (#s/<token>) are handled in App. */
+/** Hash navigation (start: #folders): #photos, #folders, #folder/<id> (or #folder/none), #shared, #settings, #whatsnew. Share links (#s/<token>) are handled in App. */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 export type View = "photos" | "folders" | "folder" | "shared" | "settings" | "whatsnew";
@@ -13,8 +13,8 @@ export function parse(hash: string): Route {
   const slash = raw.indexOf("/");
   const a = slash < 0 ? raw : raw.slice(0, slash), b = slash < 0 ? "" : raw.slice(slash + 1);
   if (a === "folder" && /^([0-9a-f-]{36}|none)$/.test(b)) return { view: "folder", id: b };
-  if (a === "shared" || a === "folders" || a === "settings" || a === "whatsnew") return { view: a, id: "" };
-  return { view: "photos", id: "" };
+  if (a === "shared" || a === "photos" || a === "settings" || a === "whatsnew") return { view: a, id: "" };
+  return { view: "folders", id: "" };
 }
 export const folderPath = (id: string | null) => `folder/${id ?? "none"}`;
 

@@ -301,4 +301,17 @@ export const PT: Record<string, string> = {
   "Take a photo out of one folder without moving it: Take out of folder in a folder, or the × next to the folder in the photo's side panel.": "Tire uma fotografia de uma pasta sem a mover: Tirar da pasta dentro de uma pasta, ou o × ao lado da pasta no painel lateral da fotografia.",
   "The folder names are now below each photo and video, not on top of the picture. Inside a folder you see the other folders an item is also in.": "Os nomes das pastas aparecem agora por baixo de cada fotografia e vídeo, e não por cima da imagem. Dentro de uma pasta vê as outras pastas onde o elemento também está.",
   "On Shared, the name of the person who shared a photo is below it too.": "Em Partilhadas, o nome de quem partilhou uma fotografia também aparece por baixo dela.",
+  // 1.3.0: folders first, folder covers
+  "Use as cover": "Usar como capa",
+  "More": "Mais",
+  "Choose up to 4 for the cover": "Escolha até 4 para a capa",
+  "Folder cover set": "Capa da pasta definida",
+  "The cover shows the latest photos again": "A capa volta a mostrar as fotografias mais recentes",
+  "Cover: latest photos": "Capa: fotografias mais recentes",
+  "A cover can only use photos from this folder.": "A capa só pode usar fotografias desta pasta.",
+  "Folders first, and your own folder covers": "Pastas primeiro, e capas de pasta à sua escolha",
+  "The app opens on your folders, and you choose what's on their covers.": "A aplicação abre nas suas pastas, e escolhe o que aparece nas capas.",
+  "The app now opens on Folders. All photos and videos are one click away under Photos.": "A aplicação abre agora em Pastas. Todas as fotografias e vídeos estão a um clique em Fotos.",
+  "Choose a folder's cover: in the folder, select up to 4 photos or videos and choose Use as cover. Without a choice, the cover shows the latest ones, as before.": "Escolha a capa de uma pasta: dentro da pasta, selecione até 4 fotografias ou vídeos e escolha Usar como capa. Sem escolha, a capa mostra as mais recentes, como antes.",
+  "Each folder in the side panel shows a small picture from its cover.": "Cada pasta no painel lateral mostra uma pequena imagem da sua capa.",
 };
