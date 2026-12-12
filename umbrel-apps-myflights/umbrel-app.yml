@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyFlights
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
-version: "1.6.0"
+version: "1.6.1"
 tagline: Your flights, with delays and gate changes on your phone
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -27,7 +27,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Statistics: a new screen with all your flights, past and upcoming, for one year or all of them. Distance, time flying, airports, countries and airlines, every route on one map, flights per month or year, punctuality from real times, your top airports, routes and airlines, and records such as your longest flight.
+  E-mail import reads calendar files, Apple Wallet passes, Word files and attached e-mails, and adds past flights AeroDataBox no longer knows.
 
 developer: MyFlights
 website: https://github.com/Discreto/umbrel-apps
