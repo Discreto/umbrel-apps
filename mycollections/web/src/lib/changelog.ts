@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.5.6", date: "2026-12-12", title: "Where it comes from",
+    version: "1.5.7", date: "2026-12-12", title: "Where it comes from",
     summary: "Suggest from the photo finds more, and the item form is grouped by topic.",
     items: [
       "Items have a year or period, a maker or issuer, a series or edition, and a catalogue reference with a link. They can be columns in the list.",

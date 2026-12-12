@@ -3,9 +3,12 @@ import { liveExpected } from "../server/src/ai/progress.js";
 
 describe("the countdown follows the run itself (1.5.6)", () => {
   const t0 = 1_000_000;
-  it("uses the usual time until the first model call has finished", () => {
+  it("uses the usual time while waiting, and spreads it over the calls left during the first", () => {
     expect(liveExpected({ started: t0, expected: 540 }, t0 + 30_000)).toBe(540);
-    expect(liveExpected({ started: t0, expected: null, progress: { done: 0, total: 10, began: t0, lastAt: t0 } }, t0 + 30_000)).toBeNull();
+    // in the first call: never "almost done" while 9 calls are still to come (54 s each from 540 s, at least 1 min)
+    const first = { started: t0, expected: 240, progress: { done: 0, total: 10, began: t0, lastAt: t0 } };
+    expect(liveExpected(first, t0 + 200_000)).toBe(200 + 540 + 15);
+    expect(liveExpected(first, t0 + 30_000)).toBe(30 + 540 + 150);
   });
   it("estimates the rest from how long its calls took on this machine", () => {
     // 3 of 10 calls in 6 minutes (2 min each), 30 s into the 4th: 1.5 min of it + 6 calls × 2 min left
