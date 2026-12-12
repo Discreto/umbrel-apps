@@ -1,4 +1,4 @@
-import { History, Plane } from "lucide-react";
+import { ChartColumn, History, Plane } from "lucide-react";
 import { LanguageProvider } from "@/lib/i18n";
 import { AppShell, type NavEntry } from "@/components/kit/app-shell";
 import { WhatsNewPage } from "@/components/kit/whats-new";
@@ -12,11 +12,12 @@ import { ToastProvider } from "./lib/toast";
 import FlightView from "./views/Flight";
 import Flights from "./views/Flights";
 import Settings from "./views/Settings";
+import Stats from "./views/Stats";
 
-const NAV: NavEntry[] = [{ id: "flights", label: "Flights", icon: Plane }, { id: "past", label: "Past", icon: History }];
-const TITLES: Record<string, string> = { flights: "Flights", past: "Past flights", settings: "Settings", whatsnew: "What's new" };
+const NAV: NavEntry[] = [{ id: "flights", label: "Flights", icon: Plane }, { id: "past", label: "Past", icon: History }, { id: "stats", label: "Statistics", icon: ChartColumn }];
+const TITLES: Record<string, string> = { flights: "Flights", past: "Past flights", stats: "Statistics", settings: "Settings", whatsnew: "What's new" };
 const Past = () => <Flights past />;
-const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { flights: () => <Flights />, past: Past, flight: FlightView, settings: Settings, whatsnew: WhatsNewPage };
+const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { flights: () => <Flights />, past: Past, stats: Stats, flight: FlightView, settings: Settings, whatsnew: WhatsNewPage };
 
 function Shell() {
   const { view, id, go, nonce } = useNav();

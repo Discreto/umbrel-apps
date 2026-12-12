@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 (2026-12-12)
+
+- Statistics: a new screen in the side rail (bottom bar on a phone) with all your flights, past and upcoming, for one year or all of them. Headline figures (flights, distance, time flying, airports, countries, airlines), every route on one map (thicker lines for routes you fly more often), flights per month or year, punctuality from real times (on time, average and worst delay, cancelled and diverted), top airports, routes, airlines, aircraft and countries, and records (longest, shortest, earliest departure, first flight, busiest month).
+- Worked out on your Umbrel from the flights you have (`GET /api/stats`, your own flights only). A missing distance is worked out from the airports' coordinates.
+
 ## 1.5.3 (2026-12-12)
 
 - E-mail import adds past flights too (from 2000 on), so forwarding old bookings builds up the history of your trips. Flights more than a year ahead are still left out.

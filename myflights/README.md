@@ -13,6 +13,7 @@ Your flights on your own Umbrel, with delays, cancellations and gate changes sen
 - **Notifications with ntfy** (ntfy.sh or your own server, e.g. the ntfy app on Umbrel): delays (from a
   threshold you choose), cancellations, diversions, gate and terminal changes, departure, landing with the
   baggage belt, and a reminder the day before; in English or Portuguese.
+- **Statistics** of all your flights, past and upcoming, by year: distance, time flying, airports, countries and airlines, every route on one map, flights per month or year, punctuality (from real times) and records.
 - **Route map** on OpenStreetMap (tiles fetched and cached by the Umbrel), with the estimated position while in the air (from the times, not live tracking).
 - **Google Calendar sync**: each person signs in with Google once (Settings → General → Google Calendar) and picks
   a calendar they can write to, also a shared one. Flights are written there and updated within a minute of a
