@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.5 (2026-12-12)
+
+- Image search, for every collection: with a Google Cloud Vision key in Settings → APIs (new "Image search" group), "Suggest from the photo" first asks Google's Web Detection about the cover photo, like Google Lens. The pages that show this same picture count as pages about this item and are read first; Google's best guess and the names it links to the picture start the web searches (also in collector catalogues and Wikipedia), so items whose picture is known to the web are identified even when only a date is legible. The photo is sent inline (base64) with the key in a header to one fixed address; the answer is untrusted (plain text, http(s) pages, capped) and pages are read through the page reader that blocks private addresses (server/src/ai/research/lens.ts). The report shows what the image search found and how many pages show the picture. Without a key nothing changes and no photo leaves the Umbrel for it.
+
 ## 1.5.4 (2026-12-12)
 
 - An item that only shows a date or a number (a pin with "2013") is no longer "identified" by it. Before, every page with "2013" and "pin" counted as being about the item, so other pins' year, maker and price were taken as its own (provenance "High"), similar items were unrelated, and facts about the year 2013 (Wikipedia) became the item's history (historical verification "High").

@@ -32,6 +32,7 @@ import { chat, jsonObject } from "../chat.js";
 import { fetchPage, type PageFetch } from "./page.js";
 import { COLLECTOR_DOMAINS, searchReady, webSearch } from "./search.js";
 import { isListingHost, localMarkets } from "./markets.js";
+import { lensReady, lensSearch, NO_LENS, type Lens } from "./lens.js";
 import { excerpt, keywords, normal, sourceTier, STOP, type Subject } from "./sources.js";
 
 export type { Level, Rating };
@@ -47,6 +48,7 @@ export interface Observation {
   language: string; country: string;
   subjects: (Subject & { basis: "observed" | "interpreted" })[];
   condition: string; queries: string[]; localQuery: string;
+  /** what an image search found for the photo (lens.ts); empty without one */ lens: Lens;
 }
 export interface Source { id: string; url: string; title: string; tier: number; kind: string; excerpt: string; full: string }
 export interface Claim { claim: string; about: "object" | "subject"; sources: string[]; quote: string; status: "verified" | "unverified"; why: string; /** verified only because 2+ shops or listings say it */ listings?: boolean }
@@ -83,6 +85,7 @@ export function distinctiveWords(parts: string[]): string[] {
 }
 /** Is anything on the item specific enough to look it up: a word (not only a date or number) in its legible text, a logo or a subject shown? */
 export function identifiable(o: Observation): boolean {
+  if (o.lens.pages.length || distinctiveWords([o.lens.guess, ...o.lens.entities]).length) return true;   // the web knows this picture
   return distinctiveWords([...o.text.filter((t) => t.clear).map((t) => t.text), ...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name)]).length > 0;
 }
 
@@ -110,6 +113,7 @@ export function readObservation(o: Record<string, unknown> | null): Observation 
     features: strs(j.features, 10, 160), subjects, condition: CONDITIONS.includes(cond) ? cond : "", queries: strs(j.queries, MAX_QUERIES, 120),
     dates: strs(j.dates, 6, 60).map(unknownish).filter(Boolean), marks: strs(j.marks, 6, 160).map(unknownish).filter(Boolean), numbers: strs(j.numbers, 6, 60).map(unknownish).filter(Boolean),
     language: unknownish(str(j.language, 40)), country: unknownish(str(j.country, 60)), localQuery: str(j.local_query ?? j.localQuery, 120),
+    lens: NO_LENS,
   };
 }
 
@@ -287,7 +291,9 @@ export function aboutThisItem(src: Source, o: Observation): boolean {
   // the item's own words, without the generic ones; only a date or a number on it identifies nothing
   const clearText = o.text.filter((t) => t.clear).map((t) => t.text);
   const shown = [...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name)];
-  const pool = distinctiveWords(clearText).length ? keywords(clearText).filter((w) => !GENERIC.has(w)) : distinctiveWords(shown);
+  // a page that shows this same picture is about this item (image search)
+  if (o.lens.pages.some((p) => p.url === src.url)) return true;
+  const pool = distinctiveWords(clearText).length ? keywords(clearText).filter((w) => !GENERIC.has(w)) : distinctiveWords(shown).length ? distinctiveWords(shown) : distinctiveWords([o.lens.guess, ...o.lens.entities.slice(0, 2)]);
   if (!pool.length) return false;
   const share = pool.filter((w) => text.includes(` ${normal(w)}`)).length / pool.length;
   const kind = !o.category || src.tier === 8 || keywords([o.category]).some((w) => text.includes(` ${stem(normal(w))}`));
@@ -533,6 +539,7 @@ export function reportOf(o: Observation, r: Research, identity: string): string 
   const seen = o.subjects.filter((s) => s.basis === "observed"), guessed = o.subjects.filter((s) => s.basis === "interpreted");
   field("Shown on the item", seen.map((s) => `${s.name} (${s.type})`));
   field("Possible interpretation, not shown on the item", guessed.map((s) => `${s.name} (${s.type})`));
+  if (o.lens.guess || o.lens.entities.length) field("Image search found", [o.lens.guess && `“${o.lens.guess}”`, ...o.lens.entities].filter(Boolean));
   field("Research identification", identity ? [identity] : []);
   const d = r.details, none = r.searched ? "not found" : "not researched";
   const item = (title: string, v: string, ids: string[] | undefined) => `- **${title}:** ${v ? `${v}${cite(ids ?? [])}` : none}`;
@@ -575,19 +582,21 @@ export function queriesFor(o: Observation): Query[] {
   for (const x of names) if (!kept.some((k) => normal(k).includes(normal(x)))) kept.push(x);
   const shown = kept.slice(0, 2).join(" ");
   const cap = (q: string) => q.replace(/\s+/g, " ").trim().slice(0, 120);
-  const round1 = [longest && `"${longest.slice(0, 60)}" ${o.category}`, shown && `${shown} ${o.category}`,
+  // what the image search recognised: Google's guess, or its best names with the kind of object
+  const lensQ = o.lens.guess && distinctiveWords([o.lens.guess]).length ? o.lens.guess : o.lens.entities.length ? [o.lens.entities.slice(0, 2).join(" "), o.category].join(" ") : "";
+  const round1 = [lensQ, longest && `"${longest.slice(0, 60)}" ${o.category}`, shown && `${shown} ${o.category}`,
     o.language && !/^english$/i.test(o.language) ? o.localQuery : "", ...o.queries, [clear.join(" "), o.category].filter(Boolean).join(" ")].map((q) => cap(q || ""));
   const seen = new Set<string>(), out: Query[] = [];
   for (const q of round1) { if (q.length < 3 || seen.has(q.toLowerCase())) continue; seen.add(q.toLowerCase()); out.push({ q, label: q }); if (out.length >= MAX_QUERIES) break; }
   // round 2 needs something that names this item (not only "keychain")
   // and nothing at all when the item shows only a date or a number: "2013 pin" finds every pin of 2013
-  const ident = !identifiable(o) ? "" : distinctiveWords([longest]).length ? longest : shown, item = cap([ident, o.category].filter(Boolean).join(" "));
+  const ident = !identifiable(o) ? "" : distinctiveWords([longest]).length ? longest : shown || lensQ, item = cap([ident, o.category].filter(Boolean).join(" "));
   if (ident && item.length >= 3) out.push({ q: item, domains: COLLECTOR_DOMAINS, label: `${item} (collector catalogues and listings)`, item: true });
   // where the item comes from: its local marketplaces, in the language of its text when that isn't English
   const local = localMarkets(o.country, o.language);
   const localQ = o.language && !/^english$/i.test(o.language) && o.localQuery ? cap(o.localQuery) : item;
   if (ident && local.length && localQ.length >= 3) out.push({ q: localQ, domains: local, label: `${localQ} (local marketplaces: ${local.join(", ")})`, item: true });
-  const subject = o.subjects.find((s) => s.basis === "observed")?.name ?? o.subjects[0]?.name ?? "";
+  const subject = o.subjects.find((s) => s.basis === "observed")?.name ?? o.subjects[0]?.name ?? o.lens.entities[0] ?? "";
   if (subject) out.push({ q: cap(subject), domains: ["wikipedia.org"], label: `${cap(subject)} (Wikipedia)` });
   return out;
 }
@@ -600,7 +609,8 @@ export function queriesFor(o: Observation): Query[] {
  */
 export function pickSources<T extends { url: string; title: string; snippet: string; content: string; order: number; item: boolean; tier: number }>(all: T[], o: Observation): T[] {
   const clear = o.text.filter((t) => t.clear).map((t) => t.text);
-  const words = distinctiveWords(clear).length ? keywords(clear).filter((w) => !GENERIC.has(w)) : distinctiveWords([...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name)]);
+  const shownWords = distinctiveWords([...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name)]);
+  const words = distinctiveWords(clear).length ? keywords(clear).filter((w) => !GENERIC.has(w)) : shownWords.length ? shownWords : distinctiveWords([o.lens.guess, ...o.lens.entities.slice(0, 2)]);
   const looksLikeItem = (r: T) => {
     if (r.item) return true;
     if (r.tier < 8 || !words.length) return false;
@@ -624,17 +634,23 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const look = await chat(db, settingsKey, { prompt: LOOK(collection.slice(0, 60).replace(/["\n]/g, " "), images.length), images, maxTokens: 1100, ticket: io.ticket }, io.ai);
   const o = readObservation(jsonObject(look.text));
   if (!o.category && !o.name && !o.text.length && !o.summary) throw new HttpError(502, "ai_error", "The model didn't describe the photo. Is it a vision model? Pick one in Settings → AI.");
-  // 2 search
-  let searched = searchReady(db, settingsKey), problem = "";
+  // 2 search: first the image search (pages showing this same picture), then the web searches it helps build
+  let searched = searchReady(db, settingsKey), problem = "", lensNote = "";
+  const lensOn = lensReady(db, settingsKey);
+  if (lensOn) {
+    stage("searching");
+    try { o.lens = await lensSearch(db, settingsKey, photos[0]!, io.ai); } catch (e) { lensNote = e instanceof Error ? e.message : "The image search failed."; }
+  }
   const clearText = o.text.filter((t) => t.clear).map((t) => t.text).join(" ");
-  const queries = queriesFor(o);
+  const queries = searched ? queriesFor(o) : [];
   const counts: number[] = [];
   let sources: Source[] = [];
-  if (searched && queries.length) {
+  if ((searched && queries.length) || o.lens.pages.length) {
     stage("searching");
     const subjects: Subject[] = o.subjects;
     const found = new Map<string, { title: string; snippet: string; content: string; order: number; item: boolean }>();
     let n = 0;
+    for (const p of o.lens.pages) found.set(p.url, { title: p.title, snippet: "", content: "", order: n++, item: true });
     for (const q of queries) {
       let results: Awaited<ReturnType<typeof webSearch>> = [];
       // a failed search makes the research thinner, not the suggestion impossible: the report says why
@@ -642,16 +658,17 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       for (const r of results) if (!found.has(r.url)) found.set(r.url, { ...r, order: n++, item: !!q.item });
       counts.push(results.length);
     }
-    const words = keywords([clearText, ...o.logos, ...o.subjects.map((s) => s.name), o.category]);
+    const words = keywords([clearText, ...o.logos, ...o.subjects.map((s) => s.name), o.lens.guess, ...o.lens.entities.slice(0, 3), o.category]);
     // the best-ranked first, at most 2 pages of one website, so one shop can't fill every place
     const ranked = pickSources([...found.entries()].map(([url, r]) => ({ url, ...r, ...sourceTier(url, subjects) })), o);
     const pages = await Promise.all(ranked.map(async (r) => (r.content ? r.content : await (io.page ?? fetchPage)(r.url).catch(() => null)) ?? ""));
     sources = ranked.map((r, i) => {
       const full = pages[i] || r.snippet;
-      return { id: `S${i + 1}`, url: r.url, title: r.title, tier: r.tier, kind: r.kind, full: full.slice(0, 60_000), excerpt: excerpt(full, words, EXCERPT_CHARS) || r.snippet.slice(0, EXCERPT_CHARS) };
+      return { id: `S${i + 1}`, url: r.url, title: r.title, tier: r.tier, kind: r.kind, full: full.slice(0, 60_000), excerpt: excerpt(full, words, EXCERPT_CHARS) || r.snippet.slice(0, EXCERPT_CHARS) || (o.lens.pages.some((p) => p.url === r.url) ? full.slice(0, EXCERPT_CHARS) : "") };
     }).filter((s) => s.excerpt);
     sources.forEach((s, i) => { s.id = `S${i + 1}`; });
     if (!found.size && problem) searched = false;
+    if (o.lens.pages.length) searched = true;
   }
   // 3 read, one source at a time; 4 check
   let checked: ReturnType<typeof checkClaims> = { identity: "", claims: [], disagreements: [] };
@@ -673,7 +690,8 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   // 5 rate
   const disagreements = [...checked.disagreements, ...found.disagreements];
   const research: Research = {
-    searched, queries: searched ? queries.map((q, i) => `${q.label} – ${counts[i] ?? 0} ${counts[i] === 1 ? "result" : "results"}`) : [], sources, claims: checked.claims, disagreements,
+    searched, queries: [...(lensOn ? [lensNote ? `Image search (Google Cloud Vision) – failed: ${lensNote}` : `Image search (Google Cloud Vision) – ${o.lens.pages.length} ${o.lens.pages.length === 1 ? "page" : "pages"} with this picture`] : []),
+      ...(searched ? queries.map((q, i) => `${q.label} – ${counts[i] ?? 0} ${counts[i] === 1 ? "result" : "results"}`) : [])], sources, claims: checked.claims, disagreements,
     visual: rateVisual(o), historical: rateHistory(checked.claims, sources, disagreements.length, searched && queries.length > 0, problem, identifiable(o)), provenance: rateProvenance(checked.claims, sources, searched && queries.length > 0, problem, found.details),
     details: found.details, prices: found.prices, similar: found.similar,
   };
