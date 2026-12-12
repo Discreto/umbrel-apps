@@ -2,7 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { fetchableUrl, fetchPage, htmlToText, privateAddress } from "../server/src/ai/research/page.js";
-import { localMarkets } from "../server/src/ai/research/markets.js";
+import { isListingHost, localMarkets } from "../server/src/ai/research/markets.js";
 import { aboutThisItem, pickSources, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
 import { excerpt, keywords, sourceTier } from "../server/src/ai/research/sources.js";
 
@@ -312,5 +312,7 @@ describe("object provenance (1.5.3): pages about the item get read, checked deta
     expect(localMarkets("Brazil", "Portuguese")).toContain("mercadolivre.com.br");
     expect(localMarkets("", "English")).toEqual([]);
     expect(localMarkets("Atlantis", "")).toEqual([]);
+    expect(["www.ebay.co.uk", "ebay.com.au", "olx.pt", "www.leboncoin.fr", "auctions.yahoo.co.jp"].every(isListingHost)).toBe(true);
+    expect(["colnect.com", "numista.com", "en.wikipedia.org", "ebay"].some(isListingHost)).toBe(false);
   });
 });

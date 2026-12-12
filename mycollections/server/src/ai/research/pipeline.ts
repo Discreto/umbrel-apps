@@ -31,7 +31,7 @@ import { HttpError } from "../../security/http.js";
 import { chat, jsonObject } from "../chat.js";
 import { fetchPage, type PageFetch } from "./page.js";
 import { COLLECTOR_DOMAINS, searchReady, webSearch } from "./search.js";
-import { LISTING_HOSTS, localMarkets } from "./markets.js";
+import { isListingHost, localMarkets } from "./markets.js";
 import { excerpt, keywords, normal, sourceTier, STOP, type Subject } from "./sources.js";
 
 export type { Level, Rating };
@@ -298,7 +298,7 @@ export function catalogueFromUrl(url: string): string {
   if (/(^|\.)numista\.com$/.test(h)) { const m = u.pathname.match(/pieces(\d{2,9})/) ?? u.search.match(/[?&]id=(\d{2,9})/); return m ? `Numista N# ${m[1]}` : ""; }
   return "";
 }
-const isListing = (url: string) => LISTING_HOSTS.test(hostOf(url));
+const isListing = (url: string) => isListingHost(hostOf(url));
 
 /**
  * The details each page gives about the item, checked: the page must be about this item (aboutThisItem) and hold
