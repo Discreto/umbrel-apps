@@ -58,7 +58,7 @@ key and your ntfy settings.
   never rendered; at most 3 PDFs (pdfjs, as for uploads). The rules in extract.ts are trusted only when sure
   (`SURE_SCORE`); otherwise the local model (AI Queue or Ollama, addresses from the environment only, never from
   a person [A01-4]) is asked, with no tools, for JSON that is read only as flight number + date pairs, each
-  validated (format, yesterday to a year ahead, at most 6). Every pair, from either source, must be known to
+  validated (format, 2000-01-01 to a year ahead, so past trips count too; at most 6). Every pair, from either source, must be known to
   AeroDataBox and one of its airports must be named in the e-mail before it is added, so neither an injected
   instruction nor a made-up answer can add an unrelated flight.
 - Data: the e-mail itself is not kept; the subject, time, result and flights added are (newest 50 per person,

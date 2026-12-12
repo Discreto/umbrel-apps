@@ -179,8 +179,8 @@ describe("the local AI", () => {
 
   it("checks the model's answer", () => {
     expect(checkAnswer("not json", TODAY)).toEqual([]);
-    expect(checkAnswer(JSON.stringify({ flights: [{ number: "tp 1351", date: "2030-07-10" }, { number: "TP1351", date: "2030-07-10" }, { number: "X", date: "2030-07-10" }, { number: "KL1", date: "2030-02-30" }, { number: "KL2", date: "2032-01-01" }, { number: "KL3", date: "2029-01-01" }] }), TODAY))
-      .toEqual([{ number: "TP1351", date: "2030-07-10" }]);
+    expect(checkAnswer(JSON.stringify({ flights: [{ number: "tp 1351", date: "2030-07-10" }, { number: "TP1351", date: "2030-07-10" }, { number: "X", date: "2030-07-10" }, { number: "KL1", date: "2030-02-30" }, { number: "KL2", date: "2032-01-01" }, { number: "KL3", date: "1999-12-31" }, { number: "KL4", date: "2019-03-02" }] }), TODAY))
+      .toEqual([{ number: "TP1351", date: "2030-07-10" }, { number: "KL4", date: "2019-03-02" }]);
     expect(chooseModel(["nomic-embed-text", "llama3.2:3b", "gemma3:4b"], null)).toBe("gemma3:4b");
     expect(chooseModel(["llama3.2:3b"], "mistral")).toBe("llama3.2:3b");
     expect(chooseModel(["bge-m3"], null)).toBeNull();

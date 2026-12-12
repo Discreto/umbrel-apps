@@ -95,13 +95,16 @@ export function streamedContent(raw: string): string {
 
 const answerSchema = z.object({ flights: z.array(z.object({ number: z.string().max(20), date: z.string().max(20) })).max(30) });
 
-/** Pairs the model found, each checked: a real flight number and a date from yesterday to a year ahead. */
+/** The earliest flight date an e-mail can add: past trips count too (the history of your flights). */
+export const EARLIEST_DATE = "2000-01-01";
+
+/** Pairs the model found, each checked: a real flight number and a date from EARLIEST_DATE to a year ahead. */
 export function checkAnswer(raw: string, today = new Date()): { number: string; date: string }[] {
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { return []; }
   const r = answerSchema.safeParse(parsed);
   if (!r.success) return [];
-  const from = new Date(today.getTime() - 86400e3).toISOString().slice(0, 10), to = new Date(today.getTime() + 366 * 86400e3).toISOString().slice(0, 10);
+  const from = EARLIEST_DATE, to = new Date(today.getTime() + 366 * 86400e3).toISOString().slice(0, 10);
   const out = new Map<string, { number: string; date: string }>();
   for (const f of r.data.flights) {
     const number = cleanFlightNumber(f.number);
