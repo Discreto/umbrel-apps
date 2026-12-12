@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.5.6"
+version: "1.5.7"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  While Suggest from the photo works, the time left follows the real run, and it shows which page it is reading and which step it is on.
+  The time left no longer says Almost done during the first step of Suggest from the photo.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
