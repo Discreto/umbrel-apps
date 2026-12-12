@@ -33,7 +33,7 @@ export interface AppOptions {
   googleSync?: GoogleSync;
   googleFetch?: GoogleFetch;
   /** Flights from forwarded e-mails: off without a secret (INBOUND_EMAIL_SECRET). */
-  inbound?: { secret: Buffer | null; address: string | null };
+  inbound?: { hmacKey: Buffer | null; address: string | null };
   /** Local AI for e-mails the rules can't read (AI Queue / Ollama, from the environment). */
   ai?: AiConfig | null;
   aiFetch?: AiFetch;
@@ -57,7 +57,7 @@ export function createApp(opts: AppOptions): Express {
   // The Email Worker's webhook: before the public-address redirect, CSRF and session, which are for browsers;
   // it checks its own signature (flights/inbound.ts) and has its own body limit.
   app.post(INBOUND_PATH, ...inboundWebhook(getDb, {
-    settingsKey: opts.settingsKey, secret: opts.inbound?.secret ?? null, ai: opts.ai ?? null,
+    settingsKey: opts.settingsKey, hmacKey: opts.inbound?.hmacKey ?? null, ai: opts.ai ?? null,
     flightFetch: opts.flightFetch, notifyFetch: opts.notifyFetch, aiFetch: opts.aiFetch, today: opts.today, onAdded: (userId) => google.kick(userId),
   }));
   // opened through Umbrel's local link while a public address (tunnel) is set: go there [see public-address.ts]
@@ -87,7 +87,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api", calendarRouter(getDb, opts.settingsKey));
   app.use("/api", googleRouter(getDb, opts.settingsKey, google));
   app.use("/api", tilesRouter(opts.dataDir, opts.tileFetch));
-  app.use("/api", emailSettingsRouter(getDb, { enabled: !!opts.inbound?.secret, address: opts.inbound?.address ?? null, ai: !!opts.ai }));
+  app.use("/api", emailSettingsRouter(getDb, { enabled: !!opts.inbound?.hmacKey, address: opts.inbound?.address ?? null, ai: !!opts.ai }));
   app.use("/api", () => {
     throw notFound();
   });

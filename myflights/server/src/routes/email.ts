@@ -20,12 +20,12 @@ export function inboundWebhook(getDb: () => DB, deps: InboundDeps) {
   const raw = express.raw({ type: () => true, limit: MAX_EMAIL_BYTES });
   const limit = rateLimit("email-inbound", 30, 60 * 60_000);
   return [limit, raw, async (req: Request, res: Response) => {
-    if (!deps.secret) throw notFound();
+    if (!deps.hmacKey) throw notFound();
     const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
     const db = getDb();
     let env: { envelopeFrom: string; envelopeTo: string };
     try {
-      env = verifySignature(deps.secret, { ts: req.get("x-myflights-timestamp"), sig: req.get("x-myflights-signature"), from: req.get("x-myflights-envelope-from"), to: req.get("x-myflights-envelope-to") }, body);
+      env = verifySignature(deps.hmacKey, { ts: req.get("x-myflights-timestamp"), sig: req.get("x-myflights-signature"), from: req.get("x-myflights-envelope-from"), to: req.get("x-myflights-envelope-to") }, body);
     } catch (e) {
       logSecurityEvent(db, "auth_refused", ctx(req, res), { route: req.path, reason: "bad_signature" });
       throw e;

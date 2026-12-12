@@ -41,7 +41,7 @@ const fakeAi = async (url: string, init: { headers: Record<string, string>; body
 
 async function start(secret: string | null = SECRET) {
   app = await startApp({
-    inbound: { secret: secret ? Buffer.from(secret, "utf8") : null, address: "flights@example.com" },
+    inbound: { hmacKey: secret ? Buffer.from(secret, "utf8") : null, address: "flights@example.com" },
     ai: { queueUrl: "http://queue.test:8080", queueToken: "myflights." + "0".repeat(64), ollamaUrl: null, model: null },
     aiFetch: fakeAi, today: () => TODAY,
   });

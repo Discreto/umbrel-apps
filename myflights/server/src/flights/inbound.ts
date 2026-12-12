@@ -52,19 +52,19 @@ export const TRUSTED_AUTHSERV = new Set(["mx.cloudflare.net"]);
 export function signatureBase(ts: string, envelopeFrom: string, envelopeTo: string, body: Buffer | Uint8Array): string {
   return `v1:${ts}:${envelopeFrom}:${envelopeTo}:${crypto.createHash("sha256").update(body).digest("hex")}`;
 }
-export const sign = (secret: Buffer, base: string) => crypto.createHmac("sha256", secret).update(base).digest("hex");
+export const sign = (hmacKey: Buffer, base: string) => crypto.createHmac("sha256", hmacKey).update(base).digest("hex");
 
 const seenSignatures = new Map<string, number>();
 /** for tests */
 export const forgetSignatures = () => seenSignatures.clear();
 
 /** Checks the Worker's signature; throws 401 when it is missing, wrong, too old or used before. */
-export function verifySignature(secret: Buffer, h: { ts?: string; sig?: string; from?: string; to?: string }, body: Buffer, now = Date.now()): { envelopeFrom: string; envelopeTo: string } {
+export function verifySignature(hmacKey: Buffer, h: { ts?: string; sig?: string; from?: string; to?: string }, body: Buffer, now = Date.now()): { envelopeFrom: string; envelopeTo: string } {
   const bad = () => new HttpError(401, "bad_signature", "Not signed.");
   const ts = h.ts ?? "", sig = h.sig ?? "", from = h.from ?? "", to = h.to ?? "";
   if (!/^\d{9,11}$/.test(ts) || !/^[0-9a-f]{64}$/.test(sig) || from.length > 320 || to.length > 320 || /[\r\n:]/.test(from + to)) throw bad();
   if (Math.abs(now - Number(ts) * 1000) > SKEW_MS) throw bad();
-  const want = Buffer.from(sign(secret, signatureBase(ts, from, to, body)), "hex");
+  const want = Buffer.from(sign(hmacKey, signatureBase(ts, from, to, body)), "hex");
   if (!crypto.timingSafeEqual(want, Buffer.from(sig, "hex"))) throw bad();
   for (const [k, at] of seenSignatures) if (now - at > 2 * SKEW_MS) seenSignatures.delete(k);
   if (seenSignatures.has(sig)) throw bad();
@@ -185,7 +185,8 @@ export const namesAirport = (text: string, leg: FlightInfo) => namesPlace(text, 
 
 export interface InboundDeps {
   settingsKey: Buffer;
-  secret: Buffer | null;
+  /** the HMAC key shared with the Worker (INBOUND_EMAIL_SECRET); null = the import is off */
+  hmacKey: Buffer | null;
   ai: AiConfig | null;
   flightFetch?: FlightFetch;
   notifyFetch?: NotifyFetch;
