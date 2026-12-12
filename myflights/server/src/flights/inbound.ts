@@ -34,7 +34,7 @@ import { logError, logSecurityEvent } from "../security/log.js";
 import { countCall, readKey, readSettings } from "../settings.js";
 import { aiFlights, defaultAiFetch, EARLIEST_DATE, type AiConfig, type AiFetch } from "./ai.js";
 import { lookupFlight, type FlightFetch, type FlightInfo } from "./aerodatabox.js";
-import { findFlightsScored, pdfText, SURE_SCORE } from "./extract.js";
+import { findDates, findFlightsScored, pdfText, SURE_SCORE } from "./extract.js";
 import { sendNote, type NotifyFetch } from "./notify.js";
 import { columns, saveColumns } from "./store.js";
 
@@ -181,6 +181,25 @@ export function namesPlace(text: string, place: { iata: string; city: string }):
 /** Whether the e-mail names one of the flight's airports, so a guessed pair can't add a stranger's flight. */
 export const namesAirport = (text: string, leg: FlightInfo) => namesPlace(text, leg.dep.airport) || namesPlace(text, leg.arr.airport);
 
+/**
+ * When the booking e-mail was first sent: the earliest date on a "Date:" / "Sent:" line of a forwarded message
+ * (Gmail, Outlook, Apple Mail; English, Portuguese, Dutch, German, French, Spanish), else the e-mail's own Date
+ * header, else null. A date with only day and month ("Sat 14 Jun") is read as the next one after this, since a
+ * confirmation comes before the flight, so an old booking forwarded today keeps its own year.
+ */
+export function sentDate(text: string, headerDate: string | undefined): Date | null {
+  let best: string | null = null;
+  for (const m of text.matchAll(/^[ \t*>]*(?:date|sent|data|enviad[oa]|datum|verzonden|gesendet|envoy[ée]|fecha)[ \t*]*:[ \t]*(.{6,80})$/gim)) {
+    const line = m[1]!.replace(/\bat\b|\bàs\b|\bum\b|\bom\b/gi, " ");
+    // only dates with a year count here: one without would be guessed from today again
+    const d = findDates(line).find((h) => /\b(19|20)\d{2}\b/.test(line))?.value;
+    if (d && (!best || d < best)) best = d;
+  }
+  if (best) return new Date(`${best}T12:00:00Z`);
+  const h = headerDate ? Date.parse(headerDate) : NaN;
+  return Number.isFinite(h) ? new Date(h) : null;
+}
+
 // ---------------------------------------------------------------- the import
 
 export interface InboundDeps {
@@ -253,11 +272,14 @@ async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Em
   const text = await emailText(mail);
   const lastIso = new Date(today.getTime() + 366 * 86400e3).toISOString().slice(0, 10);
   const inRange = (d: string | null): d is string => !!d && d >= EARLIEST_DATE && d <= lastIso;
-  const scored = findFlightsScored(text, today).filter((f) => inRange(f.date)) as { number: string; date: string; score: number }[];
+  // dates without a year count from when the booking was sent, not from today
+  const sent = sentDate(text, mail.date);
+  const since = sent && sent.getTime() < today.getTime() ? sent : today;
+  const scored = findFlightsScored(text, since).filter((f) => inRange(f.date)) as { number: string; date: string; score: number }[];
   let via: ImportResult["via"] = "rules";
   let pairs = scored.filter((f) => f.score >= SURE_SCORE).map(({ number, date }) => ({ number, date }));
   if (!pairs.length) {
-    const ai = await aiFlights(deps.ai, text, deps.aiFetch ?? defaultAiFetch, today);
+    const ai = await aiFlights(deps.ai, text, deps.aiFetch ?? defaultAiFetch, today, since);
     if (ai?.flights.length) { pairs = ai.flights; via = "ai"; }
     // no AI, or it found nothing: the rules' less sure pairs, which still need AeroDataBox and an airport named in the e-mail
     else if (!ai) pairs = scored.map(({ number, date }) => ({ number, date }));

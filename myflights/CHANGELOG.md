@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.4 (2026-12-12)
+
+- E-mail import keeps a forwarded booking's own year: a date with only day and month ("Sun 1 Jun") is read from when the booking was first sent (the forwarded message's Date / Sent / Data line, else the e-mail's Date), not from today. The local AI is told the same date. Before, an old booking forwarded now could be added on this year's date, since AeroDataBox knows a regular flight number on any day.
+
 ## 1.5.3 (2026-12-12)
 
 - E-mail import adds past flights too (from 2000 on), so forwarding old bookings builds up the history of your trips. Flights more than a year ahead are still left out.
