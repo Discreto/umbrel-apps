@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { signedRequest } from "../email-worker/worker.js";
 import { checkAnswer, chooseModel, promptText } from "../server/src/flights/ai.js";
-import { bookingRef, sentDate, cloudflareVerdict, forgetSignatures, htmlText, normaliseAddress, provenSenders } from "../server/src/flights/inbound.js";
+import { bookingRef, icsText, passText, routeNear, sentDate, cloudflareVerdict, forgetSignatures, htmlText, normaliseAddress, provenSenders } from "../server/src/flights/inbound.js";
+import { unzip } from "../server/src/flights/zip.js";
 import { addPerson, Client, notes, resetFakes, setUp, startApp, type TestApp } from "./helpers.js";
 
 /** A made-up webhook secret and RapidAPI key, built at run time so no key-like text is committed. */
@@ -25,6 +26,30 @@ function email(o: { auth?: string | null; from?: string; id?: string; body?: str
     o.body ?? "Booking code: XYZ123\r\nFlight KL1693 on 1 June 2030 from Amsterdam (AMS) to Lisbon (LIS).",
     "",
   ].join("\r\n");
+}
+
+
+/** A ZIP with stored (uncompressed) files, as a .pkpass or .docx is built. */
+function zip(files: Record<string, string>): Buffer {
+  const locals: Buffer[] = [], centrals: Buffer[] = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const data = Buffer.from(text), n = Buffer.from(name);
+    const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt32LE(data.length, 18); l.writeUInt32LE(data.length, 22); l.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(offset, 42);
+    locals.push(l, n, data); centrals.push(c, n); offset += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(centrals), e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(Object.keys(files).length, 8); e.writeUInt16LE(Object.keys(files).length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cd, e]);
+}
+/** An e-mail with no flight in its text and one attachment. */
+function withAttachment(type: string, filename: string, content: Buffer, id = "att") {
+  const b = "XXBOUNDARYXX";
+  return [CF_AUTH, "From: Miguel <miguel@gmail.com>", "To: flights@example.com", "Subject: Fwd: trip", `Message-ID: <${id}@mail.gmail.com>`, "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${b}"`, "", `--${b}`, "Content-Type: text/plain; charset=utf-8", "", "See attached.", `--${b}`,
+    `Content-Type: ${type}; name="${filename}"`, `Content-Disposition: attachment; filename="${filename}"`, "Content-Transfer-Encoding: base64", "",
+    content.toString("base64").replace(/.{76}/g, "$&\r\n"), `--${b}--`, ""].join("\r\n");
 }
 
 let app: TestApp | undefined;
@@ -247,4 +272,56 @@ describe("reading an e-mail", () => {
   });
 });
 
+describe("attachments and past flights", () => {
+  const go = async (raw: string) => {
+    await start();
+    const client = await ready();
+    await client.post("/api/email-import/senders", { address: "miguel@gmail.com" });
+    expect((await deliver(raw)).status).toBe(202);
+    return { client, s: await settled(client) };
+  };
 
+  it("reads a calendar file (.ics)", async () => {
+    const ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Flight KL1693 Amsterdam (AMS) - Lisbon (L\r\n IS)\r\nDTSTART;TZID=Europe/Amsterdam:20300601T100000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    const { s } = await go(withAttachment("text/calendar", "trip.ics", Buffer.from(ics)));
+    expect(s.imports[0].flights[0]).toMatchObject({ number: "KL1693", date: "2030-06-01", from: "AMS", to: "LIS" });
+  });
+
+  it("reads an Apple Wallet pass (.pkpass)", async () => {
+    const pass = JSON.stringify({ relevantDate: "2030-06-01T10:00+02:00", barcode: { message: "M1SECRET" }, boardingPass: { headerFields: [{ label: "Flight", value: "KL1693" }], primaryFields: [{ label: "Amsterdam", value: "AMS" }, { label: "Lisbon", value: "LIS" }] } });
+    const { s } = await go(withAttachment("application/vnd.apple.pkpass", "pass.pkpass", zip({ "pass.json": pass, "icon.png": "x" })));
+    expect(s.imports[0].flights[0]).toMatchObject({ number: "KL1693", date: "2030-06-01" });
+  });
+
+  it("reads an e-mail attached to the e-mail, with its own date", async () => {
+    const inner = ["From: KLM <noreply@klm.com>", "Date: Mon, 3 Mar 2025 10:15:00 +0100", "Subject: Booking", "Content-Type: text/plain", "", "Flight KL1693 on Sun 1 Jun from Amsterdam AMS 10:00 to Lisbon LIS 11:55."].join("\r\n");
+    const { client, s } = await go(withAttachment("message/rfc822", "booking.eml", Buffer.from(inner)));
+    // 2025: AeroDataBox doesn't know it, so it is added from the e-mail with its own times
+    expect(s.imports[0].flights[0]).toMatchObject({ number: "KL1693", date: "2025-06-01", from: "AMS", to: "LIS" });
+    const f = (await client.get("/api/flights?scope=past")).data.flights[0];
+    expect(f).toMatchObject({ source: "manual", distanceKm: 1847 });
+    expect(f.dep.scheduled).toBe(Date.UTC(2025, 5, 1, 8, 0));
+    expect(f.arr.scheduled).toBe(Date.UTC(2025, 5, 1, 10, 55));
+    expect(f.note).toContain("AeroDataBox doesn't know");
+  });
+
+  it("reads a Word file (.docx)", async () => {
+    const doc = "<w:document><w:body><w:p><w:r><w:t>Flight KL1693 on 1 June 2030</w:t></w:r></w:p><w:p><w:r><w:t>Amsterdam (AMS) to Lisbon (LIS)</w:t></w:r></w:p></w:body></w:document>";
+    const { s } = await go(withAttachment("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "trip.docx", zip({ "word/document.xml": doc })));
+    expect(s.imports[0].flights[0]).toMatchObject({ number: "KL1693", date: "2030-06-01" });
+  });
+
+  it("doesn't add a past flight whose airports AeroDataBox doesn't know, or a future one it doesn't know", async () => {
+    const { client, s } = await go(email({ body: "Flight KL1693 on 1 June 2025 from XQZ to QQX." }));
+    expect(s.imports[0].status).toBe("not_confirmed");
+    expect((await client.get("/api/flights?scope=past")).data.flights).toHaveLength(0);
+  });
+
+  it("helpers: ics, pass, route and zip", () => {
+    expect(icsText("SUMMARY:KL1693\\, AMS-LIS\r\nDTSTART:20300601T100000Z\r\nUID:x")).toBe("KL1693, AMS-LIS\nDeparts 2030-06-01 10:00");
+    expect(passText(JSON.stringify({ a: [{ value: "KL1693" }], barcodes: [{ message: "SECRET" }], relevantDate: "2030-06-01T10:00+02:00" }))).toBe("KL1693\n2030-06-01 10:00");
+    expect(routeNear("Your flight TP 1351 LIS 06:05 → AMS 09:55, seat 12A", "TP1351")).toEqual({ from: "LIS", to: "AMS", departs: "06:05", arrives: "09:55" });
+    expect(routeNear("TP1351 total EUR 120 PNR ABC", "TP1351")).toEqual({});
+    expect(unzip(Buffer.from("not a zip"), () => true).size).toBe(0);
+  });
+});

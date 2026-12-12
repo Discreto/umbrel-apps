@@ -115,3 +115,37 @@ export async function lookupFlight(key: string, number: string, date: string, fe
   try { data = JSON.parse(res.text || "[]"); } catch { throw new HttpError(502, "flight_bad_answer", "AeroDataBox sent an answer that can't be read."); }
   return (Array.isArray(data) ? data : []).slice(0, 10).map(parseFlight).filter((f): f is FlightInfo => !!f);
 }
+
+export interface AirportInfo extends Airport { timeZone: string }
+
+/** An airport by its IATA code (for past flights AeroDataBox no longer lists). null when it doesn't know it. */
+export async function lookupAirport(key: string, iata: string, fetcher: FlightFetch = defaultFlightFetch): Promise<AirportInfo | null> {
+  if (!/^[A-Z]{3}$/.test(iata)) return null;
+  let res: { status: number; text: string };
+  try {
+    res = await fetcher(`https://${AERODATABOX_HOST}/airports/iata/${iata}`, {
+      method: "GET", headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": AERODATABOX_HOST, accept: "application/json" }, signal: AbortSignal.timeout(20_000),
+    });
+  } catch { return null; }
+  if (res.status !== 200) return null;
+  let o: Record<string, unknown>;
+  try { o = obj(JSON.parse(res.text)); } catch { return null; }
+  const code = str(o.iata, 3).toUpperCase(), loc = obj(o.location), country = obj(o.country);
+  if (code !== iata) return null;
+  const tz = str(o.timeZone, 60);
+  return {
+    iata, name: str(o.fullName) || str(o.shortName), city: str(o.municipalityName) || str(o.shortName),
+    country: /^[A-Za-z]{2}$/.test(str(country.code, 2)) ? str(country.code, 2).toUpperCase() : "", lat: num(loc.lat), lon: num(loc.lon),
+    timeZone: /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,3}$/.test(tz) ? tz : "",
+  };
+}
+
+/** Minutes ahead of UTC in a time zone at a moment (e.g. Europe/Lisbon in June: 60). null when unknown. */
+export function zoneOffset(timeZone: string, at: number): number | null {
+  if (!timeZone) return null;
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+    return Math.round((Date.UTC(+p.year!, +p.month! - 1, +p.day!, +p.hour!, +p.minute!) - Math.floor(at / 60_000) * 60_000) / 60_000);
+  } catch { return null; }
+}

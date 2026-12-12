@@ -72,7 +72,7 @@ export function EmailImportSettings() {
           <ErrorText msg={error} />
         </div>
       </Field>
-      <p className="text-xs text-muted-foreground">{s.ai ? t("When the usual rules can't tell the flights apart, the local AI on your Umbrel (Ollama) reads the e-mail. Every flight is checked at AeroDataBox before it is added.") : t("Every flight is checked at AeroDataBox before it is added.")}</p>
+      <p className="text-xs text-muted-foreground">{s.ai ? t("When the usual rules can't tell the flights apart, the local AI on your Umbrel (Ollama) reads the e-mail. Flights are checked at AeroDataBox; a past flight it doesn't know is added as the e-mail tells it. Attachments that are read: PDF, calendar (.ics), Apple Wallet, Word, HTML and attached e-mails.") : t("Flights are checked at AeroDataBox; a past flight it doesn't know is added as the e-mail tells it. Attachments that are read: PDF, calendar (.ics), Apple Wallet, Word, HTML and attached e-mails.")}</p>
       {s.imports.length > 0 && <div className={tableBox}>
         <Table>
           <TableHeader className={tableHead}><TableRow><TableHead>{t("Received")}</TableHead><TableHead>{t("Subject")}</TableHead><TableHead>{t("Result")}</TableHead></TableRow></TableHeader>

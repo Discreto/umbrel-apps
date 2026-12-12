@@ -48,7 +48,16 @@ export const fakeFlights = async (url: string, init: { headers: Record<string, s
   flightCalls.push(url + " key=" + init.headers["X-RapidAPI-Key"]);
   flightState.calls++;
   if (flightState.answer !== 200) return { status: flightState.answer, text: "" };
-  if (!url.includes("/flights/number/KL1693/")) return { status: 204, text: "" };
+  const airport = /\/airports\/iata\/([A-Z]{3})$/.exec(url)?.[1];
+  if (airport) {
+    const known: Record<string, unknown> = {
+      AMS: { iata: "AMS", fullName: "Amsterdam Schiphol", municipalityName: "Amsterdam", country: { code: "NL" }, location: { lat: 52.31, lon: 4.76 }, timeZone: "Europe/Amsterdam" },
+      LIS: { iata: "LIS", fullName: "Lisbon Humberto Delgado", municipalityName: "Lisbon", country: { code: "PT" }, location: { lat: 38.77, lon: -9.13 }, timeZone: "Europe/Lisbon" },
+    };
+    return known[airport] ? { status: 200, text: JSON.stringify(known[airport]) } : { status: 404, text: "" };
+  }
+  // AeroDataBox knows KL1693 only in 2030 (older dates: nothing, as for flights its plan doesn't reach)
+  if (!url.includes("/flights/number/KL1693/") || /\/KL1693\/20(1|2)\d-/.test(url)) return { status: 204, text: "" };
   return { status: 200, text: JSON.stringify(flightJson()) };
 };
 /** A fake tile server: a tiny PNG for any tile, counting calls. */
