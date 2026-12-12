@@ -40,6 +40,8 @@ describe("the shared AI Queue", () => {
     fakeQueue.position = { position: 2, ahead: ["CV Matcher", "CV Matcher<script>"] };
     const r = await client.get(`/api/describe-jobs/${start.data.job}`);
     expect(r.data).toMatchObject({ status: "running", stage: "looking", ahead: 0, shared: { ahead: 2, apps: ["CV Matcher", "CV Matcherscript"] } });
+    expect(r.data.step).toMatchObject({ done: 0 });                                          // 1.5.6: how far the run is (the photo's look is the first call)
+    expect(r.data.step.total).toBeGreaterThanOrEqual(2);
     expect(aiCalls.some((x) => x.url === `http://ai-queue.test/queue/position?ticket=${ticket}` && x.headers?.authorization === `Bearer ${TOKEN}`)).toBe(true);
     // its turn: nothing about the shared line any more
     fakeQueue.position = { position: 0, ahead: [] };

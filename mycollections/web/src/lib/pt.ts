@@ -348,6 +348,8 @@ export const PT: Record<string, string> = {
   "Free at tavily.com: 1,000 searches a month, up to 3 per suggestion.": "Gratuita em tavily.com: 1000 pesquisas por mês, até 3 por sugestão.",
   "Google results through RapidAPI (by OpenWeb Ninja). The app then reads the pages itself. One RapidAPI key works for every API you subscribe to there.": "Resultados do Google através da RapidAPI (da OpenWeb Ninja). Depois, a app lê as próprias páginas. Uma chave da RapidAPI serve para todas as APIs que lá subscrever.",
   "Subscribe to Real-Time Web Search on rapidapi.com (there is a free plan), then copy your X-RapidAPI-Key.": "Subscreva a Real-Time Web Search em rapidapi.com (há um plano gratuito) e copie a sua X-RapidAPI-Key.",
+  "Reading and checking page {x} of {n}…": "A ler e a confirmar a página {x} de {n}…",
+  "(step {x} of {n})": "(passo {x} de {n})",
   "Image search": "Pesquisa por imagem",
   "Finds the web pages that show the same picture as your item, like Google Lens, and what Google thinks it is. “Suggest from the photo” then reads those pages, for every collection. The cover photo goes to Google, once per suggestion.": "Encontra as páginas da web que mostram a mesma imagem do seu item, como o Google Lens, e o que o Google pensa que é. Depois, “Sugerir a partir da foto” lê essas páginas, em todas as coleções. A foto de capa é enviada para o Google, uma vez por sugestão.",
   "In Google Cloud: enable the Cloud Vision API, then APIs & Services → Credentials → Create API key (restrict it to the Cloud Vision API). The first 1,000 images a month are free.": "No Google Cloud: ative a Cloud Vision API e depois APIs e serviços → Credenciais → Criar chave de API (restrinja-a à Cloud Vision API). As primeiras 1000 imagens por mês são gratuitas.",

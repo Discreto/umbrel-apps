@@ -562,7 +562,9 @@ export function reportOf(o: Observation, r: Research, identity: string): string 
   return cleanReport(L.join("\n"));
 }
 
-export interface ResearchIo { ai: AiFetch; page?: PageFetch; onStage?: (s: Stage) => void; /** ticket in the shared AI Queue (ai/queue.ts) */ ticket?: string }
+/** Progress: how many of the run's model calls are done (look, one per page, write); the total grows or shrinks once the pages are known. */
+export interface Progress { done: number; total: number; /** the page being read now (1-based), with the number of pages */ page?: number; pages?: number }
+export interface ResearchIo { ai: AiFetch; page?: PageFetch; onStage?: (s: Stage, p?: Progress) => void; /** ticket in the shared AI Queue (ai/queue.ts) */ ticket?: string }
 
 /** A search the app makes: its words, and the websites it is limited to (round 2). */
 export interface Query { q: string; domains?: string[]; label: string; /** looks for this item itself (catalogues, listings) */ item?: boolean }
@@ -628,11 +630,15 @@ export function pickSources<T extends { url: string; title: string; snippet: str
 /** The whole run. Throws a clear HttpError when the AI fails; search problems only make the research thinner. */
 export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes: Buffer; mime: string }[], collection: string, io: ResearchIo): Promise<{ suggestion: Suggestion; model: string; provider: string }> {
   const images = photos.map((p) => ({ mime: p.mime, b64: p.bytes.toString("base64") }));
-  const stage = io.onStage ?? (() => {});
+  const onStage = io.onStage ?? (() => {});
+  // model calls: 1 look + up to MAX_SOURCES reads (known after the search) + 1 write
+  const progress: Progress = { done: 0, total: 2 + (searchReady(db, settingsKey) || lensReady(db, settingsKey) ? MAX_SOURCES : 0) };
+  const stage = (s: Stage) => onStage(s, { ...progress });
   // 1 look
   stage("looking");
   const look = await chat(db, settingsKey, { prompt: LOOK(collection.slice(0, 60).replace(/["\n]/g, " "), images.length), images, maxTokens: 1100, ticket: io.ticket }, io.ai);
   const o = readObservation(jsonObject(look.text));
+  progress.done = 1;
   if (!o.category && !o.name && !o.text.length && !o.summary) throw new HttpError(502, "ai_error", "The model didn't describe the photo. Is it a vision model? Pick one in Settings → AI.");
   // 2 search: first the image search (pages showing this same picture), then the web searches it helps build
   let searched = searchReady(db, settingsKey), problem = "", lensNote = "";
@@ -674,12 +680,16 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   let checked: ReturnType<typeof checkClaims> = { identity: "", claims: [], disagreements: [] };
   let found: ReturnType<typeof readDetails> = { details: {}, prices: [], disagreements: [], similar: [] };
   if (sources.length) {
-    stage("reading");
+    progress.total = 2 + sources.length;
     const read: { src: Source; j: Record<string, unknown> | null }[] = [];
-    for (const src of sources) {
+    for (const [i, src] of sources.entries()) {
+      progress.page = i + 1; progress.pages = sources.length;
+      stage("reading");
       const r = await chat(db, settingsKey, { prompt: READ(o, src), maxTokens: 500, ticket: io.ticket }, io.ai);
       read.push({ src, j: jsonObject(r.text) });
+      progress.done += 1;
     }
+    delete progress.page; delete progress.pages;
     // every claim with the page it came from; the check then looks for it in every source
     const claims = read.flatMap(({ src, j }) => (Array.isArray(j?.claims) ? j.claims : []).slice(0, CLAIMS_PER_SOURCE)
       .map((c) => (c && typeof c === "object" ? { ...(c as Record<string, unknown>), sources: [src.id] } : c)));
@@ -696,6 +706,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     details: found.details, prices: found.prices, similar: found.similar,
   };
   // 6 write: from the observation, verified facts and checked details only
+  progress.total = progress.done + 1;
   stage("writing");
   const d = found.details;
   const detailFacts = [d.maker && `It was made or issued by ${d.maker.value}.`, d.year && `It dates from ${d.year.value}.`, d.series && `It belongs to the series or edition "${d.series.value}".`].filter((x): x is string => !!x);
