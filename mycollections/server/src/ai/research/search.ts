@@ -56,18 +56,32 @@ const httpUrl = (v: unknown): string => {
   try { const u = new URL(v); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password ? u.href : ""; } catch { return ""; }
 };
 
+/** Collector catalogues, price guides and listings where small collectibles are documented (round 2 of the research). */
+export const COLLECTOR_DOMAINS = ["colnect.com", "numista.com", "worthpoint.com", "ebay.com", "ebay.co.uk", "ebay.de", "ebay.es", "delcampe.net", "todocoleccion.net", "catawiki.com"];
+
+export interface SearchOptions {
+  /** only these websites: Tavily's include_domains; for the others "site:" terms in the query */
+  domains?: string[];
+  /** Tavily's "advanced" depth: better pages, 2 credits a search instead of 1 */
+  deep?: boolean;
+}
+
 /** One web search: at most `max` results. Throws a clear HttpError when the service refuses or can't be reached. */
-export async function webSearch(db: DB, settingsKey: Buffer, query: string, max: number, fetcher: AiFetch): Promise<SearchResult[]> {
+export async function webSearch(db: DB, settingsKey: Buffer, query: string, max: number, fetcher: AiFetch, opts: SearchOptions = {}): Promise<SearchResult[]> {
   const s = readSearch(db, settingsKey);
   if (s.provider === "none") return [];
   const p = s.provider, name = NAMES[p];
   const key = apiKey(db, settingsKey, p);
   if (!key) throw new HttpError(409, "search_not_configured", `Add your ${name} key in Settings → APIs.`);
-  const n = Math.min(8, Math.max(1, max)), q = query.slice(0, 380);
+  const n = Math.min(8, Math.max(1, max));
+  const domains = (opts.domains ?? []).filter((d) => /^[a-z0-9.-]{3,60}$/.test(d)).slice(0, 12);
+  // Google (Serper, RapidAPI) and Brave read "site:" terms; Brave only a few, so the first four
+  const sites = domains.length && p !== "tavily" ? ` (${domains.slice(0, p === "brave" ? 4 : 12).map((d) => `site:${d}`).join(" OR ")})` : "";
+  const q = query.slice(0, 380 - sites.length) + sites;
   const call = (): [string, RequestInit] => {
     const base: RequestInit = { redirect: "error", signal: AbortSignal.timeout(30_000) };
     if (p === "tavily") return [TAVILY, { ...base, method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-      body: JSON.stringify({ query: q, search_depth: "basic", max_results: n, include_raw_content: true, include_answer: false, include_images: false }) }];
+      body: JSON.stringify({ query: q, search_depth: opts.deep ? "advanced" : "basic", max_results: n, include_raw_content: true, include_answer: false, include_images: false, ...(domains.length ? { include_domains: domains } : {}) }) }];
     if (p === "rapidapi") return [`https://${RAPIDAPI_HOST}/search?${new URLSearchParams({ q, num: String(n) })}`, { ...base, method: "GET", headers: { "x-rapidapi-key": key, "x-rapidapi-host": RAPIDAPI_HOST, accept: "application/json" } }];
     if (p === "brave") return [`${BRAVE}?${new URLSearchParams({ q, count: String(n) })}`, { ...base, method: "GET", headers: { "x-subscription-token": key, accept: "application/json" } }];
     return [SERPER, { ...base, method: "POST", headers: { "content-type": "application/json", "x-api-key": key }, body: JSON.stringify({ q, num: n }) }];

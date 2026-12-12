@@ -1,7 +1,7 @@
 /** Add or edit an item: photos (the first is the cover), the details, and "Suggest from the photo" by the AI. */
-import { Check, ChevronLeft, ChevronRight, ImagePlus, Loader2, Sparkles, Star, Trash2, TriangleAlert, Wand2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ExternalLink, ImagePlus, Loader2, Sparkles, Star, Trash2, TriangleAlert, Wand2, X } from "lucide-react";
 import { AiCountdown } from "@/components/kit/ai-countdown";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ConfirmButton, ErrorText, Field, FormGrid } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,7 +13,7 @@ import { api, ApiError } from "@/lib/api";
 import { PhotoViewer } from "@/components/photo-viewer";
 import { Report } from "@/components/report";
 import { Flag } from "@/components/kit/flag";
-import { CONDITION, HOW, OLD_RARITY, RARITY, centsFrom, centsText, labelOf, photoUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
+import { CONDITION, GROUPS, HOW, OLD_RARITY, RARITY, centsFrom, centsText, euros, labelOf, photoUrl, safeUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
 import { currentLang, t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 
@@ -30,6 +30,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
     how: item?.how ?? "", price: centsText(item?.priceCents ?? null), condition: item?.condition ?? "", keptAt: item?.keptAt ?? "", notes: item?.notes ?? "",
     wishlist: item?.wishlist ?? wishlist, collectionId: item?.collectionId ?? collectionId,
     rarity: item?.rarity ?? "", value: centsText(item?.valueCents ?? null),
+    year: item?.year ?? "", maker: item?.maker ?? "", series: item?.series ?? "", catalogueRef: item?.catalogueRef ?? "", catalogueUrl: item?.catalogueUrl ?? "",
   });
   // the collection's own fields: only sent when known here (the wishlist doesn't know them, and must not wipe them)
   const [extra, setExtra] = useState<Record<string, string>>(item?.extra ?? {});
@@ -47,8 +48,10 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
     if (value === "bad") throw new Error(t("Enter the value like 12,50, or leave it empty."));
     const qty = /^\d{1,6}$/.test(f.quantity.trim()) ? Number(f.quantity.trim()) : NaN;
     if (!(qty >= 1 && qty <= 100_000)) throw new Error(t("Enter how many you have, from 1 to 100,000."));
+    if (f.catalogueUrl.trim() && !safeUrl(f.catalogueUrl.trim())) throw new Error(t("Enter the catalogue link as a web address that starts with https://, or leave it empty."));
     return { name: f.name.trim(), description: f.description.trim(), category: f.category.trim(), quantity: qty, acquiredOn: f.acquiredOn.trim(),
       how: f.how, priceCents: price, condition: f.condition, keptAt: f.keptAt.trim(), notes: f.notes.trim(), wishlist: f.wishlist, rarity: f.rarity, valueCents: value, aiReport,
+      year: f.year.trim(), maker: f.maker.trim(), series: f.series.trim(), catalogueRef: f.catalogueRef.trim(), catalogueUrl: f.catalogueUrl.trim(),
       ...(fields ? { extra: Object.fromEntries(Object.entries(extra).filter(([k, v]) => fields.some((x) => x.id === k) && v.trim()).map(([k, v]) => [k, v.trim()])) } : {}) };
   };
   /** An item must exist before photos can be added: saves a first version when needed. */
@@ -184,24 +187,42 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
             {aiWait.elapsed > Math.max(300, (aiWait.expected ?? 0) * 1.5) && <p className="text-xs text-muted-foreground">{t("Ollama answers one app at a time, so this takes longer while another app is using it. It keeps working if you close this window, and Suggest from the photo rejoins it.")}</p>}<AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} /></>}
             {aiError && <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-sm text-destructive"><TriangleAlert className="mt-0.5 size-4 shrink-0" /><span>{aiError}</span></div>}
         </div>
-        <div className="flex flex-col gap-3">
-          <FormGrid className="sm:grid-cols-2 lg:grid-cols-2">
-            {/* similar things side by side: what it is, its state, how you got it, money, your own fields, where it is */}
+        <div className="flex flex-col gap-5">
+          {/* the details topic by topic, each under its heading (the same topics as the list's columns) */}
+          <Group title={t(GROUPS[0]!.title)}>
             <Field label={t("Name")} className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name")(e.target.value)} maxLength={120} placeholder={t("e.g. Lisbon 2025")} autoFocus={!item} /></Field>
             <Field label={t("Category")}><Input value={f.category} onChange={(e) => set("category")(e.target.value)} placeholder={t("e.g. Lanyard")} maxLength={60} /></Field>
             <Field label={t("Quantity")}><Input inputMode="numeric" value={f.quantity} onChange={(e) => set("quantity")(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="1" /></Field>
             <Field label={t("Description")} className="sm:col-span-2"><Textarea rows={4} value={f.description} onChange={(e) => set("description")(e.target.value)} maxLength={4000} /></Field>
+          </Group>
+          <Group title={t(GROUPS[1]!.title)}>
+            <Field label={t("Year or period")}><Input value={f.year} onChange={(e) => set("year")(e.target.value)} maxLength={30} placeholder={t("e.g. 1998 or c. 1990s")} /></Field>
+            <Field label={t("Maker or issuer")}><Input value={f.maker} onChange={(e) => set("maker")(e.target.value)} maxLength={120} placeholder={t("e.g. Vista Alegre")} /></Field>
+            <Field label={t("Series or edition")}><Input value={f.series} onChange={(e) => set("series")(e.target.value)} maxLength={120} placeholder={t("e.g. Expo 98 official")} /></Field>
+            <Field label={t("Catalogue reference")}><Input value={f.catalogueRef} onChange={(e) => set("catalogueRef")(e.target.value)} maxLength={80} placeholder={t("e.g. Colnect 123456")} /></Field>
+            <Field label={t("Catalogue link")} className="sm:col-span-2"><div className="flex gap-2">
+              <Input value={f.catalogueUrl} onChange={(e) => set("catalogueUrl")(e.target.value)} maxLength={500} inputMode="url" placeholder="https://colnect.com/…" />
+              {safeUrl(f.catalogueUrl.trim()) && <Button asChild size="icon" variant="outline" className="shrink-0" title={t("Open the catalogue page")}>
+                <a href={safeUrl(f.catalogueUrl.trim())!} target="_blank" rel="noopener noreferrer nofollow" aria-label={t("Open the catalogue page")}><ExternalLink /></a></Button>}</div></Field>
+          </Group>
+          <Group title={t(GROUPS[2]!.title)} three>
             <Field label={t("Condition")}><NativeSelect value={f.condition} onChange={(e) => set("condition")(e.target.value)}>{CONDITION.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Rarity")}><NativeSelect value={f.rarity} onChange={(e) => set("rarity")(e.target.value)}>{[...RARITY, ...OLD_RARITY.filter(([v]) => v === f.rarity)].map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
-            <Field label={t("Got it")} hint={t("Year, month (2025-08) or date")}><Input value={f.acquiredOn} onChange={(e) => set("acquiredOn")(e.target.value)} placeholder="2025-08" maxLength={10} /></Field>
+            <Field label={t("Estimated value (€)")}><Input inputMode="decimal" value={f.value} onChange={(e) => set("value")(e.target.value)} placeholder="10,00" /></Field>
+          </Group>
+          <Group title={t(GROUPS[3]!.title)} three>
+            <Field label={t("Got it")}><Input value={f.acquiredOn} onChange={(e) => set("acquiredOn")(e.target.value)} placeholder="2025-08" maxLength={10} title={t("Year, month (2025-08) or date")} /></Field>
             <Field label={t("How")}><NativeSelect value={f.how} onChange={(e) => set("how")(e.target.value)}>{HOW.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Price (€)")}><Input inputMode="decimal" value={f.price} onChange={(e) => set("price")(e.target.value)} placeholder="6,00" /></Field>
-            <Field label={t("Estimated value (€)")}><Input inputMode="decimal" value={f.value} onChange={(e) => set("value")(e.target.value)} placeholder="10,00" /></Field>
-            {fields?.map((fd) => <Field key={fd.id} label={<span translate="no">{fd.name}</span>}><Input value={extra[fd.id] ?? ""} maxLength={200} onChange={(e) => setExtra((x) => ({ ...x, [fd.id]: e.target.value }))} /></Field>)}
+          </Group>
+          {!!fields?.length && <Group title={t(GROUPS[4]!.title)}>
+            {fields.map((fd) => <Field key={fd.id} label={<span translate="no">{fd.name}</span>}><Input value={extra[fd.id] ?? ""} maxLength={200} onChange={(e) => setExtra((x) => ({ ...x, [fd.id]: e.target.value }))} /></Field>)}
+          </Group>}
+          <Group title={t(GROUPS[5]!.title)}>
             <Field label={t("Kept where")}><Input value={f.keptAt} onChange={(e) => set("keptAt")(e.target.value)} maxLength={120} placeholder={t("e.g. Board 2")} /></Field>
             <Field label={t("Collection")}><NativeSelect value={f.collectionId} onChange={(e) => set("collectionId")(e.target.value)}>{collections.map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Notes")} className="sm:col-span-2"><Textarea rows={2} value={f.notes} onChange={(e) => set("notes")(e.target.value)} maxLength={2000} /></Field>
-          </FormGrid>
+          </Group>
           <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.wishlist} onCheckedChange={(v) => set("wishlist")(v === true)} />{t("On my wishlist (I don't have it yet)")}</label>
           <ErrorText msg={error} />
         </div>
@@ -212,13 +233,20 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           const mid = s.valueLowCents !== null && s.valueHighCents !== null ? Math.round((s.valueLowCents + s.valueHighCents) / 2) : null;
           // both descriptions: European Portuguese first, then British English (the owner's catalogue format)
           const description = [s.descriptionPt && `🇵🇹 ${s.descriptionPt}`, s.descriptionEn && `🇬🇧 ${s.descriptionEn}`].filter(Boolean).join("\n\n").slice(0, 4000);
-          // the country into the collection's own "Country" field, if it has one
-          const countryField = fields?.find((x) => /^(country|country of origin|pa[ií]s|pa[ií]s de origem)$/i.test(x.name.trim()));
-          if (countryField && s.country) setExtra((x) => ({ ...x, [countryField.id]: s.country.slice(0, 200) }));
+          // the collection's own fields with these names get the suggestion too (older collections made their own "Country", "Year"…)
+          const own = (re: RegExp) => fields?.find((x) => re.test(x.name.trim()));
+          const into: [RegExp, string][] = [[/^(country|country of origin|pa[ií]s|pa[ií]s de origem)$/i, s.country], [/^(place|city|local|cidade|localidade)$/i, s.place],
+            [/^(year|ano|period|per[ií]odo)$/i, s.year], [/^(maker|manufacturer|issuer|fabricante|emissor)$/i, s.maker], [/^(series|edition|s[eé]rie|edi[cç][aã]o)$/i, s.series]];
+          for (const [re, v] of into) { const fd = own(re); if (fd && v) setExtra((x) => ({ ...x, [fd.id]: x[fd.id]?.trim() ? x[fd.id]! : v.slice(0, 200) })); }
+          // the legible text on the item goes into the notes (searchable), once
+          const written = s.inscriptions.length ? `${t("Inscriptions")}: ${s.inscriptions.map((x) => `“${x}”`).join(", ")}` : "";
           setF((x) => ({ ...x, name: s.name && (!x.name.trim() || x.name === t("New item")) ? s.name : x.name, description: description || x.description,
             rarity: s.rarity || x.rarity, value: mid !== null ? centsText(mid) : x.value,
             category: s.category ? (s.category[0]!.toUpperCase() + s.category.slice(1)).slice(0, 60) : x.category,
-            condition: x.condition || (CONDITION.some(([v]) => v && v === s.condition) ? s.condition : "") }));
+            condition: x.condition || (CONDITION.some(([v]) => v && v === s.condition) ? s.condition : ""),
+            year: x.year.trim() || s.year, maker: x.maker.trim() || s.maker, series: x.series.trim() || s.series,
+            catalogueRef: x.catalogueRef.trim() || s.catalogueRef, catalogueUrl: x.catalogueUrl.trim() || (safeUrl(s.catalogueUrl) ? s.catalogueUrl : ""),
+            notes: written && !x.notes.includes(written) ? [x.notes.trim(), written].filter(Boolean).join("\n").slice(0, 2000) : x.notes }));
           if (s.report) setAiReport(s.report);
           setSuggestion(null);
           notify(t("Filled in: check the details, then Save."));
@@ -244,7 +272,18 @@ const LEVELS: Record<string, [string, string]> = {
 
 /** What the AI found: the key facts, three confidence ratings, both descriptions and the whole report; "Use it" fills the form (nothing is saved until Save). */
 function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by: string; onUse: () => void; onAgain: () => void; onClose: () => void }) {
-  const rows: [string, string, boolean][] = [[t("Category"), s.category, true], [t("Condition"), s.condition ? t(labelOf(CONDITION, s.condition) || s.condition) : "", false]];
+  // what was found, topic by topic, each with the websites it came from
+  const from = (k: keyof Suggestion["from"]) => { const h = s.from?.[k] ?? []; return h.length ? (h[0] === "photo" ? t("printed on the item") : h.join(", ")) : ""; };
+  const value = s.valueLowCents !== null && s.valueHighCents !== null ? (s.valueLowCents === s.valueHighCents ? euros(s.valueLowCents) : `${euros(s.valueLowCents)} – ${euros(s.valueHighCents)}`) : "";
+  const groups: [string, [string, ReactNode, string, boolean][]][] = [
+    [GROUPS[0]!.title, [[t("Category"), s.category, "", true]]],
+    [GROUPS[1]!.title, [[t("Year or period"), s.year, from("year"), true], [t("Maker or issuer"), s.maker, from("maker"), true], [t("Series or edition"), s.series, from("series"), true],
+      [t("Catalogue reference"), s.catalogueRef && (safeUrl(s.catalogueUrl) ? <a href={safeUrl(s.catalogueUrl)!} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline underline-offset-2">{s.catalogueRef}</a> : s.catalogueRef), from("catalogue"), true],
+      [t("Country"), s.country, s.country ? t("shown on the item") : "", true], [t("Place"), s.place, s.place ? t("shown on the item") : "", true]]],
+    [GROUPS[2]!.title, [[t("Condition"), s.condition ? t(labelOf(CONDITION, s.condition) || s.condition) : "", "", false], [t("Rarity"), s.rarity ? t(labelOf(RARITY, s.rarity) || s.rarity) : "", from("rarity"), false],
+      [t("Estimated value"), value, from("value"), true]]],
+  ];
+  const shown = groups.map(([g, rows]) => [g, rows.filter(([, v]) => !!v)] as const).filter(([, rows]) => rows.length);
   const r = s.research;
   const ratings: [string, Rating][] = r ? [[t("Visual identification"), r.visual], [t("Historical verification"), r.historical], [t("Object provenance"), r.provenance]] : [];
   return <div className="flex flex-col gap-3 rounded-lg bg-gradient-to-br from-violet-500/10 to-blue-500/10 p-4 text-sm ring-1 ring-violet-500/20">
@@ -252,8 +291,12 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
       <div className="min-w-0"><p className="font-medium" translate="no">{s.name || t("Not identified")}</p><p className="text-xs text-muted-foreground">{by} · {r?.searched ? t("{n} sources, {m} facts verified", { n: r.sources, m: r.verified }) : t("Not checked on the web")}</p></div>
       <Button size="icon" variant="ghost" className="size-7 shrink-0" onClick={onClose} title={t("Close")} aria-label={t("Close")}><X /></Button>
     </div>
-    {rows.some(([, v]) => v) && <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
-      {rows.filter(([, v]) => v).map(([k, v, raw]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd translate={raw ? "no" : undefined}>{v}</dd></div>)}
+    {shown.length > 0 && <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
+      {shown.map(([g, rows], n) => <div key={g} className="contents">
+        <dt className={`col-span-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase ${n ? "mt-2" : ""}`}>{t(g)}</dt>
+        {rows.map(([k, v, src, raw]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt>
+          <dd className="min-w-0"><span translate={raw ? "no" : undefined}>{v}</span>{src && <span className="ml-1.5 text-muted-foreground" translate="no">· {src}</span>}</dd></div>)}
+      </div>)}
     </dl>}
     {ratings.length > 0 && <div className="grid gap-2 sm:grid-cols-3">{ratings.map(([label, x]) => { const [word, cls] = LEVELS[x.level] ?? LEVELS.unverified!;
       return <div key={label} className="flex flex-col gap-1 rounded-md bg-card/60 p-2.5">
@@ -264,8 +307,19 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
       {s.descriptionPt && <div><p className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Flag code="PT" name="Portugal" size="sm" />Português</p><p className="whitespace-pre-wrap">{s.descriptionPt}</p></div>}
       {s.descriptionEn && <div><p className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Flag code="GB" name="United Kingdom" size="sm" />English</p><p className="whitespace-pre-wrap">{s.descriptionEn}</p></div>}
     </div>}
+    {s.similar?.length > 0 && <div className="flex flex-col gap-1 text-xs"><p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{t("Similar items found")}</p>
+      <ul className="flex flex-col gap-0.5" translate="no">{s.similar.map((x) => { const href = safeUrl(x.url); return href && <li key={href} className="truncate">
+        <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline underline-offset-2">{x.title}</a><span className="ml-1.5 text-muted-foreground">· {new URL(href).hostname.replace(/^www\./, "")}</span></li>; })}</ul></div>}
     {s.report && <details className="rounded-md bg-card/60 p-3"><summary className="cursor-pointer text-xs font-medium select-none">{t("Full report, with verified facts and sources")}</summary>
       <div className="mt-2 max-h-96 overflow-y-auto pr-1" translate="no"><Report text={s.report} /></div></details>}
     <div className="flex flex-wrap gap-2"><Button size="sm" onClick={onUse}>{t("Use it")}</Button><Button size="sm" variant="outline" onClick={onAgain}>{t("Try again")}</Button></div>
   </div>;
+}
+
+/** One topic of the item form under its heading: a short label with a line to the right, then its fields side by side. */
+function Group({ title, three = false, children }: { title: string; three?: boolean; children: ReactNode }) {
+  return <section className="flex flex-col gap-3" aria-label={title}>
+    <h3 className="flex items-center gap-3 text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase">{title}<span className="h-px flex-1 bg-border" /></h3>
+    <FormGrid className={three ? "sm:grid-cols-3 lg:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-2"}>{children}</FormGrid>
+  </section>;
 }

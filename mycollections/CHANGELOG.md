@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.0 (2026-12-12)
+
+- Items have four new fields under **Origin**: Year or period, Maker or issuer, Series or edition, and Catalogue reference with a link (migration 7: five text columns, empty for existing items). They can be list columns, are searched and are in the data export (which now also holds rarity, value and the collection's own fields).
+- The item form is grouped under headings: What it is, Origin, Condition and value, How you got it, Your fields, Storage and notes. The list shows its columns in the same topics, with a heading row over them and a line between topics; the Columns dialog lists them the same way and moves columns within their topic. The photo column no longer shrinks to nothing in a wide list.
+- Suggest from the photo collects more:
+  - The photo step also reads printed dates, maker's marks and small print, numbers, the language of the text and a country only when shown.
+  - The app builds the searches itself: the exact text in quotes, what the item shows, one in the language of its text (Tavily "advanced", 2 credits each), then collector catalogues and listings (Colnect, Numista, WorthPoint, eBay, Delcampe, todocoleccion, Catawiki) and Wikipedia (basic). 5 searches, at most 6 sources of ~1,500 characters.
+  - Each source is read on its own (one short text-only call per source), with the item's details the page gives.
+  - Background facts may be a looser paraphrase (60 % of their words, 45 % with the quote, and at least two) than facts about the object (70 % / 50 %). Shops and listings count when two different websites say the same; the report marks those.
+  - Year, maker, series, catalogue number, rarity and value are filled only from a page about this item that holds their words: year/maker/series from a ranked source or two websites, catalogue numbers from Colnect/Numista, rarity only in the scale's words, value only in euros from a price guide or a sold listing. Other prices are listed in the report, not used. A year printed on the item gives "c. 2016" when no source dates it.
+  - The description comes in three paragraphs: what it is, what it represents, notable details.
+  - "Use it" fills the new fields (only when empty), the collection's own fields named Country, Place, Year, Maker or Series, and adds the inscriptions to Notes. The suggestion shows what it found by topic, with the websites, and a list of similar items found.
+  - The single "confidence" and "region" fields of a suggestion are gone (the three ratings already say it).
+
 ## 1.4.2 (2026-12-11)
 
 - Settings keeps the same size on every tab: the four panels share one grid cell, so the page has the height of the tallest tab and switching tabs no longer moves the page or shows and hides the scrollbar. The app's scroll area keeps room for its scrollbar (`scrollbar-gutter: stable`), so content never shifts sideways. Hidden tabs are invisible and inert.
