@@ -118,7 +118,7 @@ export function checkAnswer(raw: string, today = new Date()): { number: string; 
  * Asks the local model for the flights in an e-mail. Returns null when there is no AI (not set up, not
  * reachable, no model) so the caller can say so; an empty list when the model found none.
  */
-export async function aiFlights(cfg: AiConfig | null, text: string, fetcher: AiFetch = defaultAiFetch, today = new Date()): Promise<{ flights: { number: string; date: string }[]; model: string } | null> {
+export async function aiFlights(cfg: AiConfig | null, text: string, fetcher: AiFetch = defaultAiFetch, today = new Date(), sent: Date = today): Promise<{ flights: { number: string; date: string }[]; model: string } | null> {
   if (!cfg) return null;
   const r0 = await route(cfg, null, fetcher);
   if (!r0) return null;
@@ -141,7 +141,7 @@ export async function aiFlights(cfg: AiConfig | null, text: string, fetcher: AiF
     options: { temperature: 0, num_ctx: 4096 },
     messages: [
       { role: "system", content: SYSTEM },
-      { role: "user", content: `Today is ${today.toISOString().slice(0, 10)}. The e-mail:\n\n${promptText(text)}` },
+      { role: "user", content: `The booking e-mail was sent on ${sent.toISOString().slice(0, 10)}; its flights are on or after that date. When a date has no year, use the first such date on or after it. The e-mail:\n\n${promptText(text)}` },
     ],
   };
   try {

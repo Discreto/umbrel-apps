@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { signedRequest } from "../email-worker/worker.js";
 import { checkAnswer, chooseModel, promptText } from "../server/src/flights/ai.js";
-import { bookingRef, cloudflareVerdict, forgetSignatures, htmlText, normaliseAddress, provenSenders } from "../server/src/flights/inbound.js";
+import { bookingRef, sentDate, cloudflareVerdict, forgetSignatures, htmlText, normaliseAddress, provenSenders } from "../server/src/flights/inbound.js";
 import { addPerson, Client, notes, resetFakes, setUp, startApp, type TestApp } from "./helpers.js";
 
 /** A made-up webhook secret and RapidAPI key, built at run time so no key-like text is committed. */
@@ -134,6 +134,16 @@ describe("who may send", () => {
     expect((await settled(client)).imports[0].status).toBe("already_added");
   });
 
+  it("reads a date without a year from when the forwarded booking was sent, not from today", async () => {
+    await start();
+    const client = await ready();
+    await client.post("/api/email-import/senders", { address: "miguel@gmail.com" });
+    const body = "---------- Forwarded message ---------\r\nFrom: KLM <noreply@klm.com>\r\nDate: Mon, Mar 3, 2025 at 10:15 AM\r\nSubject: Your booking\r\n\r\nFlight KL1693 on Sun 1 Jun from Amsterdam (AMS) to Lisbon (LIS).";
+    await deliver(email({ body }));
+    const s = await settled(client);
+    expect(s.imports[0].flights[0]).toMatchObject({ number: "KL1693", date: "2025-06-01" });
+  });
+
   it("keeps each person's flights apart", async () => {
     await start();
     const admin = await ready();
@@ -231,6 +241,9 @@ describe("reading an e-mail", () => {
     expect(bookingRef("Booking: AB12CD, reservation EF34GH")).toBe("");
     expect(normaliseAddress("<Name+tag@Example.COM>")).toBe("name@example.com");
     expect(normaliseAddress("a@b")).toBeNull();
+    expect(sentDate("> Data: 12/02/2024, 09:01\nEnviado: segunda-feira, 3 de março de 2025", undefined)!.toISOString().slice(0, 10)).toBe("2024-02-12");
+    expect(sentDate("Date: tomorrow", "Tue, 10 Dec 2024 10:00:00 +0000")!.toISOString().slice(0, 10)).toBe("2024-12-10");
+    expect(sentDate("nothing", undefined)).toBeNull();
   });
 });
 
