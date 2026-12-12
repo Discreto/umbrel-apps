@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.4.0", date: "2026-12-12", title: "Google Calendar sync",
+    summary: "Your flights straight into a Google calendar you choose, updated within a minute.",
+    items: [
+      "Google Calendar sync: sign in with Google once in Settings → General → Google Calendar and pick a calendar, also one shared with you. Your flights go straight into it and change there within a minute of changing here: delays, gates, cancellations, new and deleted flights. Seat, booking reference and notes stay in the app.",
+      "An admin sets MyFlights up with Google once; the steps are on the same screen. The calendar address (now called Calendar address) stays for other calendar apps.",
+    ],
+  },
+  {
     version: "1.3.2", date: "2026-12-12", title: "Simpler Settings",
     summary: "Settings is split into four tabs: General, Connections, Account and Data.",
     items: [

@@ -12,6 +12,8 @@ import type { FlightFetch } from "./flights/aerodatabox.js";
 import type { NotifyFetch } from "./flights/notify.js";
 import { settingsRouter } from "./routes/settings.js";
 import { calendarRouter, isFeedRequest } from "./routes/calendar.js";
+import { googleRouter, isGoogleCallback } from "./routes/google.js";
+import { GoogleSync, type GoogleFetch } from "./flights/google.js";
 
 export interface AppOptions {
   db: DB;
@@ -24,6 +26,9 @@ export interface AppOptions {
   tileFetch?: TileFetch;
   flightFetch?: FlightFetch;
   notifyFetch?: NotifyFetch;
+  /** Google Calendar sync (index.ts shares it with the every-minute loop); tests pass a fake transport. */
+  googleSync?: GoogleSync;
+  googleFetch?: GoogleFetch;
 }
 
 /**
@@ -42,8 +47,9 @@ export function createApp(opts: AppOptions): Express {
   app.use(publicAddressRedirect(getDb));
   app.use(csrfGuard(getDb));
   app.use(loadSession(getDb));
-  // the calendar feed: read by Google Calendar & co. without a session (routes/calendar.ts checks its token)
-  app.use(requireSession(getDb, isFeedRequest));
+  // without a session: the calendar feed (routes/calendar.ts checks its token) and Google's sign-in callback
+  // (routes/google.ts checks its single-use state and cookie)
+  app.use(requireSession(getDb, (req) => isFeedRequest(req) || isGoogleCallback(req)));
   app.use(bodyLimit);
 
   // Minimal health: no version, no paths [U-14].
@@ -54,9 +60,16 @@ export function createApp(opts: AppOptions): Express {
   const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts), settingsKey: opts.settingsKey };
   app.use("/api/auth", authRouter(getDb, people));
   app.use("/api/admin", usersRouter(getDb, people));
+  const google = opts.googleSync ?? new GoogleSync(getDb, opts.settingsKey, opts.googleFetch);
+  // a flight added, changed or deleted: bring that person's Google Calendar up to date at once
+  app.use(["/api/flights", "/api/data/delete-all"], (req, res, next) => {
+    if (req.method !== "GET") res.on("finish", () => { if (res.statusCode < 400 && res.locals.userId) google.kick(res.locals.userId as string); });
+    next();
+  });
   app.use("/api", flightsRouter(getDb, opts.settingsKey, opts.flightFetch, opts.notifyFetch));
   app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.notifyFetch));
   app.use("/api", calendarRouter(getDb, opts.settingsKey));
+  app.use("/api", googleRouter(getDb, opts.settingsKey, google));
   app.use("/api", tilesRouter(opts.dataDir, opts.tileFetch));
   app.use("/api", () => {
     throw notFound();

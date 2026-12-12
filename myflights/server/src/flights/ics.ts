@@ -31,7 +31,14 @@ const L = {
   pt: { cancelled: "Cancelado", diverted: "Desviado", departs: "Parte", arrives: "Chega", local: "hora local", terminal: "terminal", gate: "porta", checkIn: "check-in", belt: "tapete de bagagem", seat: "lugar", delayed: (n: number) => `Atrasado ${n} min`, aircraft: "Avião", open: "Abrir no MyFlights" },
 };
 
-function event(f: FlightRow, lang: "en" | "pt", now: number, appUrl: string): string[] | null {
+/** One flight as a calendar event, the same for the iCalendar feed and Google Calendar. */
+export interface FlightEvent {
+  id: string; summary: string; location: string; description: string; cancelled: boolean;
+  /** UTC instants, or null when no time is known (then `date` is an all-day event, YYYY-MM-DD) */
+  start: number | null; end: number | null; date: string | null; updated: number;
+}
+
+export function flightEvent(f: FlightRow, lang: "en" | "pt", appUrl: string): FlightEvent | null {
   const l = L[lang];
   const start = depTime(f), end = arrTime(f);
   const cancelled = f.status === "Canceled" || f.status === "CanceledUncertain";
@@ -40,7 +47,7 @@ function event(f: FlightRow, lang: "en" | "pt", now: number, appUrl: string): st
   const delay = delayMinutes(f);
   const side = (what: string, t: number | null, offset: number | null, iata: string, name: string, extra: [string, string][]) =>
     `${what} ${iata || "?"}${t ? ` ${localClock(t, offset)} (${l.local})` : ""}${name ? ` · ${name}` : ""}${extra.filter(([, v]) => v).map(([k, v]) => `, ${k} ${v}`).join("")}`;
-  const desc = [
+  const description = [
     [f.airline, f.number].filter(Boolean).join(" "),
     side(l.departs, start, f.dep_offset, f.dep_iata, f.dep_name, [[l.terminal, f.dep_terminal], [l.gate, f.dep_gate], [l.checkIn, f.dep_checkin]]),
     side(l.arrives, end, f.arr_offset, f.arr_iata, f.arr_name, [[l.terminal, f.arr_terminal], [l.belt, f.baggage]]),
@@ -48,28 +55,36 @@ function event(f: FlightRow, lang: "en" | "pt", now: number, appUrl: string): st
     ...(f.aircraft ? [`${l.aircraft}: ${f.aircraft}`] : []),
     ...(appUrl ? [`${l.open}: ${appUrl}/#flight/${f.id}`] : []),
   ].filter(Boolean).join("\n");
-
-  const lines = [
-    "BEGIN:VEVENT",
-    `UID:${f.id}@myflights`,
-    `DTSTAMP:${stamp(now)}`,
-    `LAST-MODIFIED:${stamp(f.updated_at)}`,
-  ];
-  if (start) {
-    lines.push(`DTSTART:${stamp(start)}`);
-    if (end && end > start) lines.push(`DTEND:${stamp(end)}`);
-  } else {
+  let date: string | null = null;
+  if (!start) {
     // no time known (e.g. added by hand without one): an all-day event on the flight's date (YYYY-MM-DD, checked on input)
     const day = Date.parse(`${f.flight_date}T00:00:00Z`);
     if (!Number.isFinite(day)) return null;
-    const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, "");
-    lines.push(`DTSTART;VALUE=DATE:${ymd(day)}`, `DTEND;VALUE=DATE:${ymd(day + 86400e3)}`);
+    date = new Date(day).toISOString().slice(0, 10);
   }
+  return {
+    id: f.id, summary: `✈ ${prefix}${f.number} ${route}`, description, cancelled,
+    location: f.dep_name ? `${f.dep_name}${f.dep_iata ? ` (${f.dep_iata})` : ""}` : f.dep_iata,
+    start: start ?? null, end: start && end && end > start ? end : null, date, updated: f.updated_at,
+  };
+}
+
+/** The day after YYYY-MM-DD (the end of an all-day event is exclusive). */
+export const nextDay = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 86400e3).toISOString().slice(0, 10);
+
+function event(f: FlightRow, lang: "en" | "pt", now: number, appUrl: string): string[] | null {
+  const e = flightEvent(f, lang, appUrl);
+  if (!e) return null;
+  const lines = ["BEGIN:VEVENT", `UID:${e.id}@myflights`, `DTSTAMP:${stamp(now)}`, `LAST-MODIFIED:${stamp(e.updated)}`];
+  if (e.start) {
+    lines.push(`DTSTART:${stamp(e.start)}`);
+    if (e.end) lines.push(`DTEND:${stamp(e.end)}`);
+  } else if (e.date) lines.push(`DTSTART;VALUE=DATE:${e.date.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${nextDay(e.date).replace(/-/g, "")}`);
   lines.push(
-    `SUMMARY:${icsText(`✈ ${prefix}${f.number} ${route}`)}`,
-    `LOCATION:${icsText(f.dep_name ? `${f.dep_name}${f.dep_iata ? ` (${f.dep_iata})` : ""}` : f.dep_iata)}`,
-    `DESCRIPTION:${icsText(desc)}`,
-    `STATUS:${cancelled ? "CANCELLED" : "CONFIRMED"}`,
+    `SUMMARY:${icsText(e.summary)}`,
+    `LOCATION:${icsText(e.location)}`,
+    `DESCRIPTION:${icsText(e.description)}`,
+    `STATUS:${e.cancelled ? "CANCELLED" : "CONFIRMED"}`,
     "TRANSP:OPAQUE",
     "END:VEVENT",
   );

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0 (2026-12-12)
+
+- Google Calendar sync: sign in with Google once in Settings → General → Google Calendar and pick a calendar, also one shared with you. Your flights go straight into it and change there within a minute of changing here: delays, gates, cancellations, new and deleted flights. Seat, booking reference and notes stay in the app.
+- An admin sets MyFlights up with Google once; the steps are on the same screen. The calendar address (now called Calendar address) stays for other calendar apps.
+
 ## 1.3.2 (2026-12-12)
 
 - Settings → General → Calendar always shows your calendar address, with Copy, so you can add it again or give it to someone who shares your calendar. An address made with 1.3.0 or 1.3.1 couldn't be shown: make a new one once (Make a new address), then subscribe with it.
