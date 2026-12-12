@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.2 (2026-12-12)
+
+- E-mail import: the local AI answers in about a minute instead of giving up after 5. Thinking models (qwen3, deepseek-r1) are asked to answer directly, the answer is streamed (no 5-minute wait for the first byte), links and long tracking codes are left out of what the model reads, and the context is 4096 tokens.
+
 ## 1.5.1 (2026-12-12)
 
 - Re-release of 1.5.0 so umbrelOS installs it: 1.5.0's manifest reached the app store before its image was pinned, so devices that updated right away kept running 1.4.0 under the 1.5.0 label. No code change.
