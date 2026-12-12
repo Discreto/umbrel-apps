@@ -7,6 +7,7 @@ import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
 import { scheduleRefresh } from "./flights/refresh.js";
 import { GoogleSync, scheduleGoogleSync } from "./flights/google.js";
+import { aiConfig } from "./flights/ai.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
 import { logError, logInfo } from "./security/log.js";
 
@@ -44,7 +45,11 @@ async function boot(attempt = 1): Promise<void> {
     const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
     const googleSync = new GoogleSync(() => db, encryption);
-    handler = createApp({ db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR, googleSync });
+    handler = createApp({
+      db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR, googleSync,
+      inbound: { hmacKey: inboundKey(config.INBOUND_EMAIL_SECRET), address: config.INBOUND_EMAIL_ADDRESS ?? null },
+      ai: aiConfig(),
+    });
     scheduleRefresh(() => db, { settingsKey: encryption });
     scheduleGoogleSync(googleSync);
     logInfo("ready");
@@ -54,6 +59,11 @@ async function boot(attempt = 1): Promise<void> {
     handler = degradedHandler("The app can't open its data folder right now (disk full, missing or not writable). It will retry automatically.");
     setTimeout(() => void boot(attempt + 1), wait * 1000).unref();
   }
+}
+
+/** The Email Worker's HMAC key: INBOUND_EMAIL_SECRET's text, as the Worker uses it. null = e-mail import off. */
+function inboundKey(hex: string | undefined): Buffer | null {
+  return hex ? Buffer.from(hex, "utf8") : null;
 }
 
 function escapeHtml(s: string): string {

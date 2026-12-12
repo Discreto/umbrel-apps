@@ -14,6 +14,13 @@ const schema = z.object({
     .string()
     .regex(/^[0-9a-fA-F]{64,}$/, "SECRET_KEY must be at least 64 hex characters")
     .optional(),
+  // Optional: turns on flights from forwarded e-mails (flights/inbound.ts). The Email Worker signs with the same value.
+  INBOUND_EMAIL_SECRET: z
+    .string()
+    .regex(/^[0-9a-fA-F]{64,128}$/, "INBOUND_EMAIL_SECRET must be 64 to 128 hex characters")
+    .optional(),
+  // Optional: the address people forward to, shown in Settings (display only).
+  INBOUND_EMAIL_ADDRESS: z.string().max(254).regex(/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/, "INBOUND_EMAIL_ADDRESS must be an e-mail address").optional(),
   // Number of reverse-proxy hops to trust for X-Forwarded-* (0 = none).
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
 });
@@ -27,6 +34,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     DATA_DIR: env.DATA_DIR || undefined,
     SECRET_KEY: env.SECRET_KEY || undefined,
     TRUST_PROXY: env.TRUST_PROXY || undefined,
+    INBOUND_EMAIL_SECRET: env.INBOUND_EMAIL_SECRET || undefined,
+    INBOUND_EMAIL_ADDRESS: env.INBOUND_EMAIL_ADDRESS || undefined,
   });
   if (!parsed.success) {
     const problems = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);

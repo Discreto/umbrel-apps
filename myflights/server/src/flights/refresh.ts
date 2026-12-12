@@ -88,7 +88,7 @@ export async function refreshDue(db: DB, deps: Deps, now = Date.now()): Promise<
   try {
     await reminders(db, deps, now);
     if (!readSettings(db).keySet) return { checked, changes, errors };
-    const due = (db.prepare("SELECT * FROM flights WHERE source = 'api' ORDER BY sched_dep").all() as unknown as FlightRow[])
+    const due = (db.prepare("SELECT * FROM flights WHERE source != 'manual' ORDER BY sched_dep").all() as unknown as FlightRow[])
       .filter((f) => { const n = nextCheck(f, now); return n !== null && n <= now; }).slice(0, 30);
     for (const f of due) {
       try { changes += (await refreshFlight(db, deps, f, now)).length; checked++; }

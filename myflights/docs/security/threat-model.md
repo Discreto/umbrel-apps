@@ -39,3 +39,31 @@ key and your ntfy settings.
   refused, 10 s timeout, 512 KB cap, PNG checked by its bytes; cached under DATA_DIR/tiles/<z>/<x>/<y>.png
   (path from the integers only, 0600) for 30 days; 600 requests per minute per user. The browser never
   contacts the tile server.
+
+## Flights from forwarded e-mails (1.5.0)
+
+- Entry point: `POST /api/inbound/email`, no session and no CSRF check (a mail server has neither), mounted
+  before both with its own 10 MB body limit and 30 requests/hour per IP. 404 while `INBOUND_EMAIL_SECRET` is unset.
+- Trust boundary: the Cloudflare Email Worker (`email-worker/worker.js`) is the only caller. It signs
+  `v1:<unix time>:<envelope from>:<envelope to>:<sha256(body)>` with HMAC-SHA256; the app checks it in constant
+  time, within ±5 minutes, and refuses a signature seen before (replay) [A08-2]; an e-mail seen before (same
+  Message-ID or body) is never read twice. Through the tunnel, a separate Cloudflare Access app covers only this
+  path and admits only the Worker's service token; the rest of the host keeps the family's Access login.
+- Who: an e-mail is accepted only when an address a person listed in Settings is proven by Cloudflare's own
+  verdicts in the topmost (ARC-)Authentication-Results header, authserv-id `mx.cloudflare.net`: the envelope
+  sender with SPF pass, or the From address with DMARC pass / aligned DKIM pass. Lower such headers, which the
+  sender could have written, are ignored. Unknown, unproven or ambiguous: 403, and the Worker bounces it. Each
+  address belongs to one person (409 for anyone else; removing someone else's is 404); their flights go to them.
+- Content is data [A05, L-01, L-02]: postal-mime with part, depth and header limits; HTML is turned into text,
+  never rendered; at most 3 PDFs (pdfjs, as for uploads). The rules in extract.ts are trusted only when sure
+  (`SURE_SCORE`); otherwise the local model (AI Queue or Ollama, addresses from the environment only, never from
+  a person [A01-4]) is asked, with no tools, for JSON that is read only as flight number + date pairs, each
+  validated (format, yesterday to a year ahead, at most 6). Every pair, from either source, must be known to
+  AeroDataBox and one of its airports must be named in the e-mail before it is added, so neither an injected
+  instruction nor a made-up answer can add an unrelated flight.
+- Data: the e-mail itself is not kept; the subject, time, result and flights added are (newest 50 per person,
+  deleted with the person). Logs carry ids, outcomes and verdicts, never addresses or text [A09-2].
+- Abuse: AeroDataBox calls are bounded by 6 per e-mail and the hourly limit; a flooded inbox can't reach the
+  app without passing Cloudflare and the signature.
+- Dependency added: `postal-mime` 4.2.1 (MIT-0, no dependencies; by the author of Nodemailer; recommended in
+  Cloudflare's own Email Workers docs), checked on the npm registry for name, maintainer and recent release.

@@ -1,0 +1,322 @@
+/**
+ * Flights from forwarded e-mails. A Cloudflare Email Worker (email-worker/ in this folder) receives mail sent to
+ * the import address and POSTs the raw message here, signed. This file checks the signature, works out whose
+ * e-mail it is, then reads the flights in it and adds them for that person.
+ *
+ * Threat note (December 2026):
+ * - Entry point: POST /api/inbound/email, without a session (a mail server can't sign in) and without the CSRF
+ *   check (no browser is involved; a browser can't make the signature). It is the only way in.
+ * - Who may call: whoever holds INBOUND_EMAIL_SECRET (the Worker). Signature = HMAC-SHA256 over a version, the
+ *   Unix time, the envelope sender, the envelope recipient and the SHA-256 of the body; checked in constant time,
+ *   only within 5 minutes of its time, and each signature only once (replay) [A08-2]. Missing or bad: 401.
+ *   Without a secret configured the route answers 404 (the feature is off).
+ * - Whose e-mail: each person lists their own addresses in Settings. An e-mail counts only when an address
+ *   listed there is the one Cloudflare's mail server verified: the envelope sender with SPF pass, or the From
+ *   address with DMARC (or aligned DKIM) pass, read from the first, topmost authentication results header,
+ *   which Cloudflare adds on receipt (lower ones can be written by the sender). Anything else: 403 and the
+ *   Worker rejects the e-mail. A listed address belongs to one person only.
+ * - What's in it is untrusted data [A05, L-01, L-02]: the MIME parser has part, depth and header limits, the
+ *   body is 10 MB at most, at most 3 PDFs are read (pdfjs, no scripts). Flight numbers and dates come from the
+ *   rules in extract.ts, or, when those aren't sure, from the local AI (ai.ts) whose answer is only read as
+ *   number + date pairs. Each pair must then be known to AeroDataBox on that date and one of its airports must
+ *   be named in the e-mail, or it isn't added. At most 6 flights per e-mail, 30 e-mails an hour, and an e-mail
+ *   seen before (same Message-ID or body) is not read again.
+ * - Kept: the subject, when it arrived, the result and the flights added (the person's own import history in
+ *   Settings, last 50). Not kept: the e-mail itself. Logs carry ids and outcomes, never addresses or text [A09-2].
+ */
+import crypto from "node:crypto";
+import PostalMime, { type Email, type Header } from "postal-mime";
+import type { DB } from "../db.js";
+import { tx } from "../db.js";
+import { newId } from "../security/crypto.js";
+import { HttpError } from "../security/http.js";
+import { logError, logSecurityEvent } from "../security/log.js";
+import { countCall, readKey, readSettings } from "../settings.js";
+import { aiFlights, defaultAiFetch, type AiConfig, type AiFetch } from "./ai.js";
+import { lookupFlight, type FlightFetch, type FlightInfo } from "./aerodatabox.js";
+import { findFlightsScored, pdfText, SURE_SCORE } from "./extract.js";
+import { sendNote, type NotifyFetch } from "./notify.js";
+import { columns, saveColumns } from "./store.js";
+
+export const INBOUND_PATH = "/api/inbound/email";
+export const MAX_EMAIL_BYTES = 10 * 1024 * 1024;
+export const MAX_SENDERS = 5;
+const MAX_FLIGHTS_PER_EMAIL = 6;
+const MAX_PDFS = 3;
+const SKEW_MS = 5 * 60_000;
+/** Cloudflare's mail servers name themselves so in the results they add. */
+export const TRUSTED_AUTHSERV = new Set(["mx.cloudflare.net"]);
+
+// ---------------------------------------------------------------- signature
+
+export function signatureBase(ts: string, envelopeFrom: string, envelopeTo: string, body: Buffer | Uint8Array): string {
+  return `v1:${ts}:${envelopeFrom}:${envelopeTo}:${crypto.createHash("sha256").update(body).digest("hex")}`;
+}
+export const sign = (hmacKey: Buffer, base: string) => crypto.createHmac("sha256", hmacKey).update(base).digest("hex");
+
+const seenSignatures = new Map<string, number>();
+/** for tests */
+export const forgetSignatures = () => seenSignatures.clear();
+
+/** Checks the Worker's signature; throws 401 when it is missing, wrong, too old or used before. */
+export function verifySignature(hmacKey: Buffer, h: { ts?: string; sig?: string; from?: string; to?: string }, body: Buffer, now = Date.now()): { envelopeFrom: string; envelopeTo: string } {
+  const bad = () => new HttpError(401, "bad_signature", "Not signed.");
+  const ts = h.ts ?? "", sig = h.sig ?? "", from = h.from ?? "", to = h.to ?? "";
+  if (!/^\d{9,11}$/.test(ts) || !/^[0-9a-f]{64}$/.test(sig) || from.length > 320 || to.length > 320 || /[\r\n:]/.test(from + to)) throw bad();
+  if (Math.abs(now - Number(ts) * 1000) > SKEW_MS) throw bad();
+  const want = Buffer.from(sign(hmacKey, signatureBase(ts, from, to, body)), "hex");
+  if (!crypto.timingSafeEqual(want, Buffer.from(sig, "hex"))) throw bad();
+  for (const [k, at] of seenSignatures) if (now - at > 2 * SKEW_MS) seenSignatures.delete(k);
+  if (seenSignatures.has(sig)) throw bad();
+  seenSignatures.set(sig, now);
+  return { envelopeFrom: from, envelopeTo: to };
+}
+
+// ---------------------------------------------------------------- who sent it
+
+/** An address as it is listed and compared: lower case, without a +tag (Gmail forwards as name+caf_…@gmail.com). */
+export function normaliseAddress(raw: string): string | null {
+  const a = raw.trim().replace(/^<|>$/g, "").toLowerCase();
+  const m = /^([a-z0-9._%'-]+)(?:\+[^@]*)?@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/.exec(a);
+  return m && a.length <= 254 ? `${m[1]}@${m[2]}` : null;
+}
+const domainOf = (a: string) => a.slice(a.lastIndexOf("@") + 1);
+
+export interface Verdict { by: string; spf: { result: string; mailfrom: string } | null; dmarc: { result: string; from: string } | null; dkim: { result: string; d: string; i: string }[] }
+
+/** The verdicts in the topmost (Arc-)Authentication-Results header, if Cloudflare wrote it. Lower ones are ignored:
+ *  anyone can put such a header in the e-mail they send. */
+export function cloudflareVerdict(headers: Header[]): Verdict | null {
+  const top = headers.find((h) => h.key === "authentication-results" || h.key === "arc-authentication-results");
+  if (!top) return null;
+  const parts = top.value.replace(/\([^)]*\)/g, " ").split(";").map((p) => p.trim()).filter(Boolean);
+  if (top.key === "arc-authentication-results" && /^i=\d+$/.test(parts[0] ?? "")) parts.shift();
+  const by = (parts.shift() ?? "").split(/\s+/)[0]!.toLowerCase();
+  if (!TRUSTED_AUTHSERV.has(by)) return { by, spf: null, dmarc: null, dkim: [] };
+  const v: Verdict = { by, spf: null, dmarc: null, dkim: [] };
+  for (const p of parts) {
+    const m = /^(spf|dkim|dmarc)\s*=\s*([a-z]+)\b(.*)$/i.exec(p);
+    if (!m) continue;
+    const props = Object.fromEntries([...m[3]!.matchAll(/([a-z]+\.[a-z-]+)\s*=\s*("?)([^\s";]+)\2/gi)].map((x) => [x[1]!.toLowerCase(), x[3]!.toLowerCase()]));
+    const result = m[2]!.toLowerCase(), kind = m[1]!.toLowerCase();
+    if (kind === "spf" && !v.spf) v.spf = { result, mailfrom: props["smtp.mailfrom"] ?? "" };
+    if (kind === "dmarc" && !v.dmarc) v.dmarc = { result, from: props["header.from"] ?? "" };
+    if (kind === "dkim") v.dkim.push({ result, d: props["header.d"] ?? "", i: (props["header.i"] ?? "").replace(/^@/, "") });
+  }
+  return v;
+}
+
+/** The addresses this e-mail is proven to come from: the envelope sender (SPF pass) and the From address
+ *  (DMARC pass, or a DKIM pass by its own domain). */
+export function provenSenders(v: Verdict | null, envelopeFrom: string, headerFrom: string | null): string[] {
+  if (!v || !TRUSTED_AUTHSERV.has(v.by)) return [];
+  const out = new Set<string>();
+  const env = normaliseAddress(envelopeFrom);
+  if (env && v.spf?.result === "pass" && normaliseAddress(v.spf.mailfrom || envelopeFrom) === env) out.add(env);
+  const from = headerFrom ? normaliseAddress(headerFrom) : null;
+  if (from) {
+    const dom = domainOf(from);
+    if (v.dmarc?.result === "pass" && (!v.dmarc.from || v.dmarc.from === dom)) out.add(from);
+    if (v.dkim.some((k) => k.result === "pass" && (k.d === dom || normaliseAddress(k.i) === from))) out.add(from);
+  }
+  return [...out];
+}
+
+// ---------------------------------------------------------------- the e-mail's text
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
+/** Plain text from HTML (never rendered or run): tags become line breaks or spaces, entities decoded. */
+export function htmlText(html: string): string {
+  return html.slice(0, 2_000_000)
+    .replace(/<(script|style|head)\b[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d|\/table)\b[^>]*>/gi, "\n")
+    .replace(/<\/t[dh]\s*>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e: string) => {
+      if (e[0] === "#") { const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : " "; }
+      return ENTITIES[e.toLowerCase()] ?? all;
+    })
+    .replace(/[ \t ]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n")
+    .trim();
+}
+
+export async function emailText(mail: Email): Promise<string> {
+  const parts = [mail.subject ?? "", mail.text?.trim() ? mail.text : htmlText(mail.html ?? "")];
+  let pdfs = 0;
+  for (const a of mail.attachments) {
+    if (pdfs >= MAX_PDFS) break;
+    const content = a.content;
+    if (!(content instanceof ArrayBuffer) || content.byteLength > 5 * 1024 * 1024) continue;
+    const buf = Buffer.from(content);
+    if (buf.subarray(0, 5).toString("latin1") !== "%PDF-") continue;
+    pdfs++;
+    try { parts.push(await pdfText(buf)); } catch { /* a damaged PDF: the rest of the e-mail still counts */ }
+  }
+  // quoted lines of a forward ("> ") read like the rest
+  return parts.join("\n").replace(/^[ \t]*(>[ \t]?)+/gm, "").slice(0, 200_000);
+}
+
+/** A booking reference (6 letters/digits) next to the usual words, if there is exactly one. */
+export function bookingRef(text: string): string {
+  const refs = new Set<string>();
+  for (const m of text.matchAll(/\b(?:booking|reservation|reserva|pnr|confirmation|localizador|c[oó]digo de reserva|buchungscode|boekingscode)\b/gi)) {
+    // the first code of 6 capitals and digits (with a letter) on the same line, close after the word
+    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 40).split("\n")[0]!;
+    const code = /(?:^|[^A-Za-z0-9])([A-Z0-9]{6})(?![A-Za-z0-9])/.exec(after)?.[1];
+    if (code && /[A-Z]/.test(code)) refs.add(code);
+  }
+  return refs.size === 1 ? [...refs][0]! : "";
+}
+
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+/** Whether the e-mail names this airport, by its code or its city. */
+export function namesPlace(text: string, place: { iata: string; city: string }): boolean {
+  if (/^[A-Z]{3}$/.test(place.iata)) {
+    const letter = (c: string | undefined) => !!c && /[A-Za-z]/.test(c);
+    for (let i = text.indexOf(place.iata); i !== -1; i = text.indexOf(place.iata, i + 1)) if (!letter(text[i - 1]) && !letter(text[i + 3])) return true;
+  }
+  return place.city.length >= 3 && fold(text).includes(fold(place.city));
+}
+/** Whether the e-mail names one of the flight's airports, so a guessed pair can't add a stranger's flight. */
+export const namesAirport = (text: string, leg: FlightInfo) => namesPlace(text, leg.dep.airport) || namesPlace(text, leg.arr.airport);
+
+// ---------------------------------------------------------------- the import
+
+export interface InboundDeps {
+  settingsKey: Buffer;
+  /** the HMAC key shared with the Worker (INBOUND_EMAIL_SECRET); null = the import is off */
+  hmacKey: Buffer | null;
+  ai: AiConfig | null;
+  flightFetch?: FlightFetch;
+  notifyFetch?: NotifyFetch;
+  aiFetch?: AiFetch;
+  /** a person's flights changed: Google Calendar sync (app.ts) */
+  onAdded?: (userId: string) => void;
+  /** today (tests set it) */
+  today?: () => Date;
+}
+
+export interface Received { importId: string; userId: string; duplicate: boolean }
+
+/** Steps that run while the Worker waits: parse, decide whose it is, remember it. Throws HttpError to refuse. */
+export async function receive(db: DB, raw: Buffer, envelopeFrom: string, ctxBase: { ip: string; requestId: string }): Promise<{ received: Received; mail: Email }> {
+  let mail: Email;
+  try {
+    mail = await PostalMime.parse(raw, { attachmentEncoding: "arraybuffer", maxNestingDepth: 20, maxPartCount: 300, maxHeadersSize: 256 * 1024, maxRfc822NestingDepth: 3 });
+  } catch { throw new HttpError(400, "bad_email", "The e-mail could not be read."); }
+  const verdict = cloudflareVerdict(mail.headers);
+  const headerFrom = mail.from && "address" in mail.from && mail.from.address ? mail.from.address : null;
+  const proven = provenSenders(verdict, envelopeFrom, headerFrom);
+  const owners = new Set<string>();
+  for (const a of proven) {
+    const row = db.prepare("SELECT user_id FROM email_senders WHERE address = ?").get(a) as { user_id: string } | undefined;
+    if (row) owners.add(row.user_id);
+  }
+  const active = [...owners].filter((u) => (db.prepare("SELECT status FROM users WHERE id = ?").get(u) as { status: string } | undefined)?.status === "active");
+  if (active.length !== 1) {
+    logSecurityEvent(db, "email_refused", ctxBase, { reason: !verdict ? "no_auth_results" : !TRUSTED_AUTHSERV.has(verdict.by) ? "untrusted_auth_results" : !proven.length ? "not_verified" : active.length ? "ambiguous" : "unknown_sender",
+      authserv: verdict?.by.slice(0, 60) ?? null, spf: verdict?.spf?.result ?? null, dmarc: verdict?.dmarc?.result ?? null, dkim: verdict?.dkim.map((k) => k.result) ?? [] });
+    throw new HttpError(403, "sender_refused", "This sender can't add flights.");
+  }
+  const userId = active[0]!;
+  const hash = crypto.createHash("sha256").update(mail.messageId ? `id:${mail.messageId.trim().toLowerCase()}` : raw).digest("hex");
+  const seen = db.prepare("SELECT id FROM email_imports WHERE user_id = ? AND msg_hash = ?").get(userId, hash) as { id: string } | undefined;
+  if (seen) return { received: { importId: seen.id, userId, duplicate: true }, mail };
+  const id = newId();
+  tx(db, () => {
+    db.prepare("INSERT INTO email_imports (id, user_id, received_at, msg_hash, subject, status, flights, via) VALUES (?, ?, ?, ?, ?, 'reading', '[]', '')")
+      .run(id, userId, Date.now(), hash, (mail.subject ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200));
+    // the newest 50 per person
+    db.prepare("DELETE FROM email_imports WHERE user_id = ? AND id NOT IN (SELECT id FROM email_imports WHERE user_id = ? ORDER BY received_at DESC, rowid DESC LIMIT 50)").run(userId, userId);
+  });
+  logSecurityEvent(db, "email_received", { ...ctxBase, userId }, { importId: id });
+  return { received: { importId: id, userId, duplicate: false }, mail };
+}
+
+export type ImportStatus = "reading" | "added" | "already_added" | "none_found" | "not_confirmed" | "no_key" | "failed";
+export interface ImportResult { status: ImportStatus; via: "rules" | "ai" | ""; added: { id: string; number: string; date: string; from: string; to: string }[] }
+
+/** Reads the flights in the e-mail and adds them; records the result and tells the person (ntfy). Never throws. */
+export async function processEmail(db: DB, deps: InboundDeps, r: Received, mail: Email, today = deps.today?.() ?? new Date()): Promise<ImportResult> {
+  let result: ImportResult = { status: "failed", via: "", added: [] };
+  try { result = await importFlights(db, deps, r.userId, mail, today); }
+  catch (e) { logError("email_import_failed", e, { importId: r.importId }); }
+  db.prepare("UPDATE email_imports SET status = ?, via = ?, flights = ? WHERE id = ?").run(result.status, result.via, JSON.stringify(result.added.map(({ id, number, date, from, to }) => ({ id, number, date, from, to }))), r.importId);
+  logSecurityEvent(db, "email_import", { ip: "system", requestId: "email", userId: r.userId }, { importId: r.importId, status: result.status, via: result.via, flights: result.added.length });
+  if (result.added.length) deps.onAdded?.(r.userId);
+  await sendNote(db, deps.settingsKey, r.userId, importNote(result, mail.subject ?? "", readSettings(db, r.userId).lang), deps.notifyFetch).catch(() => false);
+  return result;
+}
+
+async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Email, today: Date): Promise<ImportResult> {
+  const text = await emailText(mail);
+  const lastIso = new Date(today.getTime() + 366 * 86400e3).toISOString().slice(0, 10);
+  const inRange = (d: string | null): d is string => !!d && d >= new Date(today.getTime() - 86400e3).toISOString().slice(0, 10) && d <= lastIso;
+  const scored = findFlightsScored(text, today).filter((f) => inRange(f.date)) as { number: string; date: string; score: number }[];
+  let via: ImportResult["via"] = "rules";
+  let pairs = scored.filter((f) => f.score >= SURE_SCORE).map(({ number, date }) => ({ number, date }));
+  if (!pairs.length) {
+    const ai = await aiFlights(deps.ai, text, deps.aiFetch ?? defaultAiFetch, today);
+    if (ai?.flights.length) { pairs = ai.flights; via = "ai"; }
+    // no AI, or it found nothing: the rules' less sure pairs, which still need AeroDataBox and an airport named in the e-mail
+    else if (!ai) pairs = scored.map(({ number, date }) => ({ number, date }));
+  }
+  pairs = pairs.slice(0, MAX_FLIGHTS_PER_EMAIL);
+  if (!pairs.length) return { status: "none_found", via: "", added: [] };
+  const key = readKey(db, deps.settingsKey);
+  if (!key) return { status: "no_key", via, added: [] };
+
+  const added: ImportResult["added"] = [];
+  let already = 0;
+  const ref = bookingRef(text);
+  for (const p of pairs) {
+    if (db.prepare("SELECT 1 FROM flights WHERE owner_id = ? AND number = ? AND flight_date = ?").get(userId, p.number, p.date)) { already++; continue; }
+    if ((db.prepare("SELECT COUNT(*) AS n FROM flights WHERE owner_id = ?").get(userId) as { n: number }).n >= 2000) break;
+    countCall(db);
+    let legs: FlightInfo[];
+    try { legs = await lookupFlight(key, p.number, p.date, deps.flightFetch); }
+    catch (e) { if (e instanceof HttpError && (e.code === "flight_key_refused" || e.code === "flight_quota")) break; continue; }
+    // the leg whose departure airport the e-mail names, else the first that names either airport
+    const leg = legs.find((l) => namesPlace(text, l.dep.airport)) ?? legs.find((l) => namesAirport(text, l));
+    if (!leg) continue;
+    if (db.prepare("SELECT 1 FROM flights WHERE owner_id = ? AND number = ? AND flight_date = ?").get(userId, leg.number, p.date)) { already++; continue; }
+    const id = newId(), now = Date.now();
+    tx(db, () => {
+      db.prepare("INSERT INTO flights (id, owner_id, number, flight_date, seat, booking_ref, source, created_at, updated_at) VALUES (?, ?, ?, ?, '', ?, 'email', ?, ?)").run(id, userId, leg.number, p.date, ref, now, now);
+      saveColumns(db, id, columns(leg), now);
+    });
+    logSecurityEvent(db, "flight_added", { ip: "system", requestId: "email", userId }, { flightId: id, source: "email" });
+    added.push({ id, number: leg.number, date: p.date, from: leg.dep.airport.iata, to: leg.arr.airport.iata });
+  }
+  if (added.length) return { status: "added", via, added };
+  return { status: already ? "already_added" : "not_confirmed", via, added };
+}
+
+const shortDate = (iso: string, lang: "en" | "pt") => new Date(`${iso}T12:00:00Z`).toLocaleDateString(lang === "pt" ? "pt-PT" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** The ntfy message about an import, in the person's language. */
+export function importNote(r: ImportResult, subject: string, lang: "en" | "pt") {
+  const s = subject.replace(/\s+/g, " ").trim().slice(0, 80) || (lang === "pt" ? "(sem assunto)" : "(no subject)");
+  const list = r.added.map((f) => `${f.number} ${f.from || "?"} → ${f.to || "?"}, ${shortDate(f.date, lang)}`).join("\n");
+  const en: Record<ImportStatus, string> = {
+    added: `Added from your e-mail "${s}":\n${list}`,
+    already_added: `The flights in "${s}" are already in MyFlights.`,
+    none_found: `No flights found in "${s}". Add them in MyFlights by number instead.`,
+    not_confirmed: `"${s}" mentions flights, but none could be confirmed at AeroDataBox. Add them in MyFlights by number instead.`,
+    no_key: `Flights found in "${s}", but MyFlights has no AeroDataBox key yet (Settings → Connections → APIs).`,
+    failed: `"${s}" couldn't be read. Add the flights in MyFlights by number instead.`,
+    reading: "",
+  };
+  const pt: Record<ImportStatus, string> = {
+    added: `Adicionado a partir do seu e-mail "${s}":\n${list}`,
+    already_added: `Os voos de "${s}" já estão no MyFlights.`,
+    none_found: `Não foram encontrados voos em "${s}". Adicione-os no MyFlights pelo número.`,
+    not_confirmed: `"${s}" fala de voos, mas nenhum foi confirmado na AeroDataBox. Adicione-os no MyFlights pelo número.`,
+    no_key: `Foram encontrados voos em "${s}", mas o MyFlights ainda não tem a chave da AeroDataBox (Definições → Ligações → APIs).`,
+    failed: `Não foi possível ler "${s}". Adicione os voos no MyFlights pelo número.`,
+    reading: "",
+  };
+  const title = r.added.length ? (lang === "pt" ? `${r.added.length === 1 ? "Voo adicionado" : `${r.added.length} voos adicionados`}` : `${r.added.length === 1 ? "Flight added" : `${r.added.length} flights added`}`) : (lang === "pt" ? "E-mail lido" : "E-mail read");
+  return { title, message: (lang === "pt" ? pt : en)[r.status], tags: [r.added.length ? "airplane" : "envelope"], priority: 3 as const };
+}

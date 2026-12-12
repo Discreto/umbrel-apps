@@ -25,5 +25,13 @@ services:
       # Set to 1 if you put a reverse proxy (Caddy, nginx, Traefik) in front.
       TRUST_PROXY: "0"
       # SECRET_KEY: "<64+ hex characters>"
+      # Optional: flights from forwarded e-mails (see email-worker/README.md): the Email Worker's secret
+      # (`openssl rand -hex 32`, the same value in the Worker) and the address people forward to.
+      # INBOUND_EMAIL_SECRET: "<64+ hex characters>"
+      # INBOUND_EMAIL_ADDRESS: "flights@example.com"
+      # Optional: local AI for e-mails the rules can't read: Ollama, or AI Queue with this app's token.
+      # OLLAMA_URL: "http://ollama:11434"
+      # AI_QUEUE_URL: "http://ai-queue:8080"
+      # AI_QUEUE_TOKEN: "myflights.<64 hex>"
     volumes:
       - ./data:/data

@@ -17,8 +17,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # a booking PDF (5 MB at most) is read in memory while flights are found in it
-    mem_limit: 384m
+    # a booking PDF (5 MB at most) or a forwarded e-mail (10 MB, up to 3 PDFs) is read in memory
+    mem_limit: 448m
     cpus: 0.5
     pids_limit: 200
     environment:
@@ -26,5 +26,12 @@ services:
       SECRET_KEY: ${APP_UMBREL_APPS_MYFLIGHTS_SECRET_KEY}
       # One proxy hop (Umbrel's app proxy) in front of the app.
       TRUST_PROXY: "1"
+      # Local AI for booking e-mails the rules can't read: the shared AI Queue (this app's own token, exports.sh),
+      # or Ollama directly when AI Queue isn't installed. Nothing is sent when neither answers.
+      AI_QUEUE_URL: http://umbrel-apps-ai-queue_web_1:8080
+      AI_QUEUE_TOKEN: ${APP_UMBREL_APPS_MYFLIGHTS_AI_QUEUE_TOKEN}
+      OLLAMA_URL: http://ollama_ollama_1:11434
+      # E-mail import: INBOUND_EMAIL_SECRET and INBOUND_EMAIL_ADDRESS are set per install (umbrelOS app settings →
+      # environment), with the same secret as the Cloudflare Email Worker (myflights/email-worker). Off without them.
     volumes:
       - ${APP_DATA_DIR}/data:/data

@@ -16,6 +16,7 @@ import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
 import { CalendarSettings } from "@/components/calendar";
 import { GoogleCalendarSettings } from "@/components/google-calendar";
+import { EmailImportSettings } from "@/components/email-import";
 import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PocketIdSettings } from "@/components/sso";
@@ -46,6 +47,11 @@ const EVENT_TEXT: Record<string, string> = {
   google_connected: "Google connected",
   google_disconnected: "Google disconnected",
   google_failed: "Google sign-in refused",
+  email_sender_added: "E-mail address added for import",
+  email_sender_removed: "E-mail address removed from import",
+  email_received: "Booking e-mail received",
+  email_refused: "E-mail from an unknown sender refused",
+  email_import: "Booking e-mail read",
 };
 const device = (ua: string) => /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Browser";
 const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
@@ -54,7 +60,7 @@ export default function Settings() {
   const { isAdmin } = useAuth();
   const fs = useFlightSettings();
   return <SettingsPage
-    app={<>{isAdmin && fs.s && <FlightData fs={{ ...fs, s: fs.s }} />}<GoogleCalendarSettings /><CalendarSettings /></>}
+    app={<>{isAdmin && fs.s && <FlightData fs={{ ...fs, s: fs.s }} />}<EmailImportSettings /><GoogleCalendarSettings /><CalendarSettings /></>}
     notifications={fs.s && <FlightNotifications fs={{ ...fs, s: fs.s }} />}
     apis={isAdmin && <ApiSettings onChange={() => void fs.load()} />}
     people={<PeopleSettings />}
