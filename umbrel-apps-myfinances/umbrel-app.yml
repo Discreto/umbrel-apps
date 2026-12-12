@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "1.2.0"
+version: "1.2.1"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -25,7 +25,7 @@ description: >-
   Your data stays on your Umbrel. The only outside connections are merchant websites (for
   logos) and, only if you add your own key, the Anthropic API to read tax documents.
 releaseNotes: >-
-  Settings is simpler: four tabs (General, Connections, Account, Data), signed-in devices folded into one line, and the activity log in its own section under Data.
+  Settings keeps the same size on every tab, so switching tabs no longer moves the page.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
