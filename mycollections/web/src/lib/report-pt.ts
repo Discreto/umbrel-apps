@@ -23,7 +23,7 @@ const LABELS: Record<string, string> = {
   "Category": "Categoria", "Inscriptions": "Inscrições", "Dates printed": "Datas impressas", "Marks and small print": "Marcas e inscrições pequenas",
   "Numbers": "Números", "Logos": "Logótipos", "Colours": "Cores", "Materials": "Materiais", "Features": "Características",
   "Language of the text": "Língua do texto", "Country shown": "País indicado no item", "Shown on the item": "Indicado no item",
-  "Possible interpretation, not shown on the item": "Interpretação possível, não indicada no item", "Research identification": "Identificação pela pesquisa",
+  "Possible interpretation, not shown on the item": "Interpretação possível, não indicada no item", "Research identification": "Identificação pela pesquisa", "Image search found": "A pesquisa por imagem encontrou",
   "Year or period": "Ano ou período", "Maker or issuer": "Fabricante ou emissor", "Series or edition": "Série ou edição",
   "Catalogue reference": "Referência de catálogo", "Rarity": "Raridade", "Value": "Valor", "Searched for": "Pesquisas feitas",
   "Other prices seen (not used: another currency, or not a sold listing or price guide)": "Outros preços encontrados (não usados: outra moeda, ou não é uma venda concluída nem um guia de preços)",
@@ -88,7 +88,8 @@ export function reportLinePt(line: string, dictionary?: (s: string) => string | 
     v = v.replace(/ \((organisation|event|place|brand|work|person)\)/g, (_, t: string) => ` (${TYPES[t]})`)
       .replace(/ \(partly legible\)/g, " (parcialmente legível)").replace(/ \(price guides and sold listings\)/, " (guias de preços e vendas concluídas)")
       .replace(/^(€ [\d.,]+) to (€ [\d.,]+)/, "$1 a $2").replace(/ \(collector catalogues and listings\)/g, " (catálogos de colecionadores e anúncios)").replace(/ \(Wikipedia\)/g, " (Wikipédia)")
-      .replace(/ \(local marketplaces: /g, " (mercados locais: ").replace(/ – 1 result”/g, " – 1 resultado”").replace(/ – (\d+) results”/g, " – $1 resultados”");
+      .replace(/ \(local marketplaces: /g, " (mercados locais: ").replace(/“Image search \(Google Cloud Vision\) – /g, "“Pesquisa por imagem (Google Cloud Vision) – ").replace(/ – 1 page with this picture”/g, " – 1 página com esta imagem”")
+      .replace(/ – (\d+) pages with this picture”/g, " – $1 páginas com esta imagem”").replace(/ – failed: /g, " – falhou: ").replace(/ – 1 result”/g, " – 1 resultado”").replace(/ – (\d+) results”/g, " – $1 resultados”");
     if (lab[2] === "Colours") v = v.split(", ").map((c) => COLOURS[c.trim().toLowerCase()] ?? c).join(", ");
     return `${lab[1] ?? ""}**${LABELS[lab[2]!]}:** ${v}`;
   }

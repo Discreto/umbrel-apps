@@ -24,6 +24,9 @@ export const CATALOG: ApiDef[] = [
   { id: "serper", name: "Serper", group: "Web search", link: "https://serper.dev",
     what: "Google results, quick and low-cost. The app then reads the pages itself.",
     how: "Sign up at serper.dev and copy the API key (free searches to start)." },
+  { id: "googlevision", name: "Google Cloud Vision (image search)", group: "Image search", placeholder: "AIza…", link: "https://console.cloud.google.com/apis/library/vision.googleapis.com",
+    what: "Finds the web pages that show the same picture as your item, like Google Lens, and what Google thinks it is. “Suggest from the photo” then reads those pages, for every collection. The cover photo goes to Google, once per suggestion.",
+    how: "In Google Cloud: enable the Cloud Vision API, then APIs & Services → Credentials → Create API key (restrict it to the Cloud Vision API). The first 1,000 images a month are free." },
 ];
 export const SEARCH_NAME: Record<Exclude<SearchProvider, "none">, string> = { tavily: "Tavily", rapidapi: "RapidAPI", brave: "Brave Search", serper: "Serper" };
 

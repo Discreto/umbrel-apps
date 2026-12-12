@@ -90,8 +90,8 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     saveApiKey(db, settingsKey, id, b.key);
     // the first web search API added is the one research uses: adding a key is the clear sign it's wanted
     const search = readSearch(db, settingsKey);
-    const chose = id !== "anthropic" && (search.provider === "none" || !search.keySet);
-    if (chose) saveSearch(db, settingsKey, { provider: id });
+    const chose = id !== "anthropic" && id !== "googlevision" && (search.provider === "none" || !search.keySet);
+    if (chose) saveSearch(db, settingsKey, { provider: id as Exclude<ApiId, "anthropic" | "googlevision"> });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting, ...(chose ? ["search_provider"] : [])], api: id });
     res.json({ apis: readApis(db, settingsKey) });
   });
