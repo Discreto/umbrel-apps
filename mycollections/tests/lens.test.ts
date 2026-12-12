@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import { migrate, openDatabase } from "../server/src/db.js";
 import { keyFits, saveApiKey } from "../server/src/apis.js";
 import { lensReady, lensSearch, readLens } from "../server/src/ai/research/lens.js";
-import { aboutThisItem, identifiable, queriesFor, readObservation, type Source } from "../server/src/ai/research/pipeline.js";
+import { aboutThisItem, identifiable, lensFacts, queriesFor, readObservation, type Source } from "../server/src/ai/research/pipeline.js";
 
 // a made-up key of the right shape (not a real credential)
 const KEY = `AIza${"x".repeat(35)}`;
@@ -58,5 +58,12 @@ describe("image search (1.5.5): Google Cloud Vision web detection", () => {
     const src = (url: string, text: string): Source => ({ id: "S1", url, title: "", tier: 8, kind: "", excerpt: text, full: text });
     expect(aboutThisItem(src("https://colnect.com/en/pins/item/1", "A pin."), o)).toBe(true);  // shows this same picture
     expect(aboutThisItem(src("https://www.ebay.com/itm/9", "Pokemon 2013 enamel pin"), o)).toBe(false);
+  });
+
+  it("tells the writer what the image search matched (1.5.8), and nothing without it", () => {
+    const o = readObservation({ category: "enamel pin" });
+    expect(lensFacts(o)).toBe("");
+    o.lens = { guess: "beauty and the beast pin", entities: ["Beauty and the Beast", "Cogsworth", "Lumière"], pages: [{ url: "https://pinpics.com/x", title: "" }] };
+    expect(lensFacts(o)).toContain('(1 web pages show the same picture): best guess "beauty and the beast pin"; related names: Beauty and the Beast, Cogsworth, Lumière.');
   });
 });

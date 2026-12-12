@@ -461,7 +461,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
       } }).then((out) => {
         recordAiRun(db, timing.key, Date.now() - began);   // its own run, not the wait in line
         job.status = "done"; job.result = out; job.at = Date.now();
-        logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length, sources: out.suggestion.research?.sources ?? 0 });
+        logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length, sources: out.suggestion.research?.sources ?? 0, imageSearch: out.suggestion.research?.imageSearch ?? "off" });
       }, (e) => {
         job.status = "failed"; job.at = Date.now();
         job.error = e instanceof HttpError ? { status: e.status, code: e.code, message: e.publicMessage } : { status: 500, code: "ai_error", message: "The AI couldn't describe the photo." };

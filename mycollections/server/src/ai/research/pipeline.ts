@@ -469,13 +469,19 @@ export function rateProvenance(claims: Claim[], sources: Source[], searched: boo
 }
 
 // ---------- step 6: write
+/** What Google's image search matched the photo to: pages showing this same picture name what it depicts (film, characters, series). */
+export const lensFacts = (o: Observation) => {
+  const l = o.lens;
+  if (!l.guess && !l.entities.length) return "";
+  return `\nGoogle's image search matched this picture${l.pages.length ? ` (${l.pages.length} web pages show the same picture)` : ""}: ${[l.guess && `best guess "${l.guess}"`, l.entities.length && `related names: ${l.entities.join(", ")}`].filter(Boolean).join("; ")}. Use these names to say what it depicts (the film, show, characters or brand) when they fit what is visible; never invent others.`;
+};
 const WRITE = (o: Observation, objectFacts: string[], subjectFacts: string[]) => `Write a catalogue description of a collectible for a serious private collection, in the style of a museum catalogue: informative, precise, engaging. No filler, no generic statements, no URLs.
 
 USE ONLY THESE FACTS. Do not add any date, name, number or historical detail that is not below.
 What is visible: ${[o.summary, o.category && `Type: ${o.category}`, o.text.length && `Inscriptions: ${o.text.filter((t) => t.clear).map((t) => `"${t.text}"`).join(", ")}`, o.logos.length && `Logos: ${o.logos.join(", ")}`,
   o.marks.length && `Marks: ${o.marks.map((m) => `"${m}"`).join(", ")}`, o.colours.length && `Colours: ${o.colours.join(", ")}`, o.materials.length && `Materials: ${o.materials.join(", ")}`, o.features.length && `Features: ${o.features.join("; ")}`].filter(Boolean).join(". ")}.
 Verified facts about this object: ${objectFacts.length ? objectFacts.map((f) => `\n- ${f}`).join("") : "none (so do not say who made it, when it was made, or that it is official)."}
-Verified history of what it represents: ${subjectFacts.length ? subjectFacts.map((f) => `\n- ${f}`).join("") : "none."}${identifiable(o) ? "" : "\nNothing on the item names what it shows (only a date or a number is legible): describe only what is visible, and don't say what event, year or place it commemorates."}
+Verified history of what it represents: ${subjectFacts.length ? subjectFacts.map((f) => `\n- ${f}`).join("") : "none."}${lensFacts(o)}${identifiable(o) ? "" : "\nNothing on the item names what it shows (only a date or a number is legible): describe only what is visible, and don't say what event, year or place it commemorates."}
 
 Keep the two layers apart: history of an event, organisation or place is background to what the object depicts, never proof of the object's own date, maker or official status.
 Write three short parts in each language, with the same facts in both:
@@ -712,12 +718,14 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const detailFacts = [d.maker && `It was made or issued by ${d.maker.value}.`, d.year && `It dates from ${d.year.value}.`, d.series && `It belongs to the series or edition "${d.series.value}".`].filter((x): x is string => !!x);
   const objectFacts = [...detailFacts, ...checked.claims.filter((c) => c.status === "verified" && c.about === "object").map((c) => c.claim)];
   const subjectFacts = checked.claims.filter((c) => c.status === "verified" && c.about === "subject").map((c) => c.claim);
-  const allowed = [o.summary, ...o.text.map((t) => t.text), ...o.logos, ...o.marks, ...o.features, ...o.subjects.map((s) => s.name), ...objectFacts, ...subjectFacts].join(" ");
+  const allowed = [o.summary, ...o.text.map((t) => t.text), ...o.logos, ...o.marks, ...o.features, ...o.subjects.map((s) => s.name), o.lens.guess, ...o.lens.entities, ...objectFacts, ...subjectFacts].join(" ");
   const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts), maxTokens: 1600, ticket: io.ticket }, io.ai);
   const w = jsonObject(write.text) ?? {};
   const pt = descriptionOf(w.pt, allowed), en = descriptionOf(w.en, allowed);
   // the name: the research's identification when a page about this item backs it, otherwise what's visible
-  const name = (checked.identity && (objectFacts.length || found.similar.length) ? checked.identity : o.name || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120);
+  // else Google's image search guess when pages show this same picture, else what's visible
+  const lensName = o.lens.pages.length && distinctiveWords([o.lens.guess]).length ? o.lens.guess.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()) : "";
+  const name = (checked.identity && (objectFacts.length || found.similar.length) ? checked.identity : lensName || o.name || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120);
   // a year printed on the item, when no source dates it: an estimate ("c. 2016"), the report says where it's from
   const printed = [...o.dates.join(" ").matchAll(YEAR)].map((m) => m[1]!);
   const year = d.year?.value ?? (printed.length === 1 || new Set(printed).size === 1 ? (printed[0] ? `c. ${printed[0]}` : "") : "");
@@ -733,7 +741,8 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     from: { year: d.year ? host(d.year.sources) : printed.length ? ["photo"] : [], maker: host(d.maker?.sources), series: host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
     similar: found.similar,
     report: reportOf(o, research, checked.identity),
-    research: { searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length },
+    research: { searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length,
+      imageSearch: !lensOn ? "off" : lensNote ? `failed: ${lensNote}` : `${o.lens.pages.length} pages, ${o.lens.entities.length} names` },
   };
   return { suggestion, model: look.model, provider: look.provider };
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.8 (2026-12-13)
+
+- What Google's image search recognises now reaches the description: the writer is told Google's best guess and the names linked to the picture (film, characters, brand) and uses them when they fit what is visible; the suggested name is Google's guess when pages show the same picture and no page about the item gave a better one. Before, the image search only steered the web searches, so a Beauty and the Beast pin could come back without the film's name.
+- The activity log records whether the image search ran (off, failed with its reason, or how many pages and names it found), without any content.
+
 ## 1.5.7 (2026-12-12)
 
 - The time left during the first step (looking at the photo, which also loads the model from disk) no longer falls back to the whole run's usual time, which showed "Almost done…" at step 1 of 10. Until a step has finished, the usual time is shared over the steps still to come (at least a minute each, at least 3 minutes for the first), so "Almost done…" only shows in the last step.
