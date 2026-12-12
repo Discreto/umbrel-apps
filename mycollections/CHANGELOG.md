@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.4 (2026-12-12)
+
+- An item that only shows a date or a number (a pin with "2013") is no longer "identified" by it. Before, every page with "2013" and "pin" counted as being about the item, so other pins' year, maker and price were taken as its own (provenance "High"), similar items were unrelated, and facts about the year 2013 (Wikipedia) became the item's history (historical verification "High").
+- Now a date or number alone is not a subject or a logo; such an item isn't searched in catalogues, listings or Wikipedia; no page counts as about it; facts about a subject are not checked ("Nothing on the item names what it shows"); visual identification is low; and the description describes only what is visible. Generic words (pin, enamel, badge, colours…) no longer identify an item either.
+- Portuguese descriptions: "enamel" is "esmalte" (pin esmaltado), and more collectibles in Portugal's words (íman, emblema, moeda, selo, postal, caneca, dedal, medalha, nota).
+
 ## 1.5.3 (2026-12-12)
 
 - Object provenance was nearly always "Unverified": of up to 25 search results only the six best-ranked were read, so catalogue and listing pages (ranks 8 and 9), the only ones about the item itself, rarely got a place. Now 8 pages are read and up to 4 places go to pages about the item (results of the item searches, or pages whose title and text hold most of the item's words); at most 2 pages of one website (pickSources).

@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.5.3", date: "2026-12-12", title: "Where it comes from",
+    version: "1.5.4", date: "2026-12-12", title: "Where it comes from",
     summary: "Suggest from the photo finds more, and the item form is grouped by topic.",
     items: [
       "Items have a year or period, a maker or issuer, a series or edition, and a catalogue reference with a link. They can be columns in the list.",
@@ -22,6 +22,7 @@ export const RELEASES: Release[] = [
       "In Portuguese, the AI report is in Portuguese too, and the Portuguese descriptions are written as in Portugal.",
       "Pages about the item itself (catalogues and listings) are always read, and the year, maker or catalogue number they confirm now count towards object provenance.",
       "It also searches the local marketplaces of the country the item comes from, and the report shows how many results each search returned.",
+      "An item that only shows a date or a number is no longer matched to other items or events of that year: the suggestion describes only what is visible.",
     ],
   },
   {

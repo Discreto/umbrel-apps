@@ -328,6 +328,8 @@ export const PT: Record<string, string> = {
   "1 detail of this item (year, maker, series or catalogue number) checked on {n2} websites.": "1 dado deste item (ano, fabricante, série ou número de catálogo) confirmado em {n2} sites.",
   "{n} details of this item (year, maker, series or catalogue number) checked on 1 website.": "{n} dados deste item (ano, fabricante, série ou número de catálogo) confirmados em 1 site.",
   "{n} details of this item (year, maker, series or catalogue number) checked on {n2} websites.": "{n} dados deste item (ano, fabricante, série ou número de catálogo) confirmados em {n2} sites.",
+  "{x}: only a date or a number is legible, and no logo or named subject.": "{x}: só uma data ou um número é legível, sem logótipo nem tema identificado.",
+  "Nothing on the item names what it shows (only a date or a number is legible), so there is no history to check.": "Nada no item indica o que representa (só uma data ou um número é legível), por isso não há história a confirmar.",
   "No source documents this exact object (maker, date or official status). Its branding alone doesn't prove where or when it was made.": "Nenhuma fonte documenta este objeto em concreto (fabricante, data ou estatuto oficial). A marca que apresenta não prova, por si só, onde ou quando foi feito.",
   "The web search service could not be reached. Check the network and try again.": "Não foi possível contactar o serviço de pesquisa na web. Verifique a rede e tente novamente.",
   "Tavily refused the API key. Check it in Settings → Web research.": "A Tavily recusou a chave da API. Verifique-a em Definições → Pesquisa na web.",

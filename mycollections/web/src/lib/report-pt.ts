@@ -49,6 +49,7 @@ const SENTENCES: Record<string, string> = {
   "The claim is too vague to check.": "A afirmação é demasiado vaga para ser verificada.",
   "It only repeats the text on the item.": "Limita-se a repetir o texto do item.",
   "No source was found.": "Não foi encontrada nenhuma fonte.",
+  "Nothing on the item names what it shows, so this can't be about it.": "Nada no item indica o que representa, por isso isto não pode ser sobre ele.",
 };
 const VALUES: [RegExp, string][] = [
   [/^not found$/, "não encontrado"], [/^not researched$/, "não pesquisado"],

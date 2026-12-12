@@ -70,6 +70,22 @@ const unknownish = (s: string) => (/^(unknown|n\/a|none|not visible|illegible|-|
 
 const WORK_WORDS = /\b(musical|the movie|film|filme|show|espet[aá]culo|album|[aá]lbum|opera|[oó]pera|ballet|bailado|the play|series|s[eé]rie|tour|digress[aã]o|novel|romance)\b/i;
 
+/**
+ * Words that tell nothing about which item this is: the kind of object, its finish, and numbers on their own.
+ * A pin that only shows "2013" can't be told apart from every other pin of 2013, so a page saying "2013 pin" isn't
+ * about this item, and "2013" isn't a subject with a history (1.5.4).
+ */
+const GENERIC = new Set(("pin pins badge badges button enamel enamelled enameled lapel metal plastic lanyard lanyards strap keychain keyring key ring magnet patch " +
+  "sticker souvenir souvenirs official collector collectors collectible collectable edition limited vintage rare new old year anniversary logo " +
+  "round square small large green red blue yellow orange black white gold silver character mascot design pattern").split(" "));
+export function distinctiveWords(parts: string[]): string[] {
+  return keywords(parts).filter((w) => /\p{L}/u.test(w) && !GENERIC.has(w));
+}
+/** Is anything on the item specific enough to look it up: a word (not only a date or number) in its legible text, a logo or a subject shown? */
+export function identifiable(o: Observation): boolean {
+  return distinctiveWords([...o.text.filter((t) => t.clear).map((t) => t.text), ...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name)]).length > 0;
+}
+
 export function readObservation(o: Record<string, unknown> | null): Observation {
   const j = o ?? {};
   const text = (Array.isArray(j.text) ? j.text : []).slice(0, 12).map((t) => {
@@ -86,11 +102,11 @@ export function readObservation(o: Record<string, unknown> | null): Observation 
     const said = [name, ...(Array.isArray(j.text) ? j.text : []).map((t) => (typeof t === "string" ? t : String((t as Record<string, unknown>)?.text ?? "")))].filter((t) => name && normal(t).includes(normal(name))).join(" ");
     if ((type === "brand" || type === "organisation") && WORK_WORDS.test(said)) type = "work";
     return { name, type, basis: String(x.basis ?? "").toLowerCase() === "observed" ? "observed" as const : "interpreted" as const };
-  }).filter((s) => s.name);
+  }).filter((s) => s.name && distinctiveWords([s.name]).length);   // "2013" alone isn't a subject
   const cond = String(j.condition ?? "").toLowerCase().trim();
   return {
     category: unknownish(str(j.category, 80)), name: unknownish(str(j.name, 100)), summary: str(j.summary, 300), text,
-    logos: strs(j.logos, 8, 80).map(unknownish).filter(Boolean), colours: strs(j.colours ?? j.colors, 8, 40), materials: strs(j.materials, 6, 60),
+    logos: strs(j.logos, 8, 80).map(unknownish).filter((l) => l && distinctiveWords([l]).length), colours: strs(j.colours ?? j.colors, 8, 40), materials: strs(j.materials, 6, 60),
     features: strs(j.features, 10, 160), subjects, condition: CONDITIONS.includes(cond) ? cond : "", queries: strs(j.queries, MAX_QUERIES, 120),
     dates: strs(j.dates, 6, 60).map(unknownish).filter(Boolean), marks: strs(j.marks, 6, 160).map(unknownish).filter(Boolean), numbers: strs(j.numbers, 6, 60).map(unknownish).filter(Boolean),
     language: unknownish(str(j.language, 40)), country: unknownish(str(j.country, 60)), localQuery: str(j.local_query ?? j.localQuery, 120),
@@ -230,6 +246,7 @@ export function checkClaims(raw: Record<string, unknown> | null, sources: Source
     const own = new Set(contentWords([...o.text.map((t) => t.text), o.category, ...o.subjects.map((x) => x.name)].join(" ")));
     const cw = contentWords(claim);
     if (cw.length && cw.every((w) => own.has(w)) && !numbers(claim).some((n) => !o.text.some((t) => gives(t.text, n)))) { out.why = "It only repeats the text on the item."; continue; }
+    if (!identifiable(o)) { out.why = "Nothing on the item names what it shows, so this can't be about it."; continue; }
     // every source that says it counts (a cited one first); a model often cites the wrong number
     const order = [...cited.map((id) => byId.get(id)!), ...sources.filter((s) => !cited.includes(s.id))];
     const results = order.map((s) => support(claim, quote, s, objectWords, about));
@@ -267,8 +284,10 @@ export function checkClaims(raw: Record<string, unknown> | null, sources: Source
  */
 export function aboutThisItem(src: Source, o: Observation): boolean {
   const text = ` ${normal(src.full || src.excerpt)} `;
-  const written = keywords(o.text.filter((t) => t.clear).map((t) => t.text));
-  const pool = written.length ? written : keywords([...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name)]);
+  // the item's own words, without the generic ones; only a date or a number on it identifies nothing
+  const clearText = o.text.filter((t) => t.clear).map((t) => t.text);
+  const shown = [...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name)];
+  const pool = distinctiveWords(clearText).length ? keywords(clearText).filter((w) => !GENERIC.has(w)) : distinctiveWords(shown);
   if (!pool.length) return false;
   const share = pool.filter((w) => text.includes(` ${normal(w)}`)).length / pool.length;
   const kind = !o.category || src.tier === 8 || keywords([o.category]).some((w) => text.includes(` ${stem(normal(w))}`));
@@ -375,12 +394,13 @@ const rating = (level: Level, parts: Part[]): Rating => ({ level, why: fill(part
  *   low: a category only; unverified: nothing identifiable
  */
 export function rateVisual(o: Observation): Rating {
-  const clear = o.text.filter((t) => t.clear).length, marks = o.logos.length + o.subjects.filter((s) => s.basis === "observed").length;
+  const clear = distinctiveWords(o.text.filter((t) => t.clear).map((t) => t.text)).length, marks = o.logos.length + o.subjects.filter((s) => s.basis === "observed").length;
   const x = { x: o.category };
   if (!o.category) return rating("unverified", [{ k: "The model couldn't say what kind of object this is." }]);
   if (clear && marks) return rating("high", [{ k: "{x}: clearly legible text and at least one logo or named subject seen on it.", v: x }]);
   if (clear) return rating("medium", [{ k: "{x}: clearly legible text, but no logo or named subject.", v: x }]);
   if (marks) return rating("medium", [{ k: "{x}: a logo or named subject, but no clearly legible text.", v: x }]);
+  if (o.text.some((t) => t.clear)) return rating("low", [{ k: "{x}: only a date or a number is legible, and no logo or named subject.", v: x }]);
   return rating("low", [{ k: "{x}, but no legible text, logo or named subject to go on.", v: x }]);
 }
 
@@ -402,7 +422,8 @@ const counted = (e: { n: number; sites: number }, what: "historical" | "object")
  *   medium: 2+ verified facts, or 1 from a source ranked 1–6; also the most it gets when sources disagree
  *   low: 1 verified fact; unverified: none
  */
-export function rateHistory(claims: Claim[], sources: Source[], disagreements: number, searched: boolean, problem = ""): Rating {
+export function rateHistory(claims: Claim[], sources: Source[], disagreements: number, searched: boolean, problem = "", canIdentify = true): Rating {
+  if (!canIdentify) return rating("unverified", [{ k: "Nothing on the item names what it shows (only a date or a number is legible), so there is no history to check." }]);
   if (!searched) return rating("unverified", [problem ? { k: "Not checked: {x}", v: { x: problem } } : { k: "No web search service is set up, so nothing was checked against sources." }]);
   const e = evidence(claims, "subject", sources);
   if (!claims.length) return rating("unverified", [{ k: "The model found no facts in the {n} sources it read.", v: { n: sources.length } }]);
@@ -448,7 +469,7 @@ USE ONLY THESE FACTS. Do not add any date, name, number or historical detail tha
 What is visible: ${[o.summary, o.category && `Type: ${o.category}`, o.text.length && `Inscriptions: ${o.text.filter((t) => t.clear).map((t) => `"${t.text}"`).join(", ")}`, o.logos.length && `Logos: ${o.logos.join(", ")}`,
   o.marks.length && `Marks: ${o.marks.map((m) => `"${m}"`).join(", ")}`, o.colours.length && `Colours: ${o.colours.join(", ")}`, o.materials.length && `Materials: ${o.materials.join(", ")}`, o.features.length && `Features: ${o.features.join("; ")}`].filter(Boolean).join(". ")}.
 Verified facts about this object: ${objectFacts.length ? objectFacts.map((f) => `\n- ${f}`).join("") : "none (so do not say who made it, when it was made, or that it is official)."}
-Verified history of what it represents: ${subjectFacts.length ? subjectFacts.map((f) => `\n- ${f}`).join("") : "none."}
+Verified history of what it represents: ${subjectFacts.length ? subjectFacts.map((f) => `\n- ${f}`).join("") : "none."}${identifiable(o) ? "" : "\nNothing on the item names what it shows (only a date or a number is legible): describe only what is visible, and don't say what event, year or place it commemorates."}
 
 Keep the two layers apart: history of an event, organisation or place is background to what the object depicts, never proof of the object's own date, maker or official status.
 Write three short parts in each language, with the same facts in both:
@@ -457,7 +478,7 @@ Write three short parts in each language, with the same facts in both:
 "details": notable physical details: inscriptions, colours, materials, attachments (1 to 3 sentences).
 Write "en" first, in British English (UK spelling). Then "pt": the same text in correct, natural European Portuguese as written in Portugal, with the same facts and nothing added:
 - Portugal's usage, never Brazil's: "está a ser" (not "está sendo"), "facto", "equipa", "autocarro", "telemóvel", "ecrã", "registo"; no "você"; AO90 spelling ("ação", "ótimo", "coleção").
-- collectibles in Portugal's words: lanyard = "fita porta-crachás", pin = "pin" or "alfinete", badge = "crachá", sugar packet = "pacote de açúcar", keychain = "porta-chaves", souvenir = "recordação".
+- collectibles in Portugal's words: lanyard = "fita porta-crachás", pin = "pin" or "alfinete", enamel = "esmalte" (enamel pin = "pin esmaltado", never "enxofre"), badge = "crachá", magnet = "íman", patch = "emblema", coin = "moeda", stamp = "selo", postcard = "postal", mug = "caneca", thimble = "dedal", medal = "medalha", banknote = "nota", sugar packet = "pacote de açúcar", keychain = "porta-chaves", souvenir = "recordação".
 - keep names, titles and inscriptions exactly as written (do not translate "The Last Ship" or "RIO 2016"); good grammar and agreement (o/a, os/as).
 Answer with one JSON object: {"en": {"what": "...", "represents": "...", "details": "..."}, "pt": {"what": "...", "represents": "...", "details": "..."}}`;
 
@@ -559,7 +580,8 @@ export function queriesFor(o: Observation): Query[] {
   const seen = new Set<string>(), out: Query[] = [];
   for (const q of round1) { if (q.length < 3 || seen.has(q.toLowerCase())) continue; seen.add(q.toLowerCase()); out.push({ q, label: q }); if (out.length >= MAX_QUERIES) break; }
   // round 2 needs something that names this item (not only "keychain")
-  const ident = longest || shown || o.name, item = cap([ident, o.category].filter(Boolean).join(" "));
+  // and nothing at all when the item shows only a date or a number: "2013 pin" finds every pin of 2013
+  const ident = !identifiable(o) ? "" : distinctiveWords([longest]).length ? longest : shown, item = cap([ident, o.category].filter(Boolean).join(" "));
   if (ident && item.length >= 3) out.push({ q: item, domains: COLLECTOR_DOMAINS, label: `${item} (collector catalogues and listings)`, item: true });
   // where the item comes from: its local marketplaces, in the language of its text when that isn't English
   const local = localMarkets(o.country, o.language);
@@ -577,7 +599,8 @@ export function queriesFor(o: Observation): Query[] {
  * rest to the best-ranked. At most 2 pages of one website, so one shop can't fill every place.
  */
 export function pickSources<T extends { url: string; title: string; snippet: string; content: string; order: number; item: boolean; tier: number }>(all: T[], o: Observation): T[] {
-  const words = keywords(o.text.filter((t) => t.clear).map((t) => t.text));
+  const clear = o.text.filter((t) => t.clear).map((t) => t.text);
+  const words = distinctiveWords(clear).length ? keywords(clear).filter((w) => !GENERIC.has(w)) : distinctiveWords([...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name)]);
   const looksLikeItem = (r: T) => {
     if (r.item) return true;
     if (r.tier < 8 || !words.length) return false;
@@ -651,7 +674,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const disagreements = [...checked.disagreements, ...found.disagreements];
   const research: Research = {
     searched, queries: searched ? queries.map((q, i) => `${q.label} – ${counts[i] ?? 0} ${counts[i] === 1 ? "result" : "results"}`) : [], sources, claims: checked.claims, disagreements,
-    visual: rateVisual(o), historical: rateHistory(checked.claims, sources, disagreements.length, searched && queries.length > 0, problem), provenance: rateProvenance(checked.claims, sources, searched && queries.length > 0, problem, found.details),
+    visual: rateVisual(o), historical: rateHistory(checked.claims, sources, disagreements.length, searched && queries.length > 0, problem, identifiable(o)), provenance: rateProvenance(checked.claims, sources, searched && queries.length > 0, problem, found.details),
     details: found.details, prices: found.prices, similar: found.similar,
   };
   // 6 write: from the observation, verified facts and checked details only
