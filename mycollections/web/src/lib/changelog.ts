@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.5.5", date: "2026-12-12", title: "Where it comes from",
+    version: "1.5.6", date: "2026-12-12", title: "Where it comes from",
     summary: "Suggest from the photo finds more, and the item form is grouped by topic.",
     items: [
       "Items have a year or period, a maker or issuer, a series or edition, and a catalogue reference with a link. They can be columns in the list.",
@@ -24,6 +24,7 @@ export const RELEASES: Release[] = [
       "It also searches the local marketplaces of the country the item comes from, and the report shows how many results each search returned.",
       "An item that only shows a date or a number is no longer matched to other items or events of that year: the suggestion describes only what is visible.",
       "Image search, like Google Lens, for every collection: add a Google Cloud Vision key in Settings → APIs and the suggestion first finds the web pages that show the same picture.",
+      "While it works, the time left follows the real run, and it shows which page it is reading and which step it is on.",
     ],
   },
   {

@@ -16,7 +16,8 @@ import { newTicket, queuePosition } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
 import { enhancePhoto } from "../photos/enhance.js";
 import type { PageFetch } from "../ai/research/page.js";
-import type { Stage } from "../ai/research/pipeline.js";
+import type { Progress, Stage } from "../ai/research/pipeline.js";
+import { liveExpected } from "../ai/progress.js";
 import { newId } from "../security/crypto.js";
 import { badRequest, ctx, HttpError, notFound } from "../security/http.js";
 import { logError, logSecurityEvent } from "../security/log.js";
@@ -415,7 +416,8 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
    * Once it runs, its calls to Ollama may still wait in the shared AI Queue behind other apps (ai/queue.ts):
    * GET then also tells how many requests are ahead there, and from which apps.
    */
-  type Job = { owner: string; item: string; status: "running" | "done" | "failed"; stage: Stage | "queued"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; started: number; expected: number | null; ticket: string };
+  type Job = { owner: string; item: string; status: "running" | "done" | "failed"; stage: Stage | "queued"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; started: number; expected: number | null; ticket: string;
+    /** live progress: model calls done of the total, when the run itself began and when the last call ended */ progress?: Progress & { began: number; lastAt: number } };
   const jobs = new Map<string, Job>();
   const line: { id: string; run: () => Promise<void> }[] = [];   // waiting and running, in order; the first runs
   let busy = false;
@@ -453,7 +455,10 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     line.push({ id, run: () => {
       const began = Date.now();
       job.stage = "looking";
-      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, onStage: (s) => { job.stage = s; }, ticket: job.ticket }).then((out) => {
+      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, ticket: job.ticket, onStage: (s, p) => {
+        job.stage = s;
+        if (p) job.progress = { ...p, began, lastAt: p.done !== job.progress?.done ? Date.now() : job.progress?.lastAt ?? began };
+      } }).then((out) => {
         recordAiRun(db, timing.key, Date.now() - began);   // its own run, not the wait in line
         job.status = "done"; job.result = out; job.at = Date.now();
         logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length, sources: out.suggestion.research?.sources ?? 0 });
@@ -474,7 +479,9 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     if (j.status === "done") { res.json({ status: "done", ...(j.result as object) }); return; }
     // running here, but its Ollama call may be waiting in the shared AI Queue behind other apps
     const shared = j.stage !== "queued" ? await queuePosition(j.ticket, aiFetch ?? longFetch) : null;
-    res.json({ status: "running", stage: j.stage, ahead: j.stage === "queued" ? ahead(idParam(req, "id")) : 0, ...(shared ? { shared } : {}), seconds: Math.round((Date.now() - j.started) / 1000), expected: j.expected });
+    const p = j.progress;
+    res.json({ status: "running", stage: j.stage, ahead: j.stage === "queued" ? ahead(idParam(req, "id")) : 0, ...(shared ? { shared } : {}), seconds: Math.round((Date.now() - j.started) / 1000),
+      expected: liveExpected(j, Date.now()), ...(p ? { step: { done: p.done, total: p.total, ...(p.page ? { page: p.page, pages: p.pages } : {}) } } : {}) });
   });
 
   // ---- across collections

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.6 (2026-12-12)
+
+- The time left while "Suggest from the photo" runs follows the run itself: the server counts the model calls (look at the photo, read each page, write) and how long the finished ones took on this machine, and estimates the rest from that (server/src/ai/progress.ts). Before, it counted down from the median of past runs, which ended in "Almost done…" for many minutes once a run read more pages than earlier ones. Before the first call ends it still starts from the usual time.
+- The waiting text says which page is being read and which step it is ("Reading and checking page 3 of 8… (step 4 of 10)").
+
 ## 1.5.5 (2026-12-12)
 
 - Image search, for every collection: with a Google Cloud Vision key in Settings → APIs (new "Image search" group), "Suggest from the photo" first asks Google's Web Detection about the cover photo, like Google Lens. The pages that show this same picture count as pages about this item and are read first; Google's best guess and the names it links to the picture start the web searches (also in collector catalogues and Wikipedia), so items whose picture is known to the web are identified even when only a date is legible. The photo is sent inline (base64) with the key in a header to one fixed address; the answer is untrusted (plain text, http(s) pages, capped) and pages are read through the page reader that blocks private addresses (server/src/ai/research/lens.ts). The report shows what the image search found and how many pages show the picture. Without a key nothing changes and no photo leaves the Umbrel for it.

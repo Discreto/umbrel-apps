@@ -19,6 +19,13 @@ import { notify } from "@/lib/toast";
 
 /** What the research is doing now (research/pipeline.ts on the server). */
 const STAGES: Record<string, string> = { looking: "Looking at the photos…", searching: "Searching the web…", reading: "Reading and checking the sources…", writing: "Writing the descriptions…" };
+/** The run's progress from the server: model calls done of the total, and the page being read. */
+type AiStep = { done: number; total: number; page?: number; pages?: number };
+/** "Reading and checking page 3 of 8… (step 4 of 10)": what the AI does now, and how far it is. */
+function stageText(stage: string, step?: AiStep): string {
+  const what = stage === "reading" && step?.page && step.pages ? t("Reading and checking page {x} of {n}…", { x: step.page, n: step.pages }) : t(STAGES[stage] ?? "");
+  return step && step.total > 0 ? `${what} ${t("(step {x} of {n})", { x: Math.min(step.done + 1, step.total), n: step.total })}` : what;
+}
 const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : t("Something went wrong."));
 
 export function ItemDialog({ item, collectionId, collections, fields, wishlist = false, onClose, onSaved }:
@@ -85,7 +92,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       onSaved();
     } catch (e) { setError(errorText(e)); } finally { setBusy(""); if (file.current) file.current.value = ""; }
   };
-  const [aiWait, setAiWait] = useState<{ elapsed: number; expected: number | null; stage?: string; ahead?: number; shared?: { ahead: number; apps: string[] } } | null>(null);
+  const [aiWait, setAiWait] = useState<{ elapsed: number; expected: number | null; stage?: string; ahead?: number; shared?: { ahead: number; apps: string[] }; step?: AiStep } | null>(null);
   const suggest = async () => {
     if (!photos[0]) return;
     setError(""); setAiError(""); setBusy("ai"); setSuggestion(null);
@@ -96,7 +103,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       let drops = 0;
       for (let i = 0; i < 1800; i++) {      // up to 2 hours: the server keeps a running job for 3
         await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 4000));
-        let r: { status: string; stage?: string; ahead?: number; shared?: { ahead: number; apps: string[] }; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null };
+        let r: { status: string; stage?: string; ahead?: number; shared?: { ahead: number; apps: string[] }; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null; step?: AiStep };
         // the AI keeps working on the Umbrel when the connection drops for a moment (tunnel, Wi-Fi, a phone
         // locking): keep asking for up to 2 minutes of drops instead of giving up on the first one
         try { r = await api("GET", `/api/describe-jobs/${encodeURIComponent(job)}`); drops = 0; }
@@ -105,7 +112,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           if (passing && ++drops < 30) continue;
           throw e;
         }
-        if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected, stage: r.stage ?? "", ahead: r.ahead ?? 0, shared: r.shared });
+        if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected, stage: r.stage ?? "", ahead: r.ahead ?? 0, shared: r.shared, step: r.step });
         if (r.status === "done" && r.suggestion) { setSuggestion({ s: r.suggestion, model: r.model ?? "", provider: r.provider ?? "" }); return; }
         if (r.status === "failed") throw new Error(r.error || t("The AI couldn't describe the photo."));
       }
@@ -184,7 +191,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
               : aiWait.shared && aiWait.shared.ahead > 0
               // this photo's turn here, but Ollama is busy with requests from the shared AI Queue (other apps)
               ? <p className="text-xs text-muted-foreground">{aiWait.shared.ahead === 1 ? t("Waiting for Ollama: 1 request is ahead of yours ({apps}).", { apps: aiWait.shared.apps.join(", ") }) : t("Waiting for Ollama: {n} requests are ahead of yours ({apps}).", { n: aiWait.shared.ahead, apps: aiWait.shared.apps.join(", ") })}</p>
-              : STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{t(STAGES[aiWait.stage ?? ""]!)}</p>}
+              : STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{stageText(aiWait.stage ?? "", aiWait.step)}</p>}
             {aiWait.elapsed > Math.max(300, (aiWait.expected ?? 0) * 1.5) && <p className="text-xs text-muted-foreground">{t("Ollama answers one app at a time, so this takes longer while another app is using it. It keeps working if you close this window, and Suggest from the photo rejoins it.")}</p>}<AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} /></>}
             {aiError && <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-sm text-destructive"><TriangleAlert className="mt-0.5 size-4 shrink-0" /><span>{aiError}</span></div>}
         </div>
