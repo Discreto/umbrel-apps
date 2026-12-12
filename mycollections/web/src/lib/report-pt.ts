@@ -1,0 +1,102 @@
+/**
+ * The AI report in European Portuguese. The report is kept as English markdown (research/pipeline.ts reportOf),
+ * so reports already saved with items read the same way. Its fixed parts are put into Portuguese here, line by
+ * line: headings, field names, levels, subject types, source kinds and the fixed reasons. What the model or a web
+ * page wrote (the summary, claims, names) stays as written. The report is marked translate="no", so the page
+ * translator never mixes the two languages word by word.
+ */
+
+const HEADINGS: Record<string, string> = {
+  "Confidence": "Confiança",
+  "Layer 1: object identity (A. visually observed)": "Camada 1: identificação do objeto (A. observado nas fotografias)",
+  "Details found (checked in the sources)": "Detalhes encontrados (confirmados nas fontes)",
+  "Details (not researched: no web search)": "Detalhes (não pesquisados: sem pesquisa na web)",
+  "Layer 2: subject history (C. verified subject history)": "Camada 2: história do tema (C. história do tema verificada)",
+  "Layer 3: verified object connection (B. verified object facts)": "Camada 3: ligação verificada ao objeto (B. factos verificados sobre o objeto)",
+  "D. Unverified (not used in the description)": "D. Não verificado (não usado na descrição)",
+  "Sources disagree": "As fontes não estão de acordo",
+  "Similar items found": "Itens semelhantes encontrados",
+  "Sources": "Fontes",
+};
+
+const LABELS: Record<string, string> = {
+  "Category": "Categoria", "Inscriptions": "Inscrições", "Dates printed": "Datas impressas", "Marks and small print": "Marcas e inscrições pequenas",
+  "Numbers": "Números", "Logos": "Logótipos", "Colours": "Cores", "Materials": "Materiais", "Features": "Características",
+  "Language of the text": "Língua do texto", "Country shown": "País indicado no item", "Shown on the item": "Indicado no item",
+  "Possible interpretation, not shown on the item": "Interpretação possível, não indicada no item", "Research identification": "Identificação pela pesquisa",
+  "Year or period": "Ano ou período", "Maker or issuer": "Fabricante ou emissor", "Series or edition": "Série ou edição",
+  "Catalogue reference": "Referência de catálogo", "Rarity": "Raridade", "Value": "Valor", "Searched for": "Pesquisas feitas",
+  "Other prices seen (not used: another currency, or not a sold listing or price guide)": "Outros preços encontrados (não usados: outra moeda, ou não é uma venda concluída nem um guia de preços)",
+};
+
+const RATINGS: Record<string, string> = { "Visual identification": "Identificação visual", "Historical verification": "Verificação histórica", "Object provenance": "Proveniência do objeto" };
+const LEVELS: Record<string, string> = { HIGH: "ALTA", MEDIUM: "MÉDIA", LOW: "BAIXA", UNVERIFIED: "NÃO VERIFICADA" };
+const TYPES: Record<string, string> = { organisation: "organização", event: "evento", place: "local", brand: "marca", work: "obra", person: "pessoa" };
+const KINDS: Record<string, string> = {
+  "Official organisation": "Organização oficial", "Museum": "Museu", "Historical archive": "Arquivo histórico", "Manufacturer or brand": "Fabricante ou marca",
+  "Official event website": "Site oficial do evento", "Cultural institution": "Instituição cultural", "Reputable publication": "Publicação de referência",
+  "Collector database": "Base de dados de colecionadores", "Other website": "Outro site",
+};
+/** Whole lines, and reasons after " – ". */
+const SENTENCES: Record<string, string> = {
+  "No summary.": "Sem resumo.",
+  "Nothing verified.": "Nada verificado.",
+  "No evidence connects this exact object to its subject. Its origin and official status are unverified.": "Nenhuma prova liga este objeto em concreto ao seu tema. A origem e o estatuto oficial não estão verificados.",
+  "No page about this exact item gave its year, maker, series, catalogue number or value.": "Nenhuma página sobre este item em concreto indicou o ano, o fabricante, a série, o número de catálogo ou o valor.",
+  "The source speaks about the subject, not about this object.": "A fonte fala do tema, não deste objeto.",
+  "No sentence of the sources says this.": "Nenhuma frase das fontes diz isto.",
+  "Only shops, forums or unranked websites say this.": "Só lojas, fóruns ou sites sem classificação dizem isto.",
+  "The claim is too vague to check.": "A afirmação é demasiado vaga para ser verificada.",
+  "It only repeats the text on the item.": "Limita-se a repetir o texto do item.",
+  "No source was found.": "Não foi encontrada nenhuma fonte.",
+};
+const VALUES: [RegExp, string][] = [
+  [/^not found$/, "não encontrado"], [/^not researched$/, "não pesquisado"],
+];
+
+/** A reason or rating explanation: fixed sentences here, then the app's own dictionary (with numbers), passed in. */
+let translateShown: (s: string) => string | null = () => null;
+const reason = (s: string) => SENTENCES[s.trim()] ?? (/^The source doesn't give (.+)\.$/.exec(s.trim()) ? `A fonte não indica ${/^The source doesn't give (.+)\.$/.exec(s.trim())![1]}.` : null)
+  ?? translateShown(s) ?? s;
+
+/** A reason as a whole first (the app's dictionary keeps two-sentence reasons together), then sentence by sentence. */
+const reasonText = (s: string) => { const t = reason(s); return t !== s ? t : s.split(/(?<=\.)\s+/).map(reason).join(" "); };
+const COLOURS: Record<string, string> = {
+  black: "preto", white: "branco", red: "vermelho", blue: "azul", green: "verde", yellow: "amarelo", orange: "laranja", purple: "roxo",
+  pink: "cor-de-rosa", brown: "castanho", grey: "cinzento", gray: "cinzento", gold: "dourado", silver: "prateado", beige: "bege",
+  navy: "azul-marinho", "navy blue": "azul-marinho", "light blue": "azul-claro", "dark blue": "azul-escuro", cream: "creme", bronze: "bronze", copper: "cobre",
+  transparent: "transparente", multicoloured: "multicolor", multicolored: "multicolor",
+};
+
+/** One line of the report in Portuguese (markdown kept as it is). */
+export function reportLinePt(line: string, dictionary?: (s: string) => string | null): string {
+  if (dictionary) translateShown = dictionary;
+  const h = line.match(/^(#{1,4}\s+)(.*)$/);
+  if (h) return h[1]! + (HEADINGS[h[2]!.trim()] ?? h[2]!);
+  // - **Visual identification: HIGH** – reason
+  const r = line.match(/^- \*\*(Visual identification|Historical verification|Object provenance): (HIGH|MEDIUM|LOW|UNVERIFIED)\*\* – (.*)$/);
+  if (r) return `- **${RATINGS[r[1]!]}: ${LEVELS[r[2]!]}** – ${reasonText(r[3]!)}`;
+  // - S1: [title](url) – Museum
+  const src = line.match(/^(- S\d+: .*) – ([A-Za-z ]+)$/);
+  if (src && KINDS[src[2]!]) return `${src[1]} – ${KINDS[src[2]!]}`;
+  // **Label:** value   or   - **Label:** value
+  const lab = line.match(/^(-\s+)?\*\*([^*]+):\*\*\s?(.*)$/);
+  if (lab && LABELS[lab[2]!]) {
+    let v = lab[3]!;
+    for (const [re, pt] of VALUES) v = v.replace(re, pt);
+    v = v.replace(/ \((organisation|event|place|brand|work|person)\)/g, (_, t: string) => ` (${TYPES[t]})`)
+      .replace(/ \(partly legible\)/g, " (parcialmente legível)").replace(/ \(price guides and sold listings\)/, " (guias de preços e vendas concluídas)")
+      .replace(/^(€ [\d.,]+) to (€ [\d.,]+)/, "$1 a $2").replace(/ \(collector catalogues and listings\)”/g, " (catálogos de colecionadores e anúncios)”").replace(/ \(Wikipedia\)”/g, " (Wikipédia)”");
+    if (lab[2] === "Colours") v = v.split(", ").map((c) => COLOURS[c.trim().toLowerCase()] ?? c).join(", ");
+    return `${lab[1] ?? ""}**${LABELS[lab[2]!]}:** ${v}`;
+  }
+  const whole = SENTENCES[line.trim()];
+  if (whole) return whole;
+  if (line.startsWith("Not researched. ")) return `Não pesquisado. ${reason(line.slice(16))}`;
+  // - claim [S1] – reason   /   (said by 2 or more shops or listings)
+  const cut = line.startsWith("- ") ? line.lastIndexOf(" – ") : -1;
+  const head = cut > 0 ? line.slice(0, cut) : "", tail = cut > 0 ? line.slice(cut + 3) : "";
+  let out = tail && (SENTENCES[tail.trim()] || tail.startsWith("The source doesn't give ")) ? `${head} – ${reason(tail)}` : line;
+  out = out.replace(" (said by 2 or more shops or listings)", " (dito por 2 ou mais lojas ou anúncios)").replace(/^- Year: /, "- Ano: ");
+  return out;
+}

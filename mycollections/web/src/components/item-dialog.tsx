@@ -14,7 +14,7 @@ import { PhotoViewer } from "@/components/photo-viewer";
 import { Report } from "@/components/report";
 import { Flag } from "@/components/kit/flag";
 import { CONDITION, GROUPS, HOW, OLD_RARITY, RARITY, centsFrom, centsText, euros, labelOf, photoUrl, safeUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
-import { currentLang, t } from "@/lib/i18n";
+import { currentLang, t, translateShown, useLang } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 
 /** What the research is doing now (research/pipeline.ts on the server). */
@@ -35,6 +35,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
   // the collection's own fields: only sent when known here (the wishlist doesn't know them, and must not wipe them)
   const [extra, setExtra] = useState<Record<string, string>>(item?.extra ?? {});
   const [aiReport, setAiReport] = useState(item?.aiReport ?? "");
+  const lang = useLang();
   const [viewing, setViewing] = useState<number | null>(null);
   const [busy, setBusy] = useState(""), [error, setError] = useState(""), [aiError, setAiError] = useState("");
   const [suggestion, setSuggestion] = useState<{ s: Suggestion; model: string; provider: string } | null>(null);
@@ -253,7 +254,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
         }} onAgain={() => void suggest()} onClose={() => setSuggestion(null)} />}
       {aiReport && !suggestion && <details className="group rounded-lg border p-3">
         <summary className="cursor-pointer text-sm font-medium select-none">{t("AI report")}</summary>
-        <div className="mt-3 max-h-96 overflow-y-auto pr-1"><Report text={aiReport} /></div>
+        <div className="mt-3 max-h-96 overflow-y-auto pr-1"><Report text={aiReport} pt={lang === "pt-PT"} dictionary={translateShown} /></div>
         <Button size="sm" variant="ghost" className="mt-2 text-muted-foreground" onClick={() => setAiReport("")}>{t("Remove the report")}</Button>
       </details>}
       {viewing !== null && <PhotoViewer photos={photos} start={viewing} title={f.name || t("Photos")} onClose={() => setViewing(null)} />}
@@ -272,6 +273,7 @@ const LEVELS: Record<string, [string, string]> = {
 
 /** What the AI found: the key facts, three confidence ratings, both descriptions and the whole report; "Use it" fills the form (nothing is saved until Save). */
 function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by: string; onUse: () => void; onAgain: () => void; onClose: () => void }) {
+  const lang = useLang();
   // what was found, topic by topic, each with the websites it came from
   const from = (k: keyof Suggestion["from"]) => { const h = s.from?.[k] ?? []; return h.length ? (h[0] === "photo" ? t("printed on the item") : h.join(", ")) : ""; };
   const value = s.valueLowCents !== null && s.valueHighCents !== null ? (s.valueLowCents === s.valueHighCents ? euros(s.valueLowCents) : `${euros(s.valueLowCents)} – ${euros(s.valueHighCents)}`) : "";
@@ -311,7 +313,7 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
       <ul className="flex flex-col gap-0.5" translate="no">{s.similar.map((x) => { const href = safeUrl(x.url); return href && <li key={href} className="truncate">
         <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline underline-offset-2">{x.title}</a><span className="ml-1.5 text-muted-foreground">· {new URL(href).hostname.replace(/^www\./, "")}</span></li>; })}</ul></div>}
     {s.report && <details className="rounded-md bg-card/60 p-3"><summary className="cursor-pointer text-xs font-medium select-none">{t("Full report, with verified facts and sources")}</summary>
-      <div className="mt-2 max-h-96 overflow-y-auto pr-1" translate="no"><Report text={s.report} /></div></details>}
+      <div className="mt-2 max-h-96 overflow-y-auto pr-1" translate="no"><Report text={s.report} pt={lang === "pt-PT"} dictionary={translateShown} /></div></details>}
     <div className="flex flex-wrap gap-2"><Button size="sm" onClick={onUse}>{t("Use it")}</Button><Button size="sm" variant="outline" onClick={onAgain}>{t("Try again")}</Button></div>
   </div>;
 }

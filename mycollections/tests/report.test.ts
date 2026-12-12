@@ -25,3 +25,24 @@ describe("the AI report on the page (model output is untrusted)", () => {
     expect(Date.now() - t0).toBeLessThan(2000);
   });
 });
+
+describe("the AI report in Portuguese (1.5.2)", async () => {
+  const { reportLinePt } = await import("../web/src/lib/report-pt.js");
+  it("puts the fixed parts into European Portuguese and leaves what the model wrote as it is", () => {
+    expect(reportLinePt("## Layer 1: object identity (A. visually observed)")).toBe("## Camada 1: identificação do objeto (A. observado nas fotografias)");
+    expect(reportLinePt("**Shown on the item:** The Last Ship (work), Sting (person)")).toBe("**Indicado no item:** The Last Ship (obra), Sting (pessoa)");
+    expect(reportLinePt("**Inscriptions:** “THE LAST SHIP”, “OLYMPI” (partly legible)")).toBe("**Inscrições:** “THE LAST SHIP”, “OLYMPI” (parcialmente legível)");
+    expect(reportLinePt("**Colours:** —")).toBe("**Cores:** —");
+    expect(reportLinePt("- **Year or period:** not found")).toBe("- **Ano ou período:** não encontrado");
+    expect(reportLinePt("- **Value:** € 3,00 to € 5,50 [S1, S3] (price guides and sold listings)")).toBe("- **Valor:** € 3,00 a € 5,50 [S1, S3] (guias de preços e vendas concluídas)");
+    expect(reportLinePt("- S4: [Colnect](https://colnect.com/x) – Collector database")).toBe("- S4: [Colnect](https://colnect.com/x) – Base de dados de colecionadores");
+    expect(reportLinePt("- THE LAST SHIP BY STING THE MUSICAL. [S1] – It only repeats the text on the item.")).toBe("- THE LAST SHIP BY STING THE MUSICAL. [S1] – Limita-se a repetir o texto do item.");
+    expect(reportLinePt("- Rio 2016 had 50,000 volunteers. [S3] – The source doesn't give 50,000.")).toBe("- Rio 2016 had 50,000 volunteers. [S3] – A fonte não indica 50,000.");
+    expect(reportLinePt("- **Visual identification: HIGH** – lanyard: clearly legible text and at least one logo or named subject seen on it.").startsWith("- **Identificação visual: ALTA** – ")).toBe(true);
+    expect(reportLinePt("Nothing verified.")).toBe("Nada verificado.");
+    expect(reportLinePt("**Colours:** black, red, navy blue, teal")).toBe("**Cores:** preto, vermelho, azul-marinho, teal");
+    const two = "No source documents this exact object. Its branding alone doesn't prove it.";
+    expect(reportLinePt(`- **Object provenance: UNVERIFIED** – ${two}`, (s) => (s === two ? "Frase inteira." : null))).toBe("- **Proveniência do objeto: NÃO VERIFICADA** – Frase inteira.");
+    expect(reportLinePt("A lanyard with 'The Last Ship' written repeatedly.")).toBe("A lanyard with 'The Last Ship' written repeatedly.");   // the model's words
+  });
+});

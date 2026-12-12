@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.2 (2026-12-12)
+
+- The AI report reads in European Portuguese when the app is in Portuguese: headings, field names, levels, subject types, source kinds and the fixed reasons are put into Portuguese line by line (web/src/lib/report-pt.ts), also for reports already kept with items. What the model or a web page wrote stays as written. The report is marked translate="no", so the page translator no longer mixes English and Portuguese word by word.
+- The descriptions: the model writes the British English text first, then the same text in European Portuguese, with Portugal's usage spelled out in the prompt (no Brazilian forms, AO90 spelling, collectibles in Portugal's words, names and inscriptions kept as written).
+- Portuguese texts: "por ex." everywhere, and a wrong agreement fixed ("só vê essas").
+
 ## 1.5.1 (2026-12-12)
 
 - The AI report lists every field, also when nothing was seen or found ("—" in Layer 1; "not found", or "not researched" without web search, under Details), so every report has the same shape. Reports already kept with items change when Suggest from the photo runs again.

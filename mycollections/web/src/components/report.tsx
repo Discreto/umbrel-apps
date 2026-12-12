@@ -4,6 +4,7 @@
  * escaped, no HTML is ever inserted). Links open only for http(s) addresses, in a new tab, without a referrer.
  */
 import { Fragment, type ReactNode } from "react";
+import { reportLinePt } from "../lib/report-pt.js";
 
 const safeUrl = (u: string) => { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.href : null; } catch { return null; } };
 
@@ -41,12 +42,15 @@ function inline(text: string, key: string): ReactNode[] {
   return out;
 }
 
-export function Report({ text }: { text: string }) {
+/** pt: the app is in Portuguese; dictionary: the app's translations (i18n translateShown), for the reasons with numbers. */
+export function Report({ text, pt = false, dictionary }: { text: string; pt?: boolean; dictionary?: (s: string) => string | null }) {
   const blocks: ReactNode[] = [];
   let list: { ordered: boolean; items: string[] } | null = null;
   const flush = () => { if (!list) return; const L = list.ordered ? "ol" : "ul"; const k = `l${blocks.length}`;
     blocks.push(<L key={k} className={`ml-5 flex flex-col gap-0.5 ${list.ordered ? "list-decimal" : "list-disc"}`}>{list.items.map((it, n) => <li key={n}>{inline(it, `${k}-${n}`)}</li>)}</L>); list = null; };
-  for (const raw of text.split("\n")) {
+  // in Portuguese, the report's fixed parts are put into Portuguese line by line (lib/report-pt.ts)
+  for (const raw0 of text.split("\n")) {
+    const raw = pt ? reportLinePt(raw0, dictionary) : raw0;
     const line = raw.trimEnd();
     const h = line.match(/^#{1,4}\s+(.*)/), b = line.match(/^\s*[-*]\s+(.*)/), o = line.match(/^\s*\d+[.)]\s+(.*)/);
     if (h) { flush(); blocks.push(<h4 key={`h${blocks.length}`} className="mt-3 text-sm font-medium text-foreground first:mt-0">{h[1]!.replace(/\*\*/g, "")}</h4>); }
@@ -55,5 +59,5 @@ export function Report({ text }: { text: string }) {
     else { flush(); blocks.push(<p key={`p${blocks.length}`}>{inline(line, `p${blocks.length}`)}</p>); }
   }
   flush();
-  return <div className="flex flex-col gap-1.5 text-sm leading-relaxed text-muted-foreground">{blocks}</div>;
+  return <div translate="no" className="flex flex-col gap-1.5 text-sm leading-relaxed text-muted-foreground">{blocks}</div>;
 }
