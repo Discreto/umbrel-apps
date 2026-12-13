@@ -5,7 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { migrate, openDatabase } from "../server/src/db.js";
 import { keyFits, saveApiKey } from "../server/src/apis.js";
-import { lensReady, lensSearch, readLens } from "../server/src/ai/research/lens.js";
+import { lensReady, lensSearch, readLens, refusal } from "../server/src/ai/research/lens.js";
 import { aboutThisItem, identifiable, lensFacts, queriesFor, readObservation, type Source } from "../server/src/ai/research/pipeline.js";
 
 // a made-up key of the right shape (not a real credential)
@@ -43,6 +43,8 @@ describe("image search (1.5.5): Google Cloud Vision web detection", () => {
     expect(JSON.parse(String(calls[0]!.init.body)).requests[0]).toEqual({ image: { content: Buffer.from("photo").toString("base64") }, features: [{ type: "WEB_DETECTION", maxResults: 10 }] });
     const refused = (async () => new Response("{}", { status: 403 })) as unknown as typeof fetch;
     await expect(lensSearch(db, sk, photo, refused)).rejects.toThrow("refused the key");
+    const billing = (async () => new Response(JSON.stringify({ error: { code: 403, message: "x", details: [{ reason: "BILLING_DISABLED" }] } }), { status: 403 })) as unknown as typeof fetch;
+    await expect(lensSearch(db, sk, photo, billing)).rejects.toThrow("no billing account");
     db.close(); fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -65,5 +67,13 @@ describe("image search (1.5.5): Google Cloud Vision web detection", () => {
     expect(lensFacts(o)).toBe("");
     o.lens = { guess: "beauty and the beast pin", entities: ["Beauty and the Beast", "Cogsworth", "Lumière"], pages: [{ url: "https://pinpics.com/x", title: "" }] };
     expect(lensFacts(o)).toContain('(1 web pages show the same picture): best guess "beauty and the beast pin"; related names: Beauty and the Beast, Cogsworth, Lumière.');
+  });
+
+  it("says what Google refused, from its fixed codes only (1.5.9)", () => {
+    expect(refusal({ error: { details: [{ reason: "SERVICE_DISABLED" }] } })).toContain("isn't enabled");
+    expect(refusal({ error: { message: "API key not valid. Please pass a valid API key." } })).toContain("isn't valid");
+    expect(refusal({ error: { details: [{ reason: "API_KEY_SERVICE_BLOCKED" }] } })).toContain("restricted to other APIs");
+    expect(refusal({ error: { message: "<script>x</script>" } })).not.toContain("<script>");
+    expect(refusal(null)).toContain("refused the key");
   });
 });

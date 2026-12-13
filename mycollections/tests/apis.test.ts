@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { webSearch } from "../server/src/ai/research/search.js";
-import { addPerson, aiCalls, BRAVE_TEST_KEY, Client, fakeAi, PASSWORD, RAPIDAPI_TEST_KEY, SERPER_TEST_KEY, setUp, startApp, type TestApp, TAVILY_TEST_KEY } from "./helpers.js";
+import { addPerson, aiCalls, BRAVE_TEST_KEY, Client, fakeAi, PASSWORD, RAPIDAPI_TEST_KEY, SERPER_TEST_KEY, setUp, VISION_TEST_KEY, startApp, type TestApp, TAVILY_TEST_KEY } from "./helpers.js";
 
 describe("Settings → APIs", () => {
   let app: TestApp, client: Client;
@@ -21,6 +21,22 @@ describe("Settings → APIs", () => {
     expect(row.value).not.toContain("r".repeat(20));
     expect((await client.del("/api/settings/apis/rapidapi")).data.apis.rapidapi).toEqual({ keySet: false, keyHint: "" });
     expect(app.db.prepare("SELECT 1 FROM settings WHERE key = 'rapidapi_key'").get()).toBeUndefined();
+  });
+
+  it("tries a Google Cloud Vision key before saving it, says why Google refuses one, and leaves web search alone (1.5.9)", async () => {
+    const bad = await client.put("/api/settings/apis/googlevision", { key: `AIza${"x".repeat(35)}` });
+    expect(bad.status).toBe(400);
+    expect(bad.text).toContain("isn't valid");
+    const noBilling = await client.put("/api/settings/apis/googlevision", { key: `AIza${"x".repeat(34)}b` });
+    expect(noBilling.status).toBe(400);
+    expect(noBilling.text).toContain("no billing account");
+    expect(app.db.prepare("SELECT 1 FROM settings WHERE key = 'googlevision_key'").get()).toBeUndefined();   // not saved
+    const ok = await client.put("/api/settings/apis/googlevision", { key: VISION_TEST_KEY });
+    expect(ok.status).toBe(200);
+    expect(ok.data.apis.googlevision).toEqual({ keySet: true, keyHint: "…tttt" });
+    const call = aiCalls.filter((c) => c.url === "https://vision.googleapis.com/v1/images:annotate").at(-1)!;
+    expect(call.url).not.toContain("AIza");                                                              // key in a header only
+    expect((await client.get("/api/settings/search")).data.provider).toBe("none");
   });
 
   it("keeps a key saved before this menu existed (the Tavily and Anthropic keys)", async () => {

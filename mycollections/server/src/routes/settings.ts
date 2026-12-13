@@ -14,6 +14,7 @@ import { API_IDS, API_KEYS, keyFits, readApis, saveApiKey, type ApiId } from "..
 import { checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, VISION_MODELS, type AiFetch } from "../ai.js";
 import { ollamaRoute } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
+import { checkLensKey } from "../ai/research/lens.js";
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
   const r = Router();
@@ -84,9 +85,13 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     if (typeof raw !== "string" || !(API_IDS as readonly string[]).includes(raw)) throw new HttpError(404, "not_found", "This app can't use that API.");
     return raw as ApiId;
   };
-  r.put("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, (req, res) => {
+  r.put("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, async (req, res) => {
     const db = getDb(), id = apiId(req.params.id);
     const b = parseBody(z.object({ key: z.string().trim().max(400).refine((k) => keyFits(id, k), API_KEYS[id].shape) }).strict(), req.body);
+    // the image search key is tried first: Google says at once whether the API is enabled and billing linked
+    if (id === "googlevision") {
+      try { await checkLensKey(b.key, aiFetch ?? longFetch); } catch (e) { throw new HttpError(400, "key_refused", e instanceof Error ? e.message : "Google Cloud Vision refused the key."); }
+    }
     saveApiKey(db, settingsKey, id, b.key);
     // the first web search API added is the one research uses: adding a key is the clear sign it's wanted
     const search = readSearch(db, settingsKey);
