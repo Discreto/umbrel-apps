@@ -94,7 +94,8 @@ key and your ntfy settings.
   3-letter airport codes, HH:MM times, offsets −720…840 min, airline as plain text ≤ 80 characters. The arrival
   must come after the departure. Parameterised SQL only [A05-1]; one transaction for the update and the cleared
   change history [A10-4].
-- Outbound: at most two AeroDataBox airport lookups (fixed host, code checked as `[A-Z]{3}` before it goes in the
+- Outbound (1.7.1: first one flight lookup for the new number and date, as when adding; its answer is parsed
+  like any other lookup): at most two AeroDataBox airport lookups (fixed host, code checked as `[A-Z]{3}` before it goes in the
   path, 20 s timeout) under the existing flight-lookup limit (60/h) [A06-2, A06-3]. No user-supplied URLs.
-- Abuse: editing only changes the person's own flight; it becomes `source = 'manual'` so the background checker
-  never overwrites it. Logged as `flight_edited` (flight id only) [A09-1]. No new dependency, no migration.
+- Abuse: editing only changes the person's own flight; when AeroDataBox doesn't know it on the new date it becomes
+  `source = 'manual'` so the background checker never overwrites the times entered. Logged as `flight_edited` (flight id only) [A09-1]. No new dependency, no migration.

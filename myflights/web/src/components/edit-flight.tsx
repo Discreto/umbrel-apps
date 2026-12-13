@@ -35,7 +35,7 @@ export function EditFlight({ flight, onClose, onSaved }: { flight: Flight; onClo
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   return <FormPanel title={<><Pencil className="size-4" />{t("Edit flight")}</>} onClose={onClose}
-    description={t("Times are local at each airport. After editing, the flight is kept as one added by hand: it isn't checked for changes any more, and the real times, gates and changes from AeroDataBox are cleared.")}
+    description={t("Times are local at each airport. If AeroDataBox knows the flight on the new date, its details are filled in and it keeps being checked for changes. If not (for example, a flight from years ago), the times you enter are kept.")}
     footer={<>
       <Button disabled={busy || !f.number || !f.date || !f.from || !f.to || !f.departs || !f.arrives} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}{t("Save")}</Button>
       <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>

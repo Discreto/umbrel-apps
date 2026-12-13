@@ -128,10 +128,12 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
 
   /**
    * Corrects the flight itself (number, date, airports, local times, airline), e.g. an old booking that was added
-   * on the wrong year. Airports are looked up at AeroDataBox when a key is set (name, country, coordinates, time
-   * zone on that date); else an unchanged airport keeps what it had and a new one uses the offset sent. What
-   * AeroDataBox said about the old flight (real times, gates, belt, aircraft, changes) no longer applies and is
-   * cleared, and the flight is kept as one added by hand: never checked or changed by AeroDataBox again.
+   * on the wrong year. When AeroDataBox knows the number on the new date (leaving from that airport), its details
+   * are taken and the flight keeps being checked. Otherwise (e.g. too far back) the times entered are kept and the
+   * airports looked up at AeroDataBox when a key is set (name, country, coordinates, time zone on that date); else
+   * an unchanged airport keeps what it had and a new one uses the offset sent. Either way what AeroDataBox said
+   * about the old date (real times, gates, belt, aircraft, changes) is cleared; the second kind is kept as one
+   * added by hand.
    */
   r.put("/flights/:id/details", lookupLimit, async (req, res) => {
     const db = getDb();
@@ -142,6 +144,23 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
     }).strict(), req.body);
     if (b.from === b.to) throw new HttpError(400, "bad_request", "The two airports must be different.");
     const k = readKey(db, settingsKey);
+    if (k) {
+      // AeroDataBox knows this flight on the new date: take its details and keep checking it like any other
+      countCall(db);
+      const legs = await lookupFlight(k, b.number, b.date, fetcher);
+      const leg = legs.find((l) => l.dep.airport.iata === b.from && l.arr.airport.iata === b.to) ?? legs.find((l) => l.dep.airport.iata === b.from);
+      if (leg) {
+        const now = Date.now();
+        tx(db, () => {
+          db.prepare("UPDATE flights SET number = ?, flight_date = ?, source = 'api', last_error = '', checked_at = NULL WHERE id = ? AND owner_id = ?").run(leg.number, b.date, f.id, me(res));
+          saveColumns(db, f.id, columns(leg), now);
+          db.prepare("DELETE FROM flight_events WHERE flight_id = ?").run(f.id);
+        });
+        logSecurityEvent(db, "flight_edited", ctx(req, res), { flightId: f.id, source: "api" });
+        res.json({ flight: full(db, load(db, res, f.id)) });
+        return;
+      }
+    }
     const noon = Date.parse(`${b.date}T12:00:00Z`);
     const side = async (code: string, was: "dep" | "arr", sent: number | undefined) => {
       const info = k ? (countCall(db), await lookupAirport(k, code, fetcher)) : null;
