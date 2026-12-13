@@ -91,7 +91,7 @@ export function reportLinePt(line: string, dictionary?: (s: string) => string | 
       .replace(/ on average \((\d+) prices, (€ [\d.,]+) to (€ [\d.,]+)\)/, " em média ($1 preços, $2 a $3)").replace(/ \(asking prices in shops and listings\)/, " (preços pedidos em lojas e anúncios)").replace(/ \(one shop or listing only\)/, " (apenas uma loja ou anúncio)")
       .replace(/ \(converted from ([A-Z, ]+) at the European Central Bank rate of (\d{4}-\d{2}-\d{2})\)/, " (convertido de $1 à taxa do Banco Central Europeu de $2)")
       .replace(/^(€ [\d.,]+) to (€ [\d.,]+)/, "$1 a $2").replace(/ \(collector catalogues and listings\)/g, " (catálogos de colecionadores e anúncios)").replace(/ \(Wikipedia\)/g, " (Wikipédia)")
-      .replace(/ \(local marketplaces: /g, " (mercados locais: ").replace(/“Image search \(Google Cloud Vision\) – /g, "“Pesquisa por imagem (Google Cloud Vision) – ").replace(/ – 1 page with this picture”/g, " – 1 página com esta imagem”")
+      .replace(/ \(local marketplaces: /g, " (mercados locais: ").replace(/“Image search \(Google Cloud Vision\) – /g, "“Pesquisa por imagem (Google Cloud Vision) – ").replace(/“Image search \(Google Lens\) – /g, "“Pesquisa por imagem (Google Lens) – ").replace(/ – 1 page with this picture”/g, " – 1 página com esta imagem”")
       .replace(/ – (\d+) pages with this picture”/g, " – $1 páginas com esta imagem”").replace(/ – failed: /g, " – falhou: ").replace(/ – 1 result”/g, " – 1 resultado”").replace(/ – (\d+) results”/g, " – $1 resultados”");
     if (lab[2] === "Colours") v = v.split(", ").map((c) => COLOURS[c.trim().toLowerCase()] ?? c).join(", ");
     return `${lab[1] ?? ""}**${LABELS[lab[2]!]}:** ${v}`;

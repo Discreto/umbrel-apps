@@ -8,7 +8,7 @@
 import { deleteSetting, getSetting, setSetting, type DB } from "./db.js";
 import { decrypt, encrypt } from "./security/crypto.js";
 
-export const API_IDS = ["anthropic", "tavily", "rapidapi", "brave", "serper", "googlevision"] as const;
+export const API_IDS = ["anthropic", "tavily", "rapidapi", "brave", "serper", "googlevision", "googlelens"] as const;
 export type ApiId = (typeof API_IDS)[number];
 
 /** Per API: where its key is kept, and the message when a key doesn't fit (keyFits, before saving) [A05-4]. */
@@ -19,6 +19,7 @@ export const API_KEYS: Record<ApiId, { setting: string; shape: string }> = {
   brave: { setting: "brave_key", shape: "Paste your Brave Search API key exactly as Brave shows it." },
   serper: { setting: "serper_key", shape: "Paste your Serper API key exactly as serper.dev shows it." },
   googlevision: { setting: "googlevision_key", shape: "Paste the API key exactly as Google Cloud shows it (it starts with AIza)." },
+  googlelens: { setting: "serpapi_key", shape: "Paste your SerpApi Private API Key exactly as serpapi.com shows it (64 letters and digits)." },
 };
 
 /** Whether a key has the shape of the given API's keys. Fixed, anchored patterns without nested repetition. */
@@ -30,6 +31,7 @@ export function keyFits(id: ApiId, key: string): boolean {
     case "brave": return /^[A-Za-z0-9_-]{20,80}$/.test(key);
     case "serper": return /^[A-Za-z0-9]{20,80}$/.test(key);
     case "googlevision": return /^AIza[A-Za-z0-9_-]{35}$/.test(key);
+    case "googlelens": return /^[a-f0-9]{64}$/.test(key);
   }
 }
 

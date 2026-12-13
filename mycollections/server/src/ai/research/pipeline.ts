@@ -28,6 +28,7 @@
  */
 import { cleanDescription, cleanReport, type AiFetch, type Level, type Rating, type Suggestion } from "../../ai.js";
 import type { DB } from "../../db.js";
+import { apiKey } from "../../apis.js";
 import { HttpError } from "../../security/http.js";
 import { chat, jsonObject } from "../chat.js";
 import { fetchPage, type PageFetch } from "./page.js";
@@ -381,9 +382,12 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
     }
     const r = unknownish(str(item.rarity, 30)).toLowerCase();
     if (src.tier <= 8 && (RARITY_WORDS as readonly string[]).includes(r) && holds(r)) add("rarity", r, src);
-    const price = unknownish(str(item.price, 40));
-    const amount = price.match(/\d[\d.,\u00a0 ]*/)?.[0]?.trim() ?? "";
-    if (price && amount && holds(amount)) {
+    // the reader's price when the page holds it, else the price Google Lens gave for this page (structured shop data)
+    const lensPrice = o.lens.pages.find((p) => p.url === src.url)?.price ?? "";
+    let price = unknownish(str(item.price, 40));
+    let amount = price.match(/\d[\d.,\u00a0 ]*/)?.[0]?.trim() ?? "";
+    if (!(price && amount && holds(amount)) && lensPrice) { price = lensPrice; amount = price; }
+    if (price && amount && (price === lensPrice || holds(amount))) {
       // any currency, in euros at the ECB's rate; sold prices and price guides count first, else asking prices
       const p = readPrice(price);
       const inEuros = p ? p.amounts.map((a) => toEuroCents(a, p.currency, rates)) : [];
@@ -497,6 +501,14 @@ export function rateProvenance(claims: Claim[], sources: Source[], searched: boo
     : d.sites === 1 ? "{n} details of this item (year, maker, series or catalogue number) checked on 1 website." : "{n} details of this item (year, maker, series or catalogue number) checked on {n2} websites.", v: { n: d.n, n2: d.sites } });
   return rating(level, parts);
 }
+
+/** The report's image search lines: which service answered and how many pages; a Lens failure when Vision stood in. */
+function lensLines(l: Lens, failed: string, by: string): string[] {
+  if (failed) return [`Image search (${by}) – failed: ${failed}`];
+  const name = l.by ?? by, n = l.pages.length;
+  return [...(l.note ? [`Image search (Google Lens) – failed: ${l.note}`] : []), `Image search (${name}) – ${n} ${n === 1 ? "page" : "pages"} with this picture`];
+}
+const lensReadyBy = (db: DB, settingsKey: Buffer) => (apiKey(db, settingsKey, "googlelens") ? "Google Lens" : "Google Cloud Vision");
 
 // ---------- step 6: write
 /** What Google's image search matched the photo to: pages showing this same picture name what it depicts (film, characters, series). */
@@ -695,7 +707,8 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     const subjects: Subject[] = o.subjects;
     const found = new Map<string, { title: string; snippet: string; content: string; order: number; item: boolean }>();
     let n = 0;
-    for (const p of o.lens.pages) found.set(p.url, { title: p.title, snippet: "", content: "", order: n++, item: true });
+    // a page Google Lens matched, with its shop price: what the reader sees when the page itself can't be fetched
+    for (const p of o.lens.pages) found.set(p.url, { title: p.title, snippet: p.price ? `${p.title}. Price: ${p.price}.` : "", content: "", order: n++, item: true });
     for (const q of queries) {
       let results: Awaited<ReturnType<typeof webSearch>> = [];
       // a failed search makes the research thinner, not the suggestion impossible: the report says why
@@ -739,7 +752,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   // 5 rate
   const disagreements = [...checked.disagreements, ...found.disagreements];
   const research: Research = {
-    searched, queries: [...(lensOn ? [lensNote ? `Image search (Google Cloud Vision) – failed: ${lensNote}` : `Image search (Google Cloud Vision) – ${o.lens.pages.length} ${o.lens.pages.length === 1 ? "page" : "pages"} with this picture`] : []),
+    searched, queries: [...(lensOn ? lensLines(o.lens, lensNote, lensReadyBy(db, settingsKey)) : []),
       ...(searched ? queries.map((q, i) => `${q.label} – ${counts[i] ?? 0} ${counts[i] === 1 ? "result" : "results"}`) : [])], sources, claims: checked.claims, disagreements,
     visual: rateVisual(o), historical: rateHistory(checked.claims, sources, disagreements.length, searched && queries.length > 0, problem, identifiable(o)), provenance: rateProvenance(checked.claims, sources, searched && queries.length > 0, problem, found.details),
     details: found.details, prices: found.prices, similar: found.similar,
@@ -775,7 +788,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     similar: found.similar,
     report: reportOf(o, research, checked.identity),
     research: { searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length,
-      imageSearch: !lensOn ? "off" : lensNote ? `failed: ${lensNote}` : `${o.lens.pages.length} pages, ${o.lens.entities.length} names` },
+      imageSearch: !lensOn ? "off" : lensNote ? `failed: ${lensNote}` : `${o.lens.by ?? ""}: ${o.lens.pages.length} pages, ${o.lens.pages.filter((p) => p.price).length} prices, ${o.lens.entities.length} names${o.lens.note ? ` (Google Lens failed: ${o.lens.note})` : ""}` },
   };
   return { suggestion, model: look.model, provider: look.provider };
 }

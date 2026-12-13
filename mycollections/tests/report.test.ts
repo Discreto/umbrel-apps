@@ -37,6 +37,7 @@ describe("the AI report in Portuguese (1.5.2)", async () => {
     expect(reportLinePt("- **Value:** € 3,00 to € 5,50 [S1, S3] (price guides and sold listings)")).toBe("- **Valor:** € 3,00 a € 5,50 [S1, S3] (guias de preços e vendas concluídas)");
     expect(reportLinePt("- **Value:** € 14,13 on average (3 prices, € 12,29 to € 16,10) [S1, S2] (asking prices in shops and listings) (converted from USD at the European Central Bank rate of 2026-12-11)"))
       .toBe("- **Valor:** € 14,13 em média (3 preços, € 12,29 a € 16,10) [S1, S2] (preços pedidos em lojas e anúncios) (convertido de USD à taxa do Banco Central Europeu de 2026-12-11)");
+    expect(reportLinePt("**Searched for:** “Image search (Google Lens) – 8 pages with this picture”")).toBe("**Pesquisas feitas:** “Pesquisa por imagem (Google Lens) – 8 páginas com esta imagem”");
     expect(reportLinePt("- **Year or period:** 2021 [S6] (one shop or listing only)")).toBe("- **Ano ou período:** 2021 [S6] (apenas uma loja ou anúncio)");
     expect(reportLinePt("**Other prices seen (not counted in the value):** € 400,00 [S3]")).toBe("**Outros preços encontrados (não contam para o valor):** € 400,00 [S3]");
     expect(reportLinePt("- S4: [Colnect](https://colnect.com/x) – Collector database")).toBe("- S4: [Colnect](https://colnect.com/x) – Base de dados de colecionadores");

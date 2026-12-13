@@ -9,7 +9,14 @@
  * - One fixed https address [A01-4]; the photo goes inline (base64), never by a link to the Umbrel.
  * - The answer is untrusted data [C-06]: expected keys only, plain text, length-capped; page addresses must be
  *   http(s) and are read later through page.ts, which blocks private and local addresses.
+ *
+ * Google Lens (1.5.11), through SerpApi (Google has no public Lens API), is tried first when its key is saved: it
+ * finds far more pages for drawings and merchandise than Web Detection, with shop prices. The cover photo is made
+ * a JPEG under 500 KB (SerpApi's limit), uploaded to SerpApi's fixed address (multipart, the key in the form body),
+ * and searched by the image_id it returns (expires in 10 minutes). SerpApi takes the key only in the address of a
+ * search, so those addresses are never logged. Cloud Vision is the fallback when Lens fails.
  */
+import sharp from "sharp";
 import type { DB } from "../../db.js";
 import { apiKey } from "../../apis.js";
 import type { AiFetch } from "../../ai.js";
@@ -20,11 +27,13 @@ const MAX_BYTES = 10 * 1024 * 1024;
 export interface Lens {
   /** Google's best guess of what the photo shows ("pikachu pin"), "" when none */ guess: string;
   /** names linked to the picture, best first ("Pokémon", "Pikachu") */ entities: string[];
-  /** pages that show this same picture (whole or in part) */ pages: { url: string; title: string }[];
+  /** pages that show this same picture (whole or in part); a shop's price as written ("$12.99") when Lens gives one */ pages: { url: string; title: string; price?: string }[];
+  /** which service answered */ by?: "Google Lens" | "Google Cloud Vision";
+  /** why Google Lens failed when Cloud Vision answered instead */ note?: string;
 }
 export const NO_LENS: Lens = { guess: "", entities: [], pages: [] };
 
-export const lensReady = (db: DB, settingsKey: Buffer) => !!apiKey(db, settingsKey, "googlevision");
+export const lensReady = (db: DB, settingsKey: Buffer) => !!apiKey(db, settingsKey, "googlelens") || !!apiKey(db, settingsKey, "googlevision");
 
 const plain = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/<[^>]*>/g, " ").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
 const httpUrl = (v: unknown): string => {
@@ -83,12 +92,94 @@ async function annotate(key: string, bytes: Buffer, max: number, fetcher: AiFetc
   return res.json().catch(() => ({}));
 }
 
-/** Ask Google Cloud Vision about the photo. Throws a short, user-safe message when it fails; the research goes on without it. */
+/**
+ * Ask Google Lens (SerpApi) about the photo, else Google Cloud Vision. Throws a short, user-safe message when every
+ * saved service fails; the research goes on without it.
+ */
 export async function lensSearch(db: DB, settingsKey: Buffer, photo: { bytes: Buffer; mime: string }, fetcher: AiFetch): Promise<Lens> {
-  const key = apiKey(db, settingsKey, "googlevision");
-  if (!key) return NO_LENS;
+  const lensKey = apiKey(db, settingsKey, "googlelens"), visionKey = apiKey(db, settingsKey, "googlevision");
+  if (!lensKey && !visionKey) return NO_LENS;
   if (photo.bytes.length > MAX_BYTES) throw new Error("The photo is too large for the image search.");
-  return readLens(await annotate(key, photo.bytes, 10, fetcher));
+  let note = "";
+  if (lensKey) {
+    try { return { ...readGoogleLens(await googleLens(lensKey, photo.bytes, fetcher)), by: "Google Lens" }; } catch (e) {
+      note = e instanceof Error ? e.message : "Google Lens failed.";
+      if (!visionKey) throw new Error(note);
+    }
+  }
+  return { ...readLens(await annotate(visionKey, photo.bytes, 10, fetcher)), by: "Google Cloud Vision", ...(note ? { note } : {}) };
+}
+
+// ---------- Google Lens through SerpApi
+export const SERPAPI_IMAGE = "https://serpapi.com/image", SERPAPI_SEARCH = "https://serpapi.com/search.json", SERPAPI_ACCOUNT = "https://serpapi.com/account.json";
+const LENS_MAX = 500_000;
+
+/** The photo as a JPEG under 500 KB: smaller and lighter until it fits. */
+export async function smallJpeg(bytes: Buffer): Promise<Buffer> {
+  for (const [side, quality] of [[1280, 82], [1024, 75], [768, 70], [512, 60]] as const) {
+    const out = await sharp(bytes, { limitInputPixels: 60_000_000 }).rotate().resize(side, side, { fit: "inside", withoutEnlargement: true }).jpeg({ quality }).toBuffer();
+    if (out.length <= LENS_MAX) return out;
+  }
+  throw new Error("The photo couldn't be made small enough for Google Lens.");
+}
+
+/** SerpApi's answer when it refuses (fixed messages, never its own text). */
+function serpRefusal(status: number): string {
+  if (status === 401 || status === 403) return "SerpApi says the key isn't valid. Copy it again from serpapi.com → Api Key.";
+  if (status === 429) return "This month's Google Lens searches on SerpApi are used up.";
+  return "Google Lens (SerpApi) answered with an error.";
+}
+async function serp(fetcher: AiFetch, url: string, init: RequestInit): Promise<Record<string, unknown>> {
+  let res: Response;
+  try { res = await fetcher(url, { ...init, redirect: "error", signal: AbortSignal.timeout(60_000) }); } catch { throw new Error("Google Lens (SerpApi) could not be reached."); }
+  if (!res.ok) throw new Error(serpRefusal(res.status));
+  const j = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!j || typeof j !== "object") throw new Error("Google Lens (SerpApi) answered with an error.");
+  // SerpApi says "Google Lens hasn't returned any results" as an error: no pages, not a failure
+  const err = typeof j.error === "string" ? j.error.toLowerCase().slice(0, 300) : "";
+  if (err && !err.includes("hasn't returned any results")) throw new Error(err.includes("run out of searches") ? serpRefusal(429) : err.includes("invalid api key") ? serpRefusal(401) : serpRefusal(500));
+  return j;
+}
+
+/** Upload the photo, then search Google Lens with its image_id. */
+async function googleLens(key: string, bytes: Buffer, fetcher: AiFetch): Promise<Record<string, unknown>> {
+  const jpeg = await smallJpeg(bytes);
+  const form = new FormData();
+  form.append("image", new Blob([new Uint8Array(jpeg)], { type: "image/jpeg" }), "photo.jpg");
+  form.append("api_key", key);
+  const up = await serp(fetcher, SERPAPI_IMAGE, { method: "POST", body: form });
+  const id = typeof up.image_id === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(up.image_id) ? up.image_id : "";
+  if (!id) throw new Error("Google Lens (SerpApi) didn't take the photo.");
+  const q = new URLSearchParams({ engine: "google_lens", image_id: id, hl: "en", api_key: key });
+  return serp(fetcher, `${SERPAPI_SEARCH}?${q}`, { method: "GET" });
+}
+
+/** "Disney Beauty and the Beast Pin - eBay" → "Disney Beauty and the Beast Pin" */
+const titleOnly = (t: string) => { let x = t; for (const sep of [" | ", " - ", " – ", " — "]) { const i = x.lastIndexOf(sep); if (i > 10) x = x.slice(0, i); } return x.trim(); };
+
+/** Read Google Lens's answer (untrusted): up to 8 matching pages with their prices, the related searches as names. */
+export function readGoogleLens(j: unknown): Lens {
+  const o = (j ?? {}) as Record<string, unknown>;
+  const arr = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[];
+  const pages: Lens["pages"] = [];
+  for (const m of arr(o.visual_matches)) {
+    const url = httpUrl(m.link), title = plain(m.title, 200);
+    if (!url || pages.some((x) => x.url === url)) continue;
+    const pr = (m.price ?? {}) as Record<string, unknown>;
+    const price = plain(pr.value, 40);
+    pages.push({ url, title, ...(price && /\d/.test(price) ? { price } : {}) });
+    if (pages.length >= 8) break;
+  }
+  const kg = arr(o.knowledge_graph).map((k) => plain(k.title, 100)).filter(Boolean);
+  const related = arr(o.related_content).map((r) => plain(r.query, 80)).filter(Boolean);
+  const entities = [...new Set([...kg, ...related])].slice(0, 6);
+  const guess = (entities[0] ?? titleOnly(pages[0]?.title ?? "")).slice(0, 100);
+  return { guess, entities, pages };
+}
+
+/** Try a SerpApi key before saving it (the account page costs no search). */
+export async function checkSerpKey(key: string, fetcher: AiFetch): Promise<void> {
+  await serp(fetcher, `${SERPAPI_ACCOUNT}?${new URLSearchParams({ api_key: key })}`, { method: "GET" });
 }
 
 /** A 1×1 PNG: checking a new key costs one image of the free 1,000 a month. */

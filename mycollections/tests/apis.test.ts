@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { webSearch } from "../server/src/ai/research/search.js";
-import { addPerson, aiCalls, BRAVE_TEST_KEY, Client, fakeAi, PASSWORD, RAPIDAPI_TEST_KEY, SERPER_TEST_KEY, setUp, VISION_TEST_KEY, startApp, type TestApp, TAVILY_TEST_KEY } from "./helpers.js";
+import { addPerson, aiCalls, SERPAPI_TEST_KEY, BRAVE_TEST_KEY, Client, fakeAi, PASSWORD, RAPIDAPI_TEST_KEY, SERPER_TEST_KEY, setUp, VISION_TEST_KEY, startApp, type TestApp, TAVILY_TEST_KEY } from "./helpers.js";
 
 describe("Settings → APIs", () => {
   let app: TestApp, client: Client;
@@ -10,7 +10,7 @@ describe("Settings → APIs", () => {
   it("lists every API with only whether a key is saved, and keeps keys encrypted", async () => {
     const r = await client.get("/api/settings/apis");
     expect(r.status).toBe(200);
-    expect(Object.keys(r.data.apis).sort()).toEqual(["anthropic", "brave", "googlevision", "rapidapi", "serper", "tavily"]);
+    expect(Object.keys(r.data.apis).sort()).toEqual(["anthropic", "brave", "googlelens", "googlevision", "rapidapi", "serper", "tavily"]);
     expect(r.data.apis.rapidapi).toEqual({ keySet: false, keyHint: "" });
     const saved = await client.put("/api/settings/apis/rapidapi", { key: RAPIDAPI_TEST_KEY });
     expect(saved.status).toBe(200);
@@ -21,6 +21,20 @@ describe("Settings → APIs", () => {
     expect(row.value).not.toContain("r".repeat(20));
     expect((await client.del("/api/settings/apis/rapidapi")).data.apis.rapidapi).toEqual({ keySet: false, keyHint: "" });
     expect(app.db.prepare("SELECT 1 FROM settings WHERE key = 'rapidapi_key'").get()).toBeUndefined();
+  });
+
+  it("tries a SerpApi (Google Lens) key before saving it and leaves web search alone (1.5.11)", async () => {
+    const shape = await client.put("/api/settings/apis/googlelens", { key: "not-a-key" });
+    expect(shape.status).toBe(400);
+    const bad = await client.put("/api/settings/apis/googlelens", { key: "b".repeat(64) });
+    expect(bad.status).toBe(400);
+    expect(bad.text).toContain("SerpApi says the key isn't valid");
+    expect(bad.text).not.toContain("b".repeat(20));                                                       // the key is never echoed
+    expect(app.db.prepare("SELECT 1 FROM settings WHERE key = 'serpapi_key'").get()).toBeUndefined();     // not saved
+    const ok = await client.put("/api/settings/apis/googlelens", { key: SERPAPI_TEST_KEY });
+    expect(ok.status).toBe(200);
+    expect(ok.data.apis.googlelens).toEqual({ keySet: true, keyHint: "…aaaa" });
+    expect((await client.get("/api/settings/search")).data.provider).toBe("none");
   });
 
   it("tries a Google Cloud Vision key before saving it, says why Google refuses one, and leaves web search alone (1.5.9)", async () => {

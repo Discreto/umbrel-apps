@@ -14,7 +14,7 @@ import { API_IDS, API_KEYS, keyFits, readApis, saveApiKey, type ApiId } from "..
 import { checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, VISION_MODELS, type AiFetch } from "../ai.js";
 import { ollamaRoute } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
-import { checkLensKey } from "../ai/research/lens.js";
+import { checkLensKey, checkSerpKey } from "../ai/research/lens.js";
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
   const r = Router();
@@ -92,11 +92,14 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     if (id === "googlevision") {
       try { await checkLensKey(b.key, aiFetch ?? longFetch); } catch (e) { throw new HttpError(400, "key_refused", e instanceof Error ? e.message : "Google Cloud Vision refused the key."); }
     }
+    if (id === "googlelens") {
+      try { await checkSerpKey(b.key, aiFetch ?? longFetch); } catch (e) { throw new HttpError(400, "key_refused", e instanceof Error ? e.message : "SerpApi refused the key."); }
+    }
     saveApiKey(db, settingsKey, id, b.key);
     // the first web search API added is the one research uses: adding a key is the clear sign it's wanted
     const search = readSearch(db, settingsKey);
-    const chose = id !== "anthropic" && id !== "googlevision" && (search.provider === "none" || !search.keySet);
-    if (chose) saveSearch(db, settingsKey, { provider: id as Exclude<ApiId, "anthropic" | "googlevision"> });
+    const chose = id !== "anthropic" && id !== "googlevision" && id !== "googlelens" && (search.provider === "none" || !search.keySet);
+    if (chose) saveSearch(db, settingsKey, { provider: id as Exclude<ApiId, "anthropic" | "googlevision" | "googlelens"> });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting, ...(chose ? ["search_provider"] : [])], api: id });
     res.json({ apis: readApis(db, settingsKey) });
   });

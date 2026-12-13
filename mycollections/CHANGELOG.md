@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.11 (2026-12-13)
+
+- Google Lens as the image search, through SerpApi (Settings → APIs → Google Lens (SerpApi); free plan 250 searches a month, one per suggestion). The cover photo is made a JPEG under 500 KB, uploaded to SerpApi and searched with Google Lens; the matching shops and pages are read like Cloud Vision's, and a shop price Lens gives for a page about this item counts towards the value. The key is checked when saved (SerpApi's account page, which costs no search). When Lens fails and a Cloud Vision key is saved, Cloud Vision answers instead and the report says why Lens failed.
+
 ## 1.5.10 (2026-12-13)
 
 - The estimated value is now the average of the prices found on pages about this item, with the range and how many prices it is based on. Prices in dollars, pounds, yen and other currencies are converted to euros at the European Central Bank's daily reference rate (fetched from the ECB's fixed address, cached for 12 hours; when it can't be fetched, only euro prices count and the report says so). Sold prices and price guides count first; when there are none, asking prices in shops and listings are used and the report says so. Prices over three times or under a third of the median are left out and listed. "Use it" fills the average.
