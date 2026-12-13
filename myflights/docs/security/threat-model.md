@@ -84,3 +84,17 @@ key and your ntfy settings.
 - Cost [A06-3]: at most 2,000 flights per person (existing cap), aggregated in memory, top lists capped at 10,
   the map at 300 airports / 500 routes; 120 requests a minute per IP. No outside calls (the map uses the
   existing cached tiles route). No new dependencies, no migration.
+
+## Edit a flight (1.7.0)
+
+- Entry point: `PUT /api/flights/:id/details` behind the session middleware and CSRF guard; the flight is loaded
+  by id AND `owner_id = <signed-in person>`, so someone else's flight is 404 [A01-2]. Tests cover 401 without a
+  session, 403 without the CSRF header, 404 for another person's flight and 400 for bad input.
+- Input: strict zod schema [A05-4]: flight number (existing cleaner), real YYYY-MM-DD date, two different
+  3-letter airport codes, HH:MM times, offsets −720…840 min, airline as plain text ≤ 80 characters. The arrival
+  must come after the departure. Parameterised SQL only [A05-1]; one transaction for the update and the cleared
+  change history [A10-4].
+- Outbound: at most two AeroDataBox airport lookups (fixed host, code checked as `[A-Z]{3}` before it goes in the
+  path, 20 s timeout) under the existing flight-lookup limit (60/h) [A06-2, A06-3]. No user-supplied URLs.
+- Abuse: editing only changes the person's own flight; it becomes `source = 'manual'` so the background checker
+  never overwrites it. Logged as `flight_edited` (flight id only) [A09-1]. No new dependency, no migration.

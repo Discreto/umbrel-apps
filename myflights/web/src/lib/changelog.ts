@@ -7,6 +7,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.7.0", date: "2026-12-13", title: "Edit a flight",
+    summary: "Correct a flight's number, date, airports or times.",
+    items: [
+      "Edit a flight: correct its number, date, airports, times or airline (for example an old booking added on the wrong year).",
+    ],
+  },
+  {
     version: "1.6.1", date: "2026-12-13", title: "Statistics",
     summary: "All your flights in figures, on a map and in charts.",
     items: [

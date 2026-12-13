@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0 (2026-12-13)
+
+- Edit a flight (flight page → Your details → Edit flight): number, date, airports, local times and airline. Airports are looked up at AeroDataBox when a key is set (name, country, coordinates, time zone on that date). What AeroDataBox said about the old flight (real times, gates, belt, aircraft, what changed) is cleared, and the flight is then kept like one added by hand: never checked for changes again. For an old booking added on the wrong year.
+
 ## 1.6.1 (2026-12-13)
 
 - Ships the 1.5.5 changes below (more e-mail attachments, past flights AeroDataBox doesn't know). They were merged after 1.6.0 was pinned, so no released image had them.

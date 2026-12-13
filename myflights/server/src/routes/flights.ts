@@ -1,6 +1,6 @@
 /**
  * Flights: look up by number + date, add (from AeroDataBox, or by hand without a key), list upcoming and
- * past, details with the timeline of changes, edit your own notes, refresh, delete, and read flights from a
+ * past, details with the timeline of changes, edit your own notes or the flight itself, refresh, delete, and read flights from a
  * booking PDF or e-mail text. Every route is behind the session and CSRF middleware (app.ts). Single-owner
  * app: every id is looked up and is 404 when unknown or malformed.
  */
@@ -13,7 +13,8 @@ import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { countCall, readKey } from "../settings.js";
 import { idParam, parseBody } from "../validation.js";
-import { cleanFlightNumber, lookupFlight, type FlightFetch, type FlightInfo } from "../flights/aerodatabox.js";
+import { cleanFlightNumber, lookupAirport, lookupFlight, zoneOffset, type FlightFetch, type FlightInfo } from "../flights/aerodatabox.js";
+import { distanceKm } from "../flights/inbound.js";
 import { findFlights, pdfText } from "../flights/extract.js";
 import type { NotifyFetch } from "../flights/notify.js";
 import { nextCheck, refreshFlight } from "../flights/refresh.js";
@@ -23,6 +24,8 @@ const MAX_FLIGHTS = 2000;
 const plain = (max: number) => z.string().trim().max(max).regex(/^[^<>\u0000-\u0008\u000b-\u001f]*$/, "Use plain text.");
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date as YYYY-MM-DD.").refine((d) => Number.isFinite(Date.parse(d)), "That date doesn't exist.");
 const numberSchema = z.string().max(12).transform((s, c) => { const n = cleanFlightNumber(s); if (!n) { c.addIssue({ code: "custom", message: "Enter a flight number like KL1234 or TP 1351." }); return z.NEVER; } return n; });
+const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Times are like 14:05.");
+const offsetSchema = z.number().int().min(-720).max(840);
 const iata = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Airports are 3-letter codes like LIS or AMS.");
 
 function view(f: FlightRow) {
@@ -93,8 +96,7 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
   /** By hand (no key needed): times are local at each airport, with that airport's UTC offset. */
   r.post("/flights/manual", (req, res) => {
     const db = getDb();
-    const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Times are like 14:05.");
-    const offset = z.number().int().min(-720).max(840);
+    const time = timeSchema, offset = offsetSchema;
     const b = parseBody(z.object({
       number: numberSchema, date: dateSchema, from: iata, to: iata, departs: time, arrives: time, arrivesNextDay: z.boolean().default(false),
       depOffset: offset, arrOffset: offset, airline: plain(80).default(""), seat: plain(10).default(""), bookingRef: plain(20).default(""),
@@ -121,6 +123,51 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
     const b = parseBody(z.object({ seat: plain(10).optional(), bookingRef: plain(20).optional(), note: plain(1000).optional(), notify: z.boolean().optional() }).strict(), req.body);
     db.prepare("UPDATE flights SET seat = ?, booking_ref = ?, note = ?, notify = ?, updated_at = ? WHERE id = ?")
       .run(b.seat ?? f.seat, b.bookingRef ?? f.booking_ref, b.note ?? f.note, b.notify === undefined ? f.notify : b.notify ? 1 : 0, Date.now(), f.id);
+    res.json({ flight: full(db, load(db, res, f.id)) });
+  });
+
+  /**
+   * Corrects the flight itself (number, date, airports, local times, airline), e.g. an old booking that was added
+   * on the wrong year. Airports are looked up at AeroDataBox when a key is set (name, country, coordinates, time
+   * zone on that date); else an unchanged airport keeps what it had and a new one uses the offset sent. What
+   * AeroDataBox said about the old flight (real times, gates, belt, aircraft, changes) no longer applies and is
+   * cleared, and the flight is kept as one added by hand: never checked or changed by AeroDataBox again.
+   */
+  r.put("/flights/:id/details", lookupLimit, async (req, res) => {
+    const db = getDb();
+    const f = load(db, res, idParam(req, "id"));
+    const b = parseBody(z.object({
+      number: numberSchema, date: dateSchema, from: iata, to: iata, departs: timeSchema, arrives: timeSchema, arrivesNextDay: z.boolean().default(false),
+      airline: plain(80).default(""), depOffset: offsetSchema.optional(), arrOffset: offsetSchema.optional(),
+    }).strict(), req.body);
+    if (b.from === b.to) throw new HttpError(400, "bad_request", "The two airports must be different.");
+    const k = readKey(db, settingsKey);
+    const noon = Date.parse(`${b.date}T12:00:00Z`);
+    const side = async (code: string, was: "dep" | "arr", sent: number | undefined) => {
+      const info = k ? (countCall(db), await lookupAirport(k, code, fetcher)) : null;
+      if (info) return { iata: code, name: info.name, city: info.city, country: info.country, lat: info.lat, lon: info.lon, offset: zoneOffset(info.timeZone, noon) ?? sent ?? 0 };
+      if (f[`${was}_iata`] === code) return { iata: code, name: f[`${was}_name`], city: f[`${was}_city`], country: f[`${was}_country`], lat: f[`${was}_lat`], lon: f[`${was}_lon`], offset: f[`${was}_offset`] ?? sent ?? 0 };
+      if (sent === undefined) throw new HttpError(400, "bad_request", "That airport code wasn't found. Check the codes.");
+      return { iata: code, name: "", city: "", country: "", lat: null, lon: null, offset: sent };
+    };
+    const dep = await side(b.from, "dep", b.depOffset), arr = await side(b.to, "arr", b.arrOffset);
+    const at = (hm: string, off: number, plusDay = 0) => Date.parse(`${b.date}T${hm}:00Z`) + plusDay * 86400e3 - off * 60_000;
+    const depAt = at(b.departs, dep.offset), arrAt = at(b.arrives, arr.offset, b.arrivesNextDay ? 1 : 0);
+    if (arrAt <= depAt) throw new HttpError(400, "bad_request", "The arrival must be after the departure (tick “next day” if it lands the day after).");
+    const now = Date.now();
+    tx(db, () => {
+      db.prepare(`UPDATE flights SET number = ?, flight_date = ?, airline = ?, airline_iata = ?, status = 'Unknown',
+          dep_iata = ?, dep_name = ?, dep_city = ?, dep_country = ?, dep_lat = ?, dep_lon = ?, dep_offset = ?,
+          arr_iata = ?, arr_name = ?, arr_city = ?, arr_country = ?, arr_lat = ?, arr_lon = ?, arr_offset = ?,
+          sched_dep = ?, rev_dep = NULL, act_dep = NULL, sched_arr = ?, rev_arr = NULL, act_arr = NULL,
+          dep_terminal = '', dep_gate = '', dep_checkin = '', arr_terminal = '', arr_gate = '', baggage = '', aircraft = '',
+          distance_km = ?, source = 'manual', last_error = '', checked_at = NULL, updated_at = ? WHERE id = ? AND owner_id = ?`)
+        .run(b.number, b.date, b.airline || (b.number.slice(0, 2) === f.number.slice(0, 2) ? f.airline : ""), /^[A-Z0-9]{2}\d/.test(b.number) ? b.number.slice(0, 2) : "",
+          dep.iata, dep.name, dep.city, dep.country, dep.lat, dep.lon, dep.offset, arr.iata, arr.name, arr.city, arr.country, arr.lat, arr.lon, arr.offset,
+          depAt, arrAt, distanceKm(dep, arr), now, f.id, me(res));
+      db.prepare("DELETE FROM flight_events WHERE flight_id = ?").run(f.id);
+    });
+    logSecurityEvent(db, "flight_edited", ctx(req, res), { flightId: f.id });
     res.json({ flight: full(db, load(db, res, f.id)) });
   });
 

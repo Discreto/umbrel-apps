@@ -96,6 +96,43 @@ describe("adding flights", () => {
   });
 });
 
+describe("editing a flight", () => {
+  it("moves a looked-up flight to its real year: airports looked up, AeroDataBox details cleared, kept as by hand", async () => {
+    const client = await ready();
+    const add = await client.post("/api/flights", { number: "KL1693", date: "2030-06-01", from: "LIS", seat: "12A" });
+    const id = add.data.flight.id as string;
+    app.db.prepare("INSERT INTO flight_events (flight_id, at, kind, detail) VALUES (?, 1, 'gate', '{\"to\":\"C6\"}')").run(id);
+    app.db.prepare("UPDATE flights SET act_dep = 1, dep_gate = 'C6', baggage = '2' WHERE id = ?").run(id);
+    const r = await client.put(`/api/flights/${id}/details`, { number: "tp 668", date: "2010-06-01", from: "lis", to: "AMS", departs: "06:10", arrives: "10:05" });
+    expect(r.status).toBe(200);
+    const f = r.data.flight;
+    expect([f.number, f.date, f.source, f.status, f.dep.iata, f.arr.iata, f.arr.city, f.arr.country]).toEqual(["TP668", "2010-06-01", "manual", "Unknown", "LIS", "AMS", "Amsterdam", "NL"]);
+    expect(f.dep.scheduled).toBe(Date.UTC(2010, 5, 1, 5, 10)); // Lisbon, summer: UTC+1
+    expect(f.arr.scheduled).toBe(Date.UTC(2010, 5, 1, 8, 5)); // Amsterdam, summer: UTC+2
+    expect([f.dep.actual, f.dep.gate, f.arr.baggage, f.aircraft, f.nextCheck]).toEqual([null, "", "", "", null]);
+    expect(f.seat).toBe("12A");
+    expect(f.distanceKm).toBeGreaterThan(1800);
+    expect(f.events).toEqual([]);
+    expect((await client.post(`/api/flights/${id}/refresh`)).status).toBe(409);
+  });
+
+  it("refuses bad input (400), an unknown airport (400), another person's flight (404), no session (401) and a foreign origin (403)", async () => {
+    const client = await ready();
+    const id = (await client.post("/api/flights/manual", { number: "TP1351", date: "2030-07-10", from: "LIS", to: "AMS", departs: "06:10", arrives: "10:05", depOffset: 60, arrOffset: 120 })).data.flight.id as string;
+    const ok = { number: "TP1351", date: "2010-07-10", from: "LIS", to: "AMS", departs: "06:10", arrives: "10:05" };
+    for (const bad of [{ ...ok, date: "2010-02-31x" }, { ...ok, to: "LIS" }, { ...ok, departs: "25:00" }, { ...ok, airline: "<b>" }, { ...ok, arrives: "05:00" }, { ...ok, extra: 1 }, { ...ok, depOffset: 5000 }])
+      expect((await client.put(`/api/flights/${id}/details`, bad)).status).toBe(400);
+    expect((await client.put(`/api/flights/${id}/details`, { ...ok, to: "XYZ" })).status).toBe(400);
+    expect((await client.put(`/api/flights/${id}/details`, { ...ok, to: "XYZ", arrOffset: 0 })).status).toBe(200);
+    const other = await addPerson(app, client);
+    expect((await other.client.put(`/api/flights/${id}/details`, ok)).status).toBe(404);
+    expect((await new Client(app.base).put(`/api/flights/${id}/details`, ok)).status).toBe(401);
+    const foreign = new Client(app.base, "https://evil.example"); foreign.cookie = client.cookie;
+    expect((await foreign.put(`/api/flights/${id}/details`, ok)).status).toBe(403);
+    expect((await client.get(`/api/flights/${id}`)).data.flight.arr.iata).toBe("XYZ");
+  });
+});
+
 describe("changes and notifications", () => {
   it("records a delay, a gate change, departure and arrival, and notifies via ntfy", async () => {
     const client = await ready();

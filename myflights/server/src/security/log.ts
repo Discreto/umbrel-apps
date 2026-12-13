@@ -37,6 +37,7 @@ export type SecurityEventName =
   | "csrf_refused"
   | "auth_refused"
   | "flight_added"
+  | "flight_edited"
   | "flights_checked"
   | "flight_file_read"
   | "notification_sent"
