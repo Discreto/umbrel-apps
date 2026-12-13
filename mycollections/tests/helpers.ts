@@ -73,6 +73,8 @@ export const slowGate = { open: () => {}, wait: Promise.resolve() };
 export const closeSlowGate = () => { slowGate.wait = new Promise<void>((ok) => { slowGate.open = ok; }); };
 /** A stand-in for the shared AI Queue app at http://ai-queue.test (tests/ai-queue.test.ts). */
 export const fakeQueue = { up: true, position: null as null | { position: number; ahead: string[] } };
+/** a made-up Google Cloud Vision key of the right shape (not a real credential) */
+export const VISION_TEST_KEY = `AIza${"t".repeat(35)}`;
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
   const body = JSON.parse(String(init?.body ?? "{}"));
@@ -116,6 +118,13 @@ export const fakeAi: typeof fetch = async (input, init) => {
   if (url === "https://google.serper.dev/search") {
     if ((init?.headers as Record<string, string>)["x-api-key"] !== SERPER_TEST_KEY) return new Response("{}", { status: 403 });
     return new Response(JSON.stringify({ organic: plain.map((r) => ({ title: r.title, link: r.url, snippet: r.snippet })) }), { status: 200 });
+  }
+  // Google Cloud Vision: the test key works; any other is "not valid"; one ending in "b" has no billing
+  if (url === "https://vision.googleapis.com/v1/images:annotate") {
+    const k = (init?.headers as Record<string, string>)["x-goog-api-key"] ?? "";
+    if (k === VISION_TEST_KEY) return new Response(JSON.stringify({ responses: [{ webDetection: {} }] }), { status: 200 });
+    if (k.endsWith("b")) return new Response(JSON.stringify({ error: { code: 403, message: "billing", details: [{ reason: "BILLING_DISABLED" }] } }), { status: 403 });
+    return new Response(JSON.stringify({ error: { code: 400, message: "API key not valid. Please pass a valid API key.", details: [{ reason: "API_KEY_INVALID" }] } }), { status: 400 });
   }
   if (url.endsWith("/api/tags")) return new Response(JSON.stringify({ models: [{ name: "qwen2.5vl:3b" }, { name: "mistral:7b" }, { name: "old:1b" }] }), { status: 200 });
   if (url.endsWith("/api/show")) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.9 (2026-12-13)
+
+- A Google Cloud Vision key is tried before it is saved (one 1×1 image, from the free 1,000 a month): a refused key isn't saved and Settings says why, from Google's fixed reason codes: key not valid, Cloud Vision API not enabled, no billing account, key restricted to other APIs, websites or IP addresses. The same reasons appear in the report and the activity log when a saved key stops working. Google's own message text is never shown.
+
 ## 1.5.8 (2026-12-13)
 
 - What Google's image search recognises now reaches the description: the writer is told Google's best guess and the names linked to the picture (film, characters, brand) and uses them when they fit what is visible; the suggested name is Google's guess when pages show the same picture and no page about the item gave a better one. Before, the image search only steered the web searches, so a Beauty and the Beast pin could come back without the film's name.
