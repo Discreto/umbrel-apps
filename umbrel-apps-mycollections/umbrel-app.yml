@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.5.10"
+version: "1.5.11"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  The estimated value is the average of the prices found for the item, in any currency converted to euros at the European Central Bank rate; Use it fills it in. A year given by one shop is filled in too.
+  Google Lens can be the image search (Settings, APIs, Google Lens (SerpApi), free for 250 searches a month): it finds the shops and pages showing the same item, with their prices. Google Cloud Vision stays as the fallback.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
