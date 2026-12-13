@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 (2026-12-13)
+
+- Edit photo, like MyGallery's editor: the crop button on each photo in the item opens it. Turn left or right, drag the crop frame or its corners, hold it to a shape (Free, 1:1, 4:3, 3:2, 16:9), and set brightness, contrast and saturation (double-click a slider to put it back). The preview shows the result; Save has the Umbrel make the photo from the untouched original with sharp (JPEG, 2,000 pixels at most on the long side, no metadata), so editing again never loses quality. The original is kept, and Undo edits brings it back. An edited photo keeps its place (and stays the cover) and gets a new id, so every screen shows the new version at once.
+- Removing a photo, an item, a collection or a person also removes the originals kept for edited photos.
+
 ## 1.5.12 (2026-12-13)
 
 - Google Lens: when the matches carry no shop prices, one more search of Lens's products for the same image adds up to 4 priced shop pages (2 SerpApi searches then, instead of 1). Pages Lens matched that can't be fetched are still read by their title (they were dropped before).

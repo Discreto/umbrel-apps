@@ -1,5 +1,5 @@
 /** Add or edit an item: photos (the first is the cover), the details, and "Suggest from the photo" by the AI. */
-import { Check, ChevronLeft, ChevronRight, ExternalLink, ImagePlus, Loader2, Sparkles, Star, Trash2, TriangleAlert, Wand2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Crop, ExternalLink, ImagePlus, Loader2, Sparkles, Star, Trash2, TriangleAlert, Wand2, X } from "lucide-react";
 import { AiCountdown } from "@/components/kit/ai-countdown";
 import { useRef, useState, type ReactNode } from "react";
 import { ConfirmButton, ErrorText, Field, FormGrid } from "@/components/kit/blocks";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/lib/api";
+import { PhotoEditor } from "@/components/photo-editor";
 import { PhotoViewer } from "@/components/photo-viewer";
 import { Report } from "@/components/report";
 import { Flag } from "@/components/kit/flag";
@@ -145,6 +146,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
     void reorder([...rest.slice(0, at), pid, ...rest.slice(at)]);
   };
   const [removing, setRemoving] = useState("");
+  const [editing, setEditing] = useState("");
   const [dragging, setDragging] = useState("");
   const removePhoto = async (pid: string) => {
     // a first click asks, the second removes (the photo file is deleted for good)
@@ -168,8 +170,9 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
               <div className="pointer-events-none absolute inset-1 flex flex-col justify-between opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                 <div className="flex justify-between gap-1">
                   <span>{n > 0 && <Button size="icon" variant="secondary" className="pointer-events-auto size-6" title={t("Make it the cover")} aria-label={t("Make it the cover")} onClick={() => moveTo(p, 0)}><Star /></Button>}</span>
+                  <span className="flex gap-1"><Button size="icon" variant="secondary" className="pointer-events-auto size-6" title={t("Edit photo")} aria-label={t("Edit photo")} disabled={busy !== ""} onClick={() => setEditing(p)}><Crop /></Button>
                   <Button size="icon" variant={removing === p ? "destructive" : "secondary"} className="pointer-events-auto size-6" title={removing === p ? t("Click again to remove") : t("Remove photo")} aria-label={removing === p ? t("Click again to remove") : t("Remove photo")}
-                    onClick={() => void removePhoto(p)} onBlur={() => setRemoving((x) => (x === p ? "" : x))}>{removing === p ? <Check /> : <X />}</Button>
+                    onClick={() => void removePhoto(p)} onBlur={() => setRemoving((x) => (x === p ? "" : x))}>{removing === p ? <Check /> : <X />}</Button></span>
                 </div>
                 {photos.length > 1 && <div className="flex justify-between gap-1">
                   <span>{n > 0 && <Button size="icon" variant="secondary" className="pointer-events-auto size-6" title={t("Move earlier")} aria-label={t("Move earlier")} onClick={() => moveTo(p, n - 1)}><ChevronLeft /></Button>}</span>
@@ -264,6 +267,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
         <div className="mt-3 max-h-96 overflow-y-auto pr-1"><Report text={aiReport} pt={lang === "pt-PT"} dictionary={translateShown} /></div>
         <Button size="sm" variant="ghost" className="mt-2 text-muted-foreground" onClick={() => setAiReport("")}>{t("Remove the report")}</Button>
       </details>}
+      {editing && <PhotoEditor photoId={editing} onClose={() => setEditing("")} onSaved={(_id, list) => { setPhotos(list); onSaved(); }} />}
       {viewing !== null && <PhotoViewer photos={photos} start={viewing} title={f.name || t("Photos")} onClose={() => setViewing(null)} />}
       <DialogFooter className="flex-row flex-wrap items-center gap-2 sm:justify-between">
         <span>{id && <ConfirmButton confirmText={t("Delete this item?")} onConfirm={async () => { try { await api("DELETE", `/api/items/${encodeURIComponent(id)}`); notify(t("Item deleted")); onSaved(); onClose(); } catch (e) { setError(errorText(e)); } }}><Trash2 />{t("Delete")}</ConfirmButton>}</span>
