@@ -1,6 +1,7 @@
 /** One flight: both airports with terminal, gate, check-in and belt, the times, the route, what changed, and your notes. */
-import { Bell, BellOff, CalendarPlus, Clock, Loader2, Plane, RefreshCw, Trash2 } from "lucide-react";
+import { Bell, BellOff, CalendarPlus, Clock, Loader2, Pencil, Plane, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { EditFlight } from "@/components/edit-flight";
 import { Side, StatusPill } from "@/components/flight-bits";
 import { ConfirmButton, ErrorText, Field, FormGrid, Loading, PageHeader, Section } from "@/components/kit/blocks";
 import { Flag } from "@/components/kit/flag";
@@ -70,7 +71,7 @@ export default function FlightView({ id }: { id: string }) {
   const { go } = useNav();
   const [f, setF] = useState<Flight | null>(null);
   const [notes, setNotes] = useState({ seat: "", bookingRef: "", note: "" });
-  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [editing, setEditing] = useState(false);
   const show = (x: Flight) => { setF(x); setNotes({ seat: x.seat, bookingRef: x.bookingRef, note: x.note }); };
   useEffect(() => { api<{ flight: Flight }>("GET", `/api/flights/${encodeURIComponent(id)}`).then((r) => show(r.flight), () => go("flights")); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useCrumbs(f ? [...(f.over ? [{ label: t("Past flights"), onClick: () => go("past") }] : []), { label: <span translate="no">{f.number}</span> }] : undefined, [f?.id, f?.over]);
@@ -120,7 +121,10 @@ export default function FlightView({ id }: { id: string }) {
             <Field label={t("Notes")} className="sm:col-span-2"><Textarea rows={3} value={notes.note} onChange={(e) => setNotes({ ...notes, note: e.target.value })} maxLength={1000} /></Field>
           </FormGrid>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button variant="secondary" onClick={() => void patch({ seat: notes.seat.trim(), bookingRef: notes.bookingRef.trim(), note: notes.note.trim() })}>{t("Save")}</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => void patch({ seat: notes.seat.trim(), bookingRef: notes.bookingRef.trim(), note: notes.note.trim() })}>{t("Save")}</Button>
+              <Button variant="outline" onClick={() => setEditing(true)}><Pencil />{t("Edit flight")}</Button>
+            </div>
             <ConfirmButton confirmText={t("Delete this flight?")} onConfirm={async () => {
               try { await api("DELETE", `/api/flights/${encodeURIComponent(f.id)}`); notify(t("Flight deleted")); flightsChanged(); go(f.over ? "past" : "flights"); } catch (e) { notify(errorText(e), true); }
             }}><Trash2 />{t("Delete flight")}</ConfirmButton>
@@ -128,5 +132,6 @@ export default function FlightView({ id }: { id: string }) {
         </Section>
       </div>
     </div>
+    {editing && <EditFlight flight={f} onClose={() => setEditing(false)} onSaved={(x) => { show(x); setEditing(false); }} />}
   </>;
 }

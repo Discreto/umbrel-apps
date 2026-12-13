@@ -46,6 +46,12 @@ export const PT: Record<string, string> = {
   "Add a flight by its number, from a booking e-mail or PDF, or by hand.": "Adicione um voo pelo número, a partir de um e-mail ou PDF da reserva, ou à mão.",
   // add
   "Flight added": "Voo adicionado",
+  "Edit flight": "Editar voo",
+  "Edit a flight": "Editar um voo",
+  "Correct a flight's number, date, airports or times.": "Corrija o número, a data, os aeroportos ou as horas de um voo.",
+  "Flight edited": "Voo editado",
+  "Times are local at each airport. After editing, the flight is kept as one added by hand: it isn't checked for changes any more, and the real times, gates and changes from AeroDataBox are cleared.": "As horas são as locais de cada aeroporto. Depois de editado, o voo fica como um voo adicionado à mão: deixa de ser verificado e as horas reais, portas e alterações da AeroDataBox são apagadas.",
+  "Edit a flight: correct its number, date, airports, times or airline (for example an old booking added on the wrong year).": "Editar um voo: corrija o número, a data, os aeroportos, as horas ou a companhia (por exemplo, uma reserva antiga adicionada no ano errado).",
   "By flight number": "Pelo número do voo",
   "From a booking": "A partir da reserva",
   "By hand": "À mão",
