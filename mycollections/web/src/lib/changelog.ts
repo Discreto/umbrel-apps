@@ -7,14 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.5.9", date: "2026-12-13", title: "Where it comes from",
+    version: "1.5.10", date: "2026-12-13", title: "Where it comes from",
     summary: "Suggest from the photo finds more, and the item form is grouped by topic.",
     items: [
       "Items have a year or period, a maker or issuer, a series or edition, and a catalogue reference with a link. They can be columns in the list.",
       "The item form, the list and the Columns dialog are grouped by topic: What it is, Origin, Condition and value, How you got it, Your fields, Storage and notes.",
       "Suggest from the photo searches collector catalogues, sold listings and Wikipedia too, and reads every source on its own.",
       "It fills the year, maker, series, catalogue number, rarity and value only when a page about this item says so, and shows where each came from.",
-      "Prices come only from price guides and sold listings, in euros; other prices are in the report.",
+      "The estimated value is the average of the prices found on pages about this item, in any currency, converted to euros at the European Central Bank's daily rate. Sold prices and price guides count first, otherwise asking prices; “Use it” fills in the average.",
+      "A year or release date given by only one shop or listing is filled in too, marked as such in the report.",
       "The description has three short paragraphs: what it is, what it represents and its details. The text on the item goes into Notes.",
       "The suggestion lists similar items it found, with links.",
       "The AI report shows every field, also the ones where nothing was found.",

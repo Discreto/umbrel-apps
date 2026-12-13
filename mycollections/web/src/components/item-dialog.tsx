@@ -238,7 +238,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
       {suggestion && <SuggestionCard s={suggestion.s} by={suggestion.provider === "ollama" ? t("By {x}, on your Umbrel", { x: suggestion.model }) : t("By {x} (Anthropic)", { x: suggestion.model })}
         onUse={() => {
           const s = suggestion.s;
-          const mid = s.valueLowCents !== null && s.valueHighCents !== null ? Math.round((s.valueLowCents + s.valueHighCents) / 2) : null;
+          const mid = s.valueAvgCents ?? (s.valueLowCents !== null && s.valueHighCents !== null ? Math.round((s.valueLowCents + s.valueHighCents) / 2) : null);
           // both descriptions: European Portuguese first, then British English (the owner's catalogue format)
           const description = [s.descriptionPt && `🇵🇹 ${s.descriptionPt}`, s.descriptionEn && `🇬🇧 ${s.descriptionEn}`].filter(Boolean).join("\n\n").slice(0, 4000);
           // the collection's own fields with these names get the suggestion too (older collections made their own "Country", "Year"…)
@@ -283,7 +283,8 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
   const lang = useLang();
   // what was found, topic by topic, each with the websites it came from
   const from = (k: keyof Suggestion["from"]) => { const h = s.from?.[k] ?? []; return h.length ? (h[0] === "photo" ? t("printed on the item") : h.join(", ")) : ""; };
-  const value = s.valueLowCents !== null && s.valueHighCents !== null ? (s.valueLowCents === s.valueHighCents ? euros(s.valueLowCents) : `${euros(s.valueLowCents)} – ${euros(s.valueHighCents)}`) : "";
+  const value = s.valueLowCents !== null && s.valueHighCents !== null ? (s.valueLowCents === s.valueHighCents ? euros(s.valueLowCents)
+    : s.valueAvgCents != null ? t("{x} on average ({y} – {z})", { x: euros(s.valueAvgCents), y: euros(s.valueLowCents), z: euros(s.valueHighCents) }) : `${euros(s.valueLowCents)} – ${euros(s.valueHighCents)}`) : "";
   const groups: [string, [string, ReactNode, string, boolean][]][] = [
     [GROUPS[0]!.title, [[t("Category"), s.category, "", true]]],
     [GROUPS[1]!.title, [[t("Year or period"), s.year, from("year"), true], [t("Maker or issuer"), s.maker, from("maker"), true], [t("Series or edition"), s.series, from("series"), true],

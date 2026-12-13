@@ -18,7 +18,7 @@ export interface Rating { level: string; why: string; parts?: { k: string; v?: R
 export interface Suggestion {
   name: string; category: string; country: string; place: string; descriptionEn: string; descriptionPt: string;
   year: string; maker: string; series: string; catalogueRef: string; catalogueUrl: string;
-  rarity: string; valueLowCents: number | null; valueHighCents: number | null; condition: string;
+  rarity: string; valueLowCents: number | null; valueHighCents: number | null; valueAvgCents?: number | null; condition: string;
   inscriptions: string[];
   /** which websites each detail came from ("photo": a year printed on the item) */
   from: Partial<Record<"year" | "maker" | "series" | "catalogue" | "rarity" | "value", string[]>>;

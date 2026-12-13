@@ -74,6 +74,7 @@ export const closeSlowGate = () => { slowGate.wait = new Promise<void>((ok) => {
 /** A stand-in for the shared AI Queue app at http://ai-queue.test (tests/ai-queue.test.ts). */
 export const fakeQueue = { up: true, position: null as null | { position: number; ahead: string[] } };
 /** a made-up Google Cloud Vision key of the right shape (not a real credential) */
+export const ECB_XML = `<?xml version="1.0" encoding="UTF-8"?><gesmes:Envelope><Cube><Cube time='2026-12-11'><Cube currency='USD' rate='1.0500'/><Cube currency='JPY' rate='160.00'/><Cube currency='GBP' rate='0.8400'/></Cube></Cube></gesmes:Envelope>`;
 export const VISION_TEST_KEY = `AIza${"t".repeat(35)}`;
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
@@ -119,6 +120,8 @@ export const fakeAi: typeof fetch = async (input, init) => {
     if ((init?.headers as Record<string, string>)["x-api-key"] !== SERPER_TEST_KEY) return new Response("{}", { status: 403 });
     return new Response(JSON.stringify({ organic: plain.map((r) => ({ title: r.title, link: r.url, snippet: r.snippet })) }), { status: 200 });
   }
+  // the European Central Bank's daily reference rates
+  if (url === "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml") return new Response(ECB_XML, { status: 200 });
   // Google Cloud Vision: the test key works; any other is "not valid"; one ending in "b" has no billing
   if (url === "https://vision.googleapis.com/v1/images:annotate") {
     const k = (init?.headers as Record<string, string>)["x-goog-api-key"] ?? "";

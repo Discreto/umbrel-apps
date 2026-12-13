@@ -281,6 +281,7 @@ export const PT: Record<string, string> = {
   "Move later": "Mover para a frente",
   "Not checked on the web": "Não confirmado na web",
   "{n} sources, {m} facts verified": "{n} fontes, {m} factos verificados",
+  "{x} on average ({y} – {z})": "{x} em média ({y} – {z})",
   "Web research": "Pesquisa na web",
   "Web search": "Pesquisa na web",
   "Off": "Desligada",

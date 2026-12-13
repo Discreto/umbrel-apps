@@ -27,6 +27,7 @@ const LABELS: Record<string, string> = {
   "Year or period": "Ano ou período", "Maker or issuer": "Fabricante ou emissor", "Series or edition": "Série ou edição",
   "Catalogue reference": "Referência de catálogo", "Rarity": "Raridade", "Value": "Valor", "Searched for": "Pesquisas feitas",
   "Other prices seen (not used: another currency, or not a sold listing or price guide)": "Outros preços encontrados (não usados: outra moeda, ou não é uma venda concluída nem um guia de preços)",
+  "Other prices seen (not counted in the value)": "Outros preços encontrados (não contam para o valor)",
 };
 
 const RATINGS: Record<string, string> = { "Visual identification": "Identificação visual", "Historical verification": "Verificação histórica", "Object provenance": "Proveniência do objeto" };
@@ -87,6 +88,8 @@ export function reportLinePt(line: string, dictionary?: (s: string) => string | 
     for (const [re, pt] of VALUES) v = v.replace(re, pt);
     v = v.replace(/ \((organisation|event|place|brand|work|person)\)/g, (_, t: string) => ` (${TYPES[t]})`)
       .replace(/ \(partly legible\)/g, " (parcialmente legível)").replace(/ \(price guides and sold listings\)/, " (guias de preços e vendas concluídas)")
+      .replace(/ on average \((\d+) prices, (€ [\d.,]+) to (€ [\d.,]+)\)/, " em média ($1 preços, $2 a $3)").replace(/ \(asking prices in shops and listings\)/, " (preços pedidos em lojas e anúncios)").replace(/ \(one shop or listing only\)/, " (apenas uma loja ou anúncio)")
+      .replace(/ \(converted from ([A-Z, ]+) at the European Central Bank rate of (\d{4}-\d{2}-\d{2})\)/, " (convertido de $1 à taxa do Banco Central Europeu de $2)")
       .replace(/^(€ [\d.,]+) to (€ [\d.,]+)/, "$1 a $2").replace(/ \(collector catalogues and listings\)/g, " (catálogos de colecionadores e anúncios)").replace(/ \(Wikipedia\)/g, " (Wikipédia)")
       .replace(/ \(local marketplaces: /g, " (mercados locais: ").replace(/“Image search \(Google Cloud Vision\) – /g, "“Pesquisa por imagem (Google Cloud Vision) – ").replace(/ – 1 page with this picture”/g, " – 1 página com esta imagem”")
       .replace(/ – (\d+) pages with this picture”/g, " – $1 páginas com esta imagem”").replace(/ – failed: /g, " – falhou: ").replace(/ – 1 result”/g, " – 1 resultado”").replace(/ – (\d+) results”/g, " – $1 resultados”");

@@ -35,6 +35,10 @@ describe("the AI report in Portuguese (1.5.2)", async () => {
     expect(reportLinePt("**Colours:** —")).toBe("**Cores:** —");
     expect(reportLinePt("- **Year or period:** not found")).toBe("- **Ano ou período:** não encontrado");
     expect(reportLinePt("- **Value:** € 3,00 to € 5,50 [S1, S3] (price guides and sold listings)")).toBe("- **Valor:** € 3,00 a € 5,50 [S1, S3] (guias de preços e vendas concluídas)");
+    expect(reportLinePt("- **Value:** € 14,13 on average (3 prices, € 12,29 to € 16,10) [S1, S2] (asking prices in shops and listings) (converted from USD at the European Central Bank rate of 2026-12-11)"))
+      .toBe("- **Valor:** € 14,13 em média (3 preços, € 12,29 a € 16,10) [S1, S2] (preços pedidos em lojas e anúncios) (convertido de USD à taxa do Banco Central Europeu de 2026-12-11)");
+    expect(reportLinePt("- **Year or period:** 2021 [S6] (one shop or listing only)")).toBe("- **Ano ou período:** 2021 [S6] (apenas uma loja ou anúncio)");
+    expect(reportLinePt("**Other prices seen (not counted in the value):** € 400,00 [S3]")).toBe("**Outros preços encontrados (não contam para o valor):** € 400,00 [S3]");
     expect(reportLinePt("- S4: [Colnect](https://colnect.com/x) – Collector database")).toBe("- S4: [Colnect](https://colnect.com/x) – Base de dados de colecionadores");
     expect(reportLinePt("- THE LAST SHIP BY STING THE MUSICAL. [S1] – It only repeats the text on the item.")).toBe("- THE LAST SHIP BY STING THE MUSICAL. [S1] – Limita-se a repetir o texto do item.");
     expect(reportLinePt("- Rio 2016 had 50,000 volunteers. [S3] – The source doesn't give 50,000.")).toBe("- Rio 2016 had 50,000 volunteers. [S3] – A fonte não indica 50,000.");
