@@ -9,6 +9,7 @@ import { pagination, parseBody } from "../validation.js";
 import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 import fs from "node:fs";
 import path from "node:path";
+import { photoFiles } from "../photos/files.js";
 import { readSearch, saveSearch, SEARCH_PROVIDERS } from "../ai/research/search.js";
 import { API_IDS, API_KEYS, keyFits, readApis, saveApiKey, type ApiId } from "../apis.js";
 import { checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, VISION_MODELS, type AiFetch } from "../ai.js";
@@ -163,7 +164,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const db = getDb();
     parseBody(z.object({ confirm: z.literal("DELETE") }).strict(), req.body);
     const me = res.locals.userId as string;
-    const names = (db.prepare("SELECT stored_name FROM photos WHERE item_id IN (SELECT id FROM items WHERE collection_id IN (SELECT id FROM collections WHERE owner_id = ?))").all(me) as { stored_name: string }[]).map((x) => x.stored_name);
+    const names = photoFiles(db.prepare("SELECT stored_name, original_name FROM photos WHERE item_id IN (SELECT id FROM items WHERE collection_id IN (SELECT id FROM collections WHERE owner_id = ?))").all(me) as { stored_name: string; original_name: string | null }[]);
     // your collections only; their items and photos go with them (ON DELETE CASCADE)
     tx(db, () => { db.prepare("DELETE FROM collections WHERE owner_id = ?").run(me); });
     for (const n of names) if (/^[0-9a-f]{32}\.bin$/.test(n)) { try { fs.unlinkSync(path.join(dataDir, "photos", n)); } catch { /* already gone */ } }

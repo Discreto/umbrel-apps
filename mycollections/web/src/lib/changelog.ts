@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.6.0", date: "2026-12-13", title: "Edit photos",
+    summary: "Crop, turn and adjust an item's photos, like in MyGallery.",
+    items: [
+      "Each photo in an item has an Edit photo button: turn it left or right, crop it (free or to a shape: 1:1, 4:3, 3:2, 16:9), and set its brightness, contrast and saturation.",
+      "The original is kept: edit again at any time, or Undo edits to bring it back.",
+    ],
+  },
+  {
     version: "1.5.12", date: "2026-12-13", title: "Where it comes from",
     summary: "Suggest from the photo finds more, and the item form is grouped by topic.",
     items: [

@@ -15,6 +15,8 @@ import { cleanReport, describeItem, MAX_AI_PHOTOS, type AiFetch } from "../ai.js
 import { newTicket, queuePosition } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
 import { enhancePhoto } from "../photos/enhance.js";
+import { editPhoto, editSchema, isNoEdit } from "../photos/edit.js";
+import { photoFiles } from "../photos/files.js";
 import type { PageFetch } from "../ai/research/page.js";
 import type { Progress, Stage } from "../ai/research/pipeline.js";
 import { liveExpected } from "../ai/progress.js";
@@ -88,7 +90,7 @@ const itemPatch = z.object(Object.fromEntries(Object.entries(itemInput.shape).ma
 interface CollectionRow { id: string; name: string; description: string; position: number; created_at: number; updated_at: number; columns: string; fields: string }
 interface ItemRow { id: string; collection_id: string; name: string; description: string; tags: string; category: string; quantity: number; acquired_on: string; how: string; price_cents: number | null; condition: string; kept_at: string; notes: string; wishlist: number; created_at: number; updated_at: number; rarity: string; value_cents: number | null; extra: string; ai_report: string; year: string; maker: string; series: string; catalogue_ref: string; catalogue_url: string }
 type FieldDef = { id: string; name: string };
-interface PhotoRow { id: string; item_id: string; stored_name: string; mime: string; size: number; position: number; created_at: number }
+interface PhotoRow { id: string; item_id: string; stored_name: string; mime: string; size: number; position: number; created_at: number; original_name: string | null; original_mime: string | null; edit_json: string }
 
 const tagsOf = (t: string): string[] => { try { const v = JSON.parse(t); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } };
 const jsonOr = <T,>(s: string, fallback: T): T => { try { return JSON.parse(s) as T; } catch { return fallback; } };
@@ -242,7 +244,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   r.delete("/collections/:id", requireRecentAuth, (req, res) => {
     const db = getDb();
     const c = getCollection(db, res, idParam(req, "id"));
-    const names = (db.prepare("SELECT p.stored_name FROM photos p JOIN items i ON i.id = p.item_id WHERE i.collection_id = ?").all(c.id) as { stored_name: string }[]).map((x) => x.stored_name);
+    const names = photoFiles(db.prepare("SELECT p.stored_name, p.original_name FROM photos p JOIN items i ON i.id = p.item_id WHERE i.collection_id = ?").all(c.id) as { stored_name: string; original_name: string | null }[]);
     db.prepare("DELETE FROM collections WHERE id = ?").run(c.id);
     removeFiles(names);
     logSecurityEvent(db, "delete", ctx(req, res), { what: "collection", collectionId: c.id, photos: names.length });
@@ -305,7 +307,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   r.delete("/items/:id", (req, res) => {
     const db = getDb();
     const i = getItem(db, res, idParam(req, "id"));
-    const names = (db.prepare("SELECT stored_name FROM photos WHERE item_id = ?").all(i.id) as { stored_name: string }[]).map((x) => x.stored_name);
+    const names = photoFiles(db.prepare("SELECT stored_name, original_name FROM photos WHERE item_id = ?").all(i.id) as { stored_name: string; original_name: string | null }[]);
     db.prepare("DELETE FROM items WHERE id = ?").run(i.id);
     removeFiles(names);
     logSecurityEvent(db, "delete", ctx(req, res), { what: "item", itemId: i.id });
@@ -336,11 +338,14 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   r.get("/photos/:id", (req, res) => {
     const db = getDb();
     const p = getPhoto(db, res, idParam(req, "id"));
-    res.setHeader("Content-Type", p.mime);
+    // ?original=1: the untouched original of an edited photo (the editor starts from it)
+    const original = req.query.original === "1" && !!p.original_name;
+    res.setHeader("Content-Type", original ? p.original_mime ?? p.mime : p.mime);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
-    res.setHeader("Cache-Control", "private, max-age=31536000, immutable"); // a photo id never changes content
-    fs.createReadStream(photoPath(p.stored_name)).on("error", () => res.destroy()).pipe(res);
+    // a photo id never changes content: editing a photo gives it a new id
+    res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+    fs.createReadStream(photoPath(original ? p.original_name! : p.stored_name)).on("error", () => res.destroy()).pipe(res);
   });
   r.delete("/photos/:id", (req, res) => {
     const db = getDb();
@@ -350,7 +355,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
       const rest = db.prepare("SELECT id FROM photos WHERE item_id = ? ORDER BY position, created_at").all(p.item_id) as { id: string }[];
       rest.forEach((x, n) => db.prepare("UPDATE photos SET position = ? WHERE id = ?").run(n, x.id));
     });
-    removeFiles([p.stored_name]);
+    removeFiles(photoFiles([p]));
     logSecurityEvent(db, "delete", ctx(req, res), { what: "photo", itemId: p.item_id });
     res.json({ ok: true });
   });
@@ -390,6 +395,74 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     } catch (e) { removeFiles([name]); throw e; }
     logSecurityEvent(db, "photo_added", ctx(req, res), { itemId: p.item_id, bytes: out.bytes.length, enhanced: true });
     res.status(201).json({ id, photos: photosOf(db, p.item_id), steps: out.steps });
+  });
+
+  /**
+   * "Edit photo" (photos/edit.ts): turn, crop, light and colour, made from the untouched original, which is kept
+   * so the photo can be edited again or put back. The edited photo takes the original's place in the order and
+   * gets a new id (a photo id never changes content, so browsers may keep it for good). One at a time (a small CPU).
+   */
+  const editLimit = rateLimit("photo-edit", 120, 60 * 60_000);
+  let editing = false;
+  const editOf = (p: PhotoRow) => { if (!p.edit_json) return null; try { return editSchema.parse(JSON.parse(p.edit_json)); } catch { return null; } };
+  /** Gives the photo a new id and its new file (or its original back); the old files go once that's saved. */
+  const replacePhoto = (db: DB, p: PhotoRow, next: { stored: string; mime: string; size: number; original: string | null; originalMime: string | null; edit: string }) => {
+    const id = newId();
+    tx(db, () => {
+      db.prepare("UPDATE photos SET id = ?, stored_name = ?, mime = ?, size = ?, original_name = ?, original_mime = ?, edit_json = ? WHERE id = ?")
+        .run(id, next.stored, next.mime, next.size, next.original, next.originalMime, next.edit, p.id);
+      db.prepare("UPDATE items SET updated_at = ? WHERE id = ?").run(Date.now(), p.item_id);
+    });
+    return id;
+  };
+  r.get("/photos/:id/edit", (req, res) => {
+    const p = getPhoto(getDb(), res, idParam(req, "id"));
+    res.json({ edited: !!p.original_name, edit: editOf(p) });
+  });
+  r.post("/photos/:id/edit", editLimit, async (req, res) => {
+    const db = getDb();
+    const p = getPhoto(db, res, idParam(req, "id"));
+    const edit = parseBody(editSchema, req.body);
+    const originalName = p.original_name ?? p.stored_name, originalMime = p.original_mime ?? p.mime;
+    if (editing) throw new HttpError(429, "busy", "Another photo is being edited. Try again in a moment.");
+    if (isNoEdit(edit)) {
+      // nothing changed from the original: the same as "Undo edits"
+      if (!p.original_name) { res.json({ id: p.id, photos: photosOf(db, p.item_id) }); return; }
+      const id = replacePhoto(db, p, { stored: p.original_name, mime: originalMime, size: fs.statSync(photoPath(p.original_name)).size, original: null, originalMime: null, edit: "" });
+      removeFiles([p.stored_name]);
+      logSecurityEvent(db, "photo_edited", ctx(req, res), { itemId: p.item_id, undone: true });
+      res.json({ id, photos: photosOf(db, p.item_id) });
+      return;
+    }
+    editing = true;
+    let out: Awaited<ReturnType<typeof editPhoto>>;
+    try { out = await editPhoto(fs.readFileSync(photoPath(originalName)), edit); }
+    catch (e) { logError("photo_edit_failed", e); throw new HttpError(422, "edit_failed", "This photo couldn't be edited."); }
+    finally { editing = false; }
+    if (out.bytes.length > MAX_PHOTO_BYTES) throw new HttpError(413, "too_large", "The edited photo would be too large.");
+    fs.mkdirSync(photoDir, { recursive: true, mode: 0o700 });
+    const name = crypto.randomBytes(16).toString("hex") + ".bin";
+    fs.writeFileSync(photoPath(name), out.bytes, { mode: 0o600, flag: "wx" });
+    let id: string;
+    try {
+      // the photo may have been removed or edited meanwhile: only replace what was read
+      const now = getPhoto(db, res, p.id);
+      if (now.stored_name !== p.stored_name) throw new HttpError(409, "changed", "The photo changed meanwhile. Reopen the item and try again.");
+      id = replacePhoto(db, p, { stored: name, mime: out.mime, size: out.bytes.length, original: originalName, originalMime, edit: JSON.stringify(edit) });
+    } catch (e) { removeFiles([name]); throw e; }
+    if (p.original_name) removeFiles([p.stored_name]); // the previous edit (the original stays)
+    logSecurityEvent(db, "photo_edited", ctx(req, res), { itemId: p.item_id, bytes: out.bytes.length });
+    res.json({ id, photos: photosOf(db, p.item_id) });
+  });
+  /** "Undo edits": the untouched original is shown again. */
+  r.delete("/photos/:id/edit", editLimit, (req, res) => {
+    const db = getDb();
+    const p = getPhoto(db, res, idParam(req, "id"));
+    if (!p.original_name) { res.json({ id: p.id, photos: photosOf(db, p.item_id) }); return; }
+    const id = replacePhoto(db, p, { stored: p.original_name, mime: p.original_mime ?? p.mime, size: fs.statSync(photoPath(p.original_name)).size, original: null, originalMime: null, edit: "" });
+    removeFiles([p.stored_name]);
+    logSecurityEvent(db, "photo_edited", ctx(req, res), { itemId: p.item_id, undone: true });
+    res.json({ id, photos: photosOf(db, p.item_id) });
   });
 
   /** The first photo is the item's cover. */

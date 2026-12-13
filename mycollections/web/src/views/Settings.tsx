@@ -26,7 +26,7 @@ const EVENT_TEXT: Record<string, string> = {
   logout: "Signed out", logout_others: "Other devices signed out", password_change: "Password changed", recovery_used: "Password reset with a recovery code",
   recovery_failed: "Invalid recovery code", recovery_codes_regenerated: "New recovery codes made", reauth_ok: "Password confirmed", reauth_failed: "Password confirmation failed",
   settings_change: "Settings changed", export: "Data exported", delete: "Something deleted", delete_all: "All data deleted",
-  collection_added: "Collection added", item_added: "Item added", photo_added: "Photo added", photo_rejected: "Photo refused (not an image)", ai_description: "AI description suggested",
+  collection_added: "Collection added", item_added: "Item added", photo_added: "Photo added", photo_edited: "Photo edited", photo_rejected: "Photo refused (not an image)", ai_description: "AI description suggested",
   csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused",
   signup_requested: "Account requested",
   sso_login_ok: "Signed in with Pocket ID", sso_failed: "Pocket ID sign-in refused", sso_linked: "Pocket ID linked", sso_unlinked: "Pocket ID unlinked",

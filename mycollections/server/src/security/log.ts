@@ -40,6 +40,7 @@ export type SecurityEventName =
   | "collection_added"
   | "item_added"
   | "photo_added"
+  | "photo_edited"
   | "photo_rejected"
   | "ai_description";
 

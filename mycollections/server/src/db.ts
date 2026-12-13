@@ -144,6 +144,16 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       ALTER TABLE items ADD COLUMN catalogue_url TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    // 1.6.0: Edit photo (turn, crop, light and colour). An edited photo is shown from stored_name; the untouched
+    // original's file is kept in original_name (NULL when not edited) with what was done (edit_json)
+    version: 8,
+    sql: `
+      ALTER TABLE photos ADD COLUMN original_name TEXT;
+      ALTER TABLE photos ADD COLUMN original_mime TEXT;
+      ALTER TABLE photos ADD COLUMN edit_json TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

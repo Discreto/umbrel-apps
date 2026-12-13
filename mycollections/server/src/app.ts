@@ -6,6 +6,7 @@ import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions 
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { collectionsRouter } from "./routes/collections.js";
+import { photoFiles } from "./photos/files.js";
 import type { AiFetch } from "./ai.js";
 import type { PageFetch } from "./ai/research/page.js";
 import { settingsRouter } from "./routes/settings.js";
@@ -72,7 +73,7 @@ export function createApp(opts: AppOptions): Express {
 function onDeleteUser(opts: AppOptions): AuthOptions["onDeleteUser"] {
   // their collections, items and photo rows go by ON DELETE CASCADE; the photo files once that is committed
   return (db, userId) => {
-    const names = (db.prepare("SELECT p.stored_name FROM photos p JOIN items i ON i.id = p.item_id JOIN collections c ON c.id = i.collection_id WHERE c.owner_id = ?").all(userId) as { stored_name: string }[]).map((x) => x.stored_name);
+    const names = photoFiles(db.prepare("SELECT p.stored_name, p.original_name FROM photos p JOIN items i ON i.id = p.item_id JOIN collections c ON c.id = i.collection_id WHERE c.owner_id = ?").all(userId) as { stored_name: string; original_name: string | null }[]);
     return () => { for (const n of names) if (/^[0-9a-f]{32}\.bin$/.test(n)) { try { fs.unlinkSync(path.join(opts.dataDir, "photos", n)); } catch { /* already gone */ } } };
   };
 }
