@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.5.11", date: "2026-12-13", title: "Where it comes from",
+    version: "1.5.12", date: "2026-12-13", title: "Where it comes from",
     summary: "Suggest from the photo finds more, and the item form is grouped by topic.",
     items: [
       "Items have a year or period, a maker or issuer, a series or edition, and a catalogue reference with a link. They can be columns in the list.",
@@ -17,6 +17,10 @@ export const RELEASES: Release[] = [
       "The estimated value is the average of the prices found on pages about this item, in any currency, converted to euros at the European Central Bank's daily rate. Sold prices and price guides count first, otherwise asking prices; “Use it” fills in the average.",
       "A year or release date given by only one shop or listing is filled in too, marked as such in the report.",
       "Google Lens can be the image search (Settings → APIs → Google Lens (SerpApi), free for 250 searches a month): it finds the shops and pages showing the same item, with their prices. Google Cloud Vision stays as the fallback.",
+      "When Google Lens's matches show no prices, it also looks at Lens's shopping results for the same picture, so the value has prices to work with.",
+      "A collector database's page about the item (PinPics and others) fills the catalogue link, also when it gives no number.",
+      "Object provenance is shown only when a source documents the object; it no longer says “Unverified” on every item.",
+      "Portuguese descriptions use Portugal's words: “filme”, not “película”.",
       "The description has three short paragraphs: what it is, what it represents and its details. The text on the item goes into Notes.",
       "The suggestion lists similar items it found, with links.",
       "The AI report shows every field, also the ones where nothing was found.",

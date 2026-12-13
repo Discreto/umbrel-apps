@@ -377,7 +377,8 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
     for (const k of ["maker", "series"] as const) { const v = unknownish(str(item[k], 120)); if (v && holds(v)) add(k, v, src); }
     if (src.tier === 8) {
       const c = unknownish(str(item.catalogue, 80));
-      const ref = c && holds(c) ? c : catalogueFromUrl(src.url);
+      // the page's own number, else the number in its address, else the collector database itself (its page about this item)
+      const ref = c && holds(c) ? c : catalogueFromUrl(src.url) || (isListing(src.url) ? "" : hostOf(src.url));
       if (ref) { add("catalogue", ref, src); if (!catUrl.has(normal(ref))) catUrl.set(normal(ref), src.url); }
     }
     const r = unknownish(str(item.rarity, 30)).toLowerCase();
@@ -532,9 +533,17 @@ Write three short parts in each language, with the same facts in both:
 "details": notable physical details: inscriptions, colours, materials, attachments (1 to 3 sentences).
 Write "en" first, in British English (UK spelling). Then "pt": the same text in correct, natural European Portuguese as written in Portugal, with the same facts and nothing added:
 - Portugal's usage, never Brazil's: "está a ser" (not "está sendo"), "facto", "equipa", "autocarro", "telemóvel", "ecrã", "registo"; no "você"; AO90 spelling ("ação", "ótimo", "coleção").
+- Portugal's words for films and drawings: film = "filme" (never "película"), cartoon = "desenhos animados", character = "personagem", backstamp = "marca no verso".
 - collectibles in Portugal's words: lanyard = "fita porta-crachás", pin = "pin" or "alfinete", enamel = "esmalte" (enamel pin = "pin esmaltado", never "enxofre"), badge = "crachá", magnet = "íman", patch = "emblema", coin = "moeda", stamp = "selo", postcard = "postal", mug = "caneca", thimble = "dedal", medal = "medalha", banknote = "nota", sugar packet = "pacote de açúcar", keychain = "porta-chaves", souvenir = "recordação".
 - keep names, titles and inscriptions exactly as written (do not translate "The Last Ship" or "RIO 2016"); good grammar and agreement (o/a, os/as).
 Answer with one JSON object: {"en": {"what": "...", "represents": "...", "details": "..."}, "pt": {"what": "...", "represents": "...", "details": "..."}}`;
+
+/** Words a small model takes from Brazilian Portuguese, in Portugal's usage (whole words only; fixed list). */
+export function portugalWords(t: string): string {
+  return t.replace(/\bPelículas\b/g, "Filmes").replace(/\bpelículas\b/g, "filmes").replace(/\bPelícula\b/g, "Filme").replace(/\bpelícula\b/g, "filme")
+    .replace(/\bdesenho animado\b/g, "desenhos animados").replace(/\bequipe\b/g, "equipa").replace(/\bônibus\b/g, "autocarro").replace(/\bcelular\b/g, "telemóvel")
+    .replace(/\btela\b/g, "ecrã").replace(/\bregistro\b/g, "registo").replace(/\bcontato\b/g, "contacto").replace(/\bvocê\b/g, "o senhor");
+}
 
 /** The three parts of one language as one text (a paragraph each); a model that wrote one text instead is taken as it is. */
 export function descriptionOf(raw: unknown, allowed: string): string {
@@ -574,8 +583,9 @@ const valueText = (v: Value) => v.n === 1 || v.lowCents === v.highCents ? euroTe
 export function reportOf(o: Observation, r: Research, identity: string): string {
   const L: string[] = [];
   const cite = (ids: string[]) => (ids.length ? ` [${ids.join(", ")}]` : "");
+  // object provenance only when something documents it: "unverified" said the same thing every time (1.5.12)
   L.push("## Confidence", `- **Visual identification: ${LEVEL[r.visual.level]}** – ${r.visual.why}`, `- **Historical verification: ${LEVEL[r.historical.level]}** – ${r.historical.why}`,
-    `- **Object provenance: ${LEVEL[r.provenance.level]}** – ${r.provenance.why}`, "");
+    ...(r.provenance.level === "unverified" ? [] : [`- **Object provenance: ${LEVEL[r.provenance.level]}** – ${r.provenance.why}`]), "");
   // every field is listed, also when nothing was seen or found, so the report always has the same shape
   const NONE = "—";
   const field = (title: string, xs: string[], none = NONE) => L.push(`**${title}:** ${xs.length ? xs.join(", ") : none}`);
@@ -708,7 +718,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     const found = new Map<string, { title: string; snippet: string; content: string; order: number; item: boolean }>();
     let n = 0;
     // a page Google Lens matched, with its shop price: what the reader sees when the page itself can't be fetched
-    for (const p of o.lens.pages) found.set(p.url, { title: p.title, snippet: p.price ? `${p.title}. Price: ${p.price}.` : "", content: "", order: n++, item: true });
+    for (const p of o.lens.pages) found.set(p.url, { title: p.title, snippet: p.price ? `${p.title}. Price: ${p.price}.` : p.title, content: "", order: n++, item: true });
     for (const q of queries) {
       let results: Awaited<ReturnType<typeof webSearch>> = [];
       // a failed search makes the research thinner, not the suggestion impossible: the report says why
@@ -767,7 +777,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const allowed = [o.summary, ...o.text.map((t) => t.text), ...o.logos, ...o.marks, ...o.features, ...o.subjects.map((s) => s.name), o.lens.guess, ...o.lens.entities, ...objectFacts, ...subjectFacts].join(" ");
   const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts), maxTokens: 1600, ticket: io.ticket }, io.ai);
   const w = jsonObject(write.text) ?? {};
-  const pt = descriptionOf(w.pt, allowed), en = descriptionOf(w.en, allowed);
+  const pt = portugalWords(descriptionOf(w.pt, allowed)), en = descriptionOf(w.en, allowed);
   // the name: the research's identification when a page about this item backs it, otherwise what's visible
   // else Google's image search guess when pages show this same picture, else what's visible
   const lensName = o.lens.pages.length && distinctiveWords([o.lens.guess]).length ? o.lens.guess.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()) : "";

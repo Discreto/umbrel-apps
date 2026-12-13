@@ -151,7 +151,16 @@ async function googleLens(key: string, bytes: Buffer, fetcher: AiFetch): Promise
   const id = typeof up.image_id === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(up.image_id) ? up.image_id : "";
   if (!id) throw new Error("Google Lens (SerpApi) didn't take the photo.");
   const q = new URLSearchParams({ engine: "google_lens", image_id: id, hl: "en", api_key: key });
-  return serp(fetcher, `${SERPAPI_SEARCH}?${q}`, { method: "GET" });
+  const all = await serp(fetcher, `${SERPAPI_SEARCH}?${q}`, { method: "GET" });
+  // no shop prices among the matches: one more search, of Lens's products (shops with prices) for the same image
+  const priced = (Array.isArray(all.visual_matches) ? all.visual_matches : []).some((m) => !!(m as Record<string, unknown>)?.price);
+  if (priced) return all;
+  q.set("type", "products");
+  try {
+    const products = await serp(fetcher, `${SERPAPI_SEARCH}?${q}`, { method: "GET" });
+    const p = Array.isArray(products.visual_matches) ? products.visual_matches : [];
+    return { ...all, visual_matches: [...p.filter((m) => !!(m as Record<string, unknown>)?.price).slice(0, 4), ...(Array.isArray(all.visual_matches) ? all.visual_matches : [])] };
+  } catch { return all; /* the matches without prices are still worth reading */ }
 }
 
 /** "Disney Beauty and the Beast Pin - eBay" → "Disney Beauty and the Beast Pin" */

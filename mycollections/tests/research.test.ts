@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { fetchableUrl, fetchPage, htmlToText, privateAddress } from "../server/src/ai/research/page.js";
 import { isListingHost, localMarkets } from "../server/src/ai/research/markets.js";
 import { parseRates, readPrice, toEuroCents, euroRates, resetRates, ECB_RATES } from "../server/src/ai/research/money.js";
-import { aboutThisItem, identifiable, pickSources, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
+import { portugalWords, aboutThisItem, identifiable, pickSources, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
 import { excerpt, keywords, sourceTier } from "../server/src/ai/research/sources.js";
 import { ECB_XML } from "./helpers.js";
 
@@ -410,5 +410,25 @@ describe("prices in any currency and an average value (1.5.10)", () => {
     const none = readDetails([{ src: a, j: item({ price: "$12.90 to $16.90" }) }, { src: b, j: item({ price: "€ 14,00" }) }], o, null);
     expect(none.details.value).toMatchObject({ avgCents: 1400, n: 1, converted: [] });
     expect(none.prices).toEqual([{ text: "$12.90 to $16.90", source: "S1" }]);
+  });
+});
+
+describe("1.5.12: Portugal's words, provenance only when documented, a collector database's page as the catalogue link", () => {
+  it("uses Portugal's words for a small model's Brazilian ones, whole words only", () => {
+    expect(portugalWords("Pin do filme? Não: da Película A Bela e o Monstro; películas da Disney, equipe, celular.")).toBe("Pin do filme? Não: da Filme A Bela e o Monstro; filmes da Disney, equipa, telemóvel.");
+    expect(portugalWords("telas")).toBe("telas");
+  });
+  it("leaves object provenance out of the report when nothing documents it", () => {
+    const o = readObservation({ category: "pin", text: [{ text: "Disney Collection", clear: true }] });
+    const base = { searched: true, queries: [], sources: [], claims: [], disagreements: [], details: {}, prices: [], similar: [], visual: rateVisual(o), historical: rateVisual(o) };
+    expect(reportOf(o, { ...base, provenance: rateProvenance([], [], true) }, "")).not.toContain("Object provenance");
+    expect(reportOf(o, { ...base, provenance: { level: "medium", why: "x", parts: [] } }, "")).toContain("- **Object provenance: MEDIUM** – x");
+  });
+  it("links the collector database's page about this item when it gives no number", () => {
+    const o = readObservation({ category: "pin", text: [{ text: "Beauty and the Beast", clear: true }] });
+    const s: Source = { id: "S1", url: "https://pinpics.com/pin/beauty-and-the-beast-family", title: "", tier: 8, kind: "", excerpt: "Beauty and the Beast family pin. Release date 2021.", full: "Beauty and the Beast family pin. Release date 2021." };
+    const r = readDetails([{ src: s, j: { same_item: true, item: { year: "2021" } } }], o);
+    expect(r.details.catalogue).toEqual({ value: "pinpics.com", sources: ["S1"], url: s.url });
+    expect(r.details.year).toEqual({ value: "2021", sources: ["S1"] });
   });
 });

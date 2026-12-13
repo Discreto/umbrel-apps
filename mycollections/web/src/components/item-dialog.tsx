@@ -295,7 +295,7 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
   ];
   const shown = groups.map(([g, rows]) => [g, rows.filter(([, v]) => !!v)] as const).filter(([, rows]) => rows.length);
   const r = s.research;
-  const ratings: [string, Rating][] = r ? [[t("Visual identification"), r.visual], [t("Historical verification"), r.historical], [t("Object provenance"), r.provenance]] : [];
+  const ratings: [string, Rating][] = r ? [[t("Visual identification"), r.visual], [t("Historical verification"), r.historical], ...(r.provenance.level === "unverified" ? [] : [[t("Object provenance"), r.provenance] as [string, Rating]])] : [];
   return <div className="flex flex-col gap-3 rounded-lg bg-gradient-to-br from-violet-500/10 to-blue-500/10 p-4 text-sm ring-1 ring-violet-500/20">
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0"><p className="font-medium" translate="no">{s.name || t("Not identified")}</p><p className="text-xs text-muted-foreground">{by} · {r?.searched ? t("{n} sources, {m} facts verified", { n: r.sources, m: r.verified }) : t("Not checked on the web")}</p></div>
