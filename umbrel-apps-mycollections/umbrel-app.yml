@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.5.9"
+version: "1.5.10"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  A Google Cloud Vision key is checked when you add it, and Settings says exactly what to fix in Google Cloud if Google refuses it.
+  The estimated value is the average of the prices found for the item, in any currency converted to euros at the European Central Bank rate; Use it fills it in. A year given by one shop is filled in too.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
