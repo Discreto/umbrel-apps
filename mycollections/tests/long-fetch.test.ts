@@ -27,6 +27,17 @@ describe("longFetch (Ollama calls without Node's five-minute header wait)", () =
     expect((await longFetch(`${base}/nope`)).status).toBe(404);
   });
 
+  it("sends a form with a file as multipart, like fetch() (the image search upload, 1.5.11)", async () => {
+    const form = new FormData();
+    form.append("image", new Blob([new Uint8Array([0x66, 0x6f, 0x6f])], { type: "image/jpeg" }), "photo.jpg");
+    form.append("api_key", "k");
+    const j = (await (await longFetch(`${base}/echo`, { method: "POST", body: form })).json()) as { type: string; body: string };
+    expect(j.type).toMatch(/^multipart\/form-data; boundary=/);
+    expect(j.body).toContain('name="image"; filename="photo.jpg"');
+    expect(j.body).toContain("Content-Type: image/jpeg\r\n\r\nfoo\r\n");
+    expect(j.body).toContain('name="api_key"\r\n\r\nk\r\n');
+  });
+
   it("waits for a late answer, refuses redirects and other schemes, and stops on the caller's signal", async () => {
     expect(await (await longFetch(`${base}/slow`)).text()).toBe("late");
     await expect(longFetch(`${base}/redirect`)).rejects.toThrow(/Redirect/);
