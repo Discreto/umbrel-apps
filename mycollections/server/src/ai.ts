@@ -87,7 +87,7 @@ export interface Suggestion {
   /** where it comes from (1.5.0), each from pages about this item (year: or "c. 2016" from a year printed on it) */
   year: string; maker: string; series: string; catalogueRef: string; catalogueUrl: string;
   /** only when a source says so: rarity in the scale's own words; value in euros from price guides or sold listings */
-  rarity: (typeof RARITIES)[number] | ""; valueLowCents: number | null; valueHighCents: number | null;
+  rarity: (typeof RARITIES)[number] | ""; valueLowCents: number | null; valueHighCents: number | null; /** the average of the prices found (1.5.10) */ valueAvgCents?: number | null;
   condition: string;
   /** the clearly legible text on the item, as written (kept in the item's notes when used) */
   inscriptions: string[];

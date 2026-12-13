@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.10 (2026-12-13)
+
+- The estimated value is now the average of the prices found on pages about this item, with the range and how many prices it is based on. Prices in dollars, pounds, yen and other currencies are converted to euros at the European Central Bank's daily reference rate (fetched from the ECB's fixed address, cached for 12 hours; when it can't be fetched, only euro prices count and the report says so). Sold prices and price guides count first; when there are none, asking prices in shops and listings are used and the report says so. Prices over three times or under a third of the median are left out and listed. "Use it" fills the average.
+- A year or release date given by only one shop or listing about this same item is filled in, marked "(one shop or listing only)" in the report; it doesn't count towards object provenance.
+
 ## 1.5.9 (2026-12-13)
 
 - A Google Cloud Vision key is tried before it is saved (one 1×1 image, from the free 1,000 a month): a refused key isn't saved and Settings says why, from Google's fixed reason codes: key not valid, Cloud Vision API not enabled, no billing account, key restricted to other APIs, websites or IP addresses. The same reasons appear in the report and the activity log when a saved key stops working. Google's own message text is never shown.

@@ -3,8 +3,10 @@ import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { fetchableUrl, fetchPage, htmlToText, privateAddress } from "../server/src/ai/research/page.js";
 import { isListingHost, localMarkets } from "../server/src/ai/research/markets.js";
+import { parseRates, readPrice, toEuroCents, euroRates, resetRates, ECB_RATES } from "../server/src/ai/research/money.js";
 import { aboutThisItem, identifiable, pickSources, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
 import { excerpt, keywords, sourceTier } from "../server/src/ai/research/sources.js";
+import { ECB_XML } from "./helpers.js";
 
 describe("reading source pages safely [A01-4]", () => {
   it("refuses private, loopback, link-local, CGNAT, metadata and odd addresses", () => {
@@ -223,7 +225,7 @@ describe("more to go on (1.5.0): searches, looser background facts, the item's d
       series: { value: "Expo 98 official", sources: ["S1"] },
       catalogue: { value: "Colnect 412345", sources: ["S1"], url: colnect.url },         // "EX-98" isn't on the page: the address gives the number
       rarity: { value: "rare", sources: ["S1"] },
-      value: { lowCents: 300, highCents: 550, sources: ["S1", "S3"] },
+      value: { lowCents: 300, highCents: 550, avgCents: 425, n: 2, sources: ["S1", "S3"], asking: false, converted: [], rateDate: "" },   // the average
     });
     expect(r.prices).toEqual([{ text: "€ 9,00", source: "S4" }]);                      // an asking price: shown, not used
     expect(r.similar.map((x) => x.url)).toEqual([colnect.url, ebay.url, shop.url]);
@@ -349,5 +351,64 @@ describe("an item that only shows a date (1.5.4): no made-up identity, history o
   it("still identifies items with words on them", () => {
     expect(identifiable(readObservation({ category: "pin", text: [{ text: "EXPO 98", clear: true }] }))).toBe(true);
     expect(identifiable(readObservation({ category: "pin", logos: ["Coca-Cola"] }))).toBe(true);
+  });
+});
+
+describe("prices in any currency and an average value (1.5.10)", () => {
+  const rates = { date: "2026-12-11", perEuro: { USD: 1.05, JPY: 160, GBP: 0.84 } };
+  const src = (id: string, url: string, tier: number, text: string): Source => ({ id, url, title: id, tier, kind: "", excerpt: text, full: text });
+  const o = readObservation({ category: "pin", text: [{ text: "EXPO 98", clear: true }, { text: "LISBOA", clear: true }], logos: ["Gil"], language: "Portuguese",
+    subjects: [{ name: "Expo 98", type: "event", basis: "observed" }], country: "Portugal" });
+  it("reads the currency and up to two amounts, and converts at the ECB rate", () => {
+    expect(readPrice("$12.90 to $16.90")).toEqual({ currency: "USD", amounts: [1290, 1690] });
+    expect(readPrice("US$ 1,200.50")).toEqual({ currency: "USD", amounts: [120050] });
+    expect(readPrice("€ 4,50")).toEqual({ currency: "EUR", amounts: [450] });
+    expect(readPrice("1.500 JPY")).toEqual({ currency: "JPY", amounts: [150000] });
+    expect(readPrice("£3")).toEqual({ currency: "GBP", amounts: [300] });
+    expect(readPrice("12,50")).toBeNull();                                               // no currency: not a price we can use
+    expect(readPrice("R$ 30,00")?.currency).toBe("BRL");
+    expect(toEuroCents(1050, "USD", rates)).toBe(1000);
+    expect(toEuroCents(1050, "USD", null)).toBeNull();                                   // no rates: not converted
+    expect(toEuroCents(450, "EUR", null)).toBe(450);
+    expect(toEuroCents(100, "XYZ", rates)).toBeNull();
+  });
+  it("parses only the ECB's rates file", () => {
+    expect(parseRates(ECB_XML)).toEqual({ date: "2026-12-11", perEuro: { USD: 1.05, JPY: 160, GBP: 0.84 } });
+    expect(parseRates("<html>not the rates</html>")).toBeNull();
+  });
+  it("fetches the rates from the ECB's fixed address only, and keeps working without them", async () => {
+    resetRates();
+    const asked: string[] = [];
+    const down: typeof fetch = async (u) => { asked.push(String(u)); throw new TypeError("fetch failed"); };
+    expect(await euroRates(down)).toBeNull();
+    expect(asked).toEqual([ECB_RATES]);
+    const up: typeof fetch = async (u, init) => { asked.push(String(u)); expect(init?.redirect).toBe("error"); return new Response(ECB_XML, { status: 200 }); };
+    expect((await euroRates(up))?.date).toBe("2026-12-11");
+    expect((await euroRates(down))?.date).toBe("2026-12-11");                           // cached: no new fetch
+    expect(asked).toEqual([ECB_RATES, ECB_RATES]);
+    resetRates();
+  });
+  it("averages asking prices from pages about this item when nothing sold, converted to euros; a year from one shop is filled but not counted", () => {
+    const item = (x: object) => ({ same_item: true, item: { year: "", maker: "", series: "", catalogue: "", price: "", sold: false, rarity: "", ...x } });
+    const a = src("S1", "https://shop-a.example/pin", 9, "Expo 98 Lisboa pin. Released 1998. Price $12.90 to $16.90.");
+    const b = src("S2", "https://shop-b.example/pin", 9, "Expo 98 Lisboa pin for € 14,00.");
+    const c = src("S3", "https://shop-c.example/pin", 9, "Expo 98 Lisboa pin for € 400,00.");             // far from the others
+    const r = readDetails([
+      { src: a, j: item({ price: "$12.90 to $16.90", year: "1998" }) },
+      { src: b, j: item({ price: "€ 14,00" }) },
+      { src: c, j: item({ price: "€ 400,00" }) },
+    ], o, rates);
+    expect(r.details.value).toEqual({ lowCents: 1229, highCents: 1610, avgCents: 1413, n: 3, sources: ["S1", "S2"], asking: true, converted: ["USD"], rateDate: "2026-12-11" });
+    expect(r.prices).toEqual([{ text: "€ 400,00", source: "S3" }]);
+    expect(r.details.year).toEqual({ value: "1998", sources: ["S1"], oneSite: true });
+    expect(rateProvenance([], [a, b, c], true, "", r.details).level).toBe("unverified");     // one shop's year isn't provenance
+    const report = reportOf(o, { searched: true, queries: [], sources: [a, b, c], claims: [], disagreements: [], visual: rateVisual(o), historical: rateVisual(o), provenance: rateVisual(o), details: r.details, prices: r.prices, similar: [] }, "");
+    expect(report).toContain("- **Value:** € 14,13 on average (3 prices, € 12,29 to € 16,10) [S1, S2] (asking prices in shops and listings) (converted from USD at the European Central Bank rate of 2026-12-11)");
+    expect(report).toContain("**Other prices seen (not counted in the value):** € 400,00 [S3]");
+    expect(report).toContain("- **Year or period:** 1998 [S1] (one shop or listing only)");
+    // without rates, the dollar prices stay out of the value and are shown
+    const none = readDetails([{ src: a, j: item({ price: "$12.90 to $16.90" }) }, { src: b, j: item({ price: "€ 14,00" }) }], o, null);
+    expect(none.details.value).toMatchObject({ avgCents: 1400, n: 1, converted: [] });
+    expect(none.prices).toEqual([{ text: "$12.90 to $16.90", source: "S1" }]);
   });
 });

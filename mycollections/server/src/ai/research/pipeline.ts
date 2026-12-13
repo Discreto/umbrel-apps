@@ -15,7 +15,8 @@
  *               only speaks about the event, is UNVERIFIED and never reaches the description. Background facts need a
  *               little less of their wording in one sentence than facts about the object. Shops and listings count
  *               only when two different websites say the same. A detail (year, maker…) counts only when its words are
- *               in a page that is about this item; a price only from a price guide or a sold listing, in euros.
+ *               in a page that is about this item; prices in any currency become euros at the ECB's daily rate, and the
+ *               value is their average (sold prices and price guides first, else asking prices).
  *   5 RATE      three confidence levels from documented counts (no invented percentages).
  *   6 WRITE     the model writes the pt-PT and en-GB descriptions from the checked facts only, in three parts (what it
  *               is, what it represents, notable details); numbers that aren't in those facts are taken out again.
@@ -33,6 +34,7 @@ import { fetchPage, type PageFetch } from "./page.js";
 import { COLLECTOR_DOMAINS, searchReady, webSearch } from "./search.js";
 import { isListingHost, localMarkets } from "./markets.js";
 import { lensReady, lensSearch, NO_LENS, type Lens } from "./lens.js";
+import { euroRates, readPrice, toEuroCents, type Rates } from "./money.js";
 import { excerpt, keywords, normal, sourceTier, STOP, type Subject } from "./sources.js";
 
 export type { Level, Rating };
@@ -53,12 +55,14 @@ export interface Observation {
 export interface Source { id: string; url: string; title: string; tier: number; kind: string; excerpt: string; full: string }
 export interface Claim { claim: string; about: "object" | "subject"; sources: string[]; quote: string; status: "verified" | "unverified"; why: string; /** verified only because 2+ shops or listings say it */ listings?: boolean }
 /** A detail of the item the sources give (year, maker…), with the sources that hold it. */
-export interface Detail { value: string; sources: string[] }
-export interface Details { year?: Detail; maker?: Detail; series?: Detail; catalogue?: Detail & { url: string }; rarity?: Detail; value?: { lowCents: number; highCents: number; sources: string[] } }
+export interface Detail { value: string; sources: string[]; /** from one shop or listing only (a year): shown and filled, not counted for provenance */ oneSite?: boolean }
+/** The value in euros: the average of the prices on pages about this item, sold prices and price guides first, else asking prices (1.5.10). */
+export interface Value { lowCents: number; highCents: number; avgCents: number; n: number; sources: string[]; asking: boolean; converted: string[]; rateDate: string }
+export interface Details { year?: Detail; maker?: Detail; series?: Detail; catalogue?: Detail & { url: string }; rarity?: Detail; value?: Value }
 export interface Research {
   searched: boolean; queries: string[]; sources: Source[]; claims: Claim[]; disagreements: { about: string; sources: string[] }[];
   visual: Rating; historical: Rating; provenance: Rating;
-  details: Details; /** prices seen that weren't used (another currency, or not a sold listing / price guide) */ prices: { text: string; source: string }[];
+  details: Details; /** prices seen that weren't used (no currency, or no exchange rate for it) */ prices: { text: string; source: string }[];
   /** pages about this same item in collector catalogues, shops and listings */ similar: { title: string; url: string }[];
 }
 
@@ -157,7 +161,7 @@ ${src.excerpt}
 - "about": "object" only when the page speaks about THIS kind of item itself (its maker, issue, edition, official merchandise status, date of production). Facts about the event, organisation, brand or place it shows are "subject".
 - History of an event is never proof of when or by whom the item was made, or that it is official.
 3. "item": only if "same_item" is true, the details the page gives about the item itself, copied as written, "" when it doesn't say:
-"year" (year or period it was made or issued), "maker" (who made or issued it), "series" (series, set or edition), "catalogue" (a catalogue number or code), "price" (a price or value with its currency, e.g. "€ 4,50"), "sold" (true if that price is what it sold for, or a catalogue's value), "rarity" (only the words "common", "uncommon", "rare", "very rare" or "extremely rare" when the page uses them for this item).
+"year" (year or period it was made, issued or released), "maker" (who made or issued it), "series" (series, set or edition), "catalogue" (a catalogue number or code), "price" (a price or value with its currency as written, e.g. "€ 4,50" or "$12.99"), "sold" (true if that price is what it sold for, or a catalogue's value), "rarity" (only the words "common", "uncommon", "rare", "very rare" or "extremely rare" when the page uses them for this item).
 Answer with one JSON object: {"same_item": false, "identity": "what exact collectible this is, or \\"\\"", "claims": [{"claim": "...", "about": "object|subject", "quote": "..."}], "item": {"year": "", "maker": "", "series": "", "catalogue": "", "price": "", "sold": false, "rarity": ""}}`;
 
 // ---------- step 4: check (deterministic)
@@ -325,17 +329,31 @@ export function catalogueFromUrl(url: string): string {
 }
 const isListing = (url: string) => isListingHost(hostOf(url));
 
+/** The value: sold prices and price guides when there are any, else asking prices; prices over 3 times or under a third of the median are left out. */
+type Price = { cents: number; id: string; sold: boolean; currency: string; text: string };
+export function valueOf(all: Price[], rates: Rates | null): { value: Value; used: Price[] } | null {
+  const sold = all.filter((e) => e.sold), pool = sold.length ? sold : all;
+  if (!pool.length) return null;
+  const sorted = pool.map((e) => e.cents).sort((a, b) => a - b);
+  const mid = sorted.length % 2 ? sorted[(sorted.length - 1) / 2]! : (sorted[sorted.length / 2 - 1]! + sorted[sorted.length / 2]!) / 2;
+  const kept = pool.filter((e) => e.cents * 3 >= mid && e.cents <= mid * 3);
+  const c = kept.map((e) => e.cents);
+  const converted = [...new Set(kept.map((e) => e.currency).filter((x) => x !== "EUR"))];
+  return { value: { lowCents: Math.min(...c), highCents: Math.max(...c), avgCents: Math.round(c.reduce((a, b) => a + b, 0) / c.length), n: c.length,
+    sources: [...new Set(kept.map((e) => e.id))], asking: !sold.length, converted, rateDate: converted.length ? rates?.date ?? "" : "" }, used: kept };
+}
+
 /**
  * The details each page gives about the item, checked: the page must be about this item (aboutThisItem) and hold
  * the detail's own words (a year: its digits). Year, maker and series count from a ranked source or from two
  * websites; the catalogue number only from a collector catalogue; a value only in euros from a price guide
  * (collector catalogue) or a sold listing; rarity only in the scale's own words. Other prices go to the report.
  */
-export function readDetails(read: { src: Source; j: Record<string, unknown> | null }[], o: Observation): { details: Details; prices: { text: string; source: string }[]; disagreements: { about: string; sources: string[] }[]; similar: { title: string; url: string }[] } {
+export function readDetails(read: { src: Source; j: Record<string, unknown> | null }[], o: Observation, rates: Rates | null = null): { details: Details; prices: { text: string; source: string }[]; disagreements: { about: string; sources: string[] }[]; similar: { title: string; url: string }[] } {
   type Seen = { value: string; sources: string[]; hosts: Set<string>; best: number };
   const seen: Record<"year" | "maker" | "series" | "catalogue" | "rarity", Map<string, Seen>> = { year: new Map(), maker: new Map(), series: new Map(), catalogue: new Map(), rarity: new Map() };
   const catUrl = new Map<string, string>();
-  const prices: { text: string; source: string }[] = [], euros: { cents: number; id: string }[] = [];
+  const prices: { text: string; source: string }[] = [], euros: Price[] = [];
   const similar: { title: string; url: string }[] = [];
   const add = (k: keyof typeof seen, value: string, src: Source) => {
     const key = normal(value); if (!key) return;
@@ -366,22 +384,34 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
     const price = unknownish(str(item.price, 40));
     const amount = price.match(/\d[\d.,\u00a0 ]*/)?.[0]?.trim() ?? "";
     if (price && amount && holds(amount)) {
-      const cents = euroCents(price);
+      // any currency, in euros at the ECB's rate; sold prices and price guides count first, else asking prices
+      const p = readPrice(price);
+      const inEuros = p ? p.amounts.map((a) => toEuroCents(a, p.currency, rates)) : [];
       const guide = src.tier === 8 && !isListing(src.url), sold = item.sold === true && /\b(sold|vendid[oa]|verkauft|vendu|venduto)\b/i.test(text);
-      if (cents !== null && (guide || sold)) euros.push({ cents, id: src.id }); else prices.push({ text: price, source: src.id });
+      if (p && inEuros.length && inEuros.every((c) => c !== null)) for (const c of inEuros) euros.push({ cents: c!, id: src.id, sold: guide || sold, currency: p.currency, text: price });
+      else prices.push({ text: price, source: src.id });
     }
   }
   // a value counts from a ranked source or from two websites; the most supported wins, then the best-ranked
   const counted = (k: keyof typeof seen) => [...seen[k].values()].filter((x) => x.best <= 8 || x.hosts.size >= 2).sort((a, b) => b.hosts.size - a.hosts.size || a.best - b.best);
   const pick = (k: keyof typeof seen): Detail | undefined => { const ok = counted(k); return ok[0] ? { value: ok[0].value, sources: ok[0].sources } : undefined; };
+  // a year (release date) from one shop or listing about this same item, when nothing better dates it: filled, marked, not counted for provenance
+  const oneYear = (): Detail | undefined => {
+    const all = [...seen.year.values()].sort((a, b) => b.hosts.size - a.hosts.size || a.best - b.best);
+    return all.length === 1 ? { value: all[0]!.value, sources: all[0]!.sources, oneSite: true } : undefined;
+  };
   const details: Details = {};
   const disagreements: { about: string; sources: string[] }[] = [];
   for (const k of ["year", "maker", "series", "rarity"] as const) { const d = pick(k); if (d) details[k] = d; }
+  if (!details.year) { const y = oneYear(); if (y) details.year = y; }
   const years = counted("year");
   if (years.length >= 2) disagreements.push({ about: `Year: ${years.map((x) => `${x.value} [${x.sources.join(", ")}]`).join(" / ")}`, sources: [...new Set(years.flatMap((x) => x.sources))] });
   const cat = pick("catalogue");
   if (cat) details.catalogue = { ...cat, url: catUrl.get(normal(cat.value)) ?? "" };
-  if (euros.length) details.value = { lowCents: Math.min(...euros.map((e) => e.cents)), highCents: Math.max(...euros.map((e) => e.cents)), sources: [...new Set(euros.map((e) => e.id))] };
+  const v = valueOf(euros, rates);
+  if (v) details.value = v.value;
+  // prices not counted (asking prices when sold ones exist, far from the others): still shown, once per page
+  for (const e of euros) if (!v?.used.includes(e) && !prices.some((p) => p.text === e.text && p.source === e.id)) prices.push({ text: e.text, source: e.id });
   return { details, prices: prices.slice(0, 8), disagreements, similar };
 }
 
@@ -451,7 +481,7 @@ export function rateProvenance(claims: Claim[], sources: Source[], searched: boo
   if (!searched) return rating("unverified", [problem ? { k: "Not researched: {x}", v: { x: problem } } : { k: "No web search service is set up, so the object's origin wasn't researched." }]);
   const e = evidence(claims, "object", sources);
   // the item's details checked on pages about this item (readDetails): year, maker, series, catalogue number
-  const found = (["year", "maker", "series", "catalogue"] as const).filter((k) => details[k]);
+  const found = (["year", "maker", "series", "catalogue"] as const).filter((k) => details[k] && !details[k]!.oneSite);
   const dSrc = sources.filter((s) => found.some((k) => details[k]!.sources.includes(s.id)));
   const d = { n: found.length, sites: new Set(dSrc.map((s) => hostOf(s.url))).size, best: Math.min(9, ...dSrc.map((s) => s.tier)) };
   if (!e.n && !d.n) return rating("unverified", [{ k: "No source documents this exact object (maker, date or official status). Its branding alone doesn't prove where or when it was made." }]);
@@ -527,6 +557,8 @@ export function tidyDescription(raw: string, allowed: string): string {
 // ---------- the report kept with the item (markdown read by web/src/components/report.tsx)
 const LEVEL: Record<Level, string> = { high: "HIGH", medium: "MEDIUM", low: "LOW", unverified: "UNVERIFIED" };
 const euroText = (c: number) => `€ ${(c / 100).toFixed(2).replace(".", ",")}`;
+/** "€ 13,40 on average (2 prices, € 11,10 to € 15,70)"; one price: "€ 12,00" */
+const valueText = (v: Value) => v.n === 1 || v.lowCents === v.highCents ? euroText(v.avgCents) : `${euroText(v.avgCents)} on average (${v.n} prices, ${euroText(v.lowCents)} to ${euroText(v.highCents)})`;
 export function reportOf(o: Observation, r: Research, identity: string): string {
   const L: string[] = [];
   const cite = (ids: string[]) => (ids.length ? ` [${ids.join(", ")}]` : "");
@@ -550,11 +582,12 @@ export function reportOf(o: Observation, r: Research, identity: string): string 
   const d = r.details, none = r.searched ? "not found" : "not researched";
   const item = (title: string, v: string, ids: string[] | undefined) => `- **${title}:** ${v ? `${v}${cite(ids ?? [])}` : none}`;
   L.push("", r.searched ? "## Details found (checked in the sources)" : "## Details (not researched: no web search)",
-    item("Year or period", d.year?.value ?? "", d.year?.sources), item("Maker or issuer", d.maker?.value ?? "", d.maker?.sources), item("Series or edition", d.series?.value ?? "", d.series?.sources),
+    item("Year or period", d.year?.value ?? "", d.year?.sources) + (d.year?.oneSite ? " (one shop or listing only)" : ""), item("Maker or issuer", d.maker?.value ?? "", d.maker?.sources), item("Series or edition", d.series?.value ?? "", d.series?.sources),
     item("Catalogue reference", d.catalogue ? (d.catalogue.url ? `[${d.catalogue.value}](${d.catalogue.url})` : d.catalogue.value) : "", d.catalogue?.sources),
     item("Rarity", d.rarity?.value ?? "", d.rarity?.sources),
-    item("Value", d.value ? `${d.value.lowCents === d.value.highCents ? euroText(d.value.lowCents) : `${euroText(d.value.lowCents)} to ${euroText(d.value.highCents)}`}` : "", d.value?.sources) + (d.value ? " (price guides and sold listings)" : ""));
-  if (r.prices.length) L.push("", "**Other prices seen (not used: another currency, or not a sold listing or price guide):** " + r.prices.map((p) => `${p.text} [${p.source}]`).join("; "));
+    item("Value", d.value ? valueText(d.value) : "", d.value?.sources) + (d.value ? (d.value.asking ? " (asking prices in shops and listings)" : " (price guides and sold listings)") : "")
+      + (d.value?.converted.length ? ` (converted from ${d.value.converted.join(", ")} at the European Central Bank rate of ${d.value.rateDate})` : ""));
+  if (r.prices.length) L.push("", "**Other prices seen (not counted in the value):** " + r.prices.map((p) => `${p.text} [${p.source}]`).join("; "));
   const subj = r.claims.filter((c) => c.status === "verified" && c.about === "subject"), obj = r.claims.filter((c) => c.status === "verified" && c.about === "object");
   const line = (c: Claim) => `- ${c.claim}${cite(c.sources)}${c.listings ? " (said by 2 or more shops or listings)" : ""}`;
   L.push("", "## Layer 2: subject history (C. verified subject history)", ...(subj.length ? subj.map(line) : [r.searched ? "Nothing verified." : `Not researched. ${r.historical.why}`]));
@@ -701,7 +734,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       .map((c) => (c && typeof c === "object" ? { ...(c as Record<string, unknown>), sources: [src.id] } : c)));
     const identities = read.filter(({ src, j }) => j?.same_item === true && aboutThisItem(src, o)).map(({ j }) => str(j?.identity, 160)).filter(Boolean);
     checked = checkClaims({ identity: identities[0] ?? "", claims }, sources, o);
-    found = readDetails(read, o);
+    found = readDetails(read, o, await euroRates(io.ai));
   }
   // 5 rate
   const disagreements = [...checked.disagreements, ...found.disagreements];
@@ -736,7 +769,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     name, category: o.category.slice(0, 60), country: o.country.slice(0, 60), place: place.slice(0, 100), descriptionEn: en, descriptionPt: pt,
     year: year.slice(0, 30), maker: (d.maker?.value ?? "").slice(0, 120), series: (d.series?.value ?? "").slice(0, 120),
     catalogueRef: (d.catalogue?.value ?? "").slice(0, 80), catalogueUrl: d.catalogue?.url ?? "",
-    rarity: rarity ?? "", valueLowCents: d.value?.lowCents ?? null, valueHighCents: d.value?.highCents ?? null, condition: o.condition,
+    rarity: rarity ?? "", valueLowCents: d.value?.lowCents ?? null, valueHighCents: d.value?.highCents ?? null, valueAvgCents: d.value?.avgCents ?? null, condition: o.condition,
     inscriptions: o.text.filter((t) => t.clear).map((t) => t.text).slice(0, 8),
     from: { year: d.year ? host(d.year.sources) : printed.length ? ["photo"] : [], maker: host(d.maker?.sources), series: host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
     similar: found.similar,
