@@ -6,7 +6,7 @@ export interface Place { iata: string; name: string; city: string; country: stri
 export interface FlightEvent { at: number; kind: string; detail: Record<string, unknown> }
 export interface Flight {
   id: string; number: string; date: string; airline: string; airlineIata: string; status: string; dep: Place; arr: Place;
-  aircraft: string; distanceKm: number | null; seat: string; bookingRef: string; note: string; notify: boolean; source: "api" | "manual";
+  aircraft: string; distanceKm: number | null; seat: string; bookingRef: string; note: string; notify: boolean; source: "api" | "manual"; needsConfirm: boolean;
   delay: number | null; over: boolean; lastError: string; checkedAt: number | null; nextCheck: number | null; events?: FlightEvent[];
 }
 export interface Leg { index: number; number: string; airline: string; status: string; from: { iata: string; name: string; city: string; country: string }; to: { iata: string; name: string; city: string; country: string }; departs: number | null; depOffset: number | null; arrives: number | null; arrOffset: number | null }
@@ -42,7 +42,8 @@ export function until(ms: number | null, now = Date.now()) {
 }
 
 /** Status → tone and label. */
-export function statusOf(f: Pick<Flight, "status" | "delay" | "over" | "dep" | "arr">): { label: string; tone: "ok" | "warn" | "bad" | "info" | "muted" } {
+export function statusOf(f: Pick<Flight, "status" | "delay" | "over" | "dep" | "arr"> & { needsConfirm?: boolean }): { label: string; tone: "ok" | "warn" | "bad" | "info" | "muted" } {
+  if (f.needsConfirm) return { label: t("Confirm details"), tone: "warn" };
   if (f.status === "Canceled" || f.status === "CanceledUncertain") return { label: t("Cancelled"), tone: "bad" };
   if (f.status === "Diverted") return { label: t("Diverted"), tone: "bad" };
   if (f.arr.actual || f.status === "Arrived") return { label: t("Landed"), tone: "muted" };

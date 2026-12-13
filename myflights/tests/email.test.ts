@@ -311,10 +311,21 @@ describe("attachments and past flights", () => {
     expect(s.imports[0].flights[0]).toMatchObject({ number: "KL1693", date: "2030-06-01" });
   });
 
-  it("doesn't add a past flight whose airports AeroDataBox doesn't know, or a future one it doesn't know", async () => {
+  it("adds a flight AeroDataBox can't confirm with blank airports, marked to confirm; confirming clears the mark", async () => {
     const { client, s } = await go(email({ body: "Flight KL1693 on 1 June 2025 from XQZ to QQX." }));
-    expect(s.imports[0].status).toBe("not_confirmed");
-    expect((await client.get("/api/flights?scope=past")).data.flights).toHaveLength(0);
+    expect(s.imports[0].status).toBe("added");
+    const [f] = (await client.get("/api/flights?scope=past")).data.flights;
+    expect([f.number, f.date, f.dep.iata, f.arr.iata, f.source, f.needsConfirm]).toEqual(["KL1693", "2025-06-01", "", "", "manual", true]);
+    expect(notes.at(-1)!.body).toContain("1 Jun 2025 (confirm details)");
+    expect((await client.req("PATCH", `/api/flights/${f.id}`, { json: { confirmed: false } })).status).toBe(400);
+    expect((await client.req("PATCH", `/api/flights/${f.id}`, { json: { confirmed: true } })).data.flight.needsConfirm).toBe(false);
+  });
+
+  it("adds a future flight AeroDataBox doesn't know (e.g. the year is off), to confirm", async () => {
+    const { client, s } = await go(email({ body: "Your booking: flight TP9999 on 1 June 2030 from LIS to AMS." }));
+    expect(s.imports[0].status).toBe("added");
+    const [f] = (await client.get("/api/flights")).data.flights;
+    expect([f.number, f.dep.iata, f.arr.iata, f.needsConfirm]).toEqual(["TP9999", "LIS", "AMS", true]);
   });
 
   it("helpers: ics, pass, route and zip", () => {

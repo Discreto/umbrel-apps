@@ -94,7 +94,19 @@ key and your ntfy settings.
   3-letter airport codes, HH:MM times, offsets −720…840 min, airline as plain text ≤ 80 characters. The arrival
   must come after the departure. Parameterised SQL only [A05-1]; one transaction for the update and the cleared
   change history [A10-4].
-- Outbound: at most two AeroDataBox airport lookups (fixed host, code checked as `[A-Z]{3}` before it goes in the
+- Outbound (1.7.1: first one flight lookup for the new number and date, as when adding; its answer is parsed
+  like any other lookup): at most two AeroDataBox airport lookups (fixed host, code checked as `[A-Z]{3}` before it goes in the
   path, 20 s timeout) under the existing flight-lookup limit (60/h) [A06-2, A06-3]. No user-supplied URLs.
-- Abuse: editing only changes the person's own flight; it becomes `source = 'manual'` so the background checker
-  never overwrites it. Logged as `flight_edited` (flight id only) [A09-1]. No new dependency, no migration.
+- Abuse: editing only changes the person's own flight; when AeroDataBox doesn't know it on the new date it becomes
+  `source = 'manual'` so the background checker never overwrites the times entered. Logged as `flight_edited` (flight id only) [A09-1]. No new dependency, no migration.
+
+## Confirm details (1.8.0)
+
+- Flights from an e-mail that AeroDataBox can't confirm are added for sure pairs (rules' high score, or the local
+  AI) with `needs_confirm = 1`, `source = 'manual'` (never checked), notifications off; airports only when
+  AeroDataBox's airport list knows the codes, else blank. Same sender proof, signature and per-e-mail cap (6) as
+  before, so a stranger still can't add flights; the worst a forged-looking but proven sender can do is add up to
+  6 flagged flights to their own account. Less sure rule guesses still need AeroDataBox.
+- `PATCH /api/flights/:id` takes `confirmed: true` only (literal), owner-scoped like the rest; tests cover 400 for
+  `false`. Migration 7 adds the column (default 0) and marks earlier e-mail-only flights by their fixed note text;
+  idempotent through the migration table.

@@ -305,7 +305,7 @@ export async function receive(db: DB, raw: Buffer, envelopeFrom: string, ctxBase
 }
 
 export type ImportStatus = "reading" | "added" | "already_added" | "none_found" | "not_confirmed" | "no_key" | "failed";
-export interface ImportResult { status: ImportStatus; via: "rules" | "ai" | ""; added: { id: string; number: string; date: string; from: string; to: string }[] }
+export interface ImportResult { status: ImportStatus; via: "rules" | "ai" | ""; added: { id: string; number: string; date: string; from: string; to: string; confirm?: boolean }[] }
 
 /** Reads the flights in the e-mail and adds them; records the result and tells the person (ntfy). Never throws. */
 export async function processEmail(db: DB, deps: InboundDeps, r: Received, mail: Email, today = deps.today?.() ?? new Date()): Promise<ImportResult> {
@@ -329,11 +329,13 @@ async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Em
   const scored = findFlightsScored(text, since).filter((f) => inRange(f.date)) as { number: string; date: string; score: number }[];
   let via: ImportResult["via"] = "rules";
   let pairs: Pair[] = scored.filter((f) => f.score >= SURE_SCORE).map(({ number, date }) => ({ number, date }));
+  // sure pairs (and the AI's) are added even when AeroDataBox can't confirm them, marked "confirm details"
+  let sure = true;
   if (!pairs.length) {
     const ai = await aiFlights(deps.ai, text, deps.aiFetch ?? defaultAiFetch, today, since);
     if (ai?.flights.length) { pairs = ai.flights; via = "ai"; }
     // no AI, or it found nothing: the rules' less sure pairs, which still need AeroDataBox and an airport named in the e-mail
-    else if (!ai) pairs = scored.map(({ number, date }) => ({ number, date }));
+    else if (!ai) { pairs = scored.map(({ number, date }) => ({ number, date })); sure = false; }
   }
   pairs = pairs.slice(0, MAX_FLIGHTS_PER_EMAIL);
   if (!pairs.length) return { status: "none_found", via: "", added: [] };
@@ -350,10 +352,11 @@ async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Em
     countCall(db);
     let legs: FlightInfo[];
     try { legs = await lookupFlight(key, p.number, p.date, deps.flightFetch); }
-    catch (e) { if (e instanceof HttpError && (e.code === "flight_key_refused" || e.code === "flight_quota")) break; if (p.date >= todayIso) continue; legs = []; }
-    // a past flight AeroDataBox doesn't know (its plans don't reach far back): added as the e-mail tells it
-    if (!legs.length && p.date < todayIso) {
-      const f = await pastFlight(db, deps, key, userId, p, text, ref);
+    catch (e) { if (e instanceof HttpError && (e.code === "flight_key_refused" || e.code === "flight_quota")) break; legs = []; }
+    // a flight AeroDataBox doesn't know (its plans don't reach far back, or the date is off): added as the e-mail
+    // tells it, for the person to confirm (a past one from a less sure pair too, as before, when its route is known)
+    if (!legs.length && (sure || p.date < todayIso)) {
+      const f = await unconfirmedFlight(db, deps, key, userId, p, text, ref, sure);
       if (f === "already") already++;
       else if (f) added.push(f);
       continue;
@@ -407,44 +410,50 @@ export function distanceKm(a: { lat: number | null; lon: number | null }, b: { l
 }
 
 /**
- * Adds a past flight that AeroDataBox doesn't know, from the e-mail: its route must be two airports AeroDataBox
- * does know (so a made-up code adds nothing), with the local times if the e-mail gives them (else midday).
- * Added like a flight entered by hand (never checked for changes), with a note saying where it came from.
+ * Adds a flight AeroDataBox doesn't know, from the e-mail, marked "confirm details" for the person to check. The
+ * route is the two airport codes next to the flight number (or the AI's), kept only when AeroDataBox's airport
+ * list knows them (so a made-up code adds nothing); without them the flight is added with the airports blank, but
+ * only for a sure pair (`allowBlank`). Local times if the e-mail gives them, else midday. Kept like a flight
+ * entered by hand (never checked for changes), with a note saying where it came from.
  */
-async function pastFlight(db: DB, deps: InboundDeps, key: string, userId: string, p: Pair, text: string, bookingRefCode: string): Promise<ImportResult["added"][number] | "already" | null> {
+async function unconfirmedFlight(db: DB, deps: InboundDeps, key: string, userId: string, p: Pair, text: string, bookingRefCode: string, allowBlank: boolean): Promise<ImportResult["added"][number] | "already" | null> {
   const r = p.from && p.to ? p : { ...routeNear(text, p.number), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v)) };
-  if (!r.from || !r.to || r.from === r.to) return null;
-  countCall(db);
-  const dep = await lookupAirport(key, r.from, deps.flightFetch);
-  if (!dep) return null;
-  countCall(db);
-  const arr = await lookupAirport(key, r.to, deps.flightFetch);
-  if (!arr) return null;
+  const place = async (code: string | undefined) => {
+    if (!code) return null;
+    countCall(db);
+    return lookupAirport(key, code, deps.flightFetch);
+  };
+  const dep = r.from && r.to && r.from !== r.to ? await place(r.from) : null;
+  const arr = dep ? await place(r.to) : null;
+  const known = !!(dep && arr);
+  if (!known && !allowBlank) return null;
   if (db.prepare("SELECT 1 FROM flights WHERE owner_id = ? AND number = ? AND flight_date = ?").get(userId, p.number, p.date)) return "already";
   const noon = Date.parse(`${p.date}T12:00:00Z`);
-  const depOff = zoneOffset(dep.timeZone, noon) ?? 0, arrOff = zoneOffset(arr.timeZone, noon) ?? 0;
-  const at = (hm: string | undefined, off: number) => (hm ? Date.parse(`${p.date}T${hm}:00Z`) - off * 60_000 : null);
+  const depOff = known ? zoneOffset(dep.timeZone, noon) ?? 0 : 0, arrOff = known ? zoneOffset(arr.timeZone, noon) ?? 0 : 0;
+  const at = (hm: string | undefined, off: number) => (known && hm ? Date.parse(`${p.date}T${hm}:00Z`) - off * 60_000 : null);
   const depAt = at(r.departs, depOff) ?? noon;
   let arrAt = at(r.arrives, arrOff);
   if (arrAt !== null && arrAt <= depAt) arrAt += 86400e3;
   const lang = readSettings(db, userId).lang;
-  const note = lang === "pt" ? `Do seu e-mail. A AeroDataBox não conhece este voo nesta data${r.departs ? "" : "; horas desconhecidas"}.` : `From your e-mail. AeroDataBox doesn't know this flight on this date${r.departs ? "" : "; times unknown"}.`;
+  const note = lang === "pt" ? "Do seu e-mail. A AeroDataBox não conhece este voo nesta data: confirme os dados." : "From your e-mail. AeroDataBox doesn't know this flight on this date: confirm its details.";
+  const blank = { iata: "", name: "", city: "", country: "", lat: null, lon: null };
+  const d = known ? dep : blank, a = known ? arr : blank;
   const id = newId(), now = Date.now();
   db.prepare(`INSERT INTO flights (id, owner_id, number, flight_date, airline_iata, status, dep_iata, dep_name, dep_city, dep_country, dep_lat, dep_lon, dep_offset,
-      arr_iata, arr_name, arr_city, arr_country, arr_lat, arr_lon, arr_offset, sched_dep, sched_arr, distance_km, booking_ref, note, notify, source, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, 'Unknown', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'manual', ?, ?)`)
-    .run(id, userId, p.number, p.date, /^[A-Z0-9]{2}\d/.test(p.number) ? p.number.slice(0, 2) : "", dep.iata, dep.name, dep.city, dep.country, dep.lat, dep.lon, depOff,
-      arr.iata, arr.name, arr.city, arr.country, arr.lat, arr.lon, arrOff, depAt, arrAt ?? depAt, distanceKm(dep, arr), bookingRefCode, note, now, now);
-  logSecurityEvent(db, "flight_added", { ip: "system", requestId: "email", userId }, { flightId: id, source: "email_past" });
-  return { id, number: p.number, date: p.date, from: dep.iata, to: arr.iata };
+      arr_iata, arr_name, arr_city, arr_country, arr_lat, arr_lon, arr_offset, sched_dep, sched_arr, distance_km, booking_ref, note, notify, source, needs_confirm, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 'Unknown', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'manual', 1, ?, ?)`)
+    .run(id, userId, p.number, p.date, /^[A-Z0-9]{2}\d/.test(p.number) ? p.number.slice(0, 2) : "", d.iata, d.name, d.city, d.country, d.lat, d.lon, known ? depOff : null,
+      a.iata, a.name, a.city, a.country, a.lat, a.lon, known ? arrOff : null, depAt, arrAt ?? depAt, known ? distanceKm(dep, arr) : null, bookingRefCode, note, now, now);
+  logSecurityEvent(db, "flight_added", { ip: "system", requestId: "email", userId }, { flightId: id, source: "email_unconfirmed" });
+  return { id, number: p.number, date: p.date, from: d.iata, to: a.iata, confirm: true };
 }
 
-const shortDate = (iso: string, lang: "en" | "pt") => new Date(`${iso}T12:00:00Z`).toLocaleDateString(lang === "pt" ? "pt-PT" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const shortDate = (iso: string, lang: "en" | "pt") => new Date(`${iso}T12:00:00Z`).toLocaleDateString(lang === "pt" ? "pt-PT" : "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /** The ntfy message about an import, in the person's language. */
 export function importNote(r: ImportResult, subject: string, lang: "en" | "pt") {
   const s = subject.replace(/\s+/g, " ").trim().slice(0, 80) || (lang === "pt" ? "(sem assunto)" : "(no subject)");
-  const list = r.added.map((f) => `${f.number} ${f.from || "?"} → ${f.to || "?"}, ${shortDate(f.date, lang)}`).join("\n");
+  const list = r.added.map((f) => `${f.number} ${f.from || "?"} → ${f.to || "?"}, ${shortDate(f.date, lang)}${f.confirm ? (lang === "pt" ? " (confirme os dados)" : " (confirm details)") : ""}`).join("\n");
   const en: Record<ImportStatus, string> = {
     added: `Added from your e-mail "${s}":\n${list}`,
     already_added: `The flights in "${s}" are already in MyFlights.`,

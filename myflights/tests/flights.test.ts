@@ -116,6 +116,15 @@ describe("editing a flight", () => {
     expect((await client.post(`/api/flights/${id}/refresh`)).status).toBe(409);
   });
 
+  it("takes AeroDataBox's details when it knows the flight on the new date, and keeps checking it", async () => {
+    const client = await ready();
+    const id = (await client.post("/api/flights/manual", { number: "KL1693", date: "2029-06-01", from: "LIS", to: "OPO", departs: "06:10", arrives: "07:05", depOffset: 60, arrOffset: 60 })).data.flight.id as string;
+    const r = await client.put(`/api/flights/${id}/details`, { number: "KL1693", date: "2030-06-01", from: "LIS", to: "OPO", departs: "06:10", arrives: "07:05" });
+    expect(r.status).toBe(200);
+    expect([r.data.flight.date, r.data.flight.source, r.data.flight.dep.iata, r.data.flight.arr.iata]).toEqual(["2030-06-01", "api", "LIS", "OPO"]);
+    expect(flightCalls.some((c) => c.includes("/flights/number/KL1693/2030-06-01"))).toBe(true);
+  });
+
   it("refuses bad input (400), an unknown airport (400), another person's flight (404), no session (401) and a foreign origin (403)", async () => {
     const client = await ready();
     const id = (await client.post("/api/flights/manual", { number: "TP1351", date: "2030-07-10", from: "LIS", to: "AMS", departs: "06:10", arrives: "10:05", depOffset: 60, arrOffset: 120 })).data.flight.id as string;

@@ -171,6 +171,15 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE INDEX email_imports_user ON email_imports(user_id, received_at);
     `,
   },
+  {
+    // Flights added from an e-mail that AeroDataBox couldn't confirm: shown with "Confirm details" until the
+    // person edits or confirms them. Flights 1.5.5-1.7.x added that way are marked by their note.
+    version: 7,
+    sql: `
+      ALTER TABLE flights ADD COLUMN needs_confirm INTEGER NOT NULL DEFAULT 0;
+      UPDATE flights SET needs_confirm = 1 WHERE source = 'manual' AND (note LIKE 'From your e-mail. AeroDataBox doesn''t know%' OR note LIKE 'Do seu e-mail. A AeroDataBox não conhece%');
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {
