@@ -1,9 +1,9 @@
 /** One flight: both airports with terminal, gate, check-in and belt, the times, the route, what changed, and your notes. */
-import { Bell, BellOff, CalendarPlus, Clock, Loader2, Pencil, Plane, RefreshCw, Trash2 } from "lucide-react";
+import { Bell, BellOff, CalendarPlus, Check, Clock, Loader2, Pencil, Plane, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { EditFlight } from "@/components/edit-flight";
 import { Side, StatusPill } from "@/components/flight-bits";
-import { ConfirmButton, ErrorText, Field, FormGrid, Loading, PageHeader, Section } from "@/components/kit/blocks";
+import { ConfirmButton, ErrorText, Field, FormGrid, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
 import { Flag } from "@/components/kit/flag";
 import { RouteMap } from "@/components/route-map";
 import { Button } from "@/components/ui/button";
@@ -96,6 +96,13 @@ export default function FlightView({ id }: { id: string }) {
       </div>} />
     <ErrorText msg={error || f.lastError} />
     <div className="flex flex-col gap-4">
+      {f.needsConfirm && <Notice tone="warn" title={t("Confirm details")}>
+        <p>{t("This flight came from an e-mail and AeroDataBox couldn't confirm it. Check the date, airports and times.")}</p>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setEditing(true)}><Pencil />{t("Edit flight")}</Button>
+          <Button size="sm" variant="outline" onClick={() => void patch({ confirmed: true }).then(flightsChanged)}><Check />{t("Details are right")}</Button>
+        </div>
+      </Notice>}
       <Card><CardContent>
         <div className="grid gap-6 md:grid-cols-[1fr_auto_1fr] md:items-start">
           <Airport p={f.dep} kind="dep" />

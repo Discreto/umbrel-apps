@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.7.1 (2026-12-13)
+## 1.8.0 (2026-12-13)
+
+- Confirm details: a flight from a forwarded e-mail that AeroDataBox can't confirm (too far back, or a date that looks off) is still added, with the airports next to the flight number when AeroDataBox's airport list knows them (else blank), and marked "Confirm details" in the lists and on its page, with Edit flight and "Details are right". Before, such a flight was only added when it was in the past and both airports were found. The notification lists them with the year and "(confirm details)". Flights added that way since 1.5.5 are marked too (migration 7). Less sure guesses by the rules still need AeroDataBox.
+
+## 1.7.1 (not released; shipped in 1.8.0)
 
 - Editing a flight looks it up again at AeroDataBox on the new date: when it's known there (leaving from that airport), its details are filled in and it keeps being checked for changes. Only a flight AeroDataBox doesn't know (e.g. years back) is kept with the times entered, as one added by hand.
 

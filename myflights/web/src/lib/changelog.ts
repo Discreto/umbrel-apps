@@ -7,11 +7,12 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.7.1", date: "2026-12-13", title: "Edit a flight",
-    summary: "Correct a flight's number, date, airports or times.",
+    version: "1.8.0", date: "2026-12-13", title: "Edit and confirm flights",
+    summary: "Correct a flight's number, date, airports or times, and confirm flights AeroDataBox doesn't know.",
     items: [
       "Edit a flight: correct its number, date, airports, times or airline (for example an old booking added on the wrong year).",
       "An edited flight is looked up again on its new date and keeps being checked for changes.",
+      "Flights from your e-mail that AeroDataBox can't confirm are still added, marked “Confirm details”: check them and edit if needed.",
     ],
   },
   {

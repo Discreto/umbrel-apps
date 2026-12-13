@@ -33,7 +33,7 @@ function view(f: FlightRow) {
     id: f.id, number: f.number, date: f.flight_date, airline: f.airline, airlineIata: f.airline_iata, status: f.status,
     dep: { iata: f.dep_iata, name: f.dep_name, city: f.dep_city, country: f.dep_country, lat: f.dep_lat, lon: f.dep_lon, offset: f.dep_offset, scheduled: f.sched_dep, revised: f.rev_dep, actual: f.act_dep, terminal: f.dep_terminal, gate: f.dep_gate, checkIn: f.dep_checkin },
     arr: { iata: f.arr_iata, name: f.arr_name, city: f.arr_city, country: f.arr_country, lat: f.arr_lat, lon: f.arr_lon, offset: f.arr_offset, scheduled: f.sched_arr, revised: f.rev_arr, actual: f.act_arr, terminal: f.arr_terminal, gate: f.arr_gate, baggage: f.baggage },
-    aircraft: f.aircraft, distanceKm: f.distance_km, seat: f.seat, bookingRef: f.booking_ref, note: f.note, notify: !!f.notify, source: f.source,
+    aircraft: f.aircraft, distanceKm: f.distance_km, seat: f.seat, bookingRef: f.booking_ref, note: f.note, notify: !!f.notify, source: f.source, needsConfirm: !!f.needs_confirm,
     delay: delayMinutes(f), over: isOver(f), lastError: f.last_error, checkedAt: f.checked_at, nextCheck: nextCheck(f),
   };
 }
@@ -120,9 +120,9 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
   r.patch("/flights/:id", (req, res) => {
     const db = getDb();
     const f = load(db, res, idParam(req, "id"));
-    const b = parseBody(z.object({ seat: plain(10).optional(), bookingRef: plain(20).optional(), note: plain(1000).optional(), notify: z.boolean().optional() }).strict(), req.body);
-    db.prepare("UPDATE flights SET seat = ?, booking_ref = ?, note = ?, notify = ?, updated_at = ? WHERE id = ?")
-      .run(b.seat ?? f.seat, b.bookingRef ?? f.booking_ref, b.note ?? f.note, b.notify === undefined ? f.notify : b.notify ? 1 : 0, Date.now(), f.id);
+    const b = parseBody(z.object({ seat: plain(10).optional(), bookingRef: plain(20).optional(), note: plain(1000).optional(), notify: z.boolean().optional(), confirmed: z.literal(true).optional() }).strict(), req.body);
+    db.prepare("UPDATE flights SET seat = ?, booking_ref = ?, note = ?, notify = ?, needs_confirm = ?, updated_at = ? WHERE id = ?")
+      .run(b.seat ?? f.seat, b.bookingRef ?? f.booking_ref, b.note ?? f.note, b.notify === undefined ? f.notify : b.notify ? 1 : 0, b.confirmed ? 0 : f.needs_confirm, Date.now(), f.id);
     res.json({ flight: full(db, load(db, res, f.id)) });
   });
 
@@ -152,7 +152,7 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
       if (leg) {
         const now = Date.now();
         tx(db, () => {
-          db.prepare("UPDATE flights SET number = ?, flight_date = ?, source = 'api', last_error = '', checked_at = NULL WHERE id = ? AND owner_id = ?").run(leg.number, b.date, f.id, me(res));
+          db.prepare("UPDATE flights SET number = ?, flight_date = ?, source = 'api', needs_confirm = 0, last_error = '', checked_at = NULL WHERE id = ? AND owner_id = ?").run(leg.number, b.date, f.id, me(res));
           saveColumns(db, f.id, columns(leg), now);
           db.prepare("DELETE FROM flight_events WHERE flight_id = ?").run(f.id);
         });
@@ -180,7 +180,7 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
           arr_iata = ?, arr_name = ?, arr_city = ?, arr_country = ?, arr_lat = ?, arr_lon = ?, arr_offset = ?,
           sched_dep = ?, rev_dep = NULL, act_dep = NULL, sched_arr = ?, rev_arr = NULL, act_arr = NULL,
           dep_terminal = '', dep_gate = '', dep_checkin = '', arr_terminal = '', arr_gate = '', baggage = '', aircraft = '',
-          distance_km = ?, source = 'manual', last_error = '', checked_at = NULL, updated_at = ? WHERE id = ? AND owner_id = ?`)
+          distance_km = ?, source = 'manual', needs_confirm = 0, last_error = '', checked_at = NULL, updated_at = ? WHERE id = ? AND owner_id = ?`)
         .run(b.number, b.date, b.airline || (b.number.slice(0, 2) === f.number.slice(0, 2) ? f.airline : ""), /^[A-Z0-9]{2}\d/.test(b.number) ? b.number.slice(0, 2) : "",
           dep.iata, dep.name, dep.city, dep.country, dep.lat, dep.lon, dep.offset, arr.iata, arr.name, arr.city, arr.country, arr.lat, arr.lon, arr.offset,
           depAt, arrAt, distanceKm(dep, arr), now, f.id, me(res));
