@@ -57,7 +57,7 @@ const httpUrl = (v: unknown): string => {
 };
 
 /** Collector catalogues, price guides and listings where small collectibles are documented (round 2 of the research). */
-export const COLLECTOR_DOMAINS = ["colnect.com", "numista.com", "worthpoint.com", "ebay.com", "ebay.co.uk", "ebay.de", "ebay.es", "delcampe.net", "todocoleccion.net", "catawiki.com"];
+export const COLLECTOR_DOMAINS = ["colnect.com", "numista.com", "worthpoint.com", "pinpics.com", "ebay.com", "ebay.co.uk", "ebay.de", "ebay.es", "delcampe.net", "todocoleccion.net", "catawiki.com"];
 
 export interface SearchOptions {
   /** only these websites: Tavily's include_domains; for the others "site:" terms in the query */

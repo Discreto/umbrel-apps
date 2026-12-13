@@ -53,7 +53,7 @@ export function sourceTier(url: string, subjects: Subject[]): { tier: number; ki
     if (is(/archive|arquivo|archiv|archivo|nationalarchives|europeana|loc\.gov|bnportugal|hemeroteca/)) return 3;
     if (is(/unesco|britannica|biblioteca|library|bibliotheque|fundacao|foundation|fondation|fundacion|instituto|institut|universit|\.edu$|\.ac\.[a-z]{2}$|cultura|culture/)) return 6;
     if (is(/wikipedia\.org$|bbc\.(co\.uk|com)$|reuters\.com$|apnews\.com$|theguardian\.com$|nytimes\.com$|ft\.com$|economist\.com$|nationalgeographic|publico\.pt$|expresso\.pt$|observador\.pt$|rtp\.pt$|dn\.pt$|jn\.pt$|lemonde\.fr$|elpais\.com$|spiegel\.de$|time\.com$|smithsonianmag\.com$/)) return 7;
-    if (is(/colnect|numista|worthpoint|delcampe|pinpics|lanyardworld|sugarpacket|zuckertuetchen|todocoleccion|catawiki|pintrader|pinbook/)) return 8;
+    if (is(/colnect|numista|worthpoint|delcampe|pinpics|lanyardworld|sugarpacket|zuckertuetchen|todocoleccion|catawiki|pintrader|pintradingdb|disneypins|pinbook/)) return 8;
     return 9;
   })();
   return { tier, kind: TIER_LABEL[tier]! };

@@ -137,6 +137,7 @@ describe("Google Lens through SerpApi (1.5.11)", () => {
     const q = new URL(calls[1]!.url);
     expect(q.origin + q.pathname).toBe(SERPAPI_SEARCH);
     expect(Object.fromEntries(q.searchParams)).toMatchObject({ engine: "google_lens", image_id: "abc_123" });
+    expect(calls).toHaveLength(2);                                                                     // prices found: no products search
     // Lens refused, no Vision key: a fixed message; with a Vision key: Vision answers and the report says Lens failed
     lensUp = false;
     await expect(lensSearch(db, sk, p, fetcher)).rejects.toThrow("This month's Google Lens searches on SerpApi are used up.");
@@ -156,5 +157,27 @@ describe("Google Lens through SerpApi (1.5.11)", () => {
     const s: Source = { id: "S1", url: "https://www.ebay.com/itm/1", title: "", tier: 9, kind: "", excerpt: "Beauty and the Beast pin. Price: $12.99.", full: "Beauty and the Beast pin. Price: $12.99." };
     const r = readDetails([{ src: s, j: { same_item: true, item: { price: "" } } }], o, { date: "2026-12-11", perEuro: { USD: 1.05 } });
     expect(r.details.value).toMatchObject({ avgCents: 1237, n: 1, asking: true, converted: ["USD"] });
+  });
+});
+
+describe("Google Lens products search (1.5.12)", () => {
+  it("searches Lens's products once more when the matches have no prices", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mc-lens-")), db = openDatabase(dir); migrate(db);
+    const sk = crypto.randomBytes(32);
+    saveApiKey(db, sk, "googlelens", "d".repeat(64));
+    const urls: string[] = [];
+    const fetcher = (async (url: string) => {
+      urls.push(url);
+      if (url === SERPAPI_IMAGE) return new Response('{"image_id":"id1"}', { status: 200 });
+      const t = new URL(url).searchParams.get("type");
+      return new Response(JSON.stringify(t === "products"
+        ? { visual_matches: [{ title: "Family pin - Shop", link: "https://shop.example/p", price: { value: "$12.99" } }, { title: "no price", link: "https://shop.example/q" }] }
+        : { visual_matches: [{ title: "Family pin", link: "https://pins.example/a" }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const bytes = await sharp({ create: { width: 50, height: 50, channels: 3, background: "#ff0000" } }).jpeg().toBuffer();
+    const r = await lensSearch(db, sk, { bytes, mime: "image/jpeg" }, fetcher);
+    expect(urls.filter((u) => u.startsWith(SERPAPI_SEARCH)).map((u) => new URL(u).searchParams.get("type"))).toEqual([null, "products"]);
+    expect(r.pages).toEqual([{ url: "https://shop.example/p", title: "Family pin - Shop", price: "$12.99" }, { url: "https://pins.example/a", title: "Family pin" }]);
+    db.close(); fs.rmSync(dir, { recursive: true, force: true });
   });
 });

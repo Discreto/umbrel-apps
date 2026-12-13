@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.12 (2026-12-13)
+
+- Google Lens: when the matches carry no shop prices, one more search of Lens's products for the same image adds up to 4 priced shop pages (2 SerpApi searches then, instead of 1). Pages Lens matched that can't be fetched are still read by their title (they were dropped before).
+- The catalogue link is filled from a collector database's page about the item (e.g. PinPics) when it gives no number; PinPics is searched with the collector catalogues and PinTradingDB / DisneyPins count as collector databases.
+- Object provenance is left out of the suggestion and the report when nothing documents the object (it said "Unverified" every time).
+- Portuguese: films are "filme" (never "película"); a few Brazilian words a small model uses are replaced with Portugal's (equipa, telemóvel, ecrã, registo, contacto, autocarro).
+
 ## 1.5.11 (2026-12-13)
 
 - Google Lens as the image search, through SerpApi (Settings → APIs → Google Lens (SerpApi); free plan 250 searches a month, one per suggestion). The cover photo is made a JPEG under 500 KB, uploaded to SerpApi and searched with Google Lens; the matching shops and pages are read like Cloud Vision's, and a shop price Lens gives for a page about this item counts towards the value. The key is checked when saved (SerpApi's account page, which costs no search). When Lens fails and a Cloud Vision key is saved, Cloud Vision answers instead and the report says why Lens failed.
