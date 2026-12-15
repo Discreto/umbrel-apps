@@ -331,6 +331,8 @@ describe("collections, items and photos", () => {
       const first = await client.post(`/api/photos/${ph}/describe`, {});
       const again = await client.post(`/api/photos/${ph}/describe`, {});
       expect(again.data.job).toBe(first.data.job);                                        // the same job
+      // the photo is made smaller first (1.9.0), so the model call may come a moment later
+      for (let i = 0; i < 100 && !aiCalls.some((x) => x.url.endsWith("/api/chat")); i++) await new Promise((ok) => setTimeout(ok, 20));
       expect(aiCalls.filter((x) => x.url.endsWith("/api/chat"))).toHaveLength(1);         // the photo went to the model once
       expect((await client.get(`/api/describe-jobs/${first.data.job}`)).data).toMatchObject({ status: "running", stage: "looking", ahead: 0 });
       expect(first.data.ahead).toBe(0);
