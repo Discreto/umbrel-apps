@@ -58,15 +58,14 @@ export function parseMoney(s: string): number | null {
 /** cents → "12.50" (or "12,50" in Portuguese) for an input. */
 export const moneyInput = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2).replace(".", locale() === "pt-PT" ? "," : "."));
 
-/** Organisations people often have vouchers from, with the page where a voucher is used or its balance checked.
- *  Picking one fills in the website; everything stays editable and any other organisation can be typed. */
-export const KNOWN: { name: string; website: string }[] = [
-  { name: "Bongo", website: "https://www.bongo.nl" },
-  { name: "Podium Cadeaukaart", website: "https://www.podiumcadeaukaart.nl" },
-  { name: "IKEA", website: "https://www.ikea.com/nl/en/customer-service/payment-options/gift-cards" },
-  { name: "Ticketmaster", website: "https://www.ticketmaster.nl" },
-  { name: "KLM", website: "https://www.klm.com/information/manage-booking" },
-  { name: "bol", website: "https://www.bol.com" },
-  { name: "Fnac", website: "https://www.fnac.pt" },
-  { name: "Continente", website: "https://www.continente.pt" },
-];
+/** An organisation for the picker: the person's own (from their vouchers) and the ones MyVouchers knows. */
+export interface Organisation { name: string; website: string; offersUrl: string; logo: string | null; mine: boolean }
+export const listOrganisations = () => api<{ organisations: Organisation[] }>("GET", "/api/organisations").then((r) => r.organisations);
+/** Looks on a website (from the Umbrel) for its offers feed or page. */
+export const discoverOffers = (website: string) => api<{ offersUrl: string; kind: "feed" | "page" | null }>("POST", "/api/organisations/discover", { website });
+
+/** The host whose logo is shown for a website ("www.ikea.com"), or null. */
+export function logoHost(website: string | null | undefined): string | null {
+  if (!website) return null;
+  try { const u = new URL(website); return u.protocol === "https:" || u.protocol === "http:" ? u.hostname.toLowerCase() : null; } catch { return null; }
+}

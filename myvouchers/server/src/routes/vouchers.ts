@@ -14,6 +14,7 @@ import { idParam, parseBody } from "../validation.js";
 import { fetchableUrl, type OfferFetch } from "../vouchers/fetch.js";
 import { checkOffers, recentOffers } from "../vouchers/offers.js";
 import type { NotifyFetch } from "../vouchers/notify.js";
+import { allowedLogoHost, discoverOffers, organisations, type LogoSource } from "../vouchers/organisations.js";
 import { codeHint, isExpired, loadOwned, openCode, sealCode, view, type VoucherRow } from "../vouchers/store.js";
 
 const MAX_VOUCHERS = 1000;
@@ -42,7 +43,7 @@ const fields = {
 const createSchema = z.object({ ...fields, code: secret(200).default(""), pin: secret(50).default("") }).strict();
 const editSchema = z.object({ ...fields, code: secret(200).optional(), pin: secret(50).optional() }).strict();
 
-export function vouchersRouter(getDb: () => DB, settingsKey: Buffer, offerFetch?: OfferFetch, notifyFetch?: NotifyFetch): Router {
+export function vouchersRouter(getDb: () => DB, settingsKey: Buffer, offerFetch?: OfferFetch, notifyFetch?: NotifyFetch, logos?: LogoSource): Router {
   const r = Router();
   const me = (res: Response) => res.locals.userId as string;
   const load = (db: DB, res: Response, id: string) => { const v = loadOwned(db, me(res), id); if (!v) throw notFound(); return v; };
@@ -124,6 +125,28 @@ export function vouchersRouter(getDb: () => DB, settingsKey: Buffer, offerFetch?
     if (!v.offers_url) throw new HttpError(409, "no_offers_url", "Add the address of an offers page or feed first.");
     const result = await checkOffers(db, { settingsKey, offerFetch, notifyFetch }, v);
     res.json({ found: result.found.length, error: result.error, voucher: full(db, load(db, res, v.id)) });
+  });
+
+  /** Organisations for the picker: the person's own first, then the ones MyVouchers knows. */
+  r.get("/organisations", (_req, res) => { res.json({ organisations: organisations(getDb(), me(res)) }); });
+
+  /** Look for an offers feed (or page) on a website, from the Umbrel; same fetch checks as offers [A01-4]. */
+  r.post("/organisations/discover", rateLimit("offers-discover", 30, 10 * 60_000), async (req, res) => {
+    const b = parseBody(z.object({ website: offersUrl.refine((u) => u !== "", "Enter the website first.") }).strict(), req.body);
+    const found = await discoverOffers(b.website, offerFetch);
+    res.json(found ?? { offersUrl: "", kind: null });
+  });
+
+  /** An organisation's logo, only for its vouchers' websites and the known organisations. */
+  r.get("/logos/:host", rateLimit("logos", 300, 60_000), async (req, res) => {
+    const host = String(req.params.host ?? "").toLowerCase();
+    if (!/^[a-z0-9.-]{4,253}$/.test(host) || !logos || !allowedLogoHost(getDb(), me(res), host)) throw notFound();
+    const logo = await logos(host);
+    if (!logo) throw notFound();
+    res.setHeader("Content-Type", logo.type);
+    res.setHeader("Cache-Control", "private, max-age=604800");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    res.end(logo.bytes);
   });
 
   r.delete("/vouchers/:id", (req, res) => {

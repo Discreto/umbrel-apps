@@ -274,3 +274,90 @@ describe("the offers fetcher refuses private addresses (SSRF)", () => {
     for (const ip of ["93.184.216.34", "2606:2800:220:1::1"]) expect(privateAddress(ip), ip).toBe(false);
   });
 });
+
+describe("organisations", () => {
+  it("lists the person's own organisations first, with their website and offers page, then the known ones", async () => {
+    await client.post("/api/vouchers", { ...IKEA, organisation: "Pathé", website: "https://www.pathe.nl/", offersUrl: "https://www.pathe.nl/acties" });
+    await client.post("/api/vouchers", { ...IKEA, organisation: "klm", website: "", offersUrl: "" });
+    const list = (await client.get("/api/organisations")).data.organisations;
+    expect(list[0]).toMatchObject({ mine: true });
+    expect(list.find((o: { name: string }) => o.name === "Pathé")).toMatchObject({ mine: true, website: "https://www.pathe.nl/", offersUrl: "https://www.pathe.nl/acties", logo: "www.pathe.nl" });
+    // one entry per name, the known website and offers page filling in what the person left empty
+    expect(list.filter((o: { name: string }) => o.name.toLowerCase() === "klm")).toHaveLength(1);
+    expect(list.find((o: { name: string }) => o.name === "klm")).toMatchObject({ mine: true, website: "https://www.klm.nl", offersUrl: "https://www.klm.nl/information/deals" });
+    expect(list.find((o: { name: string }) => o.name === "Bongo")).toMatchObject({ mine: false, logo: "www.bongo.nl" });
+  });
+
+  it("someone else's organisations aren't listed", async () => {
+    await client.post("/api/vouchers", { ...IKEA, organisation: "Secret Spa", website: "https://www.secret-spa.nl" });
+    const { client: other } = await addPerson(app, client, "otto");
+    const list = (await other.get("/api/organisations")).data.organisations;
+    expect(list.some((o: { name: string }) => o.name === "Secret Spa")).toBe(false);
+    expect((await other.get("/api/logos/www.secret-spa.nl")).status).toBe(404);
+  });
+
+  it("finds a feed on the website, or else a link to its offers page", async () => {
+    offerPages.set("https://www.shop.nl/", `<html><head><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head></html>`);
+    expect((await client.post("/api/organisations/discover", { website: "https://www.shop.nl/nl/cadeaukaart" })).data).toEqual({ offersUrl: "https://www.shop.nl/feed.xml", kind: "feed" });
+    offerPages.set("https://www.winkel.nl/", `<a href="https://elsewhere.com/deals">Deals</a><a href="/over-ons">Over ons</a><a href="/aanbiedingen?x=1#top">Alle <b>aanbiedingen</b></a>`);
+    expect((await client.post("/api/organisations/discover", { website: "https://www.winkel.nl" })).data).toEqual({ offersUrl: "https://www.winkel.nl/aanbiedingen?x=1", kind: "page" });
+    offerPages.set("https://www.plain.nl/", `<a href="/contact">Contact</a>`);
+    expect((await client.post("/api/organisations/discover", { website: "https://www.plain.nl" })).data).toEqual({ offersUrl: "", kind: null });
+  });
+
+  it("won't look on local addresses, and needs a website", async () => {
+    expect((await client.post("/api/organisations/discover", { website: "http://192.168.1.10/" })).status).toBe(400);
+    expect((await client.post("/api/organisations/discover", { website: "http://localhost:8080/" })).status).toBe(400);
+    expect((await client.post("/api/organisations/discover", { website: "" })).status).toBe(400);
+    expect((await client.post("/api/organisations/discover", { website: "https://www.shop.nl", extra: 1 })).status).toBe(400);
+    expect(offerCalls).toHaveLength(0);
+  });
+
+  it("needs a session", async () => {
+    const anon = new (client.constructor as typeof import("./helpers.js").Client)(app.base);
+    expect((await anon.get("/api/organisations")).status).toBe(401);
+    expect((await anon.get("/api/logos/www.bongo.nl")).status).toBe(401);
+    expect((await anon.post("/api/organisations/discover", { website: "https://www.shop.nl" })).status).toBe(401);
+  });
+});
+
+describe("logos", () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 1)]);
+  const SVG = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script>${" ".repeat(100)}</svg>`);
+
+  it("downloads the website's icon once, keeps it, and serves it sandboxed", async () => {
+    const { makeLogos } = await import("../server/src/vouchers/organisations.js");
+    const asked: string[] = [];
+    const images = new Map([["https://www.bongo.nl/icons/apple.png", PNG]]);
+    offerPages.set("https://www.bongo.nl/", `<link rel="icon" href="/icons/logo.svg"><link rel="apple-touch-icon" href="/icons/apple.png">`);
+    const logos = makeLogos(app.dataDir, fakeOffers, async (u) => { asked.push(u); const b = images.get(u); return b ? { url: u, bytes: b } : null; });
+    await app.close();
+    app = await startApp({ logos });
+    ({ client } = await setUp(app));
+    const r = await client.get("/api/logos/www.bongo.nl");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("image/png");
+    expect(r.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(r.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(asked).toEqual(["https://www.bongo.nl/icons/apple.png"]); // the SVG is never fetched
+    expect((await client.get("/api/logos/www.bongo.nl")).status).toBe(200);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("refuses SVG and HTML pretending to be an icon, and only fetches hosts it knows for this person", async () => {
+    const { makeLogos } = await import("../server/src/vouchers/organisations.js");
+    const asked: string[] = [];
+    const logos = makeLogos(app.dataDir, fakeOffers, async (u) => { asked.push(u); return { url: u, bytes: u.endsWith(".ico") ? Buffer.from("<html>" + " ".repeat(200)) : SVG }; });
+    await app.close();
+    app = await startApp({ logos });
+    ({ client } = await setUp(app));
+    expect((await client.get("/api/logos/www.ticketmaster.nl")).status).toBe(404);
+    expect(asked.length).toBeGreaterThan(0);
+    asked.length = 0;
+    expect((await client.get("/api/logos/www.ticketmaster.nl")).status).toBe(404); // remembered for a week
+    expect(asked).toHaveLength(0);
+    expect((await client.get("/api/logos/evil.example.com")).status).toBe(404); // not one of this person's websites
+    expect((await client.get("/api/logos/..%2F..%2Fetc")).status).toBe(404);
+    expect(asked).toHaveLength(0);
+  });
+});

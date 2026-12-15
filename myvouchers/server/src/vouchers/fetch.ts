@@ -57,20 +57,25 @@ export const safeLookup: net.LookupFunction = (hostname, options, cb) => {
   });
 };
 
-function getOnce(u: URL): Promise<{ status: number; location?: string; type: string; body: string }> {
+interface Want { accept: string; types: RegExp; max: number; agent: string }
+const PAGE: Want = { accept: "application/rss+xml, application/atom+xml, text/html;q=0.9, application/xml;q=0.8", types: TYPES, max: MAX_BYTES, agent: "Mozilla/5.0 (compatible; MyVouchers offers check)" };
+const IMAGE: Want = { accept: "image/png, image/x-icon, image/jpeg, image/webp, image/gif, image/*;q=0.8", types: /^(image\/|application\/octet-stream|$)/, max: 300_000, agent: "Mozilla/5.0 (compatible; MyVouchers logo)" };
+
+function getOnce(u: URL, want: Want): Promise<{ status: number; location?: string; type: string; bytes: Buffer }> {
   return new Promise((resolve, reject) => {
     const mod = u.protocol === "https:" ? https : http;
+    const empty = Buffer.alloc(0);
     const req = mod.request(u, {
       method: "GET", lookup: safeLookup, timeout: TIMEOUT,
-      headers: { "user-agent": "Mozilla/5.0 (compatible; MyVouchers offers check)", accept: "application/rss+xml, application/atom+xml, text/html;q=0.9, application/xml;q=0.8", "accept-language": "en-GB,en;q=0.8,pt-PT;q=0.6,nl;q=0.5" },
+      headers: { "user-agent": want.agent, accept: want.accept, "accept-language": "en-GB,en;q=0.8,pt-PT;q=0.6,nl;q=0.5" },
     }, (res) => {
       const status = res.statusCode ?? 0;
       const type = String(res.headers["content-type"] ?? "").toLowerCase();
-      if (status >= 300 && status < 400) { res.resume(); resolve({ status, location: String(res.headers.location ?? ""), type, body: "" }); return; }
-      if (status !== 200 || !TYPES.test(type)) { res.resume(); resolve({ status, type, body: "" }); return; }
+      if (status >= 300 && status < 400) { res.resume(); resolve({ status, location: String(res.headers.location ?? ""), type, bytes: empty }); return; }
+      if (status !== 200 || !want.types.test(type)) { res.resume(); resolve({ status, type, bytes: empty }); return; }
       const chunks: Buffer[] = []; let size = 0;
-      res.on("data", (c: Buffer) => { size += c.length; if (size > MAX_BYTES) { req.destroy(); resolve({ status, type, body: Buffer.concat(chunks).toString("utf8") }); return; } chunks.push(c); });
-      res.on("end", () => resolve({ status, type, body: Buffer.concat(chunks).toString("utf8") }));
+      res.on("data", (c: Buffer) => { size += c.length; if (size > want.max) { req.destroy(); resolve({ status, type, bytes: Buffer.concat(chunks) }); return; } chunks.push(c); });
+      res.on("end", () => resolve({ status, type, bytes: Buffer.concat(chunks) }));
       res.on("error", reject);
     });
     req.on("timeout", () => req.destroy(new Error("timeout")));
@@ -81,23 +86,36 @@ function getOnce(u: URL): Promise<{ status: number; location?: string; type: str
 
 export class FetchProblem extends Error {}
 
-/** The page or feed, or a FetchProblem with a short reason a person can act on. */
-export const fetchOffers: OfferFetch = async (raw) => {
+/** Follows at most 3 redirects, checking each address again; a FetchProblem with a short reason otherwise. */
+async function follow(raw: string, want: Want): Promise<{ url: string; type: string; bytes: Buffer }> {
   const start = fetchableUrl(raw);
   if (!start) throw new FetchProblem("This address can't be checked.");
   let u: URL = start;
   const started = Date.now();
   for (let hop = 0; hop <= 3 && Date.now() - started < 2 * TIMEOUT; hop++) {
     let r;
-    try { r = await getOnce(u); } catch (e) { throw new FetchProblem((e as Error).message === "blocked address" ? "This address can't be checked." : "The page couldn't be reached."); }
+    try { r = await getOnce(u, want); } catch (e) { throw new FetchProblem((e as Error).message === "blocked address" ? "This address can't be checked." : "The page couldn't be reached."); }
     if (r.location !== undefined) {
       const next: URL | null = r.location ? fetchableUrl(new URL(r.location, u).href) : null;
       if (!next) throw new FetchProblem("The page sends you somewhere that can't be checked.");
       u = next; continue;
     }
     if (r.status !== 200) throw new FetchProblem(`The page answered with an error (${r.status}).`);
-    if (!r.body) throw new FetchProblem("The page isn't a web page or feed.");
-    return { url: u.href, type: r.type, body: r.body };
+    if (!r.bytes.length) throw new FetchProblem("The page isn't a web page or feed.");
+    return { url: u.href, type: r.type, bytes: r.bytes };
   }
   throw new FetchProblem("The page redirects too often.");
+}
+
+/** The page or feed, or a FetchProblem with a short reason a person can act on. */
+export const fetchOffers: OfferFetch = async (raw) => {
+  const r = await follow(raw, PAGE);
+  return { url: r.url, type: r.type, body: r.bytes.toString("utf8") };
+};
+
+export interface FetchedImage { url: string; bytes: Buffer }
+export type ImageFetch = (url: string) => Promise<FetchedImage | null>;
+/** A small image (a website icon), same checks; null when it can't be had. */
+export const fetchImage: ImageFetch = async (raw) => {
+  try { const r = await follow(raw, IMAGE); return { url: r.url, bytes: r.bytes }; } catch { return null; }
 };

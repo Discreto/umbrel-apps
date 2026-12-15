@@ -1,18 +1,27 @@
 /** Voucher pieces used on several screens: the organisation's badge, the expiry pill, the list card and the side panel. */
 import { useEffect, useState } from "react";
-import { expiryOf, listVouchers, money, TONE, valueOf, type Voucher } from "@/lib/vouchers";
+import { expiryOf, listVouchers, logoHost, money, TONE, valueOf, type Voucher } from "@/lib/vouchers";
 import { dateText, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { cn } from "@/lib/utils";
 
-/** The organisation's initials on a colour of its own (the same colour for the same name, on every screen). */
-export function OrgBadge({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
+const BADGE = { sm: "size-7 text-[11px]", md: "size-10 text-sm", lg: "size-12 text-base" } as const;
+const LOGO = { sm: "size-5", md: "size-7", lg: "size-9" } as const;
+
+/** The organisation's own logo (from its website, downloaded by the Umbrel) on a white square; until there is one,
+ *  or when it has none, its initials on a colour of its own (the same colour for the same name, on every screen). */
+export function OrgBadge({ name, website, size = "md" }: { name: string; website?: string | null; size?: "sm" | "md" | "lg" }) {
+  const host = logoHost(website);
+  const [failed, setFailed] = useState<string | null>(null);
+  if (host && failed !== host)
+    return <span aria-hidden className={cn("inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white shadow-border-xs", BADGE[size])}>
+      <img className={cn("object-contain", LOGO[size])} loading="lazy" alt="" src={`/api/logos/${encodeURIComponent(host)}`} onError={() => setFailed(host)} /></span>;
   const words = name.trim().split(/\s+/);
-  const initials = (words.length > 1 ? words[0]![0]! + words[1]![0]! : name.trim().slice(0, 2)).toUpperCase();
+  const initials = (words.length > 1 ? words[0]![0]! + words[1]![0]! : name.trim().slice(0, 2)).toUpperCase() || "?";
   let h = 0;
   for (const c of name.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360;
   return <span aria-hidden translate="no" style={{ backgroundColor: `hsl(${h} 55% 92%)`, color: `hsl(${h} 60% 30%)` }}
-    className={cn("inline-flex shrink-0 items-center justify-center rounded-lg font-semibold", size === "sm" ? "size-7 text-[11px]" : size === "lg" ? "size-12 text-base" : "size-10 text-sm")}>{initials}</span>;
+    className={cn("inline-flex shrink-0 items-center justify-center rounded-lg font-semibold", BADGE[size])}>{initials}</span>;
 }
 
 export function ExpiryPill({ v, className }: { v: Voucher; className?: string }) {
@@ -26,7 +35,7 @@ export function VoucherCard({ v }: { v: Voucher }) {
   const partly = v.amount !== null && v.balance !== null && v.balance !== v.amount;
   return <button type="button" onClick={() => go(`voucher/${v.id}`)} className="voucher-card flex w-full flex-col gap-3 rounded-xl bg-card p-4 text-left shadow-border-xs transition-shadow hover:shadow-md">
     <div className="flex items-start gap-3">
-      <OrgBadge name={v.organisation} />
+      <OrgBadge name={v.organisation} website={v.website} />
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium" translate="no">{v.organisation}</div>
         <div className="truncate text-sm text-muted-foreground">{v.title || (v.hasCode ? `${t("Code")} ${v.codeHint ? `…${v.codeHint}` : "••••"}` : " ")}</div>
@@ -64,7 +73,7 @@ export function SummaryPanel({ onNavigate }: { onNavigate: () => void }) {
       <div className="px-3 text-xs font-medium text-muted-foreground uppercase">{t("Expiring soon")}</div>
       {soon.length ? soon.map((v) => <button key={v.id} type="button" onClick={() => { go(`voucher/${v.id}`); onNavigate(); }}
         className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-accent", view === "voucher" && id === v.id && "bg-accent")}>
-        <OrgBadge name={v.organisation} size="sm" />
+        <OrgBadge name={v.organisation} website={v.website} size="sm" />
         <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium" translate="no">{v.organisation}</div>
           <div className="privacy-sensitive truncate text-xs text-muted-foreground tabular-nums">{money(valueOf(v), v.currency) || v.title || " "}</div></div>
         <ExpiryPill v={v} />

@@ -269,11 +269,13 @@ describe("headers", () => {
     const csp = r.headers.get("content-security-policy")!;
     const scriptSrc = csp.split(";").find((d) => d.trim().startsWith("script-src"))!;
     expect(scriptSrc).not.toContain("unsafe-inline");
+    expect(scriptSrc.trim()).toBe("script-src 'self' 'wasm-unsafe-eval'"); // the scanner's WebAssembly only, never eval of JS
     expect(csp).toContain("frame-ancestors 'self'");
     expect(csp).toContain("object-src 'none'");
     expect(r.headers.get("x-content-type-options")).toBe("nosniff");
     expect(r.headers.get("referrer-policy")).toBe("same-origin");
-    expect(r.headers.get("permissions-policy")).toContain("camera=()");
+    expect(r.headers.get("permissions-policy")).toContain("camera=(self)"); // the voucher scanner, this app only
+    expect(r.headers.get("permissions-policy")).toContain("microphone=()");
     expect(r.headers.get("cross-origin-opener-policy")).toBe("same-origin");
     expect(r.headers.get("strict-transport-security")).toBeNull();
     expect(r.headers.get("access-control-allow-origin")).toBeNull();

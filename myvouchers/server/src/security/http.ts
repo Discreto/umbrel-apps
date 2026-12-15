@@ -25,7 +25,9 @@ export function requestId(req: Request, res: Response, next: NextFunction): void
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  // 'wasm-unsafe-eval' lets the voucher scanner run its own bundled WebAssembly (zxing); inline and eval'd
+  // JavaScript stay blocked.
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "connect-src 'self'",
@@ -40,7 +42,7 @@ export function securityHeaders(req: Request, res: Response, next: NextFunction)
   res.removeHeader("X-Powered-By"); // Express adds it by default; it reveals the framework [A02-1]
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
-  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=()");
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
   if (req.secure) res.setHeader("Strict-Transport-Security", "max-age=31536000");

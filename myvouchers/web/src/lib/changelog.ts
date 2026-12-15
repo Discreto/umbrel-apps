@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.1.0", date: "2026-12-15", title: "Scan, logos and your own organisations",
+    summary: "Scan a voucher's code, see each organisation's logo, and add any organisation.",
+    items: [
+      "Scan a voucher's barcode or QR code with the camera, or from a photo; the picture stays on your device.",
+      "Each organisation shows its own logo, taken from its website by your Umbrel.",
+      "Pick an organisation from a list with your own organisations and suggestions, or add a new one by typing its name.",
+      "The offers feed or page is filled in for you when MyVouchers knows it, or found on the organisation's website.",
+    ],
+  },
+  {
     version: "1.0.0", date: "2026-12-15", title: "MyVouchers",
     summary: "Your gift cards and vouchers in one place, with reminders before they expire.",
     items: [

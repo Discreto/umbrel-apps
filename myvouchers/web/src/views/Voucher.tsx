@@ -76,7 +76,7 @@ export default function VoucherView({ id }: { id: string }) {
   const offers = v.offers;
 
   return <>
-    <PageHeader title={<span className="flex items-center gap-3"><OrgBadge name={v.organisation} size="lg" /><span className="min-w-0"><span className="block truncate" translate="no">{v.organisation}</span>
+    <PageHeader title={<span className="flex items-center gap-3"><OrgBadge name={v.organisation} website={v.website} size="lg" /><span className="min-w-0"><span className="block truncate" translate="no">{v.organisation}</span>
       {v.title && <span className="block truncate text-sm font-normal text-muted-foreground lg:text-base">{v.title}</span>}</span></span>}
       action={<>
         {v.website && <Button asChild variant="outline"><a href={v.website} target="_blank" rel="noopener noreferrer"><ExternalLink />{t("Open website")}</a></Button>}
