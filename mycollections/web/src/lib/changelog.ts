@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.8.0", date: "2026-12-15", title: "A fuller item form",
+    summary: "Country, specifications, one catalogue field, and hints for the AI.",
+    items: [
+      "Items have a country or region, and specifications for the kind of collection: material and hardware for pins and lanyards; denomination, status and perforation for stamps; denomination, metal and mint mark for coins.",
+      "Catalogue reference and link are one field: type the code, or paste the catalogue page's address and the code is read from it (Colnect, Numista, LastDodo, PinPics).",
+      "Condition and rarity explain each choice under the field. Rarity has “Unknown”, and “How” has “Event / giveaway”.",
+      "“Hints for AI” above Suggest from the photo: what you know about the item, used first. The category, country and year you filled in are used too.",
+      "“Use it” only fills empty fields: what you typed or chose stays as it is.",
+    ],
+  },
+  {
     version: "1.7.0", date: "2026-12-15", title: "Grouped by series",
     summary: "Items of the same series or edition are shown together.",
     items: [

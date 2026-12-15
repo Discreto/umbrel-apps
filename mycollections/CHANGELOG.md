@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0 (2026-12-15)
+
+- Items get a country or region and specifications (migration 9: `items.country`, `items.specs` JSON with known keys only: material, hardware, denomination, status, perforation, metal, mintMark; short plain texts, empty ones dropped). The form shows the specifications for the kind of collection, from its name in English, Portuguese or Dutch (pins/crachás/lanyards/keycords; stamps/selos/postzegels; coins/moedas/munten) or the item's category, plus any the item already has. Country is a list column under Origin; both are in the export.
+- One "Catalogue ID / link" field: the code, or a pasted catalogue address, which keeps the link and reads the code (Colnect, Numista N#, LastDodo, PinPics PP, PinTradingDB). The research names a catalogue page without a number by the catalogue ("PinPics"), never a bare domain.
+- Condition and rarity show what each choice means under the field (and as the option's tooltip). "How" has "Event / giveaway".
+- "Hints for AI (optional)" above Suggest from the photo. The hint and the form's category, country and year go to the research (plain text, 200/60/60/30 characters): the hint and form are given to the vision model as the owner's words (not text on the item), the category and country replace the model's, and the first web search is the hint with the category.
+- "Use it" fills only empty fields (name, description, category, country, rarity, value and the rest); the collection never changes.
+
 ## 1.7.0 (2026-12-15)
 
 - Group by series or edition, in the photo grid and the list (on by default, "Group by series" next to the order turns it off; remembered in the browser). Series names are compared without regard to capitals and extra spaces; the header shows the spelling used most (on a tie, the one with capitals), the number of items and their estimated value together (value × quantity), and folds the series away when clicked. Items without a series (or "Unknown") come last under "Not in a series", or without a header when no item has a series. The chosen order applies inside each series.

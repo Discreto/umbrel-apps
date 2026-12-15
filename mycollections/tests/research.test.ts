@@ -428,7 +428,7 @@ describe("1.5.12: Portugal's words, provenance only when documented, a collector
     const o = readObservation({ category: "pin", text: [{ text: "Beauty and the Beast", clear: true }] });
     const s: Source = { id: "S1", url: "https://pinpics.com/pin/beauty-and-the-beast-family", title: "", tier: 8, kind: "", excerpt: "Beauty and the Beast family pin. Release date 2021.", full: "Beauty and the Beast family pin. Release date 2021." };
     const r = readDetails([{ src: s, j: { same_item: true, item: { year: "2021" } } }], o);
-    expect(r.details.catalogue).toEqual({ value: "pinpics.com", sources: ["S1"], url: s.url });
+    expect(r.details.catalogue).toEqual({ value: "PinPics", sources: ["S1"], url: s.url });
     expect(r.details.year).toEqual({ value: "2021", sources: ["S1"] });
   });
 });

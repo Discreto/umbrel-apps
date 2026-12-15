@@ -1,4 +1,5 @@
 /** MyCollections' data on the client: types, API calls, and photo shrinking before upload. */
+import type { SpecKey } from "./specs";
 import { api, request } from "./api";
 
 export interface Collection { id: string; name: string; description: string; owned: number; wished: number; spentCents: number; covers: string[] }
@@ -7,6 +8,7 @@ export interface Item {
   priceCents: number | null; condition: string; keptAt: string; notes: string; wishlist: boolean; photos: string[]; createdAt: number; updatedAt: number;
   rarity: string; valueCents: number | null; extra: Record<string, string>; aiReport: string;
   year: string; maker: string; series: string; catalogueRef: string; catalogueUrl: string;
+  /** 1.8.0 */ country: string; specs: Partial<Record<SpecKey, string>>;
   collectionName?: string;
 }
 /** A collection's own field (e.g. "Country"); its values are in Item.extra under its id. */
@@ -28,7 +30,19 @@ export interface Suggestion {
   /** the research's three confidence ratings (high, medium, low, unverified) with their reasons */
   research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number };
 }
-export const HOW = [["", "—"], ["bought", "Bought"], ["gift", "Gift"], ["traded", "Traded"], ["found", "Found"], ["made", "Made"], ["other", "Other"]] as const;
+export const HOW = [["", "—"], ["bought", "Bought"], ["gift", "Gift"], ["traded", "Traded"], ["found", "Found"], ["made", "Made"], ["event", "Event / giveaway"], ["other", "Other"]] as const;
+/** What each condition and rarity means, shown under the choice (1.8.0). */
+export const CONDITION_HELP: Record<string, string> = {
+  new: "Unopened in its original packaging or backing card.", mint: "Unpackaged, but unused and flawless.",
+  "very good": "Lightly handled: sharp print and colours, hardly any signs of age.", good: "Normal wear: minor creases, light scratches or slight fading; complete.",
+  fair: "Heavy wear: clear fading, creasing or tarnish; still complete.", poor: "Damaged or incomplete: torn, broken clasp or pin, or unreadable details.",
+};
+export const RARITY_HELP: Record<string, string> = {
+  common: "Mass-produced: widely available and easy to find.", uncommon: "Moderate production, or limited to a region, promotion or event.",
+  rare: "Low production run, or a vintage item seldom seen for sale.", "very rare": "Scarce, or a limited edition that rarely comes up for sale.",
+  "extremely rare": "Only a handful known: a prototype or museum-grade piece.", unknown: "Not enough production or market data to tell.",
+};
+export { SPEC_FIELDS, specsFor, type SpecKey } from "./specs";
 export const CONDITION = [["", "—"], ["new", "New"], ["mint", "Mint"], ["very good", "Very good"], ["good", "Good"], ["fair", "Fair"], ["poor", "Poor"]] as const;
 export const RARITY = [["", "—"], ["common", "Common"], ["uncommon", "Uncommon"], ["rare", "Rare"], ["very rare", "Very rare"], ["extremely rare", "Extremely rare"], ["unknown", "Unknown"]] as const;
 /** Ratings from before the owner's scale (kept on the items that have them). */
@@ -53,7 +67,7 @@ export { seriesGroups, seriesKey, type SeriesGroup } from "./series";
 export const labelOf = (list: readonly (readonly [string, string])[], v: string) => list.find(([k]) => k === v)?.[1] ?? "";
 /** The columns any collection's table can show (name and photo always show), with their headings. */
 export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["quantity", "Quantity"], ["description", "Description"],
-  ["year", "Year"], ["maker", "Maker"], ["series", "Series"], ["catalogue", "Catalogue ref."],
+  ["country", "Country"], ["year", "Year"], ["maker", "Maker"], ["series", "Series"], ["catalogue", "Catalogue ref."],
   ["condition", "Condition"], ["rarity", "Rarity"], ["value", "Estimated value"],
   ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["keptAt", "Kept where"], ["notes", "Notes"]];
 /**
@@ -63,7 +77,7 @@ export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["
  */
 export const GROUPS: { id: string; title: string; columns: string[] }[] = [
   { id: "what", title: "What it is", columns: ["category", "quantity", "description"] },
-  { id: "origin", title: "Origin", columns: ["year", "maker", "series", "catalogue"] },
+  { id: "origin", title: "Origin", columns: ["country", "year", "maker", "series", "catalogue"] },
   { id: "state", title: "Condition and value", columns: ["condition", "rarity", "value"] },
   { id: "got", title: "How you got it", columns: ["acquiredOn", "how", "price"] },
   { id: "own", title: "Your fields", columns: [] },

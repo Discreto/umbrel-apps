@@ -31,6 +31,7 @@ function cellOf(i: Item, key: string): string {
     case "value": return euros(i.valueCents);
     case "condition": return i.condition ? t(labelOf(CONDITION, i.condition)) : "";
     case "rarity": return i.rarity ? t(labelOf([...RARITY, ...OLD_RARITY], i.rarity)) : "";
+    case "country": return i.country;
     case "year": return i.year;
     case "maker": return i.maker;
     case "series": return i.series;
