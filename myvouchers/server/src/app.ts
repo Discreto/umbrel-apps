@@ -10,6 +10,7 @@ import { vouchersRouter } from "./routes/vouchers.js";
 import { settingsRouter } from "./routes/settings.js";
 import type { NotifyFetch } from "./vouchers/notify.js";
 import type { OfferFetch } from "./vouchers/fetch.js";
+import type { LogoSource } from "./vouchers/organisations.js";
 
 export interface AppOptions {
   db: DB;
@@ -21,6 +22,8 @@ export interface AppOptions {
   /** Outbound transports (tests pass fakes). */
   notifyFetch?: NotifyFetch;
   offerFetch?: OfferFetch;
+  /** Organisation logos (index.ts: downloaded into the data folder). */
+  logos?: LogoSource;
 }
 
 /**
@@ -50,7 +53,7 @@ export function createApp(opts: AppOptions): Express {
   const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(), settingsKey: opts.settingsKey };
   app.use("/api/auth", authRouter(getDb, people));
   app.use("/api/admin", usersRouter(getDb, people));
-  app.use("/api", vouchersRouter(getDb, opts.settingsKey, opts.offerFetch, opts.notifyFetch));
+  app.use("/api", vouchersRouter(getDb, opts.settingsKey, opts.offerFetch, opts.notifyFetch, opts.logos));
   app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.notifyFetch));
   app.use("/api", () => {
     throw notFound();

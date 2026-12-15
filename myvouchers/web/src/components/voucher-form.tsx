@@ -1,7 +1,7 @@
 /** Add or edit a voucher: who it's from, what it's worth, until when, its code and PIN, where to use it, and
  *  (optionally) a page or feed of that organisation's offers to watch. */
-import { Loader2, Pencil, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Loader2, Pencil, Plus, ScanLine, Search } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ErrorText, Field, FormGrid, FormPanel } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,7 +11,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, errorText } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
-import { KNOWN, moneyInput, parseMoney, vouchersChanged, type Voucher } from "@/lib/vouchers";
+import { OrgPicker } from "@/components/org-picker";
+import { discoverOffers, listOrganisations, moneyInput, parseMoney, vouchersChanged, type Organisation, type Voucher } from "@/lib/vouchers";
+
+// the scanner (and its WebAssembly) loads only when it is opened
+const Scanner = lazy(() => import("@/components/scanner").then((m) => ({ default: m.Scanner })));
 
 const CURRENCIES = ["EUR", "GBP", "USD", "CHF", "DKK", "SEK", "NOK", "PLN", "CZK", "BRL"];
 
@@ -30,11 +34,30 @@ export function VoucherForm({ voucher, onClose, onSaved }: { voucher?: Voucher; 
     api<{ code: string; pin: string }>("POST", `/api/vouchers/${encodeURIComponent(voucher.id)}/reveal`)
       .then((r) => { setF((x) => ({ ...x, code: r.code, pin: r.pin })); setLoaded(true); }, (e) => setError(errorText(e)));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  const pickOrg = (name: string) => {
-    const known = KNOWN.find((k) => k.name.toLowerCase() === name.trim().toLowerCase());
-    setF({ ...f, organisation: name, website: known && !f.website ? known.website : f.website });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const [orgs, setOrgs] = useState<Organisation[]>([]);
+  useEffect(() => { listOrganisations().then(setOrgs, () => setOrgs([])); }, []);
+  const [scanning, setScanning] = useState(false);
+  // the offers feed or page: filled in from what MyVouchers knows, or looked for on the website (from the Umbrel)
+  const [finding, setFinding] = useState(false), [found, setFound] = useState<"feed" | "page" | "known" | "none" | null>(null);
+  const lookedAt = useRef(voucher?.website ?? "");
+  const find = async (website: string, quiet: boolean) => {
+    const w = website.trim();
+    if (!/^https?:\/\/[^/\s]+\.[^/\s]+/i.test(w)) { if (!quiet) setFound("none"); return; }
+    lookedAt.current = w; setFinding(true);
+    try {
+      const r = await discoverOffers(w);
+      setF((x) => (!r.offersUrl || (quiet && x.offersUrl) ? x : { ...x, offersUrl: r.offersUrl }));
+      setFound(r.kind ?? "none");
+    } catch { setFound("none"); } finally { setFinding(false); }
   };
+  const pickOrg = (name: string, known: Organisation | null) => {
+    const website = f.website || known?.website || "", offersUrl = f.offersUrl || known?.offersUrl || "";
+    setF((x) => ({ ...x, organisation: name, website, offersUrl }));
+    if (known?.offersUrl && !f.offersUrl) setFound("known");
+    else if (!offersUrl && website && website !== lookedAt.current) void find(website, true);
+  };
+  const websiteDone = () => { if (!f.offersUrl && f.website.trim() && f.website.trim() !== lookedAt.current) void find(f.website, true); };
   const save = async () => {
     setError("");
     const amount = parseMoney(f.amount), balance = parseMoney(f.balance);
@@ -58,28 +81,35 @@ export function VoucherForm({ voucher, onClose, onSaved }: { voucher?: Voucher; 
       <Button disabled={busy || !loaded || !f.organisation.trim()} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}{t(voucher ? "Save" : "Add voucher")}</Button>
     </>}>
     <FormGrid>
-      <Field label={t("Organisation")} hint={t("Pick one from the list or type any name.")}>
-        <Input value={f.organisation} onChange={(e) => pickOrg(e.target.value)} list="known-organisations" maxLength={100} autoFocus={!voucher} translate="no" />
-        <datalist id="known-organisations">{KNOWN.map((k) => <option key={k.name} value={k.name} />)}</datalist></Field>
+      <Field label={t("Organisation")} hint={t("Pick one or type a new name.")}>
+        <OrgPicker value={f.organisation} website={f.website} options={orgs} onPick={pickOrg} autoOpen={!voucher} /></Field>
       <Field label={t("Description (optional)")}><Input value={f.title} onChange={set("title")} maxLength={120} placeholder={t("e.g. Gift card, Travel voucher")} /></Field>
       <Field label={t("Amount")} hint={t("Leave empty for a voucher without an amount (e.g. a night away).")}>
         <div className="flex gap-2"><Input className="min-w-0 flex-1 tabular-nums" inputMode="decimal" value={f.amount} onChange={set("amount")} maxLength={12} placeholder="25,00" />
           <div className="w-24 shrink-0"><NativeSelect value={f.currency} onChange={set("currency")} aria-label={t("Currency")}>
             {[...new Set([f.currency, ...CURRENCIES])].map((c) => <option key={c} value={c}>{c}</option>)}</NativeSelect></div></div></Field>
       <Field label={t("Balance left (optional)")} hint={t("When part of it has been used.")}><Input className="tabular-nums" inputMode="decimal" value={f.balance} onChange={set("balance")} maxLength={12} placeholder={f.amount || "—"} /></Field>
-      <Field label={t("Voucher code")}><Input value={f.code} onChange={set("code")} maxLength={200} autoComplete="off" spellCheck={false} className="font-mono" translate="no" disabled={!loaded} /></Field>
+      <Field label={t("Voucher code")}>
+        <div className="flex gap-2"><Input className="min-w-0 flex-1 font-mono" value={f.code} onChange={set("code")} maxLength={200} autoComplete="off" spellCheck={false} translate="no" disabled={!loaded} />
+          <Button variant="outline" size="icon" className="shrink-0" onClick={() => setScanning((s) => !s)} disabled={!loaded} aria-expanded={scanning} aria-label={t("Scan the code")} title={t("Scan the code")}><ScanLine /></Button></div></Field>
+      {scanning && <div className="sm:col-span-2 lg:col-span-3"><Suspense fallback={<div className="flex h-24 items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>}>
+        <Scanner onClose={() => setScanning(false)} onResult={(code) => { setF((x) => ({ ...x, code: code.trim().slice(0, 200) })); setScanning(false); notify(t("Code scanned")); }} /></Suspense></div>}
       <Field label={t("PIN (if it has one)")}><Input value={f.pin} onChange={set("pin")} maxLength={50} autoComplete="off" spellCheck={false} className="font-mono" translate="no" disabled={!loaded} /></Field>
       <Field label={t("Expiry date")} hint={t("Leave empty when it doesn't expire.")}><Input type="date" value={f.expiresOn} onChange={set("expiresOn")} max="2100-12-31" /></Field>
       <Field label={t("Website")} hint={t("Where you use the voucher, check its balance or get it again.")}>
-        <Input type="url" value={f.website} onChange={set("website")} maxLength={500} placeholder="https://" spellCheck={false} /></Field>
+        <Input type="url" value={f.website} onChange={set("website")} onBlur={websiteDone} maxLength={500} placeholder="https://" spellCheck={false} /></Field>
     </FormGrid>
     <Field label={t("Note (optional)")}><Textarea value={f.note} onChange={set("note")} maxLength={2000} rows={2} placeholder={t("e.g. a present from Ana; only in Dutch shops")} /></Field>
     <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.remind} onCheckedChange={(v) => setF({ ...f, remind: v === true })} />{t("Remind me before it expires")}</label>
     <div className="flex flex-col gap-3 border-t pt-4">
       <div><div className="text-sm font-medium">{t("Offers to use it on (optional)")}</div>
-        <p className="text-sm text-muted-foreground">{t("Paste the address of the organisation's offers page or, better, its news feed (RSS). MyVouchers looks at it once a day from your Umbrel and tells you what's new. Nothing about you or the voucher is sent.")}</p></div>
+        <p className="text-sm text-muted-foreground">{t("The organisation's news feed (RSS) or offers page. MyVouchers fills it in when it knows it or finds it on the website, looks at it once a day from your Umbrel and tells you what's new. Nothing about you or the voucher is sent.")}</p></div>
       <FormGrid className="lg:grid-cols-2">
-        <Field label={t("Offers page or feed")}><Input type="url" value={f.offersUrl} onChange={set("offersUrl")} maxLength={500} placeholder="https://" spellCheck={false} /></Field>
+        <Field label={t("Offers page or feed")} hint={finding ? <span className="inline-flex items-center gap-1.5"><Loader2 className="size-3.5 animate-spin" />{t("Looking on the website…")}</span>
+          : found === "feed" ? t("Found the news feed on the website.") : found === "page" ? t("Found an offers page on the website; check it's the right one.")
+          : found === "known" ? t("Filled in from what MyVouchers knows about this organisation.") : found === "none" ? t("Nothing found on the website. Paste the address if you know it.") : undefined}>
+          <div className="flex gap-2"><Input className="min-w-0 flex-1" type="url" value={f.offersUrl} onChange={(e) => { set("offersUrl")(e); setFound(null); }} maxLength={500} placeholder="https://" spellCheck={false} />
+            <Button variant="outline" className="shrink-0" disabled={finding || !f.website.trim()} onClick={() => void find(f.website, false)} title={t("Look for it on the website")}><Search />{t("Find")}</Button></div></Field>
         <Field label={t("Only offers mentioning")} hint={t("Words separated by commas; empty for everything new.")}><Input value={f.offersKeywords} onChange={set("offersKeywords")} maxLength={300} placeholder={t("e.g. sofa, concert, Lisbon")} /></Field>
       </FormGrid>
     </div>
