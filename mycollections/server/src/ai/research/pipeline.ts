@@ -250,6 +250,9 @@ export function checkClaims(raw: Record<string, unknown> | null, sources: Source
   const j = raw ?? {};
   const byId = new Map(sources.map((s) => [s.id, s]));
   const objectWords = [...OBJECT_WORDS, ...keywords([o.category]).filter((w) => w.length >= 4)];
+  // the words that name this item: its own distinctive text, else its logos and what it shows, and the owner's hint
+  const clearText = o.text.filter((t) => t.clear).map((t) => t.text);
+  const itemWords = [...new Set([...(distinctiveWords(clearText).length ? distinctiveWords(clearText) : distinctiveWords([...o.logos, ...o.subjects.map((x) => x.name)])), ...distinctiveWords([o.hint ?? ""])])];
   const list = pick(j, ["claims", "facts", "findings"]);
   const claims: Claim[] = [];
   for (const c of (Array.isArray(list) ? list : []).slice(0, MAX_CLAIMS)) {
@@ -282,7 +285,12 @@ export function checkClaims(raw: Record<string, unknown> | null, sources: Source
       if (sites.size < 2) { out.sources = ok.map((r) => r.id); out.quote = ok[0]!.text.slice(0, 400); out.why = "Only shops, forums or unranked websites say this."; continue; }
       ranked = ok; out.listings = true;
     }
-    const fit = about === "object" ? ranked.filter((r) => objectWords.some((w) => ` ${normal(r.text)}`.includes(` ${normal(w)}`))) : ranked;
+    // a fact about the object only from a page about this item, in a passage that names it (1.10.2): a shop page
+    // listing many pins said "sold through Shop Disney to cast members" of another pin, and it reached a Correos pin
+    const named = (t: string) => !itemWords.length || itemWords.some((w) => ` ${normal(t)}`.includes(` ${normal(w)}`));
+    const mine = about === "object" ? ranked.filter((r) => aboutThisItem(byId.get(r.id)!, o) && named(r.text)) : ranked;
+    if (!mine.length) { out.sources = ranked.map((r) => r.id); out.quote = ranked[0]!.text.slice(0, 400); out.why = "The source isn't about this item."; continue; }
+    const fit = about === "object" ? mine.filter((r) => objectWords.some((w) => ` ${normal(r.text)}`.includes(` ${normal(w)}`))) : mine;
     if (!fit.length) { out.sources = ranked.map((r) => r.id); out.quote = ranked[0]!.text.slice(0, 400); out.why = "The source speaks about the subject, not about this object."; continue; }
     out.sources = fit.map((r) => r.id);
     out.quote = fit[0]!.text.slice(0, 400);   // the source's own words, not the model's version of them
@@ -396,7 +404,8 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
     if (src.tier === 8) {
       const c = unknownish(str(item.catalogue, 80));
       // the page's own number, else the number in its address, else the collector database itself (its page about this item)
-      const ref = c && holds(c) ? c : catalogueFromUrl(src.url) || (isListing(src.url) ? "" : catalogueName(src.url));
+      // a catalogue reference only with its number (1.10.2): "Colnect" alone told nothing and was often a search page
+      const ref = c && holds(c) && /\d/.test(c) ? c : catalogueFromUrl(src.url);
       if (ref) { add("catalogue", ref, src); if (!catUrl.has(normal(ref))) catUrl.set(normal(ref), src.url); }
     }
     const r = unknownish(str(item.rarity, 30)).toLowerCase();
@@ -553,15 +562,21 @@ Write "en" first, in British English (UK spelling). Then "pt": the same text in 
 - Portugal's usage, never Brazil's: "está a ser" (not "está sendo"), "facto", "equipa", "autocarro", "telemóvel", "ecrã", "registo"; no "você"; AO90 spelling ("ação", "ótimo", "coleção").
 - Portugal's words for films and drawings: film = "filme" (never "película"), cartoon = "desenhos animados", character = "personagem", backstamp = "marca no verso".
 - collectibles in Portugal's words: lanyard = "fita porta-crachás", pin = "pin" or "alfinete", enamel = "esmalte" (enamel pin = "pin esmaltado", never "enxofre"), badge = "crachá", magnet = "íman", patch = "emblema", coin = "moeda", stamp = "selo", postcard = "postal", mug = "caneca", thimble = "dedal", medal = "medalha", banknote = "nota", sugar packet = "pacote de açúcar", keychain = "porta-chaves", souvenir = "recordação".
-- keep names, titles and inscriptions exactly as written (do not translate "The Last Ship" or "RIO 2016"); good grammar and agreement (o/a, os/as).
+- keep names, titles and inscriptions exactly as written, in both languages: never translate a company, brand or organisation name (Spain's postal service is "Correos", never "Correios"; do not translate "The Last Ship" or "RIO 2016"); good grammar and agreement (o/a, os/as: "os Correos").
+- enamel pin = "pin esmaltado" (never "pin de medalha").
 Answer with one JSON object: {"en": {"what": "...", "represents": "...", "details": "..."}, "pt": {"what": "...", "represents": "...", "details": "..."}}`;
 
 /** Words a small model takes from Brazilian Portuguese, in Portugal's usage (whole words only; fixed list). */
 export function portugalWords(t: string): string {
-  return t.replace(/\bPelículas\b/g, "Filmes").replace(/\bpelículas\b/g, "filmes").replace(/\bPelícula\b/g, "Filme").replace(/\bpelícula\b/g, "filme")
+  return t.replace(/\bpins? de medalha\b/g, (m) => (m.startsWith("pins") ? "pins esmaltados" : "pin esmaltado")).replace(/\bPelículas\b/g, "Filmes").replace(/\bpelículas\b/g, "filmes").replace(/\bPelícula\b/g, "Filme").replace(/\bpelícula\b/g, "filme")
     .replace(/\bdesenho animado\b/g, "desenhos animados").replace(/\bequipe\b/g, "equipa").replace(/\bônibus\b/g, "autocarro").replace(/\bcelular\b/g, "telemóvel")
     .replace(/\btela\b/g, "ecrã").replace(/\bregistro\b/g, "registo").replace(/\bcontato\b/g, "contacto").replace(/\bvocê\b/g, "o senhor");
 }
+
+/** British spelling for the words a small model writes the American way (whole words; fixed list, 1.10.2). */
+const UK: [RegExp, string][] = [[/\bcolor/g, "colour"], [/\bColor/g, "Colour"], [/\bgray\b/g, "grey"], [/\bGray\b/g, "Grey"], [/\bcenter/g, "centre"], [/\bCenter/g, "Centre"],
+  [/\bfavorite/g, "favourite"], [/\bjewelry\b/g, "jewellery"], [/\bJewelry\b/g, "Jewellery"], [/\bhonor/g, "honour"], [/\bHonor/g, "Honour"], [/\bcatalog\b/g, "catalogue"]];
+export const britishWords = (t: string) => UK.reduce((x, [re, to]) => x.replace(re, to), t);
 
 /** The three parts of one language as one text (a paragraph each); a model that wrote one text instead is taken as it is. */
 export function descriptionOf(raw: unknown, allowed: string): string {
@@ -861,11 +876,11 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const allowed = [o.hint ?? "", o.summary, ...o.text.map((t) => t.text), ...o.logos, ...o.marks, ...o.features, ...o.subjects.map((s) => s.name), o.lens.guess, ...o.lens.entities, ...objectFacts, ...subjectFacts].join(" ");
   const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts), maxTokens: 1600, ticket: io.ticket, text: true }, io.ai);
   const w = jsonObject(write.text) ?? {};
-  const pt = portugalWords(descriptionOf(w.pt, allowed)), en = descriptionOf(w.en, allowed);
+  const pt = portugalWords(descriptionOf(w.pt, allowed)), en = britishWords(descriptionOf(w.en, allowed));
   // the name: the research's identification when a page about this item backs it, otherwise what's visible
   // else Google's image search guess when pages show this same picture, else what's visible
   const lensName = o.lens.pages.length && distinctiveWords([o.lens.guess]).length ? o.lens.guess.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()) : "";
-  const name = (checked.identity && (objectFacts.length || found.similar.length) ? checked.identity : lensName || o.name || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120);
+  const name = britishWords((checked.identity && (objectFacts.length || found.similar.length) ? checked.identity : lensName || o.name || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120));
   // a year printed on the item, when no source dates it: an estimate ("c. 2016"), the report says where it's from
   const printed = [...o.dates.join(" ").matchAll(YEAR)].map((m) => m[1]!);
   const year = d.year?.value ?? (printed.length === 1 || new Set(printed).size === 1 ? (printed[0] ? `c. ${printed[0]}` : "") : "");

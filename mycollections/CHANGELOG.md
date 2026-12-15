@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.2 (2026-12-15)
+
+- A fact about the object only counts from a page about this item, in a passage that names it: its own distinctive text, else its logos and what it shows, or the owner's hint. Shop pages listing many items had given a Correos pin "sold through Shop Disney to cast members due to COVID-19". Such claims now read "The source isn't about this item." ("A fonte não é sobre este item.").
+- A catalogue reference needs its number ("Colnect" alone isn't one); the page stays under Similar items.
+- Names on the item are never translated in either language ("Correos", never "Correios"). "pin de medalha" becomes "pin esmaltado". The English name and description get British spelling (colour, grey, centre, jewellery, catalogue…).
+
 ## 1.10.1 (2026-12-15)
 
 - Quicker Suggest from the photo on a CPU. Ollama's log on the owner's Umbrel showed about 9 photo tokens a second: 3 photos at 896 px took 8 minutes to read, and each web page about a minute. Now only the cover photo goes in at 896 px and the others at 448 px (about a quarter of the tokens). At most 4 pages are read (3 kept for pages about the item itself), with 1,000 characters each (8 pages of 1,500 before). Ollama's context is 4,096 tokens plus 300 for each extra photo.

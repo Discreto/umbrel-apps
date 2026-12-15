@@ -45,6 +45,7 @@ const SENTENCES: Record<string, string> = {
   "No evidence connects this exact object to its subject. Its origin and official status are unverified.": "Nenhuma prova liga este objeto em concreto ao seu tema. A origem e o estatuto oficial não estão verificados.",
   "No page about this exact item gave its year, maker, series, catalogue number or value.": "Nenhuma página sobre este item em concreto indicou o ano, o fabricante, a série, o número de catálogo ou o valor.",
   "The source speaks about the subject, not about this object.": "A fonte fala do tema, não deste objeto.",
+  "The source isn't about this item.": "A fonte não é sobre este item.",
   "No sentence of the sources says this.": "Nenhuma frase das fontes diz isto.",
   "Only shops, forums or unranked websites say this.": "Só lojas, fóruns ou sites sem classificação dizem isto.",
   "The claim is too vague to check.": "A afirmação é demasiado vaga para ser verificada.",
