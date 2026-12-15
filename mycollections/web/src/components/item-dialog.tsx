@@ -286,7 +286,7 @@ const LEVELS: Record<string, [string, string]> = {
 function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by: string; onUse: () => void; onAgain: () => void; onClose: () => void }) {
   const lang = useLang();
   // what was found, topic by topic, each with the websites it came from
-  const from = (k: keyof Suggestion["from"]) => { const h = s.from?.[k] ?? []; return h.length ? (h[0] === "photo" ? t("printed on the item") : h.join(", ")) : ""; };
+  const from = (k: keyof Suggestion["from"]) => { const h = s.from?.[k] ?? []; return h.length ? (h[0] === "photo" ? t("printed on the item") : h[0] === "collection" ? t("as in this collection") : h.join(", ")) : ""; };
   const value = s.valueLowCents !== null && s.valueHighCents !== null ? (s.valueLowCents === s.valueHighCents ? euros(s.valueLowCents)
     : s.valueAvgCents != null ? t("{x} on average ({y} – {z})", { x: euros(s.valueAvgCents), y: euros(s.valueLowCents), z: euros(s.valueHighCents) }) : `${euros(s.valueLowCents)} – ${euros(s.valueHighCents)}`) : "";
   const groups: [string, [string, ReactNode, string, boolean][]][] = [

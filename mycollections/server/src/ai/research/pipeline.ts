@@ -625,7 +625,28 @@ export function reportOf(o: Observation, r: Research, identity: string): string 
 
 /** Progress: how many of the run's model calls are done (look, one per page, write); the total grows or shrinks once the pages are known. */
 export interface Progress { done: number; total: number; /** the page being read now (1-based), with the number of pages */ page?: number; pages?: number }
-export interface ResearchIo { ai: AiFetch; page?: PageFetch; onStage?: (s: Stage, p?: Progress) => void; /** ticket in the shared AI Queue (ai/queue.ts) */ ticket?: string }
+export interface ResearchIo { ai: AiFetch; page?: PageFetch; onStage?: (s: Stage, p?: Progress) => void; /** ticket in the shared AI Queue (ai/queue.ts) */ ticket?: string;
+  /** the series names already used in this collection, most used first (1.7.0) */ knownSeries?: string[] }
+
+/** "  Amadora  BD " → "amadora bd" (series names compared case-insensitively, accents kept). */
+export const seriesKey = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+/**
+ * The collection's own name for this item's series: a found series that is or contains a known one, word for
+ * word ("Amadora BD 34th" → "Amadora BD"; "Amadora" alone stays as it is); with none found, a known series whose words are all on the item or in
+ * its name. Otherwise the found series as it is.
+ */
+export function canonicalSeries(found: string, known: string[], itemText: string): { series: string; known: boolean } {
+  const words = (s: string) => seriesKey(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2);
+  const within = (a: string, b: string) => { const w = words(b); const hay = ` ${words(a).join(" ")} `; return w.length > 0 && hay.includes(` ${w.join(" ")} `); };
+  const f = seriesKey(found);
+  if (f) {
+    const k = known.find((x) => seriesKey(x) === f) ?? known.find((x) => within(found, x));
+    return k ? { series: k, known: true } : { series: found, known: false };
+  }
+  const text = new Set(words(itemText));
+  const k = known.find((x) => { const w = words(x).filter((y) => !GENERIC.has(y)); return w.length > 0 && w.every((y) => text.has(y)); });
+  return k ? { series: k, known: true } : { series: "", known: false };
+}
 
 /** A search the app makes: its words, and the websites it is limited to (round 2). */
 export interface Query { q: string; domains?: string[]; label: string; /** looks for this item itself (catalogues, listings) */ item?: boolean }
@@ -788,13 +809,14 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const place = o.subjects.find((s) => s.type === "place" && s.basis === "observed")?.name ?? "";
   const host = (ids: string[] | undefined) => [...new Set((ids ?? []).map((id) => sources.find((x) => x.id === id)).filter((x): x is Source => !!x).map((x) => hostOf(x.url)))];
   const rarity = d.rarity?.value as Suggestion["rarity"] | undefined;
+  const series = canonicalSeries(d.series?.value ?? "", io.knownSeries ?? [], [clearText, name].join(" "));
   const suggestion: Suggestion = {
     name, category: o.category.slice(0, 60), country: o.country.slice(0, 60), place: place.slice(0, 100), descriptionEn: en, descriptionPt: pt,
-    year: year.slice(0, 30), maker: (d.maker?.value ?? "").slice(0, 120), series: (d.series?.value ?? "").slice(0, 120),
+    year: year.slice(0, 30), maker: (d.maker?.value ?? "").slice(0, 120), series: series.series.slice(0, 120),
     catalogueRef: (d.catalogue?.value ?? "").slice(0, 80), catalogueUrl: d.catalogue?.url ?? "",
     rarity: rarity ?? "", valueLowCents: d.value?.lowCents ?? null, valueHighCents: d.value?.highCents ?? null, valueAvgCents: d.value?.avgCents ?? null, condition: o.condition,
     inscriptions: o.text.filter((t) => t.clear).map((t) => t.text).slice(0, 8),
-    from: { year: d.year ? host(d.year.sources) : printed.length ? ["photo"] : [], maker: host(d.maker?.sources), series: host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
+    from: { year: d.year ? host(d.year.sources) : printed.length ? ["photo"] : [], maker: host(d.maker?.sources), series: series.known && !d.series ? ["collection"] : host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
     similar: found.similar,
     report: reportOf(o, research, checked.identity),
     research: { searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length,

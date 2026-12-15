@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.7.0", date: "2026-12-15", title: "Grouped by series",
+    summary: "Items of the same series or edition are shown together.",
+    items: [
+      "A collection groups its items by series or edition, in the photo grid and in the list. Each series has a header with how many items it has and what they are worth together; click it to fold the series away.",
+      "Series names match whatever their capitals and spaces (“Amadora BD” and “amadora bd” are one series). Items without a series come last, and the order you chose applies inside each series.",
+      "“Group by series” next to the order turns grouping off and on.",
+      "Suggest from the photo uses the series names already in the collection: “Amadora BD 34th” becomes “Amadora BD”.",
+    ],
+  },
+  {
     version: "1.6.0", date: "2026-12-13", title: "Edit photos",
     summary: "Crop, turn and adjust an item's photos, like in MyGallery.",
     items: [
