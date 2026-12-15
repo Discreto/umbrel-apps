@@ -34,6 +34,8 @@ describe("the AI report in Portuguese (1.5.2)", async () => {
     expect(reportLinePt("**Inscriptions:** “THE LAST SHIP”, “OLYMPI” (partly legible)")).toBe("**Inscrições:** “THE LAST SHIP”, “OLYMPI” (parcialmente legível)");
     expect(reportLinePt("**Colours:** —")).toBe("**Cores:** —");
     expect(reportLinePt("- **Year or period:** not found")).toBe("- **Ano ou período:** não encontrado");
+    expect(reportLinePt("- **Year or period:** Unknown")).toBe("- **Ano ou período:** Desconhecido");
+    expect(reportLinePt("- **Value:** Unknown (not researched)")).toBe("- **Valor:** Desconhecido (não pesquisado)");
     expect(reportLinePt("- **Value:** € 3,00 to € 5,50 [S1, S3] (price guides and sold listings)")).toBe("- **Valor:** € 3,00 a € 5,50 [S1, S3] (guias de preços e vendas concluídas)");
     expect(reportLinePt("- **Value:** € 14,13 on average (3 prices, € 12,29 to € 16,10) [S1, S2] (asking prices in shops and listings) (converted from USD at the European Central Bank rate of 2026-12-11)"))
       .toBe("- **Valor:** € 14,13 em média (3 preços, € 12,29 a € 16,10) [S1, S2] (preços pedidos em lojas e anúncios) (convertido de USD à taxa do Banco Central Europeu de 2026-12-11)");
@@ -49,6 +51,8 @@ describe("the AI report in Portuguese (1.5.2)", async () => {
     expect(reportLinePt("**Image search found:** “nicolas pin”, Nicolas")).toBe("**A pesquisa por imagem encontrou:** “nicolas pin”, Nicolas");
     expect(reportLinePt("**Searched for:** “EXPO 98 pin (collector catalogues and listings) – 1 result”; “pin expo 98 (local marketplaces: olx.pt) – 4 results”"))
       .toBe("**Pesquisas feitas:** “EXPO 98 pin (catálogos de colecionadores e anúncios) – 1 resultado”; “pin expo 98 (mercados locais: olx.pt) – 4 resultados”");
+    expect(reportLinePt("**Searched for:** “EXPO 98 pin (collector catalogues: pinpics.com, colnect.com) – 1 result”; “pin expo 98 lisboa (in Portuguese) – 2 results”; “EXPO 98 pin (marketplaces, for prices: olx.pt, ebay.com) – 0 results”"))
+      .toBe("**Pesquisas feitas:** “EXPO 98 pin (catálogos de colecionadores: pinpics.com, colnect.com) – 1 resultado”; “pin expo 98 lisboa (em português) – 2 resultados”; “EXPO 98 pin (mercados, para preços: olx.pt, ebay.com) – 0 resultados”");
     expect(reportLinePt("**Colours:** black, red, navy blue, teal")).toBe("**Cores:** preto, vermelho, azul-marinho, teal");
     const two = "No source documents this exact object. Its branding alone doesn't prove it.";
     expect(reportLinePt(`- **Object provenance: UNVERIFIED** – ${two}`, (s) => (s === two ? "Frase inteira." : null))).toBe("- **Proveniência do objeto: NÃO VERIFICADA** – Frase inteira.");

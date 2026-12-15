@@ -63,9 +63,9 @@ function AdminSettings(shared: ComponentProps<typeof SettingsPage>) {
     apis={<ApiSettings apis={apis} setApis={setApis} uses={uses} onChange={() => { void reload(); setTick((n) => n + 1); }} />} />;
 }
 
-interface Ai { provider: "ollama" | "anthropic"; queue?: boolean; ollamaUrl: string; ollamaModel: string; claudeModel: string; keySet: boolean; keyHint: string;
-  visionModels: { name: string; size: string; note: string }[]; claudeModels: string[]; pulls: { model: string; status: string; percent: number | null; error: string }[] }
-type AiChoice = Pick<Ai, "provider" | "ollamaUrl" | "ollamaModel" | "claudeModel">;
+interface Ai { provider: "ollama" | "anthropic"; queue?: boolean; ollamaUrl: string; ollamaModel: string; ollamaTextModel: string; claudeModel: string; keySet: boolean; keyHint: string;
+  visionModels: { name: string; size: string; note: string }[]; textModels: { name: string; size: string; note: string }[]; claudeModels: string[]; pulls: { model: string; status: string; percent: number | null; error: string }[] }
+type AiChoice = Pick<Ai, "provider" | "ollamaUrl" | "ollamaModel" | "ollamaTextModel" | "claudeModel">;
 interface Search { provider: SearchProvider; ready: Exclude<SearchProvider, "none">[] }
 interface ModelRow { name: string; size: string; note: string }
 
@@ -83,7 +83,7 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
   const load = async () => {
     const a = await api<Ai>("GET", "/api/settings/ai");
     setAi(a); onUse({ ai: a.provider });
-    const choice = { provider: a.provider, ollamaUrl: a.ollamaUrl, ollamaModel: a.ollamaModel, claudeModel: a.claudeModel };
+    const choice = { provider: a.provider, ollamaUrl: a.ollamaUrl, ollamaModel: a.ollamaModel, ollamaTextModel: a.ollamaTextModel, claudeModel: a.claudeModel };
     setF(choice); setUrl(a.ollamaUrl);
     return a;
   };
@@ -128,7 +128,11 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
         : <Button size="sm" variant="ghost" className="shrink-0" disabled={busy} onClick={() => void save({ ollamaModel: m.name })}>Use</Button>)}
     </div>;
   };
-  const pulling = ai.pulls.find((p) => p.model === f.ollamaModel && p.error);
+  const pulling = ai.pulls.find((p) => (p.model === f.ollamaModel || p.model === f.ollamaTextModel) && p.error);
+  // the text model (1.9.0): the suggested ones, the text-only ones in Ollama, and the chosen one
+  const writers = [...new Set([...ai.textModels.map((m) => m.name), ...(have ?? []).filter(textOnly), ...(f.ollamaTextModel ? [f.ollamaTextModel] : [])])];
+  const writerPull = f.ollamaTextModel ? ai.pulls.find((p) => p.model === f.ollamaTextModel && !p.error && p.status !== "success") : undefined;
+  const writerNote = ai.textModels.find((m) => m.name === f.ollamaTextModel);
   const choices = search ? [...new Set([...search.ready, ...(search.provider !== "none" ? [search.provider] : [])])] as Exclude<SearchProvider, "none">[] : [];
   const row = "flex flex-col gap-3 border-t pt-5";
 
@@ -165,6 +169,19 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
           </form>
         </CollapsibleContent>
       </Collapsible>
+      <Field label="Text model (reads the web pages and writes)" className="max-w-md"
+        hint={writerNote ? writerNote.note : "The vision model reads the photo; a smaller text model can do the rest a little faster."}>
+        <div className="flex items-center gap-2">
+          <select className="h-9 min-w-0 flex-1 rounded-md border bg-transparent px-3 text-sm" disabled={busy} value={f.ollamaTextModel} onChange={(e) => void save({ ollamaTextModel: e.target.value })}>
+            <option value="">{t("Same as the vision model")}</option>
+            {writers.map((m) => <option key={m} value={m} translate="no">{m}</option>)}
+          </select>
+          {f.ollamaTextModel && have && !isHere(f.ollamaTextModel) && (writerPull
+            ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{writerPull.percent !== null ? `${writerPull.percent}%` : writerPull.status}</span>
+            : <Button size="sm" variant="outline" className="shrink-0" onClick={() => void pull(f.ollamaTextModel)}><Download />Download</Button>)}
+        </div>
+      </Field>
+      {f.ollamaTextModel && have && !isHere(f.ollamaTextModel) && !writerPull && <p className="text-sm text-muted-foreground">{t("Until {x} is downloaded, the vision model writes.", { x: f.ollamaTextModel })}</p>}
     </div> : <div className={row}>
       <Field label="Model" className="max-w-md" hint={apis?.anthropic?.keySet ? `Anthropic key saved (${apis.anthropic.keyHint}) in Connections → APIs.` : "Add your Anthropic key in Connections → APIs."}>
         <select className="h-9 rounded-md border bg-transparent px-3 text-sm" disabled={busy} value={f.claudeModel} onChange={(e) => void save({ claudeModel: e.target.value })}>{ai.claudeModels.map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>

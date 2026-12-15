@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.9.0", date: "2026-12-15", title: "Research without guesses",
+    summary: "“Unknown” instead of guesses, fewer and better searches, and quicker on your Umbrel.",
+    items: [
+      "Year, maker, series, catalogue reference, rarity and value say “Unknown” when no page about the item gives them, instead of a guess.",
+      "At most four searches, all for the collectible itself: its title, the collector catalogues for its kind (PinPics, Numista, Colnect, LastDodo…), its own language, and marketplaces for prices. No more Wikipedia topics.",
+      "Google Lens is only used when the item has no readable name, or when the other searches found nothing.",
+      "Searches are remembered for a week: trying an item again is quicker and costs no search credits.",
+      "Settings → AI has a text model for reading pages and writing (qwen2.5:3b by default). The vision model only reads the photo.",
+    ],
+  },
+  {
     version: "1.8.0", date: "2026-12-15", title: "A fuller item form",
     summary: "Country, specifications, one catalogue field, and hints for the AI.",
     items: [

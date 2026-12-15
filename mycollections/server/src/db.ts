@@ -164,6 +164,20 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       ALTER TABLE items ADD COLUMN specs TEXT NOT NULL DEFAULT '{}';
     `,
   },
+  {
+    // 1.9.0: web and image search answers kept for a week (research/cache.ts), so trying an item again or a
+    // similar item costs no search credits and no waiting. Rebuildable: only search results, never user data.
+    version: 10,
+    sql: `
+      CREATE TABLE IF NOT EXISTS search_cache (
+        key TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        body TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS search_cache_at ON search_cache (at);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

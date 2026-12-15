@@ -54,6 +54,7 @@ const SENTENCES: Record<string, string> = {
 };
 const VALUES: [RegExp, string][] = [
   [/^not found$/, "não encontrado"], [/^not researched$/, "não pesquisado"],
+  [/^Unknown$/, "Desconhecido"], [/^Unknown \(not researched\)$/, "Desconhecido (não pesquisado)"],
 ];
 
 /** A reason or rating explanation: fixed sentences here, then the app's own dictionary (with numbers), passed in. */
@@ -63,6 +64,8 @@ const reason = (s: string) => SENTENCES[s.trim()] ?? (/^The source doesn't give 
 
 /** A reason as a whole first (the app's dictionary keeps two-sentence reasons together), then sentence by sentence. */
 const reasonText = (s: string) => { const t = reason(s); return t !== s ? t : s.split(/(?<=\.)\s+/).map(reason).join(" "); };
+/** The language of a search (1.9.0), "(in Portuguese)" → "(em português)". */
+const LANGS: Record<string, string> = { Portuguese: "português", English: "inglês", Spanish: "espanhol", French: "francês", Dutch: "neerlandês", German: "alemão", Italian: "italiano", Polish: "polaco", Japanese: "japonês" };
 const COLOURS: Record<string, string> = {
   black: "preto", white: "branco", red: "vermelho", blue: "azul", green: "verde", yellow: "amarelo", orange: "laranja", purple: "roxo",
   pink: "cor-de-rosa", brown: "castanho", grey: "cinzento", gray: "cinzento", gold: "dourado", silver: "prateado", beige: "bege",
@@ -91,6 +94,8 @@ export function reportLinePt(line: string, dictionary?: (s: string) => string | 
       .replace(/ on average \((\d+) prices, (€ [\d.,]+) to (€ [\d.,]+)\)/, " em média ($1 preços, $2 a $3)").replace(/ \(asking prices in shops and listings\)/, " (preços pedidos em lojas e anúncios)").replace(/ \(one shop or listing only\)/, " (apenas uma loja ou anúncio)")
       .replace(/ \(converted from ([A-Z, ]+) at the European Central Bank rate of (\d{4}-\d{2}-\d{2})\)/, " (convertido de $1 à taxa do Banco Central Europeu de $2)")
       .replace(/^(€ [\d.,]+) to (€ [\d.,]+)/, "$1 a $2").replace(/ \(collector catalogues and listings\)/g, " (catálogos de colecionadores e anúncios)").replace(/ \(Wikipedia\)/g, " (Wikipédia)")
+      .replace(/ \(collector catalogues: /g, " (catálogos de colecionadores: ").replace(/ \(marketplaces, for prices: /g, " (mercados, para preços: ")
+      .replace(/ \(in ([A-Z][a-z]+)\) – /g, (_, l: string) => ` (em ${LANGS[l] ?? l}) – `)
       .replace(/ \(local marketplaces: /g, " (mercados locais: ").replace(/“Image search \(Google Cloud Vision\) – /g, "“Pesquisa por imagem (Google Cloud Vision) – ").replace(/“Image search \(Google Lens\) – /g, "“Pesquisa por imagem (Google Lens) – ").replace(/ – 1 page with this picture”/g, " – 1 página com esta imagem”")
       .replace(/ – (\d+) pages with this picture”/g, " – $1 páginas com esta imagem”").replace(/ – failed: /g, " – falhou: ").replace(/ – 1 result”/g, " – 1 resultado”").replace(/ – (\d+) results”/g, " – $1 resultados”");
     if (lab[2] === "Colours") v = v.split(", ").map((c) => COLOURS[c.trim().toLowerCase()] ?? c).join(", ");

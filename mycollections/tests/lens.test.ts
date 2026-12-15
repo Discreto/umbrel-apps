@@ -43,6 +43,10 @@ describe("image search (1.5.5): Google Cloud Vision web detection", () => {
     expect((calls[0]!.init.headers as Record<string, string>)["x-goog-api-key"]).toBe(KEY);
     expect(JSON.parse(String(calls[0]!.init.body)).requests[0]).toEqual({ image: { content: Buffer.from("photo").toString("base64") }, features: [{ type: "WEB_DETECTION", maxResults: 10 }] });
     const refused = (async () => new Response("{}", { status: 403 })) as unknown as typeof fetch;
+    // the same photo within a week is answered from this Umbrel, without asking Google (1.9.0)
+    expect(await lensSearch(db, sk, photo, refused)).toMatchObject({ guess: "nicolas pin 2013" });
+    expect(calls).toHaveLength(1);
+    db.exec("DELETE FROM search_cache");
     await expect(lensSearch(db, sk, photo, refused)).rejects.toThrow("refused the key");
     const billing = (async () => new Response(JSON.stringify({ error: { code: 403, message: "x", details: [{ reason: "BILLING_DISABLED" }] } }), { status: 403 })) as unknown as typeof fetch;
     await expect(lensSearch(db, sk, photo, billing)).rejects.toThrow("no billing account");
@@ -57,7 +61,7 @@ describe("image search (1.5.5): Google Cloud Vision web detection", () => {
     const q = queriesFor(o);
     expect(q[0]!.q).toBe("nicolas pin 2013");                                                 // Google's guess searched first
     expect(q.some((x) => x.item && x.q.includes("nicolas pin 2013"))).toBe(true);           // and in collector catalogues
-    expect(q.some((x) => x.domains?.[0] === "wikipedia.org" && x.q === "Nicolas")).toBe(true);
+    expect(q.some((x) => x.domains?.includes("wikipedia.org"))).toBe(false);                 // never a topic on Wikipedia (1.9.0)
     const src = (url: string, text: string): Source => ({ id: "S1", url, title: "", tier: 8, kind: "", excerpt: text, full: text });
     expect(aboutThisItem(src("https://colnect.com/en/pins/item/1", "A pin."), o)).toBe(true);  // shows this same picture
     expect(aboutThisItem(src("https://www.ebay.com/itm/9", "Pokemon 2013 enamel pin"), o)).toBe(false);
@@ -140,6 +144,7 @@ describe("Google Lens through SerpApi (1.5.11)", () => {
     expect(calls).toHaveLength(2);                                                                     // prices found: no products search
     // Lens refused, no Vision key: a fixed message; with a Vision key: Vision answers and the report says Lens failed
     lensUp = false;
+    db.exec("DELETE FROM search_cache");
     await expect(lensSearch(db, sk, p, fetcher)).rejects.toThrow("This month's Google Lens searches on SerpApi are used up.");
     saveApiKey(db, sk, "googlevision", KEY);
     expect(await lensSearch(db, sk, p, fetcher)).toMatchObject({ by: "Google Cloud Vision", guess: "nicolas pin 2013", note: "This month's Google Lens searches on SerpApi are used up." });
@@ -147,6 +152,7 @@ describe("Google Lens through SerpApi (1.5.11)", () => {
     const odd = (async (url: string) => new Response(url === SERPAPI_IMAGE ? '{"image_id":"../x?y"}' : "{}", { status: 200 })) as unknown as typeof fetch;
     saveApiKey(db, sk, "googlevision", null);
     lensUp = true;
+    db.exec("DELETE FROM search_cache");
     await expect(lensSearch(db, sk, p, odd)).rejects.toThrow("didn't take the photo");
     db.close(); fs.rmSync(dir, { recursive: true, force: true });
   });

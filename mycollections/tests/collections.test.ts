@@ -220,12 +220,11 @@ describe("collections, items and photos", () => {
     expect(chats[0].messages[0].content).toContain('"marks"');                           // maker's marks and small print are asked for
     expect(chats.every((b) => b.format === "json" && b.options.num_gpu === 0)).toBe(true);
     expect(chats.slice(1).every((b) => b.messages[0].images === undefined)).toBe(true);   // reading sources and writing are text-only (faster on a CPU)
-    // 2 search: built by the app; round 1 broad (Tavily "advanced"), round 2 limited to collector catalogues and Wikipedia
+    // 2 search: built by the app, at most four, all about the collectible (1.9.0): title, catalogues, what it shows, marketplaces; no Wikipedia
     const searches = aiCalls.filter((x) => x.url === "https://api.tavily.com/search");
     expect(searches.every((x) => x.headers!.authorization === `Bearer ${TAVILY_TEST_KEY}`)).toBe(true);
     expect(searches.map((x) => [(x.body as any).query, (x.body as any).search_depth, (x.body as any).include_domains?.[0] ?? ""])).toEqual([
-      ['"RIO 2016" lanyard', "advanced", ""], ["Rio 2016 Olympic Games lanyard", "advanced", ""], ["Rio 2016 lanyard", "advanced", ""],
-      ["RIO 2016 lanyard", "basic", "colnect.com"], ["Rio 2016 Olympic Games", "basic", "wikipedia.org"],
+      ['"RIO 2016" lanyard', "advanced", ""], ["RIO 2016 lanyard", "basic", "colnect.com"], ["Rio 2016 Olympic Games lanyard", "advanced", ""], ["RIO 2016 lanyard", "basic", "ebay.com"],
     ]);
     expect(pageCalls).toEqual(["https://museum.example.org/collection/rio-lanyard"]);
     expect(chats.slice(1, 6).map((b) => b.messages[0].content.match(/^SOURCE \[(S\d)\]/m)?.[1])).toEqual(["S1", "S2", "S3", "S4", "S5"]);   // one page per call
@@ -244,7 +243,7 @@ describe("collections, items and photos", () => {
     expect(s.report).toContain("Rio 2016 had 50,000 volunteers. [S3] – The source doesn't give 50,000.");
     expect(s.report).toContain("The Games had a famous mascot. [S2] – No sentence of the sources says this.");
     expect(s.report).not.toContain("Sources disagree");                                 // the shop's 2015 alone doesn't count against 2016
-    expect(s.report).toContain("**Possible interpretation, not shown on the item:** International Olympic Committee (organisation)");
+    expect(s.report).not.toContain("International Olympic Committee");                  // the model's guess, not on the item: left out (1.9.0)
     expect(s.report).toContain("“OLYMPI” (partly legible)");
     // the item's details: each in a page about this item, with its words; value only from the price guide, in euros
     expect(s.report).toContain("- **Year or period:** 2016 [S1, S4]");
@@ -253,7 +252,7 @@ describe("collections, items and photos", () => {
     expect(s.report).toContain("- **Value:** € 4,50 [S4] (price guides and sold listings)");
     expect(s.report).toContain("€ 12,50 [S5]");                                          // a shop's asking price: shown, not used
     expect(s.report).toContain("## Similar items found\n- [Rio 2016 Volunteer Lanyard - Colnect](https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard) – colnect.com\n- [Rio lanyard for sale]");
-    expect(s.report).toContain("**Searched for:** “\"RIO 2016\" lanyard – 4 results”; “Rio 2016 Olympic Games lanyard – 4 results”; “Rio 2016 lanyard – 4 results”; “RIO 2016 lanyard (collector catalogues and listings) – 1 result”; “Rio 2016 Olympic Games (Wikipedia) – 1 result”");
+    expect(s.report).toContain("**Searched for:** “\"RIO 2016\" lanyard – 4 results”; “RIO 2016 lanyard (collector catalogues: colnect.com, lastdodo.nl, worthpoint.com) – 1 result”; “Rio 2016 Olympic Games lanyard – 4 results”; “RIO 2016 lanyard (marketplaces, for prices: ebay.com, delcampe.net) – 0 results”");
     expect(s).toMatchObject({ year: "2016", maker: "Acme", series: "Rio 2016 volunteers", catalogueRef: "Colnect 412345", catalogueUrl: "https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard",
       valueLowCents: 450, valueHighCents: 450, valueAvgCents: 450, rarity: "", inscriptions: ["RIO 2016"], country: "", place: "",
       from: { year: ["museum.example.org", "colnect.com"], maker: ["colnect.com", "shop.example.com"], value: ["colnect.com"], rarity: [] } });   // "legendary" isn't on the scale
@@ -361,7 +360,7 @@ describe("collections, items and photos", () => {
     aiCalls.length = 0;
     expect((await describeNow(client, ph)).data.status).toBe("done");
     const tries = aiCalls.filter((x) => x.url.endsWith("/api/chat")).slice(0, 2).map((x: any) => x.body.options);
-    expect(tries).toEqual([expect.objectContaining({ temperature: 0.2, repeat_penalty: 1.1 }), expect.objectContaining({ temperature: 0.6, repeat_penalty: 1.25 })]);
+    expect(tries).toEqual([expect.objectContaining({ temperature: 0, repeat_penalty: 1.1 }), expect.objectContaining({ temperature: 0.6, repeat_penalty: 1.25 })]);
     app.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('ollama_model', 'loop-model')").run();
     const r = await describeNow(client, ph);
     expect(r.data).toMatchObject({ status: "failed", code: "ai_repeating", error: "The AI got stuck repeating itself, twice. Try again, or try another photo of the item." });
