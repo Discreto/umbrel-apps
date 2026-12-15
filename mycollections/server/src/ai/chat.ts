@@ -25,9 +25,9 @@ export interface ChatRequest {
 
 /**
  * The context Ollama keeps (1.9.0: 4,096 tokens instead of 8,192, much less work on a CPU). A photo at 896 px is
- * about 1,000 tokens for qwen2.5vl, so a run with several photos gets a little more room.
+ * about 1,000 tokens for qwen2.5vl and the others (448 px, 1.10.1) about 250 each, so a run with several photos gets a little more room.
  */
-export const contextFor = (photos: number) => (photos <= 1 ? 4096 : Math.min(8192, 2048 + 1100 * photos));
+export const contextFor = (photos: number) => (photos <= 1 ? 4096 : Math.min(8192, 4096 + 300 * (photos - 1)));
 
 /** Plain-text error from Ollama, without markup or control characters. */
 const tidy = (s: string) => s.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);

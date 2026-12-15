@@ -97,7 +97,7 @@ describe("smaller photos and context for the model (1.9.0)", () => {
   });
 
   it("keeps 4,096 tokens of context, a little more for several photos", () => {
-    expect([contextFor(0), contextFor(1), contextFor(2), contextFor(4), contextFor(9)]).toEqual([4096, 4096, 4248, 6448, 8192]);
+    expect([contextFor(0), contextFor(1), contextFor(2), contextFor(4), contextFor(9)]).toEqual([4096, 4096, 4396, 4996, 6496]);
   });
 });
 

@@ -72,7 +72,9 @@ export interface Research {
   /** pages about this same item in collector catalogues, shops and listings */ similar: { title: string; url: string }[];
 }
 
-const MAX_QUERIES = 4, /** the vision model sees the photos at most this big (1.9.0): about 1,000 tokens each for qwen2.5vl */ VISION_SIDE = 896, RESULTS_PER_QUERY = 5, MAX_SOURCES = 8, /** places kept for pages about the item itself (catalogues, listings) */ ITEM_SLOTS = 4, EXCERPT_CHARS = 1500, CLAIMS_PER_SOURCE = 4, MAX_CLAIMS = 24;
+const MAX_QUERIES = 4, /** the vision model sees the photos at most this big (1.9.0): about 1,000 tokens each for qwen2.5vl */ VISION_SIDE = 896, /** the other photos (back, details): enough to read a stamp, a quarter of the work (1.10.1) */ DETAIL_SIDE = 448, RESULTS_PER_QUERY = 5,
+  /** 1.10.1: 4 pages of 1,000 characters (8 of 1,500 before): on a home server's CPU each page read is about a minute */
+  MAX_SOURCES = 4, /** places kept for pages about the item itself (catalogues, listings) */ ITEM_SLOTS = 3, EXCERPT_CHARS = 1000, CLAIMS_PER_SOURCE = 4, MAX_CLAIMS = 24;
 const CONDITIONS = ["new", "mint", "very good", "good", "fair", "poor"];
 
 // ---------- reading the model's answers (untrusted: expected keys only, plain text, capped)
@@ -745,15 +747,16 @@ export function pickSources<T extends { url: string; title: string; snippet: str
 }
 
 /** A photo for the vision model: upright, at most VISION_SIDE px, as JPEG; the stored photo as it is if it can't be read here. */
-export async function forVision(p: { bytes: Buffer; mime: string }): Promise<{ mime: string; bytes: Buffer }> {
-  try { return { mime: "image/jpeg", bytes: await sharp(p.bytes, { limitInputPixels: 60_000_000 }).rotate().resize(VISION_SIDE, VISION_SIDE, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer() }; }
+export async function forVision(p: { bytes: Buffer; mime: string }, side = VISION_SIDE): Promise<{ mime: string; bytes: Buffer }> {
+  try { return { mime: "image/jpeg", bytes: await sharp(p.bytes, { limitInputPixels: 60_000_000 }).rotate().resize(side, side, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer() }; }
   catch { return p; }
 }
 
 /** The whole run. Throws a clear HttpError when the AI fails; search problems only make the research thinner. */
 export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes: Buffer; mime: string }[], collection: string, io: ResearchIo): Promise<{ suggestion: Suggestion; model: string; provider: string }> {
   // the vision model sees each photo at most 896 px (1.9.0): sharper is no better for a 3B model, and much slower
-  const images = await Promise.all(photos.map(async (p) => { const v = await forVision(p); return { mime: v.mime, b64: v.bytes.toString("base64") }; }));
+  // 1.10.1: the cover in full detail, the others small (a CPU reads ~10 photo tokens a second: 3 big photos were 8 minutes)
+  const images = await Promise.all(photos.map(async (p, i) => { const v = await forVision(p, i === 0 ? VISION_SIDE : DETAIL_SIDE); return { mime: v.mime, b64: v.bytes.toString("base64") }; }));
   const onStage = io.onStage ?? (() => {});
   // model calls: 1 look + up to MAX_SOURCES reads (known after the search) + 1 write
   const progress: Progress = { done: 0, total: 2 + (searchReady(db, settingsKey) || lensReady(db, settingsKey) ? MAX_SOURCES : 0) };

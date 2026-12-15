@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1 (2026-12-15)
+
+- Quicker Suggest from the photo on a CPU. Ollama's log on the owner's Umbrel showed about 9 photo tokens a second: 3 photos at 896 px took 8 minutes to read, and each web page about a minute. Now only the cover photo goes in at 896 px and the others at 448 px (about a quarter of the tokens). At most 4 pages are read (3 kept for pages about the item itself), with 1,000 characters each (8 pages of 1,500 before). Ollama's context is 4,096 tokens plus 300 for each extra photo.
+
 ## 1.10.0 (2026-12-15)
 
 - Enhance photo opens a preview: the item is cut out of its photo on the Umbrel by U²-Net-p (4.7 MB, Apache-2.0, shipped in the image as `models/u2netp.onnx` and refused unless its SHA-256 matches), run with ONNX Runtime's WebAssembly build (`onnxruntime-web` 1.31.1, Microsoft; the native build doesn't run on the Alpine image). Cropped to the item with a 9 % margin, levels from the item's own 1st–99th percentile (×1.35 at most), a touch of contrast and a fine sharpen.
