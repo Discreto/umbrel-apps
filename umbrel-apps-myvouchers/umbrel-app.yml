@@ -1,0 +1,44 @@
+manifestVersion: 1
+id: umbrel-apps-myvouchers
+storage:
+  dataRoot: data
+category: finance
+name: MyVouchers
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myvouchers/icon.svg
+version: "1.0.0"
+tagline: Your gift cards and vouchers, with reminders before they expire
+description: >-
+  ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
+
+
+  Keep every gift card and voucher in one place, and use them before they expire.
+
+  - Organisation, amount and what's left on it, expiry date, voucher code and PIN, and the website where you use it or check its balance
+
+  - Codes and PINs stored encrypted on your Umbrel, shown only when you ask, and never put in notifications
+
+  - Reminders on your phone with ntfy (ntfy.sh or the ntfy app on your Umbrel): 30, 7 and 1 day before expiry, or the days you choose
+
+  - Offers to use it on: give a voucher the organisation's offers page or news feed, and MyVouchers looks at it once a day from your Umbrel and tells you what's new, with its price and whether it fits. Nothing about you or the voucher is sent
+
+  - Mark vouchers as used or update their balance; used and expired ones move to their own list
+
+  - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
+releaseNotes: >-
+  First release: your vouchers with their codes and PINs, expiry reminders and offers to use them on.
+
+developer: MyVouchers
+website: https://github.com/Discreto/umbrel-apps
+dependencies: []
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+
+port: 3975
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+submitter: MyVouchers
+submission: https://github.com/Discreto/umbrel-apps

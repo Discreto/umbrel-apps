@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = "app/web";
-const TARGETS = ["cvmatcher/web", "streamscout/web", "myparcels/web", "mycollections/web", "mypictures/web", "myflights/web"];
+const TARGETS = ["cvmatcher/web", "streamscout/web", "myparcels/web", "mycollections/web", "mypictures/web", "myflights/web", "myvouchers/web"];
 // Folders are copied whole (files that exist only in a copy are removed); files one by one.
 const KIT = [
   "src/components/ui",
@@ -67,7 +67,7 @@ for (const item of ["src/components/kit/ai-countdown.tsx"]) {
 // db.ts migrations and app.ts wiring.
 // Its Portuguese texts are in the kit's dictionary (app/web/src/lib/i18n.tsx), so every app has them.
 const SIGNIN_SOURCE = "cvmatcher";
-const SIGNIN_TARGETS = ["myparcels", "myflights", "mycollections", "mypictures"];
+const SIGNIN_TARGETS = ["myparcels", "myflights", "mycollections", "mypictures", "myvouchers"];
 const SIGNIN = ["server/src/security/auth.ts", "server/src/security/sso.ts",
   // the security helpers around it; each app's own part (key label, extra refused passwords) is in server/src/app-id.ts
   "server/src/security/crypto.ts", "server/src/security/passwords.ts", "server/src/security/ratelimit.ts",

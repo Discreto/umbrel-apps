@@ -11,6 +11,7 @@ This repository is your own **Umbrel Community App Store** (`umbrel-app-store.ym
 | **MyCollections**: pins, lanyards and other collections with photos, AI descriptions and a wishlist | `mycollections/` | `umbrel-apps-mycollections/` | 3965 |
 | **MyGallery** (was MyPictures): your photos and videos by month and tag, shared with people on the app or through links | `mypictures/` | `umbrel-apps-mypictures/` | 3967 |
 | **MyFlights**: your flights with delay, cancellation and gate-change notifications (ntfy) | `myflights/` | `umbrel-apps-myflights/` | 3969 |
+| **MyVouchers**: gift cards and vouchers with codes, PINs, expiry reminders and offers to use them on (ntfy) | `myvouchers/` | `umbrel-apps-myvouchers/` | 3975 |
 | **Pocket ID** (upstream app, packaged only): one passkey sign-in (OpenID Connect) for your apps | upstream image `pocketid/pocket-id` | `umbrel-apps-pocket-id/` | 3971 |
 | **AI Queue**: one line for Ollama, shared by your apps, so each one shows who is ahead (no account: nothing private on its page) | `ai-queue/` | `umbrel-apps-ai-queue/` | 3973 |
 
@@ -49,7 +50,7 @@ MyFinances is the lead design. Its app frame and building blocks are the **share
 - `src/styles/theme.css`: the colour tokens for light and dark, Geist, card shadows and the segmented control. `src/lib/theme.tsx`, `toast.tsx`, `utils.ts` and the Geist font.
 
 Each app keeps only its own `src/app.config.ts` (name, icon, storage prefix), `src/lib/changelog.ts`, icon, routes and screens.
-Change the kit in `app/web/src/…`, then run `node scripts/sync-ui-kit.mjs` to copy it into `streamscout/web`, `cvmatcher/web`, `myparcels/web`, `mycollections/web`, `mypictures/web` and `myflights/web`. CI runs `node scripts/sync-ui-kit.mjs --check` and fails when a copy differs.
+Change the kit in `app/web/src/…`, then run `node scripts/sync-ui-kit.mjs` to copy it into `streamscout/web`, `cvmatcher/web`, `myparcels/web`, `mycollections/web`, `mypictures/web`, `myflights/web` and `myvouchers/web`. CI runs `node scripts/sync-ui-kit.mjs --check` and fails when a copy differs.
 
 # MyFinances
 
