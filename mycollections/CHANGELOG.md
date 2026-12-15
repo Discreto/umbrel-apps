@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0 (2026-12-15)
+
+- Group by series or edition, in the photo grid and the list (on by default, "Group by series" next to the order turns it off; remembered in the browser). Series names are compared without regard to capitals and extra spaces; the header shows the spelling used most (on a tie, the one with capitals), the number of items and their estimated value together (value × quantity), and folds the series away when clicked. Items without a series (or "Unknown") come last under "Not in a series", or without a header when no item has a series. The chosen order applies inside each series.
+- Suggest from the photo receives the collection's series names (up to 100, most used first). A series found on the web that is or contains one of them, word for word, becomes that name ("Amadora BD 34th" → "Amadora BD"); with no series found, a known series whose words are all on the item or in its suggested name is suggested, marked "as in this collection".
+
 ## 1.6.0 (2026-12-13)
 
 - Edit photo, like MyGallery's editor: the crop button on each photo in the item opens it. Turn left or right, drag the crop frame or its corners, hold it to a shape (Free, 1:1, 4:3, 3:2, 16:9), and set brightness, contrast and saturation (double-click a slider to put it back). The preview shows the result; Save has the Umbrel make the photo from the untouched original with sharp (JPEG, 2,000 pixels at most on the long side, no metadata), so editing again never loses quality. The original is kept, and Undo edits brings it back. An edited photo keeps its place (and stays the cover) and gets a new id, so every screen shows the new version at once.

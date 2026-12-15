@@ -1,5 +1,5 @@
 /** One collection: its items as photo cards or a list (or the wishlist part), search, order, and add / edit. */
-import { Columns3, Heart, LayoutGrid, List, Package, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronDown, Columns3, Heart, Layers, LayoutGrid, List, Package, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { ColumnsDialog } from "@/components/columns-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmButton, EmptyState, Loading, PageHeader } from "@/components/kit/blocks";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
-import { BUILTIN_COLUMNS, CONDITION, GROUPS, HOW, NOWRAP_COLUMNS, NUMERIC_COLUMNS, OLD_RARITY, RARITY, collectionsChanged, euros, groupItems, groupOf, groupedColumns, labelOf, listCollections, photoUrl, type Collection, type CollectionInfo, type Item } from "@/lib/collections";
+import { BUILTIN_COLUMNS, CONDITION, GROUPS, HOW, NOWRAP_COLUMNS, NUMERIC_COLUMNS, OLD_RARITY, RARITY, collectionsChanged, euros, groupItems, groupOf, groupedColumns, labelOf, listCollections, photoUrl, seriesGroups, type SeriesGroup, type Collection, type CollectionInfo, type Item } from "@/lib/collections";
 import { useCrumbs } from "@/lib/crumbs";
 import { monthText, plural, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
@@ -53,6 +53,10 @@ export default function CollectionView({ id }: { id: string }) {
   const [q, setQ] = useState(""), [sort, setSort] = useState(() => keep("mycollections.sort") || "acquired");
   const [mode, setMode] = useState<"grid" | "list">(() => (keep("mycollections.mode") === "list" ? "list" : "grid"));
   const [wish, setWish] = useState(false);
+  // grouped by series or edition (1.7.0): on unless turned off; a series' header folds it away for this visit
+  const [bySeries, setBySeries] = useState(() => keep("mycollections.series") !== "0");
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  const fold = (k: string) => setFolded((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const [open, setOpen] = useState<Item | "new" | null>(null);
   const [renaming, setRenaming] = useState(false), [newName, setNewName] = useState("");
   const [columnsOpen, setColumnsOpen] = useState(false);
@@ -91,13 +95,22 @@ export default function CollectionView({ id }: { id: string }) {
           <NativeSelectOption value="newest">{t("Last added first")}</NativeSelectOption><NativeSelectOption value="oldest">{t("First added first")}</NativeSelectOption>
           <NativeSelectOption value="name">{t("By name")}</NativeSelectOption>
         </NativeSelect>
+        <Button variant="outline" aria-pressed={bySeries} className={cn(bySeries && "bg-secondary")} title={t("Items of the same series or edition together")}
+          onClick={() => { setBySeries(!bySeries); keep("mycollections.series", bySeries ? "0" : "1"); }}><Layers />{t("Group by series")}</Button>
       </div>
       {!d.items.length ? <EmptyState icon={wish ? Heart : Package} title={q ? t("Nothing matches") : wish ? t("Nothing on the wishlist yet") : t("No items yet")}
           action={!q ? <Button onClick={() => setOpen("new")}><Plus />{wish ? t("Add to the wishlist") : t("Add an item")}</Button> : undefined}>
           {wish ? t("Keep track of what you're still looking for, with a photo.") : t("Add the first one with a photo; the AI can suggest its description.")}</EmptyState>
-        : mode === "grid"
-          ? <PhotoGrid groups={groupItems(d.items, sort, monthText, t("No date"))} onOpen={setOpen} />
-          : <ItemTable d={d} onOpen={setOpen} />}
+        : (() => {
+          const series = bySeries ? seriesGroups(d.items) : [];
+          const grouped = series.some((g) => g.key);
+          if (mode === "list") return <ItemTable d={d} groups={grouped ? series : null} folded={folded} onFold={fold} onOpen={setOpen} />;
+          if (!grouped) return <PhotoGrid groups={groupItems(d.items, sort, monthText, t("No date"))} onOpen={setOpen} />;
+          return <div className="flex flex-col gap-3">{series.map((g) => <section key={g.key || "alone"} className="flex flex-col gap-2">
+            <SeriesHeader g={g} open={!folded.has(g.key)} onFold={() => fold(g.key)} />
+            {!folded.has(g.key) && <PhotoGrid groups={[{ label: "", items: g.items }]} onOpen={setOpen} />}
+          </section>)}</div>;
+        })()}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4 text-sm">
         {renaming ? <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); try { await api("PATCH", `/api/collections/${encodeURIComponent(id)}`, { name: newName }); setRenaming(false); changed(); } catch (err) { notify(err instanceof ApiError ? err.message : t("Something went wrong."), true); } }}>
             <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} autoFocus aria-label={t("Collection name")} /><Button type="submit">{t("Save")}</Button><Button type="button" variant="ghost" onClick={() => setRenaming(false)}>{t("Cancel")}</Button></form>
@@ -112,12 +125,22 @@ export default function CollectionView({ id }: { id: string }) {
   </>;
 }
 
+/** A series' header: its name, how many items and their estimated value together; a press folds it. */
+function SeriesHeader({ g, open, onFold }: { g: SeriesGroup<Item>; open: boolean; onFold: () => void }) {
+  return <button type="button" onClick={onFold} aria-expanded={open} className="flex w-full items-center gap-2 rounded-md py-1 text-left text-sm font-medium hover:text-foreground/80">
+    <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
+    <span className="truncate" translate={g.key ? "no" : undefined}>{g.key ? g.label : t("Not in a series")}</span>
+    <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums">{plural(g.items.length, "{n} item", "{n} items")}</span>
+    {g.valueCents !== null && <span className="ml-auto shrink-0 text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums">{t("worth about {x}", { x: euros(g.valueCents) })}</span>}
+  </button>;
+}
+
 /**
  * The list: photo and name, then the chosen columns topic by topic (What it is, Origin, Condition and value, How
  * you got it, Your fields, Storage and notes). With columns from two or more topics, a heading row names each
  * topic over its columns, and a thin line separates the topics in every row. Numbers line up on the right.
  */
-function ItemTable({ d, onOpen }: { d: Data; onOpen: (i: Item) => void }) {
+function ItemTable({ d, groups, folded, onFold, onOpen }: { d: Data; groups: SeriesGroup<Item>[] | null; folded: Set<string>; onFold: (k: string) => void; onOpen: (i: Item) => void }) {
   const cols = groupedColumns(d.collection.columns);
   const spans: { id: string; title: string; n: number }[] = [];
   for (const k of cols) { const g = groupOf(k), last = spans.at(-1); if (last?.id === g) last.n++; else spans.push({ id: g, title: GROUPS.find((x) => x.id === g)!.title, n: 1 }); }
@@ -134,12 +157,15 @@ function ItemTable({ d, onOpen }: { d: Data; onOpen: (i: Item) => void }) {
       <TableRow className="hover:bg-transparent"><TableHead className="w-14 min-w-14" /><TableHead>{t("Name")}</TableHead>
         {cols.map((k) => <TableHead key={k} className={cn(NUMERIC_COLUMNS.has(k) && "text-right", edge(k))} translate={k.startsWith("f:") ? "no" : undefined}>{label(k)}</TableHead>)}</TableRow>
     </TableHeader>
-    <TableBody>{d.items.map((i) => <TableRow key={i.id} className="cursor-pointer" onClick={() => onOpen(i)}>
+    <TableBody>{(groups ?? [{ key: "", label: "", items: d.items, valueCents: null }]).flatMap((g) => [
+      ...(groups ? [<TableRow key={`series:${g.key}`} className="bg-container-inset/60 hover:bg-container-inset/60"><TableCell colSpan={2 + cols.length} className="py-1.5">
+        <div className="sticky left-2 w-fit max-w-[calc(100vw-4rem)] min-w-72"><SeriesHeader g={g} open={!folded.has(g.key)} onFold={() => onFold(g.key)} /></div></TableCell></TableRow>] : []),
+      ...(folded.has(g.key) && groups ? [] : g.items.map((i) => <TableRow key={i.id} className="cursor-pointer" onClick={() => onOpen(i)}>
       {/* a wide table must not squeeze the photo away (an image's max-width is 100% of its cell) */}
       <TableCell className="w-14 min-w-14">{i.photos[0] ? <img src={photoUrl(i.photos[0])} alt="" loading="lazy" className="size-9 max-w-none rounded-md object-cover" /> : <span className="flex size-9 items-center justify-center rounded-md bg-muted"><Package className="size-4 text-muted-foreground" /></span>}</TableCell>
       <TableCell className="max-w-72 min-w-40 truncate font-medium" translate="no" title={i.name}>{i.name}</TableCell>
       {cols.map((k) => { const v = cellOf(i, k);
         return <TableCell key={k} className={cn(NUMERIC_COLUMNS.has(k) ? "text-right tabular-nums" : "text-muted-foreground", NOWRAP_COLUMNS.has(k) && "tabular-nums", WIDE.has(k) && "max-w-72 truncate", (MEDIUM.has(k) || k.startsWith("f:")) && "max-w-56 truncate", edge(k))}
           translate={RAW.has(k) || k.startsWith("f:") ? "no" : undefined} title={WIDE.has(k) || MEDIUM.has(k) || k.startsWith("f:") ? v : undefined}>{v}</TableCell>; })}
-    </TableRow>)}</TableBody></Table></div>;
+    </TableRow>))])}</TableBody></Table></div>;
 }

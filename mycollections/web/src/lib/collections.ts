@@ -49,6 +49,7 @@ export function groupItems(items: Item[], sort: string, monthLabel: (ym: string)
   }
   return out;
 }
+export { seriesGroups, seriesKey, type SeriesGroup } from "./series";
 export const labelOf = (list: readonly (readonly [string, string])[], v: string) => list.find(([k]) => k === v)?.[1] ?? "";
 /** The columns any collection's table can show (name and photo always show), with their headings. */
 export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["quantity", "Quantity"], ["description", "Description"],

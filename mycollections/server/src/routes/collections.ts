@@ -525,10 +525,12 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     jobs.set(id, job);
     const where = ctx(req, res);
     void b.lang; // the descriptions are always written in European Portuguese and British English
+    // the collection's series names, so a suggestion reuses the one already in use ("Amadora BD", not "Amadora BD 34th")
+    const knownSeries = (db.prepare("SELECT series, COUNT(*) AS n FROM items WHERE collection_id = ? AND series <> '' GROUP BY series ORDER BY n DESC LIMIT 100").all(c.id) as { series: string }[]).map((x) => x.series);
     line.push({ id, run: () => {
       const began = Date.now();
       job.stage = "looking";
-      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, ticket: job.ticket, onStage: (s, p) => {
+      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, ticket: job.ticket, knownSeries, onStage: (s, p) => {
         job.stage = s;
         if (p) job.progress = { ...p, began, lastAt: p.done !== job.progress?.done ? Date.now() : job.progress?.lastAt ?? began };
       } }).then((out) => {
