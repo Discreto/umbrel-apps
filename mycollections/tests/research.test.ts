@@ -75,7 +75,7 @@ describe("ranking sources and choosing what the model reads", () => {
 describe("checking claims and rating confidence (deterministic)", () => {
   const o = readObservation({ category: "lanyard", text: [{ text: "RIO 2016", clear: true }], logos: ["Rio 2016"], subjects: [{ name: "Rio 2016", type: "event", basis: "observed" }] });
   const src = (id: string, url: string, tier: number, text: string): Source => ({ id, url, title: id, tier, kind: "", excerpt: text, full: text });
-  const sources = [src("S1", "https://museum.example.org/a", 2, "This lanyard was issued to volunteers in 2016."), src("S2", "https://olympics.com/b", 5, "The Games were held in Rio de Janeiro in August 2016.")];
+  const sources = [src("S1", "https://museum.example.org/a", 2, "This Rio 2016 lanyard was issued to volunteers in 2016."), src("S2", "https://olympics.com/b", 5, "The Games were held in Rio de Janeiro in August 2016.")];
 
   it("needs a sentence of a source that says the claim, its numbers, and an object source for object facts", () => {
     const r = checkClaims({ claims: [
@@ -95,11 +95,24 @@ describe("checking claims and rating confidence (deterministic)", () => {
       ["unverified", "The source speaks about the subject, not about this object."],   // no sentence about the Games names a lanyard
       ["unverified", "No sentence of the sources says this."],
       ["unverified", "The claim is too vague to check."],
-      ["unverified", "The source speaks about the subject, not about this object."],
+      ["unverified", "The source isn't about this item."],                // the Games' page doesn't name this lanyard (1.10.2)
     ]);
     expect(r.claims[5]!.claim).toBe("x");
-    expect(r.claims[0]!.quote).toBe("This lanyard was issued to volunteers in 2016.");   // the source's words are kept
+    expect(r.claims[0]!.quote).toBe("This Rio 2016 lanyard was issued to volunteers in 2016.");   // the source's words are kept
     expect(checkClaims(null, sources, o)).toEqual({ identity: "", claims: [], disagreements: [] });
+  });
+
+  it("takes facts about the object only from pages about this item, in a passage that names it (1.10.2)", () => {
+    // the owner's Correos pin got "sold through Shop Disney to cast members" from shop pages listing other pins
+    const pin = readObservation({ category: "enamel pin", text: [{ text: "CORREOS", clear: true }], logos: ["Correos"] });
+    pin.hint = "Spain Correos";
+    const shopA = src("S1", "https://shop-a.example/pins", 9, "Correos enamel pin, Spain. Also in stock: a Disney pin. This pin was sold through Shop Disney to cast members due to COVID-19.");
+    const shopB = src("S2", "https://shop-b.example/disney", 9, "This pin was sold through Shop Disney to cast members due to COVID-19. Correos pin with crown.");
+    const claim = { claim: "This pin was sold through Shop Disney to cast members due to COVID-19.", about: "object", sources: ["S1", "S2"] };
+    expect(checkClaims({ claims: [claim] }, [shopA, shopB], pin).claims[0]).toMatchObject({ status: "unverified", why: "The source isn't about this item." });
+    // the same kind of fact, said where the item is named, still counts
+    const good = [src("S1", "https://shop-a.example/p", 9, "This Correos pin was issued for postal staff in Spain."), src("S2", "https://www.ebay.es/itm/1", 9, "Correos enamel pin: this Correos pin was issued for postal staff in Spain.")];
+    expect(checkClaims({ claims: [{ claim: "This Correos pin was issued for postal staff in Spain.", about: "object", sources: ["S1"] }] }, good, pin).claims[0]).toMatchObject({ status: "verified" });
   });
 
   // What a 3B model really answers: paraphrased quotes, no quote, ids as numbers or "[S1]", the wrong source cited,
@@ -201,9 +214,9 @@ describe("more to go on (1.5.0): searches, looser background facts, the item's d
   });
 
   it("lets shops and listings count only when two different websites say the same, and says so", () => {
-    const a = src("S1", "https://shop-a.example/p", 9, "Official Expo 98 pin made by Acme in Portugal.");
-    const b = src("S2", "https://www.ebay.com/itm/1", 9, "Vintage official Expo 98 pin made by Acme in Portugal, enamel.");
-    const c = src("S3", "https://shop-a.example/q", 9, "Official Expo 98 pin made by Acme in Portugal.");
+    const a = src("S1", "https://shop-a.example/p", 9, "Official Expo 98 Lisboa pin made by Acme in Portugal.");
+    const b = src("S2", "https://www.ebay.com/itm/1", 9, "Vintage official Expo 98 Lisboa pin made by Acme in Portugal, enamel.");
+    const c = src("S3", "https://shop-a.example/q", 9, "Official Expo 98 Lisboa pin made by Acme in Portugal.");
     const claim = { claim: "The official Expo 98 pin was made by Acme in Portugal.", about: "object", sources: ["S1"] };
     const two = checkClaims({ claims: [claim] }, [a, b], o).claims[0]!;
     expect(two).toMatchObject({ status: "verified", listings: true, sources: ["S1", "S2"] });
@@ -439,11 +452,20 @@ describe("1.5.12: Portugal's words, provenance only when documented, a collector
     expect(reportOf(o, { ...base, provenance: rateProvenance([], [], true) }, "")).not.toContain("Object provenance");
     expect(reportOf(o, { ...base, provenance: { level: "medium", why: "x", parts: [] } }, "")).toContain("- **Object provenance: MEDIUM** – x");
   });
-  it("links the collector database's page about this item when it gives no number", () => {
+  it("gives no catalogue reference without its number (1.10.2), but still reads the page's details", () => {
     const o = readObservation({ category: "pin", text: [{ text: "Beauty and the Beast", clear: true }] });
     const s: Source = { id: "S1", url: "https://pinpics.com/pin/beauty-and-the-beast-family", title: "", tier: 8, kind: "", excerpt: "Beauty and the Beast family pin. Release date 2021.", full: "Beauty and the Beast family pin. Release date 2021." };
     const r = readDetails([{ src: s, j: { same_item: true, item: { year: "2021" } } }], o);
-    expect(r.details.catalogue).toEqual({ value: "PinPics", sources: ["S1"], url: s.url });
+    expect(r.details.catalogue).toBeUndefined();                                          // "PinPics" alone told nothing
+    expect(r.similar.map((x) => x.url)).toContain(s.url);                                  // the page stays as a similar item
     expect(r.details.year).toEqual({ value: "2021", sources: ["S1"] });
+  });
+});
+
+describe("wording (1.10.2)", () => {
+  it("writes Portugal's word for an enamel pin and British spelling", async () => {
+    const { britishWords } = await import("../server/src/ai/research/pipeline.js");
+    expect(portugalWords("É um pin de medalha dourado. Dois pins de medalha.")).toBe("É um pin esmaltado dourado. Dois pins esmaltados.");
+    expect(britishWords("An enamel pin with a gold-colored crown, gray center and Color print.")).toBe("An enamel pin with a gold-coloured crown, grey centre and Colour print.");
   });
 });

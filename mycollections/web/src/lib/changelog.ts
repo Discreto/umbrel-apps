@@ -7,13 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.10.1", date: "2026-12-15", title: "Photos on a clean background",
+    version: "1.10.2", date: "2026-12-15", title: "Photos on a clean background",
     summary: "Enhance photo cuts the item out and sets it on a background that suits it.",
     items: [
       "Enhance photo cuts the item out of its photo, on your Umbrel, evens out the light and crops it with an even margin.",
       "Auto picks a background that contrasts with the item: dark for light items, light for dark ones. Or choose off-white, soft grey, dark slate, matte black, any colour, or transparent.",
       "You see a preview before anything is saved. Apply adds the result next to the original, which stays as it was.",
       "Suggest from the photo is quicker on your Umbrel: the cover photo is read in full detail and the others smaller, and fewer web pages are read.",
+      "Suggestions only use facts from pages about your item, a catalogue reference needs its number, and names on the item are never translated.",
     ],
   },
   {
