@@ -12,6 +12,7 @@ import { apiKey, saveApiKey } from "./apis.js";
 import { HttpError } from "./security/http.js";
 
 export const DEFAULT_OLLAMA_URL = "http://ollama_ollama_1:11434";
+import { aiDefaults } from "./config.js";
 import { longFetch } from "./ai/long-fetch.js";
 import { researchItem, type ResearchIo } from "./ai/research/pipeline.js";
 
@@ -25,7 +26,13 @@ export const VISION_MODELS = [
 export const CLAUDE_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5"] as const;
 export const OLLAMA_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._\-/]{0,80}(:[A-Za-z0-9._-]{1,40})?$/;
 
-export interface AiSettings { provider: "ollama" | "anthropic"; ollamaUrl: string; ollamaModel: string; claudeModel: (typeof CLAUDE_MODELS)[number]; keySet: boolean; keyHint: string }
+/** Text-only models for reading the pages and writing (1.9.0): smaller context, no photo, a little faster on a CPU. */
+export const TEXT_MODELS = [
+  { name: "qwen2.5:3b", size: "about 1.9 GB", note: "Fast on a CPU; good British English and European Portuguese." },
+  { name: "llama3.2:3b", size: "about 2.0 GB", note: "Similar speed; weaker Portuguese." },
+] as const;
+
+export interface AiSettings { provider: "ollama" | "anthropic"; ollamaUrl: string; ollamaModel: string; /** "" = the vision model writes too */ ollamaTextModel: string; claudeModel: (typeof CLAUDE_MODELS)[number]; keySet: boolean; keyHint: string }
 
 export function readAi(db: DB, settingsKey: Buffer): AiSettings {
   const key = aiKey(db, settingsKey);
@@ -33,16 +40,19 @@ export function readAi(db: DB, settingsKey: Buffer): AiSettings {
   return {
     provider: getSetting(db, "ai_provider")?.value === "anthropic" ? "anthropic" : "ollama",
     ollamaUrl: getSetting(db, "ollama_url")?.value ?? DEFAULT_OLLAMA_URL,
-    ollamaModel: getSetting(db, "ollama_model")?.value ?? VISION_MODELS[0].name,
+    ollamaModel: getSetting(db, "ollama_model")?.value ?? aiDefaults().OLLAMA_VISION_MODEL ?? VISION_MODELS[0].name,
+    // 1.9.0: the text model by default; until it is downloaded the vision model writes (ai/chat.ts)
+    ollamaTextModel: getSetting(db, "ollama_text_model")?.value ?? aiDefaults().OLLAMA_TEXT_MODEL ?? TEXT_MODELS[0].name,
     claudeModel: (CLAUDE_MODELS as readonly string[]).includes(cm ?? "") ? (cm as AiSettings["claudeModel"]) : CLAUDE_MODELS[0],
     keySet: !!key, keyHint: key ? `…${key.slice(-4)}` : "",
   };
 }
 const aiKey = (db: DB, settingsKey: Buffer) => apiKey(db, settingsKey, "anthropic");
-export function saveAi(db: DB, settingsKey: Buffer, v: { provider: AiSettings["provider"]; ollamaUrl: string; ollamaModel: string; claudeModel: AiSettings["claudeModel"]; key?: string | null }) {
+export function saveAi(db: DB, settingsKey: Buffer, v: { provider: AiSettings["provider"]; ollamaUrl: string; ollamaModel: string; ollamaTextModel?: string; claudeModel: AiSettings["claudeModel"]; key?: string | null }) {
   setSetting(db, "ai_provider", v.provider);
   setSetting(db, "ollama_url", v.ollamaUrl);
   setSetting(db, "ollama_model", v.ollamaModel);
+  if (v.ollamaTextModel !== undefined) setSetting(db, "ollama_text_model", v.ollamaTextModel);
   setSetting(db, "claude_model", v.claudeModel);
   if (v.key === null) saveApiKey(db, settingsKey, "anthropic", null);
   else if (v.key) saveApiKey(db, settingsKey, "anthropic", v.key);

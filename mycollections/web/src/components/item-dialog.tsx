@@ -309,13 +309,15 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
   const from = (k: keyof Suggestion["from"]) => { const h = s.from?.[k] ?? []; return h.length ? (h[0] === "photo" ? t("printed on the item") : h[0] === "collection" ? t("as in this collection") : h.join(", ")) : ""; };
   const value = s.valueLowCents !== null && s.valueHighCents !== null ? (s.valueLowCents === s.valueHighCents ? euros(s.valueLowCents)
     : s.valueAvgCents != null ? t("{x} on average ({y} – {z})", { x: euros(s.valueAvgCents), y: euros(s.valueLowCents), z: euros(s.valueHighCents) }) : `${euros(s.valueLowCents)} – ${euros(s.valueHighCents)}`) : "";
+  // after a web search, a detail no page about this item gives is "Unknown", never a guess (1.9.0)
+  const unknown = s.research?.searched ? <span className="text-muted-foreground">{t("Unknown")}</span> : "";
   const groups: [string, [string, ReactNode, string, boolean][]][] = [
     [GROUPS[0]!.title, [[t("Category"), s.category, "", true]]],
-    [GROUPS[1]!.title, [[t("Year or period"), s.year, from("year"), true], [t("Maker or issuer"), s.maker, from("maker"), true], [t("Series or edition"), s.series, from("series"), true],
-      [t("Catalogue reference"), s.catalogueRef && (safeUrl(s.catalogueUrl) ? <a href={safeUrl(s.catalogueUrl)!} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline underline-offset-2">{s.catalogueRef}</a> : s.catalogueRef), from("catalogue"), true],
+    [GROUPS[1]!.title, [[t("Year or period"), s.year || unknown, from("year"), true], [t("Maker or issuer"), s.maker || unknown, from("maker"), true], [t("Series or edition"), s.series || unknown, from("series"), true],
+      [t("Catalogue reference"), !s.catalogueRef ? unknown : (safeUrl(s.catalogueUrl) ? <a href={safeUrl(s.catalogueUrl)!} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline underline-offset-2">{s.catalogueRef}</a> : s.catalogueRef), from("catalogue"), true],
       [t("Country"), s.country, s.country ? t("shown on the item") : "", true], [t("Place"), s.place, s.place ? t("shown on the item") : "", true]]],
-    [GROUPS[2]!.title, [[t("Condition"), s.condition ? t(labelOf(CONDITION, s.condition) || s.condition) : "", "", false], [t("Rarity"), s.rarity ? t(labelOf(RARITY, s.rarity) || s.rarity) : "", from("rarity"), false],
-      [t("Estimated value"), value, from("value"), true]]],
+    [GROUPS[2]!.title, [[t("Condition"), s.condition ? t(labelOf(CONDITION, s.condition) || s.condition) : "", "", false], [t("Rarity"), s.rarity ? t(labelOf(RARITY, s.rarity) || s.rarity) : unknown, from("rarity"), false],
+      [t("Estimated value"), value || unknown, from("value"), true]]],
   ];
   const shown = groups.map(([g, rows]) => [g, rows.filter(([, v]) => !!v)] as const).filter(([, rows]) => rows.length);
   const r = s.research;

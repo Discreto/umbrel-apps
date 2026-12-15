@@ -12,7 +12,7 @@ import path from "node:path";
 import { photoFiles } from "../photos/files.js";
 import { readSearch, saveSearch, SEARCH_PROVIDERS } from "../ai/research/search.js";
 import { API_IDS, API_KEYS, keyFits, readApis, saveApiKey, type ApiId } from "../apis.js";
-import { checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, VISION_MODELS, type AiFetch } from "../ai.js";
+import { checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, TEXT_MODELS, VISION_MODELS, type AiFetch } from "../ai.js";
 import { ollamaRoute } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
 import { checkLensKey, checkSerpKey } from "../ai/research/lens.js";
@@ -35,7 +35,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const ai = readAi(getDb(), settingsKey);
     // whether Ollama calls go through the shared AI Queue app (ai/queue.ts)
     const queue = ai.provider === "ollama" && (await ollamaRoute(ai.ollamaUrl, DEFAULT_OLLAMA_URL, { model: ai.ollamaModel }, aiFetch ?? longFetch)).queued;
-    res.json({ ...ai, queue, visionModels: VISION_MODELS, claudeModels: CLAUDE_MODELS, pulls: pullStatus() });
+    res.json({ ...ai, queue, visionModels: VISION_MODELS, textModels: TEXT_MODELS, claudeModels: CLAUDE_MODELS, pulls: pullStatus() });
   });
   r.get("/settings/ai/models", async (_req, res) => {
     const list = await ollamaModels(getDb(), settingsKey, aiFetch);
@@ -48,12 +48,14 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
       provider: z.enum(["ollama", "anthropic"]),
       ollamaUrl: z.string().max(300),
       ollamaModel: z.string().max(130).regex(OLLAMA_MODEL_RE, "That isn't a model name."),
+      // "" = the vision model also reads the pages and writes (1.9.0)
+      ollamaTextModel: z.union([z.literal(""), z.string().max(130).regex(OLLAMA_MODEL_RE, "That isn't a model name.")]).optional(),
       claudeModel: z.enum(CLAUDE_MODELS),
       key: z.string().trim().regex(/^sk-ant-[A-Za-z0-9_-]{20,300}$/, "Paste the key exactly as Anthropic shows it (it starts with sk-ant-).").nullable().optional(),
     }).strict(), req.body);
     const url = await checkOllamaUrl(b.ollamaUrl);
     saveAi(db, settingsKey, { ...b, ollamaUrl: url });
-    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model", "claude_model", ...(b.key !== undefined ? ["anthropic_key"] : [])], provider: b.provider });
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model", ...(b.ollamaTextModel !== undefined ? ["ollama_text_model"] : []), "claude_model", ...(b.key !== undefined ? ["anthropic_key"] : [])], provider: b.provider });
     res.json(readAi(db, settingsKey));
   });
   // ---- web search for the research behind "Suggest from the photo" (the key stays on the server)

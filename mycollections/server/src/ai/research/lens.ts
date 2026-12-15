@@ -20,6 +20,7 @@ import sharp from "sharp";
 import type { DB } from "../../db.js";
 import { apiKey } from "../../apis.js";
 import type { AiFetch } from "../../ai.js";
+import { cached } from "./cache.js";
 
 const VISION = "https://vision.googleapis.com/v1/images:annotate";
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -100,6 +101,11 @@ export async function lensSearch(db: DB, settingsKey: Buffer, photo: { bytes: Bu
   const lensKey = apiKey(db, settingsKey, "googlelens"), visionKey = apiKey(db, settingsKey, "googlevision");
   if (!lensKey && !visionKey) return NO_LENS;
   if (photo.bytes.length > MAX_BYTES) throw new Error("The photo is too large for the image search.");
+  // the same photo within a week is answered from this Umbrel (research/cache.ts, 1.9.0); a partial answer isn't kept
+  return (await cached(db, "lens", [lensKey ? "lens" : "", visionKey ? "vision" : "", photo.bytes], () => askLens(lensKey, visionKey, photo, fetcher), (l) => !l.note && (l.pages.length > 0 || l.entities.length > 0 || !!l.guess))).value;
+}
+
+async function askLens(lensKey: string, visionKey: string, photo: { bytes: Buffer; mime: string }, fetcher: AiFetch): Promise<Lens> {
   let note = "";
   if (lensKey) {
     try { return { ...readGoogleLens(await googleLens(lensKey, photo.bytes, fetcher)), by: "Google Lens" }; } catch (e) {

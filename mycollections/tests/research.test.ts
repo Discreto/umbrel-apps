@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { fetchableUrl, fetchPage, htmlToText, privateAddress } from "../server/src/ai/research/page.js";
 import { isListingHost, localMarkets } from "../server/src/ai/research/markets.js";
 import { parseRates, readPrice, toEuroCents, euroRates, resetRates, ECB_RATES } from "../server/src/ai/research/money.js";
-import { portugalWords, aboutThisItem, identifiable, pickSources, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
+import { cataloguesFor, portugalWords, aboutThisItem, identifiable, pickSources, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
 import { excerpt, keywords, sourceTier } from "../server/src/ai/research/sources.js";
 import { ECB_XML } from "./helpers.js";
 
@@ -168,12 +168,25 @@ describe("more to go on (1.5.0): searches, looser background facts, the item's d
     expect(readObservation({ country: "unknown", language: "n/a", marks: ["none", "x".repeat(500)] })).toMatchObject({ country: "", language: "", marks: ["x".repeat(160)] });
   });
 
-  it("builds the searches itself: exact text in quotes, what it shows, the text's language, then collector catalogues and Wikipedia", () => {
-    expect(queriesFor(o).map((q) => [q.q, q.domains?.[0] ?? ""])).toEqual([
-      ['"EXPO 98" pin', ""], ["Expo 98 Lisbon pin", ""], ["pin expo 98 lisboa", ""], ["EXPO 98 pin", "colnect.com"], ["pin expo 98 lisboa", "olx.pt"], ["Expo 98", "wikipedia.org"],
+  it("builds at most four searches about the collectible (1.9.0): title, catalogues for its kind, its language, marketplaces; never Wikipedia", () => {
+    const q = queriesFor(o);
+    expect(q.map((x) => [x.q, x.domains?.[0] ?? ""])).toEqual([
+      ['"EXPO 98" pin', ""], ["EXPO 98 pin", "pinpics.com"], ["pin expo 98 lisboa", ""], ["EXPO 98 pin", "olx.pt"],
     ]);
-    // English text: no local query; nothing legible or shown: only what the model suggested, and no round 2 for Wikipedia
-    expect(queriesFor(readObservation({ category: "keychain", language: "English", local_query: "x y z", queries: ["blue keychain"] })).map((q) => q.q)).toEqual(["blue keychain", "keychain"]);
+    expect(q[3]!.domains).toEqual(["olx.pt", "custojusto.pt", "ebay.es", "todocoleccion.net", "ebay.com", "delcampe.net"]);
+    expect(q.some((x) => x.domains?.includes("wikipedia.org"))).toBe(false);
+    // English text: what it shows instead of a local query
+    const en = readObservation({ category: "lanyard", text: [{ text: "RIO 2016", clear: true }], language: "English", logos: ["Rio 2016"], subjects: [{ name: "Rio 2016 Olympic Games", type: "event", basis: "observed" }] });
+    expect(queriesFor(en).map((x) => [x.q, x.domains?.[0] ?? ""])).toEqual([['"RIO 2016" lanyard', ""], ["RIO 2016 lanyard", "colnect.com"], ["Rio 2016 Olympic Games lanyard", ""], ["RIO 2016 lanyard", "ebay.com"]]);
+    // nothing legible or shown: only what the model suggested, and nothing in catalogues or marketplaces
+    expect(queriesFor(readObservation({ category: "keychain", language: "English", local_query: "x y z", queries: ["blue keychain"] })).map((q) => q.q)).toEqual(["blue keychain"]);
+  });
+
+  it("picks the collector catalogues by the kind of item (1.9.0)", () => {
+    expect(cataloguesFor("Enamel pin")).toEqual(["pinpics.com", "pintradingdb.com", "colnect.com", "lastdodo.nl"]);
+    expect(cataloguesFor("commemorative coin")).toEqual(["numista.com", "colnect.com", "lastdodo.nl"]);
+    expect(cataloguesFor("Definitive stamp")).toEqual(["colnect.com", "lastdodo.nl", "delcampe.net"]);
+    expect(cataloguesFor("sugar packet")).toEqual(["colnect.com", "lastdodo.nl", "worthpoint.com"]);
   });
 
   it("verifies a background fact in looser words, never a number it doesn't give, and stays strict for the object", () => {
@@ -249,11 +262,11 @@ describe("more to go on (1.5.0): searches, looser background facts, the item's d
 
 describe("the report and the subjects (1.5.1)", () => {
   const o = readObservation({ category: "lanyard", text: [{ text: "THE LAST SHIP BY STING THE MUSICAL", clear: true }],
-    subjects: [{ name: "The Last Ship", type: "brand", basis: "observed" }, { name: "Sting", type: "person", basis: "observed" }, { name: "Acme", type: "brand", basis: "interpreted" }] });
+    subjects: [{ name: "The Last Ship", type: "brand", basis: "observed" }, { name: "Sting", type: "person", basis: "observed" }, { name: "Acme", type: "brand", basis: "interpreted" }] });   // a guess: left out (1.9.0)
   const src = (id: string, url: string, tier: number, text: string): Source => ({ id, url, title: id, tier, kind: "", excerpt: text, full: text });
 
   it("calls a musical, film or book a work, not a brand, and knows people", () => {
-    expect(o.subjects.map((x) => [x.name, x.type])).toEqual([["The Last Ship", "work"], ["Sting", "person"], ["Acme", "brand"]]);
+    expect(o.subjects.map((x) => [x.name, x.type])).toEqual([["The Last Ship", "work"], ["Sting", "person"]]);
     expect(sourceTier("https://www.thelastshipmusical.com/", o.subjects).tier).toBe(5);       // the show's own website
   });
 
@@ -270,12 +283,13 @@ describe("the report and the subjects (1.5.1)", () => {
     const none = { level: "unverified" as const, why: "x", parts: [] };
     const base = { searched: true, queries: [], sources: [], claims: [], disagreements: [], visual: none, historical: none, provenance: none, details: {}, prices: [], similar: [] };
     const rep = reportOf(readObservation({ category: "pin" }), base, "");
-    for (const f of ["Inscriptions", "Dates printed", "Marks and small print", "Numbers", "Logos", "Colours", "Materials", "Features", "Language of the text", "Country shown", "Shown on the item", "Possible interpretation, not shown on the item", "Research identification"])
+    for (const f of ["Inscriptions", "Dates printed", "Marks and small print", "Numbers", "Logos", "Colours", "Materials", "Features", "Language of the text", "Country shown", "Shown on the item", "Research identification"])
       expect(rep).toContain(`**${f}:** —`);
-    for (const f of ["Year or period", "Maker or issuer", "Series or edition", "Catalogue reference", "Rarity", "Value"]) expect(rep).toContain(`- **${f}:** not found`);
+    for (const f of ["Year or period", "Maker or issuer", "Series or edition", "Catalogue reference", "Rarity", "Value"]) expect(rep).toContain(`- **${f}:** Unknown`);
+    expect(rep).not.toContain("Possible interpretation");
     expect(rep).toContain("## Layer 2: subject history");
     expect(rep).toContain("## Layer 3: verified object connection");
-    expect(reportOf(readObservation({ category: "pin" }), { ...base, searched: false }, "")).toContain("- **Year or period:** not researched");
+    expect(reportOf(readObservation({ category: "pin" }), { ...base, searched: false }, "")).toContain("- **Year or period:** Unknown (not researched)");
   });
 });
 

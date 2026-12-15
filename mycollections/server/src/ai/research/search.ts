@@ -16,6 +16,7 @@ import { getSetting, setSetting, type DB } from "../../db.js";
 import { apiKey, saveApiKey, type ApiId } from "../../apis.js";
 import { HttpError } from "../../security/http.js";
 import type { AiFetch } from "../../ai.js";
+import { cached } from "./cache.js";
 
 export const SEARCH_PROVIDERS = ["none", "tavily", "rapidapi", "brave", "serper"] as const;
 export type SearchProvider = (typeof SEARCH_PROVIDERS)[number];
@@ -78,10 +79,16 @@ export async function webSearch(db: DB, settingsKey: Buffer, query: string, max:
   // Google (Serper, RapidAPI) and Brave read "site:" terms; Brave only a few, so the first four
   const sites = domains.length && p !== "tavily" ? ` (${domains.slice(0, p === "brave" ? 4 : 12).map((d) => `site:${d}`).join(" OR ")})` : "";
   const q = query.slice(0, 380 - sites.length) + sites;
+  // the same search within a week is answered from this Umbrel (research/cache.ts, 1.9.0)
+  const deep = !!opts.deep && p === "tavily";
+  return (await cached(db, "search", [p, q, String(n), String(max), domains.join(","), deep ? "deep" : ""], () => ask(p, name, key, q, n, max, domains, deep, fetcher), () => true)).value;   // a search that found nothing is an answer too
+}
+
+async function ask(p: Exclude<SearchProvider, "none">, name: string, key: string, q: string, n: number, max: number, domains: string[], deep: boolean, fetcher: AiFetch): Promise<SearchResult[]> {
   const call = (): [string, RequestInit] => {
     const base: RequestInit = { redirect: "error", signal: AbortSignal.timeout(30_000) };
     if (p === "tavily") return [TAVILY, { ...base, method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-      body: JSON.stringify({ query: q, search_depth: opts.deep ? "advanced" : "basic", max_results: n, include_raw_content: true, include_answer: false, include_images: false, ...(domains.length ? { include_domains: domains } : {}) }) }];
+      body: JSON.stringify({ query: q, search_depth: deep ? "advanced" : "basic", max_results: n, include_raw_content: true, include_answer: false, include_images: false, ...(domains.length ? { include_domains: domains } : {}) }) }];
     if (p === "rapidapi") return [`https://${RAPIDAPI_HOST}/search?${new URLSearchParams({ q, num: String(n) })}`, { ...base, method: "GET", headers: { "x-rapidapi-key": key, "x-rapidapi-host": RAPIDAPI_HOST, accept: "application/json" } }];
     if (p === "brave") return [`${BRAVE}?${new URLSearchParams({ q, count: String(n) })}`, { ...base, method: "GET", headers: { "x-subscription-token": key, accept: "application/json" } }];
     return [SERPER, { ...base, method: "POST", headers: { "content-type": "application/json", "x-api-key": key }, body: JSON.stringify({ q, num: n }) }];

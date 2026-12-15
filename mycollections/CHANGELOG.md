@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.9.0 (2026-12-15)
+
+- No guesses: the report and the suggestion say "Unknown" ("Desconhecido") for a year, maker, series, catalogue reference, rarity or value that no page about this item gives. The vision model is asked only for subjects written or shown on the item; "interpreted" subjects are dropped, and the report's "Possible interpretation, not shown on the item" line is gone.
+- At most four searches, all about the collectible: the exact title with the kind of object (the owner's hint first); the collector catalogues for that kind (pins: PinPics, PinTradingDB, Colnect, LastDodo; coins: Numista, Colnect, LastDodo; stamps: Colnect, LastDodo, Delcampe; else Colnect, LastDodo, WorthPoint); the item's own language (or what it shows, for English); and the marketplaces for prices (local ones by country or language, then eBay and Delcampe). No Wikipedia topic searches.
+- The image search (Google Lens / Cloud Vision) runs first only when nothing on the item names it; otherwise only when the catalogue and marketplace searches found nothing (`ENABLE_LENS_FALLBACK`, default on). An item with nothing to go on and no image-search match isn't searched at all.
+- Search cache (migration 10, `search_cache`): web and image search answers are kept for 7 days (keyed by a SHA-256 of the service and the words or photo bytes, at most 200 rows), so trying again costs no credits and no wait.
+- Faster on a CPU: photos go to the vision model at most 896 px; Ollama keeps 4,096 tokens of context (a little more with several photos) instead of 8,192; temperature 0 (the repeat-loop retry stays). A separate text model reads the pages and writes (Settings → AI → Text model, default qwen2.5:3b; until it's downloaded the vision model writes). The vision model only reads the photo.
+- The vision model is asked for a precise kind of object (enamel pin, epoxy dome pin, woven jacquard lanyard, commemorative stamp, circulation coin…).
+- `node server/dist/cli/research.js --limit 5`: times Suggest from the photo on the latest items with a photo, step by step, without saving anything.
+- `.env.example`: optional `OLLAMA_VISION_MODEL`, `OLLAMA_TEXT_MODEL`, `ENABLE_LENS_FALLBACK` defaults (validated at startup; Settings saved in the app win).
+
 ## 1.8.0 (2026-12-15)
 
 - Items get a country or region and specifications (migration 9: `items.country`, `items.specs` JSON with known keys only: material, hardware, denomination, status, perforation, metal, mintMark; short plain texts, empty ones dropped). The form shows the specifications for the kind of collection, from its name in English, Portuguese or Dutch (pins/crachás/lanyards/keycords; stamps/selos/postzegels; coins/moedas/munten) or the item's category, plus any the item already has. Country is a list column under Origin; both are in the export.

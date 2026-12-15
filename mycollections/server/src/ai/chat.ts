@@ -19,7 +19,15 @@ export interface ChatRequest {
   maxTokens: number;
   /** the run's ticket in the shared AI Queue (ai/queue.ts), to show its place in line */
   ticket?: string;
+  /** a text-only step (reading a page, writing): Ollama uses the text model of Settings → AI when one is chosen (1.9.0) */
+  text?: boolean;
 }
+
+/**
+ * The context Ollama keeps (1.9.0: 4,096 tokens instead of 8,192, much less work on a CPU). A photo at 896 px is
+ * about 1,000 tokens for qwen2.5vl, so a run with several photos gets a little more room.
+ */
+export const contextFor = (photos: number) => (photos <= 1 ? 4096 : Math.min(8192, 2048 + 1100 * photos));
 
 /** Plain-text error from Ollama, without markup or control characters. */
 const tidy = (s: string) => s.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
@@ -38,7 +46,7 @@ export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetche
       res = await fetcher(`${ANTHROPIC}/v1/messages`, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(5 * 60_000),
         headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model: s.claudeModel, max_tokens: req.maxTokens, temperature: 0.2, messages: [{ role: "user", content: [
+        body: JSON.stringify({ model: s.claudeModel, max_tokens: req.maxTokens, temperature: 0, messages: [{ role: "user", content: [
           ...images.map((p) => ({ type: "image", source: { type: "base64", media_type: p.mime, data: p.b64 } })),
           { type: "text", text: req.prompt },
         ] }] }),
@@ -52,15 +60,27 @@ export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetche
     return { text: (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join(""), model: s.claudeModel, provider: "anthropic" };
   }
   // through the shared AI Queue when it is installed (ai/queue.ts), otherwise straight to Ollama
-  const route = await ollamaRoute(s.ollamaUrl, DEFAULT_OLLAMA_URL, { model: s.ollamaModel, ticket: req.ticket }, fetcher);
+  // the vision model reads the photo; a text model, when chosen, reads the pages and writes (1.9.0)
+  const model = req.text && !images.length && s.ollamaTextModel ? s.ollamaTextModel : s.ollamaModel;
+  try { return await ollamaTry(s, model, req, images, fetcher); }
+  catch (e) {
+    // the text model isn't downloaded yet: the vision model can do it (slower), as before 1.9.0
+    if (model !== s.ollamaModel && e instanceof HttpError && e.code === "ai_model_missing") return await ollamaTry(s, s.ollamaModel, req, images, fetcher);
+    throw e;
+  }
+}
+
+async function ollamaTry(s: ReturnType<typeof readAi>, model: string, req: ChatRequest, images: { mime: string; b64: string }[], fetcher: AiFetch) {
+  const route = await ollamaRoute(s.ollamaUrl, DEFAULT_OLLAMA_URL, { model, ticket: req.ticket }, fetcher);
   const base = route.base ?? await checkOllamaUrl(s.ollamaUrl);
   const via = { headers: route.headers, queued: route.queued };
-  try { return await ollamaChat(base, s.ollamaModel, req, images, { temperature: 0.2, repeat_penalty: 1.1 }, via, fetcher); }
+  // temperature 0: the same photo and pages give the same answer, and no invented detail "for variety" (1.9.0)
+  try { return await ollamaChat(base, model, req, images, { temperature: 0, repeat_penalty: 1.1 }, via, fetcher); }
   catch (e) {
     // a small model can get stuck repeating itself; Ollama then stops it ("token repeat limit reached").
     // One more try, a little less predictable and more strongly kept from repeating, usually gets through.
     if (!(e instanceof HttpError && e.code === "ai_repeating")) throw e;
-    return await ollamaChat(base, s.ollamaModel, req, images, { temperature: 0.6, repeat_penalty: 1.25 }, via, fetcher);
+    return await ollamaChat(base, model, req, images, { temperature: 0.6, repeat_penalty: 1.25 }, via, fetcher);
   }
 }
 
@@ -75,7 +95,7 @@ async function ollamaChat(base: string, model: string, req: ChatRequest, images:
       // format json: Ollama keeps the answer to one JSON object (a small model drifts otherwise).
       // num_gpu 0: keep the whole model on the CPU. Many home servers (Umbrel Home included) have an integrated
       // GPU that Ollama detects but can't load models on ("error loading model: Unsupported device").
-      body: JSON.stringify({ model, stream: false, format: "json", options: { ...tune, num_predict: req.maxTokens, num_ctx: 8192, num_gpu: 0 },
+      body: JSON.stringify({ model, stream: false, format: "json", options: { ...tune, num_predict: req.maxTokens, num_ctx: contextFor(images.length), num_gpu: 0 },
         messages: [{ role: "user", content: req.prompt, ...(images.length ? { images: images.map((p) => p.b64) } : {}) }] }),
     });
   } catch (e) {
