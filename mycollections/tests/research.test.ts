@@ -303,8 +303,9 @@ describe("object provenance (1.5.3): pages about the item get read, checked deta
     const items = [r("https://colnect.com/en/pins/1", 8, 20, true), r("https://www.ebay.de/itm/2", 9, 21, true), r("https://olx.pt/d/3", 9, 22, true),
       r("https://shop.example/expo-98-lisboa-pin", 9, 23, false, "EXPO 98 LISBOA pin"), r("https://blog.example/x", 9, 24)];
     const picked = pickSources([...subject, ...items], o).map((x) => x.url);
-    expect(picked).toHaveLength(8);
-    expect(picked).toEqual(expect.arrayContaining(["https://colnect.com/en/pins/1", "https://www.ebay.de/itm/2", "https://olx.pt/d/3", "https://shop.example/expo-98-lisboa-pin"]));
+    // 4 pages in all (1.10.1, a page read is about a minute on a CPU): 3 about the item, the best other one
+    expect(picked).toHaveLength(4);
+    expect(picked).toEqual(expect.arrayContaining(["https://colnect.com/en/pins/1", "https://www.ebay.de/itm/2", "https://olx.pt/d/3", "https://site0.org/expo"]));
     expect(picked).not.toContain("https://blog.example/x");
     // at most 2 pages of one website
     const shop = Array.from({ length: 5 }, (_, i) => r(`https://www.ebay.de/itm/${i}`, 9, i, true));
