@@ -14,7 +14,8 @@ import { PhotoEditor } from "@/components/photo-editor";
 import { PhotoViewer } from "@/components/photo-viewer";
 import { Report } from "@/components/report";
 import { Flag } from "@/components/kit/flag";
-import { CONDITION, GROUPS, HOW, OLD_RARITY, RARITY, centsFrom, centsText, euros, labelOf, photoUrl, safeUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
+import { catalogueCode, catalogueName } from "@/lib/catalogue";
+import { CONDITION, CONDITION_HELP, GROUPS, HOW, OLD_RARITY, RARITY, RARITY_HELP, SPEC_FIELDS, specsFor, type SpecKey, centsFrom, centsText, euros, labelOf, photoUrl, safeUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
 import { currentLang, t, translateShown, useLang } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 
@@ -39,7 +40,11 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
     wishlist: item?.wishlist ?? wishlist, collectionId: item?.collectionId ?? collectionId,
     rarity: item?.rarity ?? "", value: centsText(item?.valueCents ?? null),
     year: item?.year ?? "", maker: item?.maker ?? "", series: item?.series ?? "", catalogueRef: item?.catalogueRef ?? "", catalogueUrl: item?.catalogueUrl ?? "",
+    country: item?.country ?? "",
   });
+  const [specs, setSpecs] = useState<Partial<Record<SpecKey, string>>>(item?.specs ?? {});
+  // what the owner tells the AI first (1.8.0): kept while the window is open
+  const [hint, setHint] = useState("");
   // the collection's own fields: only sent when known here (the wishlist doesn't know them, and must not wipe them)
   const [extra, setExtra] = useState<Record<string, string>>(item?.extra ?? {});
   const [aiReport, setAiReport] = useState(item?.aiReport ?? "");
@@ -61,6 +66,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
     return { name: f.name.trim(), description: f.description.trim(), category: f.category.trim(), quantity: qty, acquiredOn: f.acquiredOn.trim(),
       how: f.how, priceCents: price, condition: f.condition, keptAt: f.keptAt.trim(), notes: f.notes.trim(), wishlist: f.wishlist, rarity: f.rarity, valueCents: value, aiReport,
       year: f.year.trim(), maker: f.maker.trim(), series: f.series.trim(), catalogueRef: f.catalogueRef.trim(), catalogueUrl: f.catalogueUrl.trim(),
+      country: f.country.trim(), specs: Object.fromEntries(Object.entries(specs).filter(([, v]) => v?.trim()).map(([k, v]) => [k, v!.trim()])),
       ...(fields ? { extra: Object.fromEntries(Object.entries(extra).filter(([k, v]) => fields.some((x) => x.id === k) && v.trim()).map(([k, v]) => [k, v.trim()])) } : {}) };
   };
   /** An item must exist before photos can be added: saves a first version when needed. */
@@ -99,7 +105,8 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
     setError(""); setAiError(""); setBusy("ai"); setSuggestion(null);
     try {
       // the AI works in the background (a local model can take minutes); ask how it's going every few seconds
-      const { job, expected, ahead } = await api<{ job: string; expected: number | null; ahead?: number }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`, { lang: currentLang() === "pt-PT" ? "pt" : "en" });
+      const { job, expected, ahead } = await api<{ job: string; expected: number | null; ahead?: number }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`,
+        { lang: currentLang() === "pt-PT" ? "pt" : "en", hint: hint.trim(), known: { category: f.category.trim(), country: f.country.trim(), year: f.year.trim() } });
       setAiWait({ elapsed: 0, expected, stage: ahead ? "queued" : "", ahead: ahead ?? 0 });
       let drops = 0;
       for (let i = 0; i < 1800; i++) {      // up to 2 hours: the server keeps a running job for 3
@@ -186,6 +193,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           </div>
           {photos.length > 1 && <p className="text-xs text-muted-foreground">{t("Drag a photo, or use its arrows, to change the order. The first is the cover.")}</p>}
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => void addPhotos(e.target.files)} />
+          <Field label={t("Hints for AI (optional)")}><Textarea rows={2} className="min-h-0 resize-none" value={hint} onChange={(e) => setHint(e.target.value)} maxLength={200} placeholder={t("e.g. Portuguese beer brand, Lumière & Fifi pin, 2010 World Cup…")} /></Field>
           <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
           <Button variant="outline" disabled={!photos.length || busy !== "" || photos.length >= 12} onClick={() => void enhance()} title={photos.length >= 12 ? t("An item has at most 12 photos. Remove one first.") : undefined}>
             {busy === "enhance" ? <Loader2 className="animate-spin" /> : <Wand2 />}{t("Enhance photo")}</Button>
@@ -207,18 +215,28 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
             <Field label={t("Description")} className="sm:col-span-2"><Textarea rows={4} value={f.description} onChange={(e) => set("description")(e.target.value)} maxLength={4000} /></Field>
           </Group>
           <Group title={t(GROUPS[1]!.title)}>
+            <Field label={t("Country or region")}><Input value={f.country} onChange={(e) => set("country")(e.target.value)} maxLength={60} placeholder={t("e.g. Portugal")} /></Field>
             <Field label={t("Year or period")}><Input value={f.year} onChange={(e) => set("year")(e.target.value)} maxLength={30} placeholder={t("e.g. 1998 or c. 1990s")} /></Field>
             <Field label={t("Maker or issuer")}><Input value={f.maker} onChange={(e) => set("maker")(e.target.value)} maxLength={120} placeholder={t("e.g. Vista Alegre")} /></Field>
             <Field label={t("Series or edition")}><Input value={f.series} onChange={(e) => set("series")(e.target.value)} maxLength={120} placeholder={t("e.g. Expo 98 official")} /></Field>
-            <Field label={t("Catalogue reference")}><Input value={f.catalogueRef} onChange={(e) => set("catalogueRef")(e.target.value)} maxLength={80} placeholder={t("e.g. Colnect 123456")} /></Field>
-            <Field label={t("Catalogue link")} className="sm:col-span-2"><div className="flex gap-2">
-              <Input value={f.catalogueUrl} onChange={(e) => set("catalogueUrl")(e.target.value)} maxLength={500} inputMode="url" placeholder="https://colnect.com/…" />
+            {/* one field for the catalogue (1.8.0): its code, and pasting the page's address keeps the link and reads the code from it */}
+            <Field label={t("Catalogue ID / link")} className="sm:col-span-2" hint={f.catalogueUrl.trim() ? <span className="flex min-w-0 items-center gap-1"><span className="truncate" translate="no" title={f.catalogueUrl}>{f.catalogueUrl}</span>
+                <button type="button" className="shrink-0 rounded p-0.5 hover:bg-accent" title={t("Remove the link")} aria-label={t("Remove the link")} onClick={(e) => { e.preventDefault(); set("catalogueUrl")(""); }}><X className="size-3" /></button></span> : undefined}><div className="flex gap-2">
+              <Input value={f.catalogueRef} maxLength={500} placeholder={t("e.g. Colnect 123456, or paste the catalogue page's address")}
+                onChange={(e) => { const v = e.target.value; if (/^https?:\/\//i.test(v.trim())) setF((x) => ({ ...x, catalogueUrl: v.trim(), catalogueRef: catalogueCode(v.trim()) || catalogueName(v.trim()) || x.catalogueRef })); else set("catalogueRef")(v.slice(0, 80)); }} />
               {safeUrl(f.catalogueUrl.trim()) && <Button asChild size="icon" variant="outline" className="shrink-0" title={t("Open the catalogue page")}>
                 <a href={safeUrl(f.catalogueUrl.trim())!} target="_blank" rel="noopener noreferrer nofollow" aria-label={t("Open the catalogue page")}><ExternalLink /></a></Button>}</div></Field>
           </Group>
+          {(() => {
+            // the specifications for this kind of collection, plus any the item already has
+            const keys = [...new Set([...specsFor(collections.find((c) => c.id === f.collectionId)?.name ?? "", f.category), ...(Object.keys(specs) as SpecKey[]).filter((k) => specs[k]?.trim())])];
+            return keys.length ? <Group title={t("Specifications")} three={keys.length === 3}>
+              {keys.map((k) => <Field key={k} label={t(SPEC_FIELDS[k].label)}><Input value={specs[k] ?? ""} maxLength={80} placeholder={t(SPEC_FIELDS[k].placeholder)} onChange={(e) => setSpecs((x) => ({ ...x, [k]: e.target.value }))} /></Field>)}
+            </Group> : null;
+          })()}
           <Group title={t(GROUPS[2]!.title)} three>
-            <Field label={t("Condition")}><NativeSelect value={f.condition} onChange={(e) => set("condition")(e.target.value)}>{CONDITION.map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
-            <Field label={t("Rarity")}><NativeSelect value={f.rarity} onChange={(e) => set("rarity")(e.target.value)}>{[...RARITY, ...OLD_RARITY.filter(([v]) => v === f.rarity)].map(([v, l]) => <NativeSelectOption key={v} value={v}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
+            <Field label={t("Condition")} hint={CONDITION_HELP[f.condition] ? t(CONDITION_HELP[f.condition]!) : undefined}><NativeSelect value={f.condition} onChange={(e) => set("condition")(e.target.value)}>{CONDITION.map(([v, l]) => <NativeSelectOption key={v} value={v} title={CONDITION_HELP[v] ? t(CONDITION_HELP[v]) : undefined}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
+            <Field label={t("Rarity")} hint={RARITY_HELP[f.rarity] ? t(RARITY_HELP[f.rarity]!) : undefined}><NativeSelect value={f.rarity} onChange={(e) => set("rarity")(e.target.value)}>{[...RARITY, ...OLD_RARITY.filter(([v]) => v === f.rarity)].map(([v, l]) => <NativeSelectOption key={v} value={v} title={RARITY_HELP[v] ? t(RARITY_HELP[v]) : undefined}>{t(l)}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Estimated value (€)")}><Input inputMode="decimal" value={f.value} onChange={(e) => set("value")(e.target.value)} placeholder="10,00" /></Field>
           </Group>
           <Group title={t(GROUPS[3]!.title)} three>
@@ -251,9 +269,11 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           for (const [re, v] of into) { const fd = own(re); if (fd && v) setExtra((x) => ({ ...x, [fd.id]: x[fd.id]?.trim() ? x[fd.id]! : v.slice(0, 200) })); }
           // the legible text on the item goes into the notes (searchable), once
           const written = s.inscriptions.length ? `${t("Inscriptions")}: ${s.inscriptions.map((x) => `“${x}”`).join(", ")}` : "";
-          setF((x) => ({ ...x, name: s.name && (!x.name.trim() || x.name === t("New item")) ? s.name : x.name, description: description || x.description,
-            rarity: s.rarity || x.rarity, value: mid !== null ? centsText(mid) : x.value,
-            category: s.category ? (s.category[0]!.toUpperCase() + s.category.slice(1)).slice(0, 60) : x.category,
+          // only empty fields are filled (1.8.0): what you typed or chose stays, and the collection never changes
+          setF((x) => ({ ...x, name: s.name && (!x.name.trim() || x.name === t("New item")) ? s.name : x.name, description: x.description.trim() || description,
+            rarity: x.rarity || s.rarity, value: x.value.trim() || (mid !== null ? centsText(mid) : ""),
+            category: x.category.trim() || (s.category ? (s.category[0]!.toUpperCase() + s.category.slice(1)).slice(0, 60) : ""),
+            country: x.country.trim() || s.country.slice(0, 60),
             condition: x.condition || (CONDITION.some(([v]) => v && v === s.condition) ? s.condition : ""),
             year: x.year.trim() || s.year, maker: x.maker.trim() || s.maker, series: x.series.trim() || s.series,
             catalogueRef: x.catalogueRef.trim() || s.catalogueRef, catalogueUrl: x.catalogueUrl.trim() || (safeUrl(s.catalogueUrl) ? s.catalogueUrl : ""),

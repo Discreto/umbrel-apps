@@ -30,7 +30,9 @@ import { idParam, parseBody } from "../validation.js";
 /** A link the page may show: http(s) only, no credentials, nothing that isn't printable [A05-3]. */
 export const webAddress = (s: string) => { if (/[\s<>"']/.test(s)) return false; try { const u = new URL(s); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password; } catch { return false; } };
 const plain = (max: number) => z.string().trim().max(max).refine((s) => ![...s].some((c) => (c < " " && c !== "\n") || c === "<" || c === ">"), "Use plain text.");
-export const HOW = ["", "bought", "gift", "traded", "found", "made", "other"] as const;
+export const HOW = ["", "bought", "gift", "traded", "found", "made", "event", "other"] as const;
+/** An item's specifications (1.8.0): which ones a form shows depends on the kind of collection (web: specsFor). */
+export const SPEC_KEYS = ["material", "hardware", "denomination", "status", "perforation", "metal", "mintMark"] as const;
 export const CONDITION = ["", "new", "mint", "very good", "good", "fair", "poor"] as const;
 /** How hard an item is to find, from everywhere to one of a kind. */
 export const RARITY = ["", "common", "uncommon", "rare", "very rare", "extremely rare", "unknown", "scarce", "unique"] as const;
@@ -74,6 +76,10 @@ const itemInput = z.object({
   series: plain(120).default(""),
   catalogueRef: plain(80).default(""),
   catalogueUrl: z.string().trim().max(500).refine((s) => !s || webAddress(s), "Use a web address that starts with https:// or http://.").default(""),
+  /** the country or region it comes from (1.8.0) */
+  country: plain(60).default(""),
+  /** its specifications (1.8.0): only the known keys, short plain texts */
+  specs: z.object(Object.fromEntries(SPEC_KEYS.map((k) => [k, plain(80).optional()])) as Record<(typeof SPEC_KEYS)[number], z.ZodOptional<ReturnType<typeof plain>>>).strict().default({}),
   /** the collection's own fields: { fieldId: value } */
   extra: z.record(z.string().regex(FIELD_ID), plain(200)).default({}),
   /** the AI's report, as shown with the suggestion (cleaned again here: plain text, no HTML) */
@@ -88,7 +94,7 @@ const itemPatch = z.object(Object.fromEntries(Object.entries(itemInput.shape).ma
   .extend({ collectionId: z.string().max(64).optional() }).strict() as unknown as z.ZodType<Partial<z.infer<typeof itemInput>> & { collectionId?: string }>;
 
 interface CollectionRow { id: string; name: string; description: string; position: number; created_at: number; updated_at: number; columns: string; fields: string }
-interface ItemRow { id: string; collection_id: string; name: string; description: string; tags: string; category: string; quantity: number; acquired_on: string; how: string; price_cents: number | null; condition: string; kept_at: string; notes: string; wishlist: number; created_at: number; updated_at: number; rarity: string; value_cents: number | null; extra: string; ai_report: string; year: string; maker: string; series: string; catalogue_ref: string; catalogue_url: string }
+interface ItemRow { country: string; specs: string; id: string; collection_id: string; name: string; description: string; tags: string; category: string; quantity: number; acquired_on: string; how: string; price_cents: number | null; condition: string; kept_at: string; notes: string; wishlist: number; created_at: number; updated_at: number; rarity: string; value_cents: number | null; extra: string; ai_report: string; year: string; maker: string; series: string; catalogue_ref: string; catalogue_url: string }
 type FieldDef = { id: string; name: string };
 interface PhotoRow { id: string; item_id: string; stored_name: string; mime: string; size: number; position: number; created_at: number; original_name: string | null; original_mime: string | null; edit_json: string }
 
@@ -123,7 +129,14 @@ const itemView = (i: ItemRow, photos: string[]) => ({
   priceCents: i.price_cents, condition: i.condition, keptAt: i.kept_at, notes: i.notes, wishlist: i.wishlist === 1, photos, createdAt: i.created_at, updatedAt: i.updated_at,
   rarity: i.rarity ?? "", valueCents: i.value_cents ?? null, extra: extraOf(i.extra ?? "{}"), aiReport: i.ai_report ?? "",
   year: i.year ?? "", maker: i.maker ?? "", series: i.series ?? "", catalogueRef: i.catalogue_ref ?? "", catalogueUrl: i.catalogue_url ?? "",
+  country: i.country ?? "", specs: specsOf(i.specs ?? "{}"),
 });
+/** Specifications, defensively read: only the known keys with non-empty text. */
+const specsOf = (s: string): Partial<Record<(typeof SPEC_KEYS)[number], string>> => {
+  const v = jsonOr<Record<string, unknown>>(s, {});
+  return Object.fromEntries(SPEC_KEYS.filter((k) => typeof v?.[k] === "string" && (v[k] as string).trim()).map((k) => [k, (v[k] as string).trim()]));
+};
+const specsJson = (s: Partial<Record<string, string | undefined>>) => JSON.stringify(Object.fromEntries(Object.entries(s).filter(([, v]) => typeof v === "string" && v.trim()).map(([k, v]) => [k, v!.trim()])));
 
 /** The type from the first bytes; anything else is refused [A05-6]. */
 export function imageType(b: Buffer): "image/jpeg" | "image/png" | "image/webp" | null {
@@ -278,9 +291,9 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const b = parseBody(itemInput, req.body);
     if ((db.prepare("SELECT COUNT(*) AS n FROM items i JOIN collections c ON c.id = i.collection_id WHERE c.owner_id = ?").get(me(res)) as { n: number }).n >= 50_000) throw new HttpError(409, "too_many", "That's the most items this app keeps (50,000).");
     const id = newId(), now = Date.now();
-    db.prepare(`INSERT INTO items (id, collection_id, name, description, tags, acquired_on, how, price_cents, condition, kept_at, notes, wishlist, created_at, updated_at, rarity, value_cents, extra, ai_report, category, quantity, year, maker, series, catalogue_ref, catalogue_url)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, c.id, b.name, b.description, JSON.stringify([...new Set(b.tags)]), b.acquiredOn, b.how, b.priceCents, b.condition, b.keptAt, b.notes, b.wishlist ? 1 : 0, now, now,
-      b.rarity, b.valueCents, JSON.stringify(cleanExtra(c, b.extra)), b.aiReport, b.category, b.quantity, b.year, b.maker, b.series, b.catalogueRef, b.catalogueUrl);
+    db.prepare(`INSERT INTO items (id, collection_id, name, description, tags, acquired_on, how, price_cents, condition, kept_at, notes, wishlist, created_at, updated_at, rarity, value_cents, extra, ai_report, category, quantity, year, maker, series, catalogue_ref, catalogue_url, country, specs)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, c.id, b.name, b.description, JSON.stringify([...new Set(b.tags)]), b.acquiredOn, b.how, b.priceCents, b.condition, b.keptAt, b.notes, b.wishlist ? 1 : 0, now, now,
+      b.rarity, b.valueCents, JSON.stringify(cleanExtra(c, b.extra)), b.aiReport, b.category, b.quantity, b.year, b.maker, b.series, b.catalogueRef, b.catalogueUrl, b.country, specsJson(b.specs));
     logSecurityEvent(db, "item_added", ctx(req, res), { itemId: id });
     res.status(201).json({ item: itemView(getItem(db, res, id), []) });
   });
@@ -297,11 +310,11 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     // values only for fields the (new) collection has: moving to another collection drops the others
     const extra = cleanExtra(target, b.extra ?? extraOf(i.extra));
     db.prepare(`UPDATE items SET collection_id = ?, name = ?, description = ?, tags = ?, acquired_on = ?, how = ?, price_cents = ?, condition = ?, kept_at = ?, notes = ?, wishlist = ?, updated_at = ?,
-        rarity = ?, value_cents = ?, extra = ?, ai_report = ?, category = ?, quantity = ?, year = ?, maker = ?, series = ?, catalogue_ref = ?, catalogue_url = ? WHERE id = ?`).run(
+        rarity = ?, value_cents = ?, extra = ?, ai_report = ?, category = ?, quantity = ?, year = ?, maker = ?, series = ?, catalogue_ref = ?, catalogue_url = ?, country = ?, specs = ? WHERE id = ?`).run(
       target.id, b.name ?? i.name, b.description ?? i.description, b.tags ? JSON.stringify([...new Set(b.tags)]) : i.tags, b.acquiredOn ?? i.acquired_on, b.how ?? i.how,
       b.priceCents !== undefined ? b.priceCents : i.price_cents, b.condition ?? i.condition, b.keptAt ?? i.kept_at, b.notes ?? i.notes,
       b.wishlist !== undefined ? (b.wishlist ? 1 : 0) : i.wishlist, Date.now(), b.rarity ?? i.rarity, b.valueCents !== undefined ? b.valueCents : i.value_cents, JSON.stringify(extra), b.aiReport ?? i.ai_report, b.category ?? i.category, b.quantity ?? i.quantity,
-      b.year ?? i.year, b.maker ?? i.maker, b.series ?? i.series, b.catalogueRef ?? i.catalogue_ref, b.catalogueUrl ?? i.catalogue_url, i.id);
+      b.year ?? i.year, b.maker ?? i.maker, b.series ?? i.series, b.catalogueRef ?? i.catalogue_ref, b.catalogueUrl ?? i.catalogue_url, b.country ?? i.country, b.specs ? specsJson(b.specs) : i.specs, i.id);
     res.json({ item: itemView(getItem(db, res, i.id), photosOf(db, i.id)) });
   });
   r.delete("/items/:id", (req, res) => {
@@ -508,7 +521,8 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   r.post("/photos/:id/describe", aiLimit, (req, res) => {
     const db = getDb();
     const p = getPhoto(db, res, idParam(req, "id"));
-    const b = parseBody(z.object({ lang: z.enum(["en", "pt"]).default("en") }).strict(), req.body ?? {});
+    const b = parseBody(z.object({ lang: z.enum(["en", "pt"]).default("en"), hint: plain(200).default(""),
+      known: z.object({ category: plain(60).default(""), country: plain(60).default(""), year: plain(30).default("") }).strict().default({ category: "", country: "", year: "" }) }).strict(), req.body ?? {});
     const i = getItem(db, res, p.item_id), c = getCollection(db, res, i.collection_id);
     sweep();
     // the same item again while its job runs or waits (a second press, or the window closed and opened): join
@@ -530,7 +544,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     line.push({ id, run: () => {
       const began = Date.now();
       job.stage = "looking";
-      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, ticket: job.ticket, knownSeries, onStage: (s, p) => {
+      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, ticket: job.ticket, knownSeries, owner: { hint: b.hint, ...b.known }, onStage: (s, p) => {
         job.stage = s;
         if (p) job.progress = { ...p, began, lastAt: p.done !== job.progress?.done ? Date.now() : job.progress?.lastAt ?? began };
       } }).then((out) => {

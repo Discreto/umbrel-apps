@@ -154,6 +154,16 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       ALTER TABLE photos ADD COLUMN edit_json TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    // 1.8.0: the country or region an item comes from, and its specifications by kind of collection
+    // (pins and lanyards: material, hardware; stamps: denomination, status, perforation; coins: denomination,
+    // metal, mint mark) as a JSON object of short texts
+    version: 9,
+    sql: `
+      ALTER TABLE items ADD COLUMN country TEXT NOT NULL DEFAULT '';
+      ALTER TABLE items ADD COLUMN specs TEXT NOT NULL DEFAULT '{}';
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {
