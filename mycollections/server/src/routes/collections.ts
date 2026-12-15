@@ -15,6 +15,7 @@ import { cleanReport, describeItem, MAX_AI_PHOTOS, type AiFetch } from "../ai.js
 import { newTicket, queuePosition } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
 import { enhancePhoto } from "../photos/enhance.js";
+import { backgroundSchema, cutOut, CutoutError, onBackground, type Cutout } from "../photos/cutout.js";
 import { editPhoto, editSchema, isNoEdit } from "../photos/edit.js";
 import { photoFiles } from "../photos/files.js";
 import type { PageFetch } from "../ai/research/page.js";
@@ -373,21 +374,63 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     res.json({ ok: true });
   });
   /**
-   * "Enhance photo": an automatic tidy-up (photos/enhance.ts), saved as a new photo right after the original,
-   * which stays as it was. One at a time (a small CPU); a few seconds, so no background job is needed.
+   * "Enhance photo": an automatic tidy-up (photos/enhance.ts), or since 1.10.0 the item cut out of its background
+   * and set on a new one (photos/cutout.ts). Saved as a new photo right after the original, which stays as it was.
+   * One cut-out at a time (a small CPU); the last few are kept in memory, so trying another background is instant.
    */
+  const cutouts = new Map<string, Promise<Cutout>>();
+  let cutting = 0;
+  const cutoutOf = (p: PhotoRow): Promise<Cutout> => {
+    const key = `${p.id}:${p.stored_name}`;
+    const have = cutouts.get(key);
+    if (have) { cutouts.delete(key); cutouts.set(key, have); return have; }      // most recently used last
+    if (cutting) throw new HttpError(429, "busy", "Another photo is being enhanced. Try again in a moment.");
+    cutting++;
+    const job = cutOut(fs.readFileSync(photoPath(p.stored_name))).finally(() => { cutting--; });
+    job.catch(() => cutouts.delete(key));
+    cutouts.set(key, job);
+    while (cutouts.size > 3) cutouts.delete(cutouts.keys().next().value!);
+    return job;
+  };
+  const cutoutFailed = (e: unknown): never => {
+    if (e instanceof HttpError) throw e;
+    if (e instanceof CutoutError) throw new HttpError(422, "enhance_failed", "The item couldn't be told apart from its background. Try “No cut-out”, or a photo on a plain surface.");
+    logError("photo_cutout_failed", e);
+    throw new HttpError(422, "enhance_failed", "This photo couldn't be enhanced.");
+  };
+  /** A preview of the enhanced photo on a background (900 px at most); nothing is saved. */
+  const previewLimit = rateLimit("photo-enhance-preview", 600, 60 * 60_000);
+  r.get("/photos/:id/enhance-preview", previewLimit, async (req, res) => {
+    const db = getDb();
+    const p = getPhoto(db, res, idParam(req, "id"));
+    const q = parseBody(z.object({ bg: backgroundSchema.default("auto") }).strict(), req.query ?? {});
+    let out: Awaited<ReturnType<typeof onBackground>>;
+    try { out = await onBackground(await cutoutOf(p), q.bg, 900); } catch (e) { return cutoutFailed(e); }
+    res.setHeader("Content-Type", out.mime);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    res.setHeader("Cache-Control", "private, no-store");
+    if (out.colour) res.setHeader("X-Background", out.colour);
+    res.end(out.bytes);
+  });
   let enhancing = false;
   r.post("/photos/:id/enhance", enhanceLimit, async (req, res) => {
     const db = getDb();
     const p = getPhoto(db, res, idParam(req, "id"));
-    parseBody(z.object({}).strict(), req.body ?? {});
+    // background: "off" (or none, as before 1.10.0) = the tidy-up without a cut-out
+    const b = parseBody(z.object({ background: z.union([z.literal("off"), backgroundSchema]).default("off") }).strict(), req.body ?? {});
     if ((db.prepare("SELECT COUNT(*) AS n FROM photos WHERE item_id = ?").get(p.item_id) as { n: number }).n >= MAX_PHOTOS) throw new HttpError(409, "too_many", `An item has at most ${MAX_PHOTOS} photos. Remove one first.`);
-    if (enhancing) throw new HttpError(429, "busy", "Another photo is being enhanced. Try again in a moment.");
-    enhancing = true;
-    let out: Awaited<ReturnType<typeof enhancePhoto>>;
-    try { out = await enhancePhoto(fs.readFileSync(photoPath(p.stored_name))); }
-    catch (e) { logError("photo_enhance_failed", e); throw new HttpError(422, "enhance_failed", "This photo couldn't be enhanced."); }
-    finally { enhancing = false; }
+    let out: { bytes: Buffer; mime: "image/jpeg" | "image/png"; steps: Record<string, unknown> };
+    if (b.background !== "off") {
+      try { const o = await onBackground(await cutoutOf(p), b.background); out = { bytes: o.bytes, mime: o.mime, steps: { cutout: true, background: o.colour ?? "transparent" } }; }
+      catch (e) { return cutoutFailed(e); }
+    } else {
+      if (enhancing) throw new HttpError(429, "busy", "Another photo is being enhanced. Try again in a moment.");
+      enhancing = true;
+      try { out = await enhancePhoto(fs.readFileSync(photoPath(p.stored_name))); }
+      catch (e) { logError("photo_enhance_failed", e); throw new HttpError(422, "enhance_failed", "This photo couldn't be enhanced."); }
+      finally { enhancing = false; }
+    }
     if (out.bytes.length > MAX_PHOTO_BYTES) throw new HttpError(413, "too_large", "The enhanced photo would be too large.");
     fs.mkdirSync(photoDir, { recursive: true, mode: 0o700 });
     const name = crypto.randomBytes(16).toString("hex") + ".bin";

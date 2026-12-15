@@ -11,8 +11,13 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY vite.config.ts ./
 COPY server ./server
 COPY web ./web
+# ONNX Runtime (WebAssembly) for the background cut-out: only the Node.js entry and its one WebAssembly build
+# are used; the browser bundles, sources and other builds (about 130 MB) are left out
 RUN npm run build \
- && npm prune --omit=dev --ignore-scripts
+ && npm prune --omit=dev --ignore-scripts \
+ && cd node_modules/onnxruntime-web \
+ && rm -rf lib docs \
+ && find dist -type f ! -name 'ort.node.min.mjs' ! -name 'ort-wasm-simd-threaded.mjs' ! -name 'ort-wasm-simd-threaded.wasm' -delete
 
 FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production \
@@ -25,6 +30,8 @@ COPY --from=build --chown=root:root /src/package.json ./package.json
 COPY --from=build --chown=root:root /src/node_modules ./node_modules
 COPY --from=build --chown=root:root /src/server/dist ./server/dist
 COPY --from=build --chown=root:root /src/web/dist ./web/dist
+# The background-removal model (U²-Net-p, Apache-2.0), checked against its SHA-256 before it is loaded [A08-1]
+COPY --chown=root:root models/u2netp.onnx ./models/u2netp.onnx
 # npm and corepack are not needed at runtime; removing them shrinks the attack surface.
 # Pending Alpine security fixes first: the base image can lag behind them (the image scan blocks on fixable High/Critical).
 RUN apk upgrade --no-cache \

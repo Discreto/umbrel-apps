@@ -8,3 +8,4 @@
 !web/public/**
 !web/src/**
 !web/tsconfig.json
+!models/u2netp.onnx
