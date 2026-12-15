@@ -11,6 +11,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/lib/api";
 import { PhotoEditor } from "@/components/photo-editor";
+import { PhotoEnhancer } from "@/components/photo-enhancer";
 import { PhotoViewer } from "@/components/photo-viewer";
 import { Report } from "@/components/report";
 import { Flag } from "@/components/kit/flag";
@@ -129,16 +130,8 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
     // shown where you look (a toast over the window) as well as next to the Suggest button
     catch (e) { setAiError(errorText(e)); notify(errorText(e), true); } finally { setBusy(""); setAiWait(null); }
   };
-  /** "Enhance photo": a tidied copy of the cover photo, added right after it (the original stays as it was). */
-  const enhance = async () => {
-    if (!photos[0]) return;
-    setError(""); setBusy("enhance");
-    try {
-      const r = await api<{ id: string; photos: string[] }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/enhance`, {});
-      setPhotos(r.photos); onSaved();
-      notify(t("Enhanced copy added next to the original. Make it the cover with the star if you prefer it."));
-    } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
-  };
+  /** "Enhance photo" (1.10.0): opens the enhancer for the cover photo; the result is added right after it. */
+  const [enhancing, setEnhancing] = useState("");
   /** A new order for the photos (the first is the cover): shown at once, put back if the server refuses it. */
   const reorder = async (order: string[]) => {
     const before = photos;
@@ -195,8 +188,8 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => void addPhotos(e.target.files)} />
           <Field label={t("Hints for AI (optional)")}><Textarea rows={2} className="min-h-0 resize-none" value={hint} onChange={(e) => setHint(e.target.value)} maxLength={200} placeholder={t("e.g. Portuguese beer brand, Lumière & Fifi pin, 2010 World Cup…")} /></Field>
           <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
-          <Button variant="outline" disabled={!photos.length || busy !== "" || photos.length >= 12} onClick={() => void enhance()} title={photos.length >= 12 ? t("An item has at most 12 photos. Remove one first.") : undefined}>
-            {busy === "enhance" ? <Loader2 className="animate-spin" /> : <Wand2 />}{t("Enhance photo")}</Button>
+          <Button variant="outline" disabled={!photos.length || busy !== "" || photos.length >= 12} onClick={() => setEnhancing(photos[0] ?? "")} title={photos.length >= 12 ? t("An item has at most 12 photos. Remove one first.") : undefined}>
+            <Wand2 />{t("Enhance photo")}</Button>
           {busy === "ai" && aiWait && <>{aiWait.stage === "queued" && (aiWait.ahead ?? 0) > 0
               ? <p className="text-xs text-muted-foreground">{aiWait.ahead === 1 ? t("Waiting in line: 1 photo is ahead of yours.") : t("Waiting in line: {n} photos are ahead of yours.", { n: aiWait.ahead ?? 0 })}</p>
               : aiWait.shared && aiWait.shared.ahead > 0
@@ -287,6 +280,7 @@ export function ItemDialog({ item, collectionId, collections, fields, wishlist =
         <div className="mt-3 max-h-96 overflow-y-auto pr-1"><Report text={aiReport} pt={lang === "pt-PT"} dictionary={translateShown} /></div>
         <Button size="sm" variant="ghost" className="mt-2 text-muted-foreground" onClick={() => setAiReport("")}>{t("Remove the report")}</Button>
       </details>}
+      {enhancing && <PhotoEnhancer photoId={enhancing} onClose={() => setEnhancing("")} onSaved={(list) => { setPhotos(list); onSaved(); }} />}
       {editing && <PhotoEditor photoId={editing} onClose={() => setEditing("")} onSaved={(_id, list) => { setPhotos(list); onSaved(); }} />}
       {viewing !== null && <PhotoViewer photos={photos} start={viewing} title={f.name || t("Photos")} onClose={() => setViewing(null)} />}
       <DialogFooter className="flex-row flex-wrap items-center gap-2 sm:justify-between">

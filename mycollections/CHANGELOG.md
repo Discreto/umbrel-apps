@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.0 (2026-12-15)
+
+- Enhance photo opens a preview: the item is cut out of its photo on the Umbrel by U²-Net-p (4.7 MB, Apache-2.0, shipped in the image as `models/u2netp.onnx` and refused unless its SHA-256 matches), run with ONNX Runtime's WebAssembly build (`onnxruntime-web` 1.31.1, Microsoft; the native build doesn't run on the Alpine image). Cropped to the item with a 9 % margin, levels from the item's own 1st–99th percentile (×1.35 at most), a touch of contrast and a fine sharpen.
+- Backgrounds: Auto (a light item gets Dark slate #1E293B, a dark one Off-white #F8FAFC, others Soft grey #E2E8F0), Off-white, Soft grey, Dark slate, Matte black #0F172A, Transparent (PNG), any colour, or No cut-out (the tidy-up of before). Reset goes back to Auto; Apply adds the result next to the original, which stays.
+- The last three cut-outs are kept in memory, so changing the background is instant; one cut-out at a time. New `GET /api/photos/:id/enhance-preview?bg=` (owner only, 900 px, no-store); `POST /api/photos/:id/enhance` takes `background` (none = as before).
+- Docker image: only ONNX Runtime's Node.js entry and its one WebAssembly build are kept (about 20 MB with the model).
+
 ## 1.9.0 (2026-12-15)
 
 - No guesses: the report and the suggestion say "Unknown" ("Desconhecido") for a year, maker, series, catalogue reference, rarity or value that no page about this item gives. The vision model is asked only for subjects written or shown on the item; "interpreted" subjects are dropped, and the report's "Possible interpretation, not shown on the item" line is gone.
