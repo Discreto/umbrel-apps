@@ -22,7 +22,7 @@ function row(from: keyof typeof AP, to: keyof typeof AP, dep: number, hours: num
     sched_dep: dep, rev_dep: null, act_dep: null, sched_arr: dep + hours * H, rev_arr: null, act_arr: null,
     dep_terminal: "", dep_gate: "", dep_checkin: "", arr_terminal: "", arr_gate: "", baggage: "",
     aircraft: "Airbus A320", distance_km: null, seat: "", booking_ref: "", note: "", notify: 1, source: "api",
-    last_error: "", checked_at: null, created_at: 0, updated_at: 0, owner_id: null, needs_confirm: 0, ...extra,
+    last_error: "", checked_at: null, created_at: 0, updated_at: 0, owner_id: null, needs_confirm: 0, email_import_id: null, ...extra,
   };
 }
 

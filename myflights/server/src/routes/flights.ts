@@ -33,7 +33,7 @@ function view(f: FlightRow) {
     id: f.id, number: f.number, date: f.flight_date, airline: f.airline, airlineIata: f.airline_iata, status: f.status,
     dep: { iata: f.dep_iata, name: f.dep_name, city: f.dep_city, country: f.dep_country, lat: f.dep_lat, lon: f.dep_lon, offset: f.dep_offset, scheduled: f.sched_dep, revised: f.rev_dep, actual: f.act_dep, terminal: f.dep_terminal, gate: f.dep_gate, checkIn: f.dep_checkin },
     arr: { iata: f.arr_iata, name: f.arr_name, city: f.arr_city, country: f.arr_country, lat: f.arr_lat, lon: f.arr_lon, offset: f.arr_offset, scheduled: f.sched_arr, revised: f.rev_arr, actual: f.act_arr, terminal: f.arr_terminal, gate: f.arr_gate, baggage: f.baggage },
-    aircraft: f.aircraft, distanceKm: f.distance_km, seat: f.seat, bookingRef: f.booking_ref, note: f.note, notify: !!f.notify, source: f.source, needsConfirm: !!f.needs_confirm,
+    aircraft: f.aircraft, distanceKm: f.distance_km, seat: f.seat, bookingRef: f.booking_ref, note: f.note, notify: !!f.notify, source: f.source, needsConfirm: !!f.needs_confirm, sourceEmail: f.email_import_id,
     delay: delayMinutes(f), over: isOver(f), lastError: f.last_error, checkedAt: f.checked_at, nextCheck: nextCheck(f),
   };
 }

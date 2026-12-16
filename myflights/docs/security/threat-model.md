@@ -110,3 +110,19 @@ key and your ntfy settings.
 - `PATCH /api/flights/:id` takes `confirmed: true` only (literal), owner-scoped like the rest; tests cover 400 for
   `false`. Migration 7 adds the column (default 0) and marks earlier e-mail-only flights by their fixed note text;
   idempotent through the migration table.
+
+## Source e-mails (1.9.0)
+
+- Data: each accepted e-mail (sender already proven, signature checked, ≤ 10 MB) is written as received to
+  `<data>/email/<importId>.eml`: name is the server's own UUID, never from the e-mail [A01-6, A05-6]; folder 0700,
+  file 0600; written to a temporary file and renamed [A10-4]. It stays on the Umbrel, inside the app's data
+  (backed up with it). Kept while a flight added from it exists, else among the person's newest 50 imports; files
+  whose import is gone (pruned, person deleted) are swept on each new e-mail. Never logged [A09-2].
+- Entry points (session + owner-scoped, 404 for anyone else's or a missing file [A01-2], 120/h per IP [A06-2]):
+  `GET /api/email-import/:id/source` (subject, sender, date, text, attachment list as JSON; the browser renders
+  them as plain text, no HTML [A05-3]), `/original` and `/attachments/:n` (0–49). Downloads are
+  `Content-Disposition: attachment` with a sanitised name, `application/pdf` only when the bytes start like a PDF,
+  else `application/octet-stream`, plus `Content-Security-Policy: sandbox` and `nosniff`, so an attachment can't
+  run in the app's origin. Parsing reuses postal-mime with the same limits as the import.
+- Tests: owner reads text and downloads (headers checked), another person 404, no session 401, bad ids 404,
+  file mode 0600. No new dependency; migration 8 adds `flights.email_import_id`.

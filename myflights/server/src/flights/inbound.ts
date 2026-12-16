@@ -37,11 +37,12 @@ import { lookupAirport, lookupFlight, zoneOffset, type FlightFetch, type FlightI
 import { findDates, findFlightsScored, pdfText, SURE_SCORE } from "./extract.js";
 import { sendNote, type NotifyFetch } from "./notify.js";
 import { columns, saveColumns } from "./store.js";
+import { saveSource, sweepSources } from "./sources.js";
 import { unzip } from "./zip.js";
 
 export const INBOUND_PATH = "/api/inbound/email";
 /** postal-mime limits for an untrusted e-mail (and an e-mail attached to it). */
-const PARSE_LIMITS = { attachmentEncoding: "arraybuffer", rfc822Attachments: true, maxNestingDepth: 20, maxPartCount: 300, maxHeadersSize: 256 * 1024, maxRfc822NestingDepth: 3 } as const;
+export const PARSE_LIMITS = { attachmentEncoding: "arraybuffer", rfc822Attachments: true, maxNestingDepth: 20, maxPartCount: 300, maxHeadersSize: 256 * 1024, maxRfc822NestingDepth: 3 } as const;
 export const MAX_EMAIL_BYTES = 10 * 1024 * 1024;
 export const MAX_SENDERS = 5;
 const MAX_FLIGHTS_PER_EMAIL = 6;
@@ -265,12 +266,14 @@ export interface InboundDeps {
   onAdded?: (userId: string) => void;
   /** today (tests set it) */
   today?: () => Date;
+  /** where the e-mails are kept (flights/sources.ts) */
+  dataDir: string;
 }
 
 export interface Received { importId: string; userId: string; duplicate: boolean }
 
 /** Steps that run while the Worker waits: parse, decide whose it is, remember it. Throws HttpError to refuse. */
-export async function receive(db: DB, raw: Buffer, envelopeFrom: string, ctxBase: { ip: string; requestId: string }): Promise<{ received: Received; mail: Email }> {
+export async function receive(db: DB, raw: Buffer, envelopeFrom: string, ctxBase: { ip: string; requestId: string }, dataDir: string): Promise<{ received: Received; mail: Email }> {
   let mail: Email;
   try {
     mail = await PostalMime.parse(raw, PARSE_LIMITS);
@@ -294,12 +297,16 @@ export async function receive(db: DB, raw: Buffer, envelopeFrom: string, ctxBase
   const seen = db.prepare("SELECT id FROM email_imports WHERE user_id = ? AND msg_hash = ?").get(userId, hash) as { id: string } | undefined;
   if (seen) return { received: { importId: seen.id, userId, duplicate: true }, mail };
   const id = newId();
+  // the e-mail is kept first (the person can read it later, flights/sources.ts); a row without its file is harmless
+  saveSource(dataDir, id, raw);
   tx(db, () => {
     db.prepare("INSERT INTO email_imports (id, user_id, received_at, msg_hash, subject, status, flights, via) VALUES (?, ?, ?, ?, ?, 'reading', '[]', '')")
       .run(id, userId, Date.now(), hash, (mail.subject ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200));
-    // the newest 50 per person
-    db.prepare("DELETE FROM email_imports WHERE user_id = ? AND id NOT IN (SELECT id FROM email_imports WHERE user_id = ? ORDER BY received_at DESC, rowid DESC LIMIT 50)").run(userId, userId);
+    // the newest 50 per person, and any whose flights are still there (their source e-mail)
+    db.prepare(`DELETE FROM email_imports WHERE user_id = ? AND id NOT IN (SELECT id FROM email_imports WHERE user_id = ? ORDER BY received_at DESC, rowid DESC LIMIT 50)
+      AND id NOT IN (SELECT email_import_id FROM flights WHERE owner_id = ? AND email_import_id IS NOT NULL)`).run(userId, userId, userId);
   });
+  sweepSources(db, dataDir);
   logSecurityEvent(db, "email_received", { ...ctxBase, userId }, { importId: id });
   return { received: { importId: id, userId, duplicate: false }, mail };
 }
@@ -310,7 +317,7 @@ export interface ImportResult { status: ImportStatus; via: "rules" | "ai" | ""; 
 /** Reads the flights in the e-mail and adds them; records the result and tells the person (ntfy). Never throws. */
 export async function processEmail(db: DB, deps: InboundDeps, r: Received, mail: Email, today = deps.today?.() ?? new Date()): Promise<ImportResult> {
   let result: ImportResult = { status: "failed", via: "", added: [] };
-  try { result = await importFlights(db, deps, r.userId, mail, today); }
+  try { result = await importFlights(db, deps, r.userId, mail, today, r.importId); }
   catch (e) { logError("email_import_failed", e, { importId: r.importId }); }
   db.prepare("UPDATE email_imports SET status = ?, via = ?, flights = ? WHERE id = ?").run(result.status, result.via, JSON.stringify(result.added.map(({ id, number, date, from, to }) => ({ id, number, date, from, to }))), r.importId);
   logSecurityEvent(db, "email_import", { ip: "system", requestId: "email", userId: r.userId }, { importId: r.importId, status: result.status, via: result.via, flights: result.added.length });
@@ -319,7 +326,7 @@ export async function processEmail(db: DB, deps: InboundDeps, r: Received, mail:
   return result;
 }
 
-async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Email, today: Date): Promise<ImportResult> {
+async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Email, today: Date, importId: string): Promise<ImportResult> {
   const text = await emailText(mail);
   const lastIso = new Date(today.getTime() + 366 * 86400e3).toISOString().slice(0, 10);
   const inRange = (d: string | null): d is string => !!d && d >= EARLIEST_DATE && d <= lastIso;
@@ -344,10 +351,12 @@ async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Em
 
   const added: ImportResult["added"] = [];
   let already = 0;
+  // a flight that's already there gets this e-mail as its source, if it has none yet (e.g. an old booking forwarded again)
+  const linkSource = (number: string, date: string) => db.prepare("UPDATE flights SET email_import_id = ? WHERE owner_id = ? AND number = ? AND flight_date = ? AND email_import_id IS NULL").run(importId, userId, number, date);
   const ref = bookingRef(text);
   const todayIso = today.toISOString().slice(0, 10);
   for (const p of pairs) {
-    if (db.prepare("SELECT 1 FROM flights WHERE owner_id = ? AND number = ? AND flight_date = ?").get(userId, p.number, p.date)) { already++; continue; }
+    if (db.prepare("SELECT 1 FROM flights WHERE owner_id = ? AND number = ? AND flight_date = ?").get(userId, p.number, p.date)) { already++; linkSource(p.number, p.date); continue; }
     if ((db.prepare("SELECT COUNT(*) AS n FROM flights WHERE owner_id = ?").get(userId) as { n: number }).n >= 2000) break;
     countCall(db);
     let legs: FlightInfo[];
@@ -356,18 +365,18 @@ async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Em
     // a flight AeroDataBox doesn't know (its plans don't reach far back, or the date is off): added as the e-mail
     // tells it, for the person to confirm (a past one from a less sure pair too, as before, when its route is known)
     if (!legs.length && (sure || p.date < todayIso)) {
-      const f = await unconfirmedFlight(db, deps, key, userId, p, text, ref, sure);
-      if (f === "already") already++;
+      const f = await unconfirmedFlight(db, deps, key, userId, p, text, ref, sure, importId);
+      if (f === "already") { already++; linkSource(p.number, p.date); }
       else if (f) added.push(f);
       continue;
     }
     // the leg whose departure airport the e-mail names, else the first that names either airport
     const leg = legs.find((l) => namesPlace(text, l.dep.airport)) ?? legs.find((l) => namesAirport(text, l));
     if (!leg) continue;
-    if (db.prepare("SELECT 1 FROM flights WHERE owner_id = ? AND number = ? AND flight_date = ?").get(userId, leg.number, p.date)) { already++; continue; }
+    if (db.prepare("SELECT 1 FROM flights WHERE owner_id = ? AND number = ? AND flight_date = ?").get(userId, leg.number, p.date)) { already++; linkSource(leg.number, p.date); continue; }
     const id = newId(), now = Date.now();
     tx(db, () => {
-      db.prepare("INSERT INTO flights (id, owner_id, number, flight_date, seat, booking_ref, source, created_at, updated_at) VALUES (?, ?, ?, ?, '', ?, 'email', ?, ?)").run(id, userId, leg.number, p.date, ref, now, now);
+      db.prepare("INSERT INTO flights (id, owner_id, number, flight_date, seat, booking_ref, source, email_import_id, created_at, updated_at) VALUES (?, ?, ?, ?, '', ?, 'email', ?, ?, ?)").run(id, userId, leg.number, p.date, ref, importId, now, now);
       saveColumns(db, id, columns(leg), now);
     });
     logSecurityEvent(db, "flight_added", { ip: "system", requestId: "email", userId }, { flightId: id, source: "email" });
@@ -416,7 +425,7 @@ export function distanceKm(a: { lat: number | null; lon: number | null }, b: { l
  * only for a sure pair (`allowBlank`). Local times if the e-mail gives them, else midday. Kept like a flight
  * entered by hand (never checked for changes), with a note saying where it came from.
  */
-async function unconfirmedFlight(db: DB, deps: InboundDeps, key: string, userId: string, p: Pair, text: string, bookingRefCode: string, allowBlank: boolean): Promise<ImportResult["added"][number] | "already" | null> {
+async function unconfirmedFlight(db: DB, deps: InboundDeps, key: string, userId: string, p: Pair, text: string, bookingRefCode: string, allowBlank: boolean, importId: string): Promise<ImportResult["added"][number] | "already" | null> {
   const r = p.from && p.to ? p : { ...routeNear(text, p.number), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v)) };
   const place = async (code: string | undefined) => {
     if (!code) return null;
@@ -440,10 +449,10 @@ async function unconfirmedFlight(db: DB, deps: InboundDeps, key: string, userId:
   const d = known ? dep : blank, a = known ? arr : blank;
   const id = newId(), now = Date.now();
   db.prepare(`INSERT INTO flights (id, owner_id, number, flight_date, airline_iata, status, dep_iata, dep_name, dep_city, dep_country, dep_lat, dep_lon, dep_offset,
-      arr_iata, arr_name, arr_city, arr_country, arr_lat, arr_lon, arr_offset, sched_dep, sched_arr, distance_km, booking_ref, note, notify, source, needs_confirm, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, 'Unknown', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'manual', 1, ?, ?)`)
+      arr_iata, arr_name, arr_city, arr_country, arr_lat, arr_lon, arr_offset, sched_dep, sched_arr, distance_km, booking_ref, note, notify, source, needs_confirm, email_import_id, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 'Unknown', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'manual', 1, ?, ?, ?)`)
     .run(id, userId, p.number, p.date, /^[A-Z0-9]{2}\d/.test(p.number) ? p.number.slice(0, 2) : "", d.iata, d.name, d.city, d.country, d.lat, d.lon, known ? depOff : null,
-      a.iata, a.name, a.city, a.country, a.lat, a.lon, known ? arrOff : null, depAt, arrAt ?? depAt, known ? distanceKm(dep, arr) : null, bookingRefCode, note, now, now);
+      a.iata, a.name, a.city, a.country, a.lat, a.lon, known ? arrOff : null, depAt, arrAt ?? depAt, known ? distanceKm(dep, arr) : null, bookingRefCode, note, importId, now, now);
   logSecurityEvent(db, "flight_added", { ip: "system", requestId: "email", userId }, { flightId: id, source: "email_unconfirmed" });
   return { id, number: p.number, date: p.date, from: d.iata, to: a.iata, confirm: true };
 }

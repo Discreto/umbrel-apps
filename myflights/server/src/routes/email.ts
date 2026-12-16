@@ -8,7 +8,8 @@ import type { DB } from "../db.js";
 import { ctx, HttpError, notFound } from "../security/http.js";
 import { logError, logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
-import { parseBody } from "../validation.js";
+import { idParam, parseBody } from "../validation.js";
+import { hasSource, readAttachment, readRaw, readSource } from "../flights/sources.js";
 import { MAX_EMAIL_BYTES, MAX_SENDERS, normaliseAddress, processEmail, receive, verifySignature, type InboundDeps } from "../flights/inbound.js";
 
 /**
@@ -31,20 +32,20 @@ export function inboundWebhook(getDb: () => DB, deps: InboundDeps) {
       throw e;
     }
     if (!body.length) throw new HttpError(400, "bad_email", "The e-mail is empty.");
-    const { received, mail } = await receive(db, body, env.envelopeFrom, { ip: req.ip ?? "unknown", requestId: String(res.locals.requestId) });
+    const { received, mail } = await receive(db, body, env.envelopeFrom, { ip: req.ip ?? "unknown", requestId: String(res.locals.requestId) }, deps.dataDir);
     res.status(202).json({ ok: true, duplicate: received.duplicate });
     if (!received.duplicate) void processEmail(db, deps, received, mail).catch((e) => logError("email_import_failed", e));
   }];
 }
 
-export function emailSettingsRouter(getDb: () => DB, opts: { enabled: boolean; address: string | null; ai: boolean }): Router {
+export function emailSettingsRouter(getDb: () => DB, opts: { enabled: boolean; address: string | null; ai: boolean; dataDir: string }): Router {
   const r = Router();
   const me = (res: Response) => res.locals.userId as string;
   const status = (db: DB, userId: string) => ({
     enabled: opts.enabled, address: opts.address, ai: opts.ai,
     senders: (db.prepare("SELECT address FROM email_senders WHERE user_id = ? ORDER BY created_at").all(userId) as { address: string }[]).map((s) => s.address),
     imports: (db.prepare("SELECT id, received_at, subject, status, flights, via FROM email_imports WHERE user_id = ? ORDER BY received_at DESC, rowid DESC LIMIT 20").all(userId) as { id: string; received_at: number; subject: string; status: string; flights: string; via: string }[])
-      .map((i) => ({ id: i.id, receivedAt: i.received_at, subject: i.subject, status: i.status, via: i.via, flights: JSON.parse(i.flights) as { id: string; number: string; date: string; from: string; to: string }[] })),
+      .map((i) => ({ id: i.id, receivedAt: i.received_at, subject: i.subject, status: i.status, via: i.via, hasSource: hasSource(opts.dataDir, i.id), flights: JSON.parse(i.flights) as { id: string; number: string; date: string; from: string; to: string }[] })),
   });
 
   r.get("/email-import", (_req, res) => { res.json(status(getDb(), me(res))); });
@@ -72,6 +73,41 @@ export function emailSettingsRouter(getDb: () => DB, opts: { enabled: boolean; a
     if (!gone) throw notFound();
     logSecurityEvent(db, "email_sender_removed", ctx(req, res));
     res.json(status(db, me(res)));
+  });
+
+  /** The person's own import with its kept e-mail; anyone else's, or one without a file, is 404 [A01-2]. */
+  const own = (req: Request, res: Response) => {
+    const id = idParam(req, "id");
+    const row = getDb().prepare("SELECT id FROM email_imports WHERE id = ? AND user_id = ?").get(id, me(res));
+    if (!row || !hasSource(opts.dataDir, id)) throw notFound();
+    return id;
+  };
+  const sourceLimit = rateLimit("email-source", 120, 60 * 60_000);
+  /** Downloads only, never shown inline by the browser: a sandbox CSP in case one is opened anyway [A05-3]. */
+  const download = (res: Response, name: string, type: string, body: Buffer) => {
+    res.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.attachment(name).type(type).send(body);
+  };
+
+  /** The e-mail as text, with its attachments listed (rendered as plain text by the browser). */
+  r.get("/email-import/:id/source", sourceLimit, async (req, res) => {
+    const id = own(req, res);
+    res.json({ source: await readSource(opts.dataDir, id) });
+  });
+  /** The e-mail exactly as received (.eml opens in any mail app). */
+  r.get("/email-import/:id/original", sourceLimit, (req, res) => {
+    const id = own(req, res);
+    download(res, "email.eml", "message/rfc822", readRaw(opts.dataDir, id));
+  });
+  /** One attachment: a PDF as a PDF, anything else as bytes to save. */
+  r.get("/email-import/:id/attachments/:n", sourceLimit, async (req, res) => {
+    const id = own(req, res);
+    const n = z.coerce.number().int().min(0).max(49).safeParse(req.params.n);
+    if (!n.success) throw notFound();
+    const a = await readAttachment(opts.dataDir, id, n.data);
+    if (!a) throw notFound();
+    download(res, a.name, a.pdf ? "application/pdf" : "application/octet-stream", a.body);
   });
 
   return r;
