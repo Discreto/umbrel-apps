@@ -41,6 +41,9 @@ export const PT: Record<string, string> = {
   "Collection": "Coleção",
   "Notes": "Notas",
   "On my wishlist (I don't have it yet)": "Nos meus desejos (ainda não o tenho)",
+  "On my wishlist": "Nos meus desejos",
+  "No photos yet": "Ainda sem fotografias",
+  "No details yet. Add them with Edit.": "Ainda sem detalhes. Adicione-os em Editar.",
   "Delete this item?": "Eliminar este item?",
   "Item deleted": "Item eliminado",
   "This account protects your collections, even when someone reaches the app without your Umbrel login.": "Esta conta protege as suas coleções, mesmo quando alguém chega à app sem o início de sessão do Umbrel.",
@@ -537,4 +540,8 @@ export const PT: Record<string, string> = {
   "Crop, turn and adjust an item's photos, like in MyGallery.": "Recorte, rode e ajuste as fotografias de um item, como na MyGallery.",
   "Each photo in an item has an Edit photo button: turn it left or right, crop it (free or to a shape: 1:1, 4:3, 3:2, 16:9), and set its brightness, contrast and saturation.": "Cada fotografia de um item tem o botão Editar fotografia: rode-a para a esquerda ou para a direita, recorte-a (livremente ou num formato: 1:1, 4:3, 3:2, 16:9) e ajuste o brilho, o contraste e a saturação.",
   "The original is kept: edit again at any time, or Undo edits to bring it back.": "O original é guardado: pode editar novamente a qualquer momento, ou usar Desfazer edições para o repor.",
+  "An item opens to look at; Edit shows the form.": "Um item abre-se para ver; Editar mostra o formulário.",
+  "Opening an item shows its photos and details topic by topic, with only what you filled in. Tap a photo to see it large.": "Ao abrir um item, vê as fotografias e os detalhes por tema, só com o que preencheu. Toque numa fotografia para a ver em grande.",
+  "Edit opens the form, with the photos, Suggest from the photo, Enhance photo and Delete. Adding an item still opens the form straight away.": "Editar abre o formulário, com as fotografias, Sugerir a partir da fotografia, Melhorar fotografia e Eliminar. Adicionar um item continua a abrir logo o formulário.",
+  "See it first, then Edit": "Ver primeiro, depois Editar",
 };

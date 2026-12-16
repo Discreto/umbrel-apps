@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.11.0", date: "2026-12-16", title: "See it first, then Edit",
+    summary: "An item opens to look at; Edit shows the form.",
+    items: [
+      "Opening an item shows its photos and details topic by topic, with only what you filled in. Tap a photo to see it large.",
+      "Edit opens the form, with the photos, Suggest from the photo, Enhance photo and Delete. Adding an item still opens the form straight away.",
+    ],
+  },
+  {
     version: "1.10.3", date: "2026-12-16", title: "Photos on a clean background",
     summary: "Enhance photo cuts the item out and sets it on a background that suits it.",
     items: [

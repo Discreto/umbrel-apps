@@ -202,4 +202,7 @@ export const PT: Record<string, string> = {
   "Your tracking keys under Settings → APIs.": "As suas chaves de seguimento em Definições → APIs.",
   "Settings → APIs: the pkge.net and 17TRACK keys in one list, the same as in the other apps. A new key is still checked with the service before it is saved.": "Definições → APIs: as chaves do pkge.net e do 17TRACK numa só lista, igual às outras apps. Uma chave nova continua a ser verificada com o serviço antes de ser guardada.",
   "Tracking service now only chooses which of your services is used.": "Serviço de seguimento serve agora só para escolher qual dos seus serviços é usado.",
+  "A package's details are shown first; Edit shows the fields.": "Os detalhes de uma encomenda aparecem primeiro; Editar mostra os campos.",
+  "A package shows what it is, the shop, carrier, tracking number and your postcode as text. Edit shows the fields, with Save, Cancel and Delete.": "Uma encomenda mostra o que é, a loja, a transportadora, o número de seguimento e o seu código postal como texto. Editar mostra os campos, com Guardar, Cancelar e Eliminar.",
+  "See it first, then Edit": "Ver primeiro, depois Editar",
 };

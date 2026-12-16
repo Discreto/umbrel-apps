@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.0 (2026-12-16)
+
+- Opening an item (grid, list or wishlist) shows it read-only (`components/item-view.tsx`): photos (tap for full screen), then the filled-in details under the same topics as the form and the list, the catalogue link, specifications, your own fields and the AI report. **Edit** opens the existing form (`ItemForm`, unchanged); a new item opens the form directly. No API change.
+
 ## 1.10.3 (2026-12-16)
 
 - Pages, names and facts about an item from another country are left out when the item's country is known (from the form, the photo or the hint). A Spanish Correos pin had been named "PIN "ИСТОРИЯ ПОЧТЫ РОССИИ" (HISTORIA DEL CORREO DE RUSIA)" from a shop page about a Russian postal pin that also says "Correo". A page that names another country and not the item's own isn't about the item; a name in another script than the item's (Cyrillic on a Latin-lettered pin) isn't its name. Country names are matched as whole words in English, Portuguese, Spanish, French, German, Dutch, Italian and the country's own script; "Made in …" doesn't count.

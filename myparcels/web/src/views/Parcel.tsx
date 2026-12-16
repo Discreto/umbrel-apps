@@ -1,5 +1,6 @@
-/** One package: status, expected delivery, every tracking update in order, edit, check now, received, delete. */
-import { ArchiveRestore, Copy, ExternalLink, Loader2, PackageCheck, RefreshCw, Save, Trash2 } from "lucide-react";
+/** One package: status, expected delivery, every tracking update in order, its details (read first; Edit shows
+ *  the fields and Delete), check now, received. */
+import { ArchiveRestore, Copy, ExternalLink, Loader2, PackageCheck, Pencil, RefreshCw, Save, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ConfirmButton, ErrorText, Field, Loading, Notice, PageHeader, Section, Stat } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ export default function ParcelView({ id }: { id: string }) {
   const [f, setF] = useState({ name: "", shop: "", postcode: "", carrier: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [editing, setEditing] = useState(false);
   const load = () => api<Detail>("GET", `/api/parcels/${id}`).then((d) => { setP(d); setF({ name: d.name, shop: d.shop, postcode: d.postcode, carrier: d.carrierCustom }); }, (e) => setError(errorText(e)));
   useEffect(() => { void load(); }, [id]);
   useCrumbs(p ? (p.receivedAt ? [{ label: "Archive", onClick: () => go("archive") }, { label: p.name }] : [{ label: p.name }]) : [{ label: "Package" }], [p?.id, p?.name, p?.receivedAt]);
@@ -30,6 +32,10 @@ export default function ParcelView({ id }: { id: string }) {
   const act = async (what: string, fn: () => Promise<unknown>, done: string) => {
     setBusy(what);
     try { await fn(); notify(done); await load(); } catch (e) { notify(errorText(e), true); await load(); } finally { setBusy(""); }
+  };
+  const save = async () => {
+    setBusy("save"); setError("");
+    try { await api("PATCH", `/api/parcels/${p.id}`, f); notify("Saved"); setEditing(false); await load(); } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
   };
   const changed = f.name !== p.name || f.shop !== p.shop || f.postcode !== p.postcode || f.carrier !== p.carrierCustom;
   const expected = eta(p.etaFrom, p.etaTo);
@@ -65,23 +71,32 @@ export default function ParcelView({ id }: { id: string }) {
                   {p.trackNote && !p.receivedAt && <p className="mt-4 border-t pt-3 text-xs text-muted-foreground"><span translate="no">{t("Last answer from the tracking service: {x}", { x: p.trackNote })}</span></p>}
         </Section>
         <div className="flex flex-col gap-4">
-          <Section title="Details">
-            <div className="flex flex-col gap-3">
-              <Field label="What is it?"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} /></Field>
+          {/* read first; the fields (and Delete) only after Edit */}
+          <Section title="Details" action={editing ? undefined : <Button size="sm" variant="outline" disabled={busy !== ""} onClick={() => setEditing(true)}><Pencil />Edit</Button>}>
+            {editing ? <div className="flex flex-col gap-3">
+              <Field label="What is it?"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} autoFocus /></Field>
               <Field label="Shop"><Input value={f.shop} onChange={(e) => setF({ ...f, shop: e.target.value })} maxLength={80} /></Field>
               <Field label="Carrier" hint="When the tracking service doesn't know it, or names it wrongly.">
                 <Input value={f.carrier} onChange={(e) => setF({ ...f, carrier: e.target.value })} maxLength={60} list="carriers" placeholder={p.carrier || "e.g. GLS"} /></Field>
               <datalist id="carriers">{CARRIERS.map((c) => <option key={c} value={c} />)}</datalist>
               <Field label="Your postcode" hint="Country code and postcode, like NL-1234AB or FR-75001. Some carriers, like PostNL, only share details with it."><Input value={f.postcode} onChange={(e) => setF({ ...f, postcode: e.target.value })} maxLength={20} placeholder="NL-1234AB" /></Field>
               <ErrorText msg={error} />
-              <div><Button variant="secondary" disabled={!changed || !f.name.trim() || busy !== ""} onClick={() => void act("save", () => api("PATCH", `/api/parcels/${p.id}`, f), "Saved")}><Save />Save</Button></div>
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={!changed || !f.name.trim() || busy !== ""} onClick={() => void save()}><Save />Save</Button>
+                <Button variant="ghost" disabled={busy !== ""} onClick={() => { setEditing(false); setError(""); setF({ name: p.name, shop: p.shop, postcode: p.postcode, carrier: p.carrierCustom }); }}>Cancel</Button>
+              </div>
+              <div className="mt-2 flex flex-col gap-3 border-t pt-4">
+                <p className="text-sm text-muted-foreground">Deletes this package and its updates from MyParcels.</p>
+                <div><ConfirmButton size="default" confirmText="Delete this package?" onConfirm={async () => {
+                  try { await api("DELETE", `/api/parcels/${p.id}`); notify("Package deleted"); go(p.receivedAt ? "archive" : "parcels"); } catch (e) { notify(errorText(e), true); }
+                }}><Trash2 />Delete package</ConfirmButton></div>
+              </div>
             </div>
-          </Section>
-          <Section title="Remove">
-            <p className="mb-3 text-sm text-muted-foreground">Deletes this package and its updates from MyParcels.</p>
-            <ConfirmButton size="default" confirmText="Delete this package?" onConfirm={async () => {
-              try { await api("DELETE", `/api/parcels/${p.id}`); notify("Package deleted"); go(p.receivedAt ? "archive" : "parcels"); } catch (e) { notify(errorText(e), true); }
-            }}><Trash2 />Delete package</ConfirmButton>
+            : <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
+              {([["What is it?", p.name, false], ["Shop", p.shop, false], ["Carrier", p.carrierCustom || p.carrier, false], ["Tracking number", p.number, true], ["Your postcode", p.postcode, true]] as const).map(([k, v, mono]) =>
+                <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt>
+                  <dd className={cn("min-w-0 break-words", mono && "font-mono text-[13px]", !v && "text-muted-foreground")} translate={v ? "no" : undefined}>{v || "—"}</dd></div>)}
+            </dl>}
           </Section>
         </div>
       </div>

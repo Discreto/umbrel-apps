@@ -1,5 +1,6 @@
-/** The side of the viewer: date, caption, folders, who it is shared with; editable when the photo is yours. */
-import { CalendarDays, ChevronDown, Crop, Folder as FolderIcon, FolderInput, FolderPlus, Info, Pencil, Trash2, Users, X } from "lucide-react";
+/** The side of the viewer: date, caption, folders, who it is shared with. Read first; when the photo is yours,
+ *  Edit shows the fields and buttons that change it. */
+import { CalendarDays, Check, ChevronDown, Crop, Folder as FolderIcon, FolderInput, FolderPlus, Info, Pencil, Trash2, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ConfirmButton } from "@/components/kit/blocks";
 import { photoDate } from "@/components/photo-bits";
@@ -58,6 +59,8 @@ export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; on
   const [caption, setCaption] = useState(photo.caption);
   const [moving, setMoving] = useState<"move" | "add" | null>(null);
   const [editing, setEditing] = useState(false);
+  // Edit pressed: the fields and buttons that change the photo show (each photo opens read-only again)
+  const [changing, setChanging] = useState(false);
   const folders = useFolders();
   // every folder it's in, as "Trips / Porto", in name order
   const paths = folders ? photo.folderIds.map((id) => ({ id, path: pathOf(folders.folders, id) })).filter((x) => x.path.length)
@@ -84,7 +87,38 @@ export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; on
     try { await api("POST", "/api/photos/share", { ids: [photo.id], people: [userId], share: false }); setSharedWith((s) => s.filter((x) => x.id !== userId)); onChanged(); } catch (e) { notify(errorText(e), true); }
   };
 
+  // read first: the date, caption, folders and details; the fields and buttons that change it only after Edit
+  if (!photo.mine || !changing) return <>
+    <div className="flex items-start gap-2 text-sm"><CalendarDays className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <div className="font-medium">{photoDate(when(photo))}{photo.takenAt ? `, ${clockAt(photo.takenAt)}` : ""}</div>
+        <div className="text-xs text-muted-foreground">{[photo.width && photo.height ? `${photo.width} × ${photo.height}` : "", photo.mine ? "" : t("From {x}", { x: photo.owner })].filter(Boolean).join(" · ")}</div>
+        {photo.name && <div className="truncate text-xs text-muted-foreground" translate="no">{photo.name}</div>}</div>
+      {photo.mine && <Button size="sm" variant="outline" className="shrink-0" onClick={() => setChanging(true)}><Pencil />{t("Edit")}</Button>}</div>
+
+    {photo.caption && <p className="text-sm whitespace-pre-wrap" translate="no">{photo.caption}</p>}
+
+    {photo.mine && <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium">{t("Folders")}</span>
+      {paths.length ? paths.map((f) => <button key={f.id} type="button" className="flex min-w-0 items-center gap-1.5 text-left text-sm hover:underline" onClick={() => go(folderPath(f.id))}>
+        <FolderIcon className="size-4 shrink-0 text-muted-foreground" /><span className="truncate" translate="no">{f.text}</span></button>)
+        : <div className="flex items-center gap-1.5 text-sm text-muted-foreground"><FolderIcon className="size-4 shrink-0" />{t("Not in a folder")}</div>}
+    </div>}
+
+    {photo.mine && photo.edited && <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><Crop className="size-3.5 shrink-0" />{t("Edited: the original is kept")}</div>}
+
+    <FileDetails photo={photo} />
+
+    {photo.mine && sharedWith.length > 0 && <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-1.5 text-sm font-medium"><Users className="size-4" />{t("Shared with")}</div>
+      {sharedWith.map((u) => <div key={u.id} className="text-sm" translate="no">{u.username}</div>)}
+    </div>}
+  </>;
+
   return <>
+    <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">{photo.kind === "video" ? t("Edit video") : t("Edit photo")}</span>
+      <Button size="sm" onClick={() => { void saveCaption(); setEditingDate(null); setChanging(false); }}><Check />{t("Done")}</Button></div>
+
     <div className="flex items-start gap-2 text-sm"><CalendarDays className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         {editingDate !== null
@@ -93,14 +127,12 @@ export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; on
             <div className="flex gap-1.5"><Button type="submit" size="sm" disabled={!editingDate}>{t("Save")}</Button><Button type="button" size="sm" variant="ghost" onClick={() => setEditingDate(null)}>{t("Cancel")}</Button></div>
           </form>
           : <div className="flex items-center gap-1"><span className="font-medium">{photoDate(when(photo))}{photo.takenAt ? `, ${clockAt(photo.takenAt)}` : ""}</span>
-            {photo.mine && <Button size="icon" variant="ghost" className="size-6 text-muted-foreground" title={t("Change the date")} aria-label={t("Change the date")} onClick={() => setEditingDate(toLocalInput(when(photo)))}><Pencil className="size-3.5" /></Button>}</div>}
-        <div className="text-xs text-muted-foreground">{[photo.width && photo.height ? `${photo.width} × ${photo.height}` : "", photo.mine ? "" : t("From {x}", { x: photo.owner })].filter(Boolean).join(" · ")}</div>
+            <Button size="icon" variant="ghost" className="size-6 text-muted-foreground" title={t("Change the date")} aria-label={t("Change the date")} onClick={() => setEditingDate(toLocalInput(when(photo)))}><Pencil className="size-3.5" /></Button></div>}
         {photo.name && <div className="truncate text-xs text-muted-foreground" translate="no">{photo.name}</div>}</div></div>
 
-    {photo.mine ? <Textarea rows={2} value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={() => void saveCaption()} maxLength={500} placeholder={t("Add a caption")} />
-      : photo.caption && <p className="text-sm whitespace-pre-wrap" translate="no">{photo.caption}</p>}
+    <Textarea rows={2} value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={() => void saveCaption()} maxLength={500} placeholder={t("Add a caption")} />
 
-    {photo.mine && <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">{t("Folders")}</span>
         <div className="flex gap-1.5">
           <Button size="sm" variant="secondary" onClick={() => setMoving("add")}><FolderPlus />{t("Add")}</Button>
@@ -111,26 +143,24 @@ export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; on
         <Button size="icon" variant="ghost" className="size-7 shrink-0 text-muted-foreground" title={t("Take out of this folder")} aria-label={t("Take out of this folder")} onClick={() => void takeOut(f.id)}><X className="size-3.5" /></Button>
       </div>) : <div className="flex items-center gap-1.5 text-sm text-muted-foreground"><FolderIcon className="size-4 shrink-0" />{t("Not in a folder")}</div>}
       {moving && <MoveDialog mode={moving} ids={[photo.id]} current={paths.length === 1 ? paths[0]!.id : null} onClose={() => setMoving(null)} onDone={onChanged} />}
-    </div>}
+    </div>
 
-    {photo.mine && photo.kind !== "video" && <div className="flex items-center justify-between gap-2">
+    {photo.kind !== "video" && <div className="flex items-center justify-between gap-2">
       <div className="flex min-w-0 flex-col"><span className="text-sm font-medium">{t("Crop and rotate")}</span>
         {photo.edited && <span className="text-xs text-muted-foreground">{t("Edited: the original is kept")}</span>}</div>
-      <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Crop />{t("Edit")}</Button>
+      <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Crop />{t("Crop")}</Button>
       {editing && <PhotoEditor photo={photo} onClose={() => setEditing(false)} onSaved={onChanged} />}
     </div>}
 
-    <FileDetails photo={photo} />
-
-    {photo.mine && sharedWith.length > 0 && <div className="flex flex-col gap-2">
+    {sharedWith.length > 0 && <div className="flex flex-col gap-2">
       <div className="flex items-center gap-1.5 text-sm font-medium"><Users className="size-4" />{t("Shared with")}</div>
       {sharedWith.map((u) => <div key={u.id} className="flex items-center justify-between gap-2 text-sm"><span translate="no">{u.username}</span>
         <Button size="sm" variant="ghost" onClick={() => void unshare(u.id)}>{t("Stop sharing")}</Button></div>)}
     </div>}
 
-    {photo.mine && <div className="mt-auto border-t pt-3">
+    <div className="mt-auto border-t pt-3">
       <ConfirmButton confirmText={photo.kind === "video" ? t("Delete this video?") : t("Delete this photo?")} onConfirm={async () => {
         try { await api("POST", "/api/photos/delete", { ids: [photo.id] }); notify(photo.kind === "video" ? t("Video deleted") : t("Photo deleted")); onDeleted(); } catch (e) { notify(errorText(e), true); }
-      }}><Trash2 />{photo.kind === "video" ? t("Delete video") : t("Delete photo")}</ConfirmButton></div>}
+      }}><Trash2 />{photo.kind === "video" ? t("Delete video") : t("Delete photo")}</ConfirmButton></div>
   </>;
 }
