@@ -1,4 +1,5 @@
 /** One collection: its items as photo cards or a list (or the wishlist part), search, order, and add / edit. */
+import { PlaceText } from "@/lib/countries";
 import { ChevronDown, Columns3, Heart, Layers, LayoutGrid, List, Package, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { ColumnsDialog } from "@/components/columns-dialog";
 import { useCallback, useEffect, useState } from "react";
@@ -167,6 +168,6 @@ function ItemTable({ d, groups, folded, onFold, onOpen }: { d: Data; groups: Ser
       <TableCell className="max-w-72 min-w-40 truncate font-medium" translate="no" title={i.name}>{i.name}</TableCell>
       {cols.map((k) => { const v = cellOf(i, k);
         return <TableCell key={k} className={cn(NUMERIC_COLUMNS.has(k) ? "text-right tabular-nums" : "text-muted-foreground", NOWRAP_COLUMNS.has(k) && "tabular-nums", WIDE.has(k) && "max-w-72 truncate", (MEDIUM.has(k) || k.startsWith("f:")) && "max-w-56 truncate", edge(k))}
-          translate={RAW.has(k) || k.startsWith("f:") ? "no" : undefined} title={WIDE.has(k) || MEDIUM.has(k) || k.startsWith("f:") ? v : undefined}>{v}</TableCell>; })}
+          translate={RAW.has(k) || k.startsWith("f:") ? "no" : undefined} title={WIDE.has(k) || MEDIUM.has(k) || k.startsWith("f:") ? v : undefined}>{k === "country" && v ? <PlaceText value={v} /> : v}</TableCell>; })}
     </TableRow>))])}</TableBody></Table></div>;
 }

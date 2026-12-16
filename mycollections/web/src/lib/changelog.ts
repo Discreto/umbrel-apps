@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.13.0", date: "2026-12-16", title: "Countries with their flags",
+    summary: "Country or region is a list of every country, with its flag, and regions and former countries (England, the Azores, the Soviet Union…). Type to find one.",
+    items: [
+      "Country or region is a list of every country, with its flag, and regions and former countries (England, the Azores, the Soviet Union…). Type to find one.",
+      "The country shows its flag in the item, the list and when you check what the AI read. Names typed before are recognised.",
+    ],
+  },
+  {
     version: "1.12.0", date: "2026-12-16", title: "Descriptions checked sentence by sentence",
     summary: "Only what the photo shows or a page about your item says, and you can check what the AI read.",
     items: [
