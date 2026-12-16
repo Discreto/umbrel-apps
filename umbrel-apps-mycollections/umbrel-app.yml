@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.18.1"
+version: "1.18.4"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Prices are also looked up on the issuer's own webshop, Rarity is Common for official campaign material, pages that only share a word with your item are no longer listed as sources, and descriptions keep inscriptions exact with proper country articles.
+  Prices in dollars, pounds or reais count towards Estimated value, pack prices on the issuer's webshop are shown per item, searches always start with the text on your item, and Series and Catalogue reference no longer take a museum owner note or a listing number. The Hints for AI box is removed.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
