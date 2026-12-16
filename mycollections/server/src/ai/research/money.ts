@@ -60,19 +60,24 @@ export function parseRates(xml: string): Rates | null {
   return date && Object.keys(perEuro).length ? { date, perEuro } : null;
 }
 
+/**
+ * When the ECB can't be reached (1.18.4): fixed, rounded rates per euro for the currencies collectors' listings use
+ * most, so a $19.95 or R$75 listing still gives a ballpark. The report says the rates are approximate.
+ */
+export const APPROXIMATE_RATES: Rates = { date: "approximate", perEuro: { USD: 1.1, GBP: 0.85, BRL: 6, CHF: 0.95, JPY: 160, CAD: 1.5, AUD: 1.65, MXN: 20, PLN: 4.3, SEK: 11.5, DKK: 7.45, NOK: 11.7, CZK: 25 } };
 let cache: { at: number; rates: Rates } | null = null;
 /** Today's rates (cached 12 h; the last good ones are kept when a fetch fails); null when none could be fetched. */
 export async function euroRates(fetcher: AiFetch, now = Date.now()): Promise<Rates | null> {
   if (cache && now - cache.at < 12 * 3600_000) return cache.rates;
   try {
     const res = await fetcher(ECB_RATES, { redirect: "error", signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) return cache?.rates ?? null;
+    if (!res.ok) return cache?.rates ?? APPROXIMATE_RATES;
     const rates = parseRates((await res.text()).slice(0, 50_000));
     if (rates) cache = { at: now, rates };
-    return cache?.rates ?? null;
+    return cache?.rates ?? APPROXIMATE_RATES;
   } catch {
-    // degraded, not failed: the value then uses euro prices only and the report says other currencies weren't converted
-    return cache?.rates ?? null;
+    // degraded, not failed: the last good rates, else approximate ones (the report says so)
+    return cache?.rates ?? APPROXIMATE_RATES;
   }
 }
 export const resetRates = () => { cache = null; };

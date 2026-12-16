@@ -109,7 +109,7 @@ export function reportLinePt(line: string, dictionary?: (s: string) => string | 
       .replace(/ \(per item, packs divided\)/, " (por unidade, packs divididos)").replace(/ \(the product or series as the pages name it\)/, " (o produto ou série como as páginas o designam)")
       .replace(/ \(years the series has been sold\)/, " (anos em que a série tem sido vendida)").replace(/ \(sold or handed out widely\)/, " (vendido ou distribuído em larga escala)")
       .replace(/ \(from the language and the issuer's websites\)/, " (pela língua e pelos sites do emissor)")
-      .replace(/ \(converted from ([A-Z, ]+) at the European Central Bank rate of (\d{4}-\d{2}-\d{2})\)/, " (convertido de $1 à taxa do Banco Central Europeu de $2)")
+      .replace(/ \(converted from ([A-Z, ]+) at the European Central Bank rate of (\d{4}-\d{2}-\d{2})\)/, " (convertido de $1 à taxa do Banco Central Europeu de $2)").replace(/ \(converted from ([A-Z, ]+) at approximate rates\)/, " (convertido de $1 a taxas aproximadas)")
       .replace(/^(€ [\d.,]+) to (€ [\d.,]+)/, "$1 a $2").replace(/ \(collector catalogues and listings\)/g, " (catálogos de colecionadores e anúncios)").replace(/ \(Wikipedia\)/g, " (Wikipédia)")
       .replace(/ \(collector catalogues: /g, " (catálogos de colecionadores: ").replace(/ \(marketplaces, for prices: /g, " (mercados, para preços: ")
       .replace(/ \(in ([A-Z][a-z]+)\) – /g, (_, l: string) => ` (em ${LANGS[l] ?? l}) – `)
