@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { fetchableUrl, privateAddress } from "../server/src/vouchers/fetch.js";
 import { checkOffers, matches, parseOffers, priceOf } from "../server/src/vouchers/offers.js";
 import { checkDueOffers, sendReminders } from "../server/src/vouchers/reminders.js";
 import { daysLeft, type VoucherRow } from "../server/src/vouchers/store.js";
-import { addPerson, fakeNotify, fakeOffers, notes, offerCalls, offerPages, resetFakes, setUp, startApp, type Client, type TestApp } from "./helpers.js";
+import { addPerson, Client, fakeNotify, fakeOffers, notes, offerCalls, offerPages, resetFakes, setUp, startApp, type TestApp } from "./helpers.js";
 
 let app: TestApp;
 let client: Client;
@@ -359,5 +361,93 @@ describe("logos", () => {
     expect((await client.get("/api/logos/evil.example.com")).status).toBe(404); // not one of this person's websites
     expect((await client.get("/api/logos/..%2F..%2Fetc")).status).toBe(404);
     expect(asked).toHaveLength(0);
+  });
+});
+
+describe("photos and PDFs of a voucher", () => {
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(500, 7)]);
+  const PDF = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(300, 32)]);
+  const upload = (c: Client, id: string, body: Buffer | string, name = "card.jpg") => c.req("POST", `/api/vouchers/${id}/files?name=${encodeURIComponent(name)}`, { body, headers: { "content-type": "application/octet-stream" } });
+
+  it("keeps them encrypted, lists them on the voucher, shows photos inline and PDFs as a download, and removes them", async () => {
+    const v = (await client.post("/api/vouchers", IKEA)).data.voucher;
+    const up = await upload(client, v.id, JPEG, "../../IKEA card <1>.jpg");
+    expect(up.status).toBe(201);
+    expect(up.data.file).toMatchObject({ type: "image/jpeg", name: "IKEA card 1.jpg", size: JPEG.length });
+    const fileId = up.data.file.id;
+    const disk = fs.readFileSync(path.join(app.dataDir, "files", `${fileId}.bin`));
+    expect(disk.includes(JPEG.subarray(4, 100))).toBe(false); // encrypted at rest
+    const shown = await client.get(`/api/vouchers/${v.id}/files/${fileId}`);
+    expect(shown.status).toBe(200);
+    expect(shown.headers.get("content-type")).toBe("image/jpeg");
+    expect(shown.headers.get("content-disposition")).toMatch(/^inline/);
+    expect(shown.headers.get("content-security-policy")).toContain("sandbox");
+    expect(shown.headers.get("x-content-type-options")).toBe("nosniff");
+    const pdf = await upload(client, v.id, PDF, "voucher.pdf");
+    expect(pdf.data.file.type).toBe("application/pdf");
+    expect((await client.get(`/api/vouchers/${v.id}/files/${pdf.data.file.id}`)).headers.get("content-disposition")).toMatch(/^attachment/);
+    expect((await client.get(`/api/vouchers/${v.id}`)).data.voucher.files.map((f: { id: string }) => f.id)).toEqual([fileId, pdf.data.file.id]);
+    expect((await client.del(`/api/vouchers/${v.id}/files/${fileId}`)).status).toBe(200);
+    expect(fs.existsSync(path.join(app.dataDir, "files", `${fileId}.bin`))).toBe(false);
+    expect((await client.get(`/api/vouchers/${v.id}/files/${fileId}`)).status).toBe(404);
+    // deleting the voucher removes its files
+    expect((await client.del(`/api/vouchers/${v.id}`)).status).toBe(200);
+    expect(fs.readdirSync(path.join(app.dataDir, "files"))).toEqual([]);
+  });
+
+  it("refuses SVG, HTML, empty and oversized uploads, and more than 10 per voucher", async () => {
+    const v = (await client.post("/api/vouchers", IKEA)).data.voucher;
+    expect((await upload(client, v.id, `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`, "x.svg")).status).toBe(415);
+    expect((await upload(client, v.id, "<html><script>alert(1)</script></html>", "x.jpg")).status).toBe(415);
+    expect((await upload(client, v.id, Buffer.alloc(0))).status).toBe(400);
+    expect((await upload(client, v.id, Buffer.concat([JPEG, Buffer.alloc(10 * 1024 * 1024)]))).status).toBe(413);
+    for (let i = 0; i < 10; i++) expect((await upload(client, v.id, JPEG)).status).toBe(201);
+    expect((await upload(client, v.id, JPEG)).status).toBe(409);
+  });
+
+  it("someone else's voucher files are 404, without a session 401, and a cross-site upload is refused", async () => {
+    const v = (await client.post("/api/vouchers", IKEA)).data.voucher;
+    const fileId = (await upload(client, v.id, JPEG)).data.file.id;
+    const { client: other } = await addPerson(app, client, "otto");
+    expect((await other.get(`/api/vouchers/${v.id}/files/${fileId}`)).status).toBe(404);
+    expect((await upload(other, v.id, JPEG)).status).toBe(404);
+    expect((await other.del(`/api/vouchers/${v.id}/files/${fileId}`)).status).toBe(404);
+    const anon = new Client(app.base);
+    expect((await anon.get(`/api/vouchers/${v.id}/files/${fileId}`)).status).toBe(401);
+    const evil = new Client(app.base, "https://evil.example");
+    evil.cookie = client.cookie;
+    expect((await upload(evil, v.id, JPEG)).status).toBe(403);
+    expect((await client.get(`/api/vouchers/${v.id}/files/not-an-id`)).status).toBe(404);
+  });
+
+  it("only the upload route takes more than 64 KB", async () => {
+    const big = { ...IKEA, note: "x".repeat(70_000) };
+    expect((await client.post("/api/vouchers", big)).status).toBe(413);
+  });
+
+  it("sweeps files left without a voucher, and delete-all removes them", async () => {
+    const { makeFileStore } = await import("../server/src/vouchers/files.js");
+    const store = makeFileStore(app.dataDir, app.settingsKey);
+    const v = (await client.post("/api/vouchers", IKEA)).data.voucher;
+    const keep = (await upload(client, v.id, JPEG)).data.file.id;
+    store.write(v.id, "00000000-0000-4000-8000-000000000000", JPEG); // a crash before its row was written
+    expect(store.sweep(app.db)).toBe(1);
+    expect(fs.readdirSync(path.join(app.dataDir, "files"))).toEqual([`${keep}.bin`]);
+    expect(store.read(v.id, keep).equals(JPEG)).toBe(true);
+    expect(() => store.read("another-voucher", keep)).toThrow(); // bound to its voucher
+  });
+});
+
+describe("the scanned code's barcode type", () => {
+  it("is kept with the code, dropped with it, and only known types are accepted", async () => {
+    const v = (await client.post("/api/vouchers", { ...IKEA, codeFormat: "QRCode" })).data.voucher;
+    expect(v.codeFormat).toBe("QRCode");
+    expect((await client.post("/api/vouchers", { ...IKEA, codeFormat: "<svg>" })).status).toBe(400);
+    const kept = await client.put(`/api/vouchers/${v.id}`, { ...IKEA, code: undefined, codeFormat: undefined });
+    expect(kept.data.voucher.codeFormat).toBe("QRCode");
+    const typed = await client.put(`/api/vouchers/${v.id}`, { ...IKEA, code: "NEW-CODE-1234", codeFormat: "" });
+    expect(typed.data.voucher.codeFormat).toBe("");
+    const none = await client.post("/api/vouchers", { ...IKEA, code: "", codeFormat: "EAN13" });
+    expect(none.data.voucher.codeFormat).toBe("");
   });
 });

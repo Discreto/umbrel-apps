@@ -17,8 +17,13 @@ function loadReader(): Promise<Reader> {
   return reader;
 }
 const OPTIONS = { tryHarder: true, maxNumberOfSymbols: 1 } as const;
+/** The barcode type to keep, if the app can draw it again (server: CODE_FORMATS). */
+const DRAWABLE: Record<string, string> = { QRCode: "QRCode", QRCodeModel2: "QRCode", Code128: "Code128", EAN13: "EAN13", EAN8: "EAN8", UPCA: "UPCA", UPCE: "UPCE",
+  Code39: "Code39", Code39Std: "Code39", Code93: "Code93", Codabar: "Codabar", ITF: "ITF", PDF417: "PDF417", Aztec: "AztecCode", AztecCode: "AztecCode", DataMatrix: "DataMatrix" };
+export const drawable = (format: string) => DRAWABLE[format] ?? "";
 
-export function Scanner({ onResult, onClose }: { onResult: (text: string) => void; onClose: () => void }) {
+/** onResult gets the code, its barcode type (when it can be drawn again) and, when read from a photo, that photo. */
+export function Scanner({ onResult, onClose }: { onResult: (text: string, format: string, photo?: File) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<"starting" | "live" | "nocamera" | "reading">("starting");
@@ -39,7 +44,7 @@ export function Scanner({ onResult, onClose }: { onResult: (text: string) => voi
         try {
           const z = await loadReader();
           const [hit] = await z.readBarcodes(ctx.getImageData(0, 0, canvas.width, canvas.height), OPTIONS);
-          if (hit?.isValid && hit.text && !stopped && !done.current) { done.current = true; onResult(hit.text); return; }
+          if (hit?.isValid && hit.text && !stopped && !done.current) { done.current = true; onResult(hit.text, drawable(hit.format)); return; }
         } catch { /* a frame that can't be read: try the next one */ }
       }
       timer = window.setTimeout(() => void tick(), 250);
@@ -65,7 +70,7 @@ export function Scanner({ onResult, onClose }: { onResult: (text: string) => voi
       if (f.size > 25_000_000) throw new Error("big");
       const z = await loadReader();
       const [hit] = await z.readBarcodes(f, OPTIONS);
-      if (hit?.isValid && hit.text) { done.current = true; onResult(hit.text); return; }
+      if (hit?.isValid && hit.text) { done.current = true; onResult(hit.text, drawable(hit.format), f); return; }
       setError(t("No barcode or QR code found in this photo. Try a sharper photo, closer to the code."));
     } catch { setError(t("This photo can't be read. Try another one.")); }
     setState(before);

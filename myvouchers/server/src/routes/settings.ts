@@ -1,3 +1,4 @@
+import type { FileStore } from "../vouchers/files.js";
 import { Router } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
@@ -11,7 +12,7 @@ import { checkNtfyServer, sendNote, TOPIC_RE, type NotifyFetch } from "../vouche
 import { openCode, type VoucherRow } from "../vouchers/store.js";
 import { readSettings, saveNtfyToken, saveOffersCheck, saveOptions } from "../settings.js";
 
-export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch?: NotifyFetch): Router {
+export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch?: NotifyFetch, files?: FileStore): Router {
   const r = Router();
 
   // ---- Reminders and notifications (ntfy): each person's own; checking offers pages: admins, for everyone
@@ -87,6 +88,8 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
         code: openCode(settingsKey, v.id, "code", v.code_enc), pin: openCode(settingsKey, v.id, "pin", v.pin_enc), note: v.note,
         status: v.status, usedAt: v.used_at ? new Date(v.used_at).toISOString() : null, offersUrl: v.offers_url, offersKeywords: v.offers_keywords,
         createdAt: new Date(v.created_at).toISOString(),
+        // photos and PDFs aren't in this file (they are in Umbrel's backups); their names are listed
+        files: (db.prepare("SELECT name, type FROM voucher_files WHERE voucher_id = ? ORDER BY created_at").all(v.id) as { name: string; type: string }[]),
       })),
     };
     logSecurityEvent(db, "export", ctx(req, res), { what: "all" });
@@ -98,7 +101,9 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
   r.post("/data/delete-all", requireRecentAuth, (req, res) => {
     const db = getDb();
     parseBody(z.object({ confirm: z.literal("DELETE") }).strict(), req.body);
+    const gone = db.prepare("SELECT f.id FROM voucher_files f JOIN vouchers v ON v.id = f.voucher_id WHERE v.owner_id = ?").all(res.locals.userId) as { id: string }[];
     tx(db, () => { db.prepare("DELETE FROM vouchers WHERE owner_id = ?").run(res.locals.userId); });
+    for (const f of gone) files?.remove(f.id);
     logSecurityEvent(db, "delete_all", ctx(req, res));
     res.json({ ok: true });
   });

@@ -7,6 +7,7 @@ import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
 import { scheduleWork } from "./vouchers/reminders.js";
 import { makeLogos } from "./vouchers/organisations.js";
+import { makeFileStore } from "./vouchers/files.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
 import { logError, logInfo } from "./security/log.js";
 
@@ -43,7 +44,12 @@ async function boot(attempt = 1): Promise<void> {
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
     const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
-    handler = createApp({ db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR, logos: makeLogos(config.DATA_DIR) });
+    const files = makeFileStore(config.DATA_DIR, encryption);
+    handler = createApp({ db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR, logos: makeLogos(config.DATA_DIR), files });
+    // photos and PDFs left without a voucher (a crash mid-upload, a person removed): now and every 6 hours
+    const sweep = () => { try { const n = files.sweep(db!); if (n) logInfo("files_swept", { removed: n }); } catch (e) { logError("files_sweep_failed", e); } };
+    sweep();
+    setInterval(sweep, 6 * 3600_000).unref();
     scheduleWork(() => db, { settingsKey: encryption });
     logInfo("ready");
   } catch (err) {

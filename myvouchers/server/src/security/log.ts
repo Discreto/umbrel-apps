@@ -38,7 +38,7 @@ export type SecurityEventName =
   | "auth_refused"
   | "voucher_added"
   | "voucher_edited"
-  | "voucher_revealed"
+  | "voucher_revealed" | "voucher_file_added" | "voucher_file_removed"
   | "offers_checked"
   | "notification_sent"
   | "notification_failed";
