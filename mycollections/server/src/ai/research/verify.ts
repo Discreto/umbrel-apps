@@ -31,9 +31,24 @@ export interface Evidence {
 }
 export interface Dropped { sentence: string; lang: "en" | "pt"; why: string }
 
-const OFFICIAL = /\b(official(ly)?|licen[cs]ed|authori[sz]ed|issued by|produced by|made by|manufactured by|commissioned|distributed by|oficia(l|is|lmente)|licenciad[oa]s?|autorizad[oa]s?|emitid[oa]s? pel[oa]s?|produzid[oa]s? pel[oa]s?|fabricad[oa]s? pel[oa]s?|feit[oa]s? pel[oa]s?|encomendad[oa]s?|distribu[ií]d[oa]s? pel[oa]s?)\b/i;
-const MEANING = /\b(symbol\w*|represent\w*|commemorat\w*|celebrat\w*|tribute|homage|honou?r(s|ed|ing)?|evok\w*|signif\w*|meaning\w*|embod\w*|pays? tribute|mark(s|ed|ing)? the|in memory|simboli\w*|s[ií]mbolo\w*|comemor\w*|celebr\w*|homenage\w*|evoc\w*|significad\w*|assinal\w*|em mem[oó]ria|alus[aã]o|alusiv\w*)\b/i;
-const BACK = /\b(back|backs?ide|reverse|rear|backstamp|verso|reverso|traseira|parte de tr[aá]s|costas)\b/i;
+// Fixed word lists, matched on whole words of the sentence without accents (verify.ts compares text, it runs no
+// regular expression on the model's words): a stem ends in "*" and matches any word that starts with it.
+const OFFICIAL = ["official", "officially", "licensed", "licenced", "authorised", "authorized", "issued by", "produced by", "made by", "manufactured by", "commissioned", "distributed by",
+  "oficial", "oficiais", "oficialmente", "licenciad*", "autorizad*", "emitid* pel*", "produzid* pel*", "fabricad* pel*", "feit* pel*", "encomendad*", "distribuid* pel*"];
+const MEANING = ["symbol*", "represent*", "commemorat*", "celebrat*", "tribute", "homage", "honour*", "honor*", "evok*", "signif*", "meaning*", "embod*", "marks the", "marked the", "marking the", "in memory",
+  "simboli*", "simbolo*", "comemor*", "celebr*", "homenage*", "evoc*", "significad*", "assinal*", "em memoria", "alusao", "alusiv*"];
+const BACK = ["back", "backside", "backsides", "reverse", "rear", "backstamp", "verso", "reverso", "traseira", "parte de tras", "costas"];
+/** Does the text hold one of these words or phrases (accents and case aside)? */
+export function says(text: string, words: string[]): boolean {
+  const t = normal(text).split(" ");
+  return words.some((p) => {
+    const parts = p.split(" ");
+    for (let i = 0; i + parts.length <= t.length; i++) {
+      if (parts.every((w, k) => (w.endsWith("*") ? t[i + k]!.startsWith(w.slice(0, -1)) : t[i + k] === w))) return true;
+    }
+    return false;
+  });
+}
 /** words that are capitalised for grammar, not because they name something */
 const CAPS_OK = new Set(["i", "it", "its", "the", "this", "these", "a", "an", "o", "a", "os", "as", "um", "uma", "este", "esta", "estes", "estas", "no", "na", "nos", "nas", "em", "de", "do", "da", "e", "and", "on", "in", "at",
   "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
@@ -44,15 +59,26 @@ const numbers = (s: string) => [...new Set((s.match(/\d{1,3}(?:[,.  ]\d{3})+(?!
 const stem = (w: string) => w.replace(/s$/, "").slice(0, 6);
 const contentWords = (t: string) => [...new Set(normal(t).split(" ").filter((w) => w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w)).map(stem))];
 /** The names in a sentence: capitalised or all-caps words past its first word, and a first word in capitals. */
+const isLetter = (c: string) => c.toLowerCase() !== c.toUpperCase();
+const isWordChar = (c: string) => isLetter(c) || (c >= "0" && c <= "9");
+/** A word without the punctuation around it. */
+function bare(w: string): string {
+  const cs = [...w];
+  let a = 0, b = cs.length;
+  while (a < b && !isWordChar(cs[a]!)) a++;
+  while (b > a && !isWordChar(cs[b - 1]!)) b--;
+  return cs.slice(a, b).join("");
+}
 export function namesIn(sentence: string): string[] {
-  const words = sentence.replace(/[“”"'‘’«»()[\]]/g, " ").split(/\s+/).filter(Boolean);
+  const words = [...sentence].map((c) => ("“”\"'‘’«»()[]".includes(c) ? " " : c)).join("").split(" ").filter(Boolean);
   const out: string[] = [];
   words.forEach((w0, i) => {
-    const w = w0.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
-    if (!w || !/^\p{Lu}/u.test(w)) return;
-    const caps = w.length >= 2 && w === w.toUpperCase() && /\p{L}{2}/u.test(w);
+    const w = bare(w0), first = [...w][0] ?? "";
+    if (!w || !isLetter(first) || first !== first.toUpperCase()) return;
+    const caps = w.length >= 2 && w === w.toUpperCase() && [...w].filter(isLetter).length >= 2;
     // the first word is capitalised anyway; after a full stop, a colon or a dash too
-    const starts = i === 0 || /[.:;!?–—]$/.test(words[i - 1] ?? "");
+    const before = words[i - 1] ?? "", end = [...before].at(-1) ?? "";
+    const starts = i === 0 || ".:;!?–—".includes(end);
     if (starts && !caps) return;
     if (CAPS_OK.has(w.toLowerCase())) return;
     out.push(w);
@@ -89,16 +115,16 @@ export function unsupported(sentence: string, ev: Evidence, lang: "en" | "pt"): 
     const cw = contentWords(sentence), have = new Set(contentWords(pool.join(" ")));
     return cw.length ? cw.filter((w) => have.has(w)).length / cw.length : 1;
   };
-  if (OFFICIAL.test(sentence)) {
-    const marks = /\b(official|licen[cs]ed|oficial|licenciad)/i.test(ev.seen);
+  if (says(sentence, OFFICIAL)) {
+    const marks = says(ev.seen, ["official", "licensed", "licenced", "oficial", "licenciad*"]);
     if (!ev.objectFacts.length && !marks) return "It says who made, issued or licensed it, or that it is official, and no page about this item says so.";
     if (overlap([...ev.objectFacts, ev.seen]) < 0.5) return "It says who made, issued or licensed it, or that it is official, and no page about this item says so.";
   }
-  if (MEANING.test(sentence)) {
+  if (says(sentence, MEANING)) {
     if (!facts.length) return "It says what the item means or commemorates, and no verified fact says so.";
     if (overlap(facts) < 0.5) return "It says what the item means or commemorates, and no verified fact says so.";
   }
-  if (BACK.test(sentence)) {
+  if (says(sentence, BACK)) {
     if (!ev.backSeen) return "It describes the back, and no photo shows the back.";
     if (overlap([ev.seen]) < 0.5) return "It describes the back, and no photo shows the back.";
   }
@@ -123,7 +149,7 @@ export function checkParts(en: Record<string, string>, pt: Record<string, string
       sp.forEach((s, i) => {
         if (whyPt[i]) return;
         const t = ` ${normal(s)} `;
-        if (lost.some((w) => t.includes(` ${w} `)) || OFFICIAL.test(s) || MEANING.test(s) || BACK.test(s)) whyPt[i] = "The English text lost this claim: it wasn't backed by a fact.";
+        if (lost.some((w) => t.includes(` ${w} `)) || says(s, OFFICIAL) || says(s, MEANING) || says(s, BACK)) whyPt[i] = "The English text lost this claim: it wasn't backed by a fact.";
       });
     }
     se.forEach((s, i) => { if (whyEn[i]) dropped.push({ sentence: s, lang: "en", why: whyEn[i]! }); });
