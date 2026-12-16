@@ -106,6 +106,23 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE INDEX voucher_offers_seen ON voucher_offers(voucher_id, first_seen);
     `,
   },
+  {
+    // 1.2: photos and PDFs of a voucher (vouchers/files.ts), and the scanned code's barcode type so it can be
+    // shown again as a barcode or QR code at the till.
+    version: 2,
+    sql: `
+      CREATE TABLE voucher_files (
+        id TEXT PRIMARY KEY,
+        voucher_id TEXT NOT NULL REFERENCES vouchers(id) ON DELETE CASCADE,
+        type TEXT NOT NULL CHECK (type IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf')),
+        name TEXT NOT NULL DEFAULT '',
+        size INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX voucher_files_voucher ON voucher_files(voucher_id, created_at);
+      ALTER TABLE vouchers ADD COLUMN code_format TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

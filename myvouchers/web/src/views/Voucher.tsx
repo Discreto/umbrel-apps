@@ -1,9 +1,11 @@
 /** One voucher: what's left on it, until when, its code and PIN (shown on request), where to use it, the offers
  *  found for it, and marking it used. */
-import { Bell, BellOff, Check, Copy, ExternalLink, Eye, EyeOff, Loader2, Pencil, RefreshCw, RotateCcw, ShoppingBag, Trash2 } from "lucide-react";
+import { Barcode, Bell, BellOff, Check, Copy, Images, QrCode, ExternalLink, Eye, EyeOff, Loader2, Pencil, RefreshCw, RotateCcw, ShoppingBag, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ExpiryPill, OrgBadge } from "@/components/voucher-bits";
 import { VoucherForm } from "@/components/voucher-form";
+import { VoucherFiles } from "@/components/voucher-files";
+import { BarcodeDialog } from "@/components/barcode";
 import { ConfirmButton, ErrorText, Field, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,7 +29,7 @@ function Secret({ label, hint, value, onReveal }: { label: string; hint: string;
   return <div className="flex flex-col gap-1.5">
     <div className="text-xs font-medium text-muted-foreground uppercase">{label}</div>
     <div className="flex flex-wrap items-center gap-2">
-      <code className="min-w-0 flex-1 rounded-md border bg-muted/40 px-3 py-2 font-mono text-base break-all select-all" translate="no">
+      <code className="min-w-48 flex-1 rounded-md border bg-muted/40 px-3 py-2 font-mono text-base break-all select-all" translate="no">
         {shown && value !== null ? value : `••••••••${hint ? ` ${hint}` : ""}`}</code>
       <div className="flex gap-1">
         <Button variant="outline" size="sm" onClick={async () => { if (shown) return setShown(false); if ((value ?? await onReveal()) !== null) setShown(true); }}>
@@ -44,6 +46,7 @@ export default function VoucherView({ id }: { id: string }) {
   const [missing, setMissing] = useState(false);
   const [secret, setSecret] = useState<{ code: string; pin: string } | null>(null);
   const [editing, setEditing] = useState(false);
+  const [barcode, setBarcode] = useState<{ code: string; kind: "qr" | "bar" } | null>(null);
   const [balance, setBalance] = useState("");
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
   useCrumbs(v ? [{ label: <span translate="no">{v.organisation}</span> }] : undefined, [v?.organisation]);
@@ -92,9 +95,16 @@ export default function VoucherView({ id }: { id: string }) {
             <div><div className="text-sm text-muted-foreground">{t("Expires")}</div><div className="text-lg">{v.expiresOn ? dateText(v.expiresOn) : t("Never")}</div></div>
           </div>
           {v.hasCode && <Secret label={t("Voucher code")} hint={v.codeHint} value={secret?.code ?? null} onReveal={async () => (await reveal())?.code ?? null} />}
+          {v.hasCode && <div className="flex flex-wrap gap-2">
+            {(["qr", "bar"] as const).map((kind) => <Button key={kind} variant="outline" onClick={async () => { const s = await reveal(); if (s?.code) setBarcode({ code: s.code, kind }); }}>
+              {kind === "qr" ? <QrCode /> : <Barcode />}{t(kind === "qr" ? "Show as QR code" : "Show as barcode")}</Button>)}</div>}
           {v.hasPin && <Secret label={t("PIN")} hint="" value={secret?.pin ?? null} onReveal={async () => (await reveal())?.pin ?? null} />}
           {!v.hasCode && !v.hasPin && <p className="text-sm text-muted-foreground">{t("No code saved. Add it with Edit.")}</p>}
           {v.note && <p className="text-sm whitespace-pre-line">{v.note}</p>}
+        </Section>
+
+        <Section title={<><Images className="size-4" />{t("Photos and files")}</>}>
+          <VoucherFiles voucherId={v.id} files={v.files ?? []} onChange={(files) => setV({ ...v, files })} />
         </Section>
 
         <Section title={<><ShoppingBag className="size-4" />{t("Offers to use it on")}</>}
@@ -153,6 +163,7 @@ export default function VoucherView({ id }: { id: string }) {
         </div>
       </div>
     </div>
+    {barcode && <BarcodeDialog code={barcode.code} kind={barcode.kind} scanned={v.codeFormat} title={v.organisation} onClose={() => setBarcode(null)} />}
     {editing && <VoucherForm voucher={v} onClose={() => setEditing(false)} onSaved={(x) => { setEditing(false); setSecret(null); show(x); }} />}
   </>;
 }

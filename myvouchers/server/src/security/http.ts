@@ -85,8 +85,14 @@ export function csrfGuard(db: () => DB | undefined) {
 
 const smallJson = express.json({ limit: "64kb", strict: true });
 
-/** 64 KB of JSON for every request: vouchers are short texts [A06-3]. */
+const fileUpload = express.raw({ type: () => true, limit: "10mb" });
+/** "/api/vouchers/<id>/files" (split, not a regular expression, on a path from the request). */
+const isFileUpload = (p: string) => { const s = p.split("/"); return s.length === 5 && s[0] === "" && s[1] === "api" && s[2] === "vouchers" && !!s[3] && s[4] === "files"; };
+
+/** 64 KB of JSON for every request: vouchers are short texts [A06-3]. The one exception is adding a photo or
+ *  PDF to a voucher: its raw bytes, at most 10 MB, on that route only. */
 export function bodyLimit(req: Request, res: Response, next: NextFunction): void {
+  if (req.method === "POST" && isFileUpload(req.path)) return fileUpload(req, res, next);
   return smallJson(req, res, next);
 }
 

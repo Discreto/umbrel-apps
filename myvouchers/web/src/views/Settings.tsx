@@ -25,7 +25,7 @@ const EVENT_TEXT: Record<string, string> = {
   logout: "Signed out", logout_others: "Other devices signed out", password_change: "Password changed", recovery_used: "Password reset with a recovery code",
   recovery_failed: "Invalid recovery code", recovery_codes_regenerated: "New recovery codes made", reauth_ok: "Password confirmed", reauth_failed: "Password confirmation failed",
   settings_change: "Settings changed", export: "Data exported", delete: "Something deleted", delete_all: "All data deleted",
-  voucher_added: "Voucher added", voucher_edited: "Voucher edited", voucher_revealed: "Code shown", offers_checked: "Offers pages checked", notification_sent: "Notification sent", notification_failed: "Notification failed",
+  voucher_added: "Voucher added", voucher_edited: "Voucher edited", voucher_revealed: "Code shown", voucher_file_added: "Photo or file added", voucher_file_removed: "Photo or file removed", offers_checked: "Offers pages checked", notification_sent: "Notification sent", notification_failed: "Notification failed",
   csrf_refused: "Request from another site refused", auth_refused: "Request without sign-in refused",
   signup_requested: "Account requested",
   sso_login_ok: "Signed in with Pocket ID", sso_failed: "Pocket ID sign-in refused", sso_linked: "Pocket ID linked", sso_unlinked: "Pocket ID unlinked",
@@ -198,7 +198,7 @@ function ActivitySettings() {
 function YourData() {
   const [confirm, setConfirm] = useState("");
   return <Section title={<><HardDrive className="size-4" />Your data</>} contentClassName="flex flex-col gap-4"
-    description="Export gives you all your vouchers, with their codes and PINs, as one JSON file: keep it somewhere safe. They are stored in a SQLite database in the app’s data folder on your Umbrel (codes and PINs encrypted), included in Umbrel backups.">
+    description="Export gives you all your vouchers, with their codes and PINs, as one JSON file: keep it somewhere safe. They are stored in a SQLite database in the app’s data folder on your Umbrel (codes, PINs, photos and PDFs encrypted), included in Umbrel backups. Photos and PDFs aren't in the JSON file; download them from each voucher.">
     <div><Button onClick={() => void download("/api/export/all", "myvouchers-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {
       e.preventDefault();

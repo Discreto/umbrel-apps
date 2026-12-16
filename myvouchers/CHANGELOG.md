@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 (2026-12-16)
+
+- Photos and PDFs per voucher (at most 10 MB each, 10 per voucher, 300 MB per person), type checked by magic bytes
+  (JPEG, PNG, WebP, GIF, PDF; no SVG/HTML), stored encrypted (AES-256-GCM, key derived per purpose, voucher and file
+  id as associated data) under random names in `data/files`, served with a sandbox CSP; PDFs as a download. Orphans
+  swept at start and every 6 hours. The 10 MB body limit applies to the upload route only; everything else stays 64 KB.
+- Phone photos are shrunk in the browser (max 2400 px, JPEG) before upload, which drops EXIF/GPS.
+- A scanned code keeps its barcode type (migration 2: `vouchers.code_format`, `voucher_files`) and can be shown again
+  as a barcode or QR code (zxing-wasm writer, bundled, loaded on demand). Any code, also a typed one, can be shown as a
+  QR code or a Code 128 barcode.
+
 ## 1.1.0 (2026-12-15)
 
 - Scan a voucher's barcode or QR code with the camera (https) or from a photo. Decoding runs in the browser with

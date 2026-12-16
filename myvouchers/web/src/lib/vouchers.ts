@@ -1,17 +1,49 @@
 /** Vouchers as the API sends them, the calls, and how amounts and expiry dates are shown. */
-import { api } from "./api";
+import { api, request } from "./api";
 import { locale, plural, t } from "./i18n";
 
+export interface VoucherFile { id: string; type: string; name: string; size: number; createdAt: number }
 export interface Offer { title: string; url: string; price: number | null; foundAt: number }
 export interface Voucher {
   id: string; organisation: string; title: string; website: string; currency: string;
   amount: number | null; balance: number | null; expiresOn: string | null; daysLeft: number | null;
-  hasCode: boolean; codeHint: string; hasPin: boolean; note: string;
+  hasCode: boolean; codeHint: string; codeFormat: string; hasPin: boolean; note: string;
   status: "active" | "used"; usedAt: number | null; expired: boolean; remind: boolean;
   offersUrl: string; offersKeywords: string; offersCheckedAt: number | null; offersError: string;
   createdAt: number; updatedAt: number;
   offers?: { items: Offer[]; watching: number };
+  files?: VoucherFile[];
 }
+
+export const fileUrl = (voucherId: string, fileId: string) => `/api/vouchers/${encodeURIComponent(voucherId)}/files/${encodeURIComponent(fileId)}`;
+export const isImage = (f: Pick<VoucherFile, "type">) => f.type.startsWith("image/");
+
+/** Phone photos are made smaller before they leave the device (at most 2400 px, JPEG), which also drops their
+ *  metadata (place, camera). Small images, such as a screenshot of a QR code, and PDFs are sent as they are, so a
+ *  code stays sharp. */
+export async function prepareFile(file: File): Promise<Blob> {
+  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  let bmp: ImageBitmap;
+  try { bmp = await createImageBitmap(file); } catch { return file; } // the server decides whether it's allowed
+  const big = Math.max(bmp.width, bmp.height);
+  if (big <= 2400 && file.size <= 3_000_000) { bmp.close(); return file; }
+  const scale = Math.min(1, 2400 / big);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  return await new Promise<Blob>((done) => canvas.toBlob((b) => done(b ?? file), "image/jpeg", 0.9));
+}
+
+/** Adds a photo or PDF to a voucher (encrypted on the Umbrel). */
+export async function uploadFile(voucherId: string, file: File): Promise<VoucherFile> {
+  const body = await prepareFile(file);
+  const name = body === file ? file.name : file.name.replace(/\.[a-z0-9]+$/i, "") + ".jpg";
+  const res = await request("POST", `/api/vouchers/${encodeURIComponent(voucherId)}/files?name=${encodeURIComponent(name.slice(0, 120))}`, undefined,
+    { headers: { "content-type": "application/octet-stream" }, rawBody: body });
+  return ((await res.json()) as { file: VoucherFile }).file;
+}
+
 
 export const listVouchers = (scope: "active" | "archive") => api<{ vouchers: Voucher[] }>("GET", `/api/vouchers?scope=${scope}`).then((r) => r.vouchers);
 export const getVoucher = (id: string) => api<{ voucher: Voucher }>("GET", `/api/vouchers/${encodeURIComponent(id)}`).then((r) => r.voucher);

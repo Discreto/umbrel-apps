@@ -1,6 +1,6 @@
 /** Add or edit a voucher: who it's from, what it's worth, until when, its code and PIN, where to use it, and
  *  (optionally) a page or feed of that organisation's offers to watch. */
-import { Loader2, Pencil, Plus, ScanLine, Search } from "lucide-react";
+import { ImagePlus, Loader2, Pencil, Plus, ScanLine, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ErrorText, Field, FormGrid, FormPanel } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,8 @@ import { api, errorText } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 import { OrgPicker } from "@/components/org-picker";
-import { discoverOffers, listOrganisations, moneyInput, parseMoney, vouchersChanged, type Organisation, type Voucher } from "@/lib/vouchers";
+import { FILE_ACCEPT, FileTile } from "@/components/voucher-files";
+import { discoverOffers, getVoucher, listOrganisations, uploadFile, moneyInput, parseMoney, vouchersChanged, type Organisation, type Voucher } from "@/lib/vouchers";
 
 // the scanner (and its WebAssembly) loads only when it is opened
 const Scanner = lazy(() => import("@/components/scanner").then((m) => ({ default: m.Scanner })));
@@ -38,6 +39,13 @@ export function VoucherForm({ voucher, onClose, onSaved }: { voucher?: Voucher; 
   const [orgs, setOrgs] = useState<Organisation[]>([]);
   useEffect(() => { listOrganisations().then(setOrgs, () => setOrgs([])); }, []);
   const [scanning, setScanning] = useState(false);
+  // the barcode type of a scanned code (to draw it again at a till); typing the code by hand drops it
+  const [codeFormat, setCodeFormat] = useState(voucher?.codeFormat ?? "");
+  // photos and PDFs to add once the voucher is saved
+  const [pending, setPending] = useState<{ file: File; url: string }[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const addPending = (list: File[]) => setPending((p) => [...p, ...list.map((file) => ({ file, url: file.type.startsWith("image/") ? URL.createObjectURL(file) : "" }))].slice(0, 10));
+  useEffect(() => () => pending.forEach((p) => p.url && URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
   // the offers feed or page: filled in from what MyVouchers knows, or looked for on the website (from the Umbrel)
   const [finding, setFinding] = useState(false), [found, setFound] = useState<"feed" | "page" | "known" | "none" | null>(null);
   const lookedAt = useRef(voucher?.website ?? "");
@@ -65,13 +73,17 @@ export function VoucherForm({ voucher, onClose, onSaved }: { voucher?: Voucher; 
     const body = {
       organisation: f.organisation.trim(), title: f.title.trim(), website: f.website.trim(), currency: f.currency,
       amount, balance: balance ?? amount, expiresOn: f.expiresOn || null, note: f.note.trim(), remind: f.remind,
-      offersUrl: f.offersUrl.trim(), offersKeywords: f.offersKeywords.trim(), code: f.code.trim(), pin: f.pin.trim(),
+      offersUrl: f.offersUrl.trim(), offersKeywords: f.offersKeywords.trim(), code: f.code.trim(), pin: f.pin.trim(), codeFormat: f.code.trim() ? codeFormat : "",
     };
     setBusy(true);
     try {
       const r = voucher ? await api<{ voucher: Voucher }>("PUT", `/api/vouchers/${encodeURIComponent(voucher.id)}`, body)
         : await api<{ voucher: Voucher }>("POST", "/api/vouchers", body);
-      notify(t(voucher ? "Saved" : "Voucher added")); vouchersChanged(); onSaved(r.voucher);
+      let saved = r.voucher, failed = 0;
+      for (const p of pending) { try { await uploadFile(saved.id, p.file); } catch (e) { failed++; notify(`${p.file.name}: ${errorText(e)}`, true); } }
+      if (pending.length) saved = await getVoucher(saved.id).catch(() => saved);
+      if (!failed) notify(t(voucher ? "Saved" : "Voucher added"));
+      vouchersChanged(); onSaved(saved);
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   return <FormPanel wide title={voucher ? <><Pencil className="size-4" />{t("Edit voucher")}</> : <><Plus className="size-4" />{t("Add a voucher")}</>} onClose={onClose}
@@ -90,10 +102,14 @@ export function VoucherForm({ voucher, onClose, onSaved }: { voucher?: Voucher; 
             {[...new Set([f.currency, ...CURRENCIES])].map((c) => <option key={c} value={c}>{c}</option>)}</NativeSelect></div></div></Field>
       <Field label={t("Balance left (optional)")} hint={t("When part of it has been used.")}><Input className="tabular-nums" inputMode="decimal" value={f.balance} onChange={set("balance")} maxLength={12} placeholder={f.amount || "—"} /></Field>
       <Field label={t("Voucher code")}>
-        <div className="flex gap-2"><Input className="min-w-0 flex-1 font-mono" value={f.code} onChange={set("code")} maxLength={200} autoComplete="off" spellCheck={false} translate="no" disabled={!loaded} />
+        <div className="flex gap-2"><Input className="min-w-0 flex-1 font-mono" value={f.code} onChange={(e) => { set("code")(e); setCodeFormat(""); }} maxLength={200} autoComplete="off" spellCheck={false} translate="no" disabled={!loaded} />
           <Button variant="outline" size="icon" className="shrink-0" onClick={() => setScanning((s) => !s)} disabled={!loaded} aria-expanded={scanning} aria-label={t("Scan the code")} title={t("Scan the code")}><ScanLine /></Button></div></Field>
       {scanning && <div className="sm:col-span-2 lg:col-span-3"><Suspense fallback={<div className="flex h-24 items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>}>
-        <Scanner onClose={() => setScanning(false)} onResult={(code) => { setF((x) => ({ ...x, code: code.trim().slice(0, 200) })); setScanning(false); notify(t("Code scanned")); }} /></Suspense></div>}
+        <Scanner onClose={() => setScanning(false)} onResult={(code, format, photo) => {
+          setF((x) => ({ ...x, code: code.trim().slice(0, 200) })); setCodeFormat(format); setScanning(false);
+          if (photo) addPending([photo]);
+          notify(t(photo ? "Code scanned; the photo is added to the voucher" : "Code scanned"));
+        }} /></Suspense></div>}
       <Field label={t("PIN (if it has one)")}><Input value={f.pin} onChange={set("pin")} maxLength={50} autoComplete="off" spellCheck={false} className="font-mono" translate="no" disabled={!loaded} /></Field>
       <Field label={t("Expiry date")} hint={t("Leave empty when it doesn't expire.")}><Input type="date" value={f.expiresOn} onChange={set("expiresOn")} max="2100-12-31" /></Field>
       <Field label={t("Website")} hint={t("Where you use the voucher, check its balance or get it again.")}>
@@ -112,6 +128,17 @@ export function VoucherForm({ voucher, onClose, onSaved }: { voucher?: Voucher; 
             <Button variant="outline" className="shrink-0" disabled={finding || !f.website.trim()} onClick={() => void find(f.website, false)} title={t("Look for it on the website")}><Search />{t("Find")}</Button></div></Field>
         <Field label={t("Only offers mentioning")} hint={t("Words separated by commas; empty for everything new.")}><Input value={f.offersKeywords} onChange={set("offersKeywords")} maxLength={300} placeholder={t("e.g. sofa, concert, Lisbon")} /></Field>
       </FormGrid>
+    </div>
+    <div className="flex flex-col gap-3 border-t pt-4">
+      <div><div className="text-sm font-medium">{t("Photos and files (optional)")}</div>
+        <p className="text-sm text-muted-foreground">{voucher ? t("New photos or PDFs are added when you save. The ones already saved are on the voucher's page.")
+          : t("A photo of the card, its QR code or the e-mail with the voucher (PDF). Stored encrypted on your Umbrel.")}</p></div>
+      {pending.length > 0 && <div className="flex flex-wrap gap-2">{pending.map((p, i) => <FileTile key={p.url || `${p.file.name}-${i}`} src={p.url} pdf={!p.url} name={p.file.name}
+        onRemove={() => setPending((x) => { if (x[i]?.url) URL.revokeObjectURL(x[i]!.url); return x.filter((_, j) => j !== i); })} />)}</div>}
+      <div>
+        <input ref={fileInput} type="file" multiple accept={FILE_ACCEPT} className="hidden" onChange={(e) => { addPending([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        <Button size="sm" variant="outline" disabled={pending.length >= 10} onClick={() => fileInput.current?.click()}><ImagePlus />{t("Add photo or PDF")}</Button>
+      </div>
     </div>
     <ErrorText msg={error} />
   </FormPanel>;

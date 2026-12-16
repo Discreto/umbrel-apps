@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.0", date: "2026-12-16", title: "Photos and barcodes",
+    summary: "Keep photos and PDFs with each voucher, and show any code as a QR code or barcode at the till.",
+    items: [
+      "Keep photos of the card, its QR code or the voucher e-mail with each voucher, stored encrypted.",
+      "Any code can be shown as a QR code or a barcode, also one you typed, big and on white, at the till.",
+      "Photos taken with the phone are made smaller before they're sent, which also removes their location data.",
+    ],
+  },
+  {
     version: "1.1.0", date: "2026-12-15", title: "Scan, logos and your own organisations",
     summary: "Scan a voucher's code, see each organisation's logo, and add any organisation.",
     items: [
