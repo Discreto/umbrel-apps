@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.15.0 (2026-12-16)
+
+- Only relevant pages are read (`relevance()` in `research/pipeline.ts`):
+  - A catalogue, shop or listing page (rank 8–9) that isn't about this item is never read, not even for background. A Pirilampo Mágico 2008 pin had been given PinPics' "Blue Fairy" and "Cast Award" pages.
+  - Other pages, such as official sites, encyclopaedias and news, give background only when they name something on the item.
+  - A page that names only another country is never read.
+  - Fewer pages are read, so runs are also quicker.
+- A year from one shop or listing only is no longer put in the Year field or used in the description. The report still shows it as "(one shop or listing only, not verified)". The top fields hold only values that passed the checks.
+- With no verified fact about the object and at most one about what it shows, "represents" is cut to one sentence.
+- The suggestion says "By gemini-… (Google Gemini)". It had said "(Anthropic)" for every cloud model.
+- Writing rules:
+  - Portugal's words for epoxy dome ("acabamento em resina epóxi"), unknown ("desconhecido"), edition and series.
+  - British spelling for organisation, recognised and aluminium, in the prompt and fixed afterwards.
+- The `research_trace` log and `cli/research.js` now explain each decision:
+  - each page found, whether it was read, and why;
+  - each candidate year, maker, series, catalogue number, price or rarity, whether it was kept or rejected, and why.
+
 ## 1.14.2 (2026-12-16)
 
 - Gemini refused every request with "response_schema.properties[condition].enum[6]: cannot be empty". Gemini doesn't accept "" as an enum value, so condition and rarity are now plain strings in the schema. They are still checked against their lists when read, and "" still means unknown. A test walks every schema for empty or repeated enum values, and the fake Gemini in the tests now refuses them as Google does.

@@ -461,7 +461,7 @@ describe("prices in any currency and an average value (1.5.10)", () => {
     const report = reportOf(o, { searched: true, queries: [], sources: [a, b, c], claims: [], disagreements: [], visual: rateVisual(o), historical: rateVisual(o), provenance: rateVisual(o), details: r.details, prices: r.prices, similar: [] }, "");
     expect(report).toContain("- **Value:** € 14,13 on average (3 prices, € 12,29 to € 16,10) [S1, S2] (asking prices in shops and listings) (converted from USD at the European Central Bank rate of 2026-12-11)");
     expect(report).toContain("**Other prices seen (not counted in the value):** € 400,00 [S3]");
-    expect(report).toContain("- **Year or period:** 1998 [S1] (one shop or listing only)");
+    expect(report).toContain("- **Year or period:** 1998 [S1] (one shop or listing only, not verified)");
     // without rates, the dollar prices stay out of the value and are shown
     const none = readDetails([{ src: a, j: item({ price: "$12.90 to $16.90" }) }, { src: b, j: item({ price: "€ 14,00" }) }], o, null);
     expect(none.details.value).toMatchObject({ avgCents: 1400, n: 1, converted: [] });

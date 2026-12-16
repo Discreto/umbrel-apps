@@ -105,7 +105,7 @@ export function reportLinePt(line: string, dictionary?: (s: string) => string | 
     for (const [re, pt] of VALUES) v = v.replace(re, pt);
     v = v.replace(/ \((organisation|event|place|brand|work|person)\)/g, (_, t: string) => ` (${TYPES[t]})`)
       .replace(/ \(partly legible\)/g, " (parcialmente legível)").replace(/ \(price guides and sold listings\)/, " (guias de preços e vendas concluídas)")
-      .replace(/ on average \((\d+) prices, (€ [\d.,]+) to (€ [\d.,]+)\)/, " em média ($1 preços, $2 a $3)").replace(/ \(asking prices in shops and listings\)/, " (preços pedidos em lojas e anúncios)").replace(/ \(one shop or listing only\)/, " (apenas uma loja ou anúncio)")
+      .replace(/ on average \((\d+) prices, (€ [\d.,]+) to (€ [\d.,]+)\)/, " em média ($1 preços, $2 a $3)").replace(/ \(asking prices in shops and listings\)/, " (preços pedidos em lojas e anúncios)").replace(/ \(one shop or listing only, not verified\)/, " (apenas uma loja ou anúncio, não verificado)").replace(/ \(one shop or listing only\)/, " (apenas uma loja ou anúncio)")
       .replace(/ \(converted from ([A-Z, ]+) at the European Central Bank rate of (\d{4}-\d{2}-\d{2})\)/, " (convertido de $1 à taxa do Banco Central Europeu de $2)")
       .replace(/^(€ [\d.,]+) to (€ [\d.,]+)/, "$1 a $2").replace(/ \(collector catalogues and listings\)/g, " (catálogos de colecionadores e anúncios)").replace(/ \(Wikipedia\)/g, " (Wikipédia)")
       .replace(/ \(collector catalogues: /g, " (catálogos de colecionadores: ").replace(/ \(marketplaces, for prices: /g, " (mercados, para preços: ")

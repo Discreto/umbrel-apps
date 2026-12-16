@@ -60,7 +60,8 @@ async function main() {
         const tr = out.trace;
         console.log(`  read: ${tr.reading.category || "?"}; ${tr.reading.inscriptions.map((x) => `"${x}"`).join(", ") || "no text"}; country ${tr.reading.country || "none"}${tr.countryNote ? ` (Unknown: ${tr.countryNote})` : ""}`);
         for (const q of tr.queries) console.log(`  search: ${q}`);
-        for (const p of tr.pages) console.log(`  page: ${p.about ? "about the item" : "other"} (rank ${p.tier}) ${p.url}`);
+        for (const p of tr.pages) console.log(`  page: ${p.used ? "read" : "skipped"}, ${p.why} (rank ${p.tier}) ${p.url}`);
+        for (const f of tr.fields) console.log(`  field: ${f.field} "${f.value}" [${f.source}] ${f.kept ? "kept" : "rejected"}: ${f.why}`);
         console.log(`  name from ${tr.nameFrom}; image search names ${tr.lensInPrompt ? "used" : "not used"} in the writing; ${tr.kept} part(s) kept`);
         for (const d of tr.dropped) console.log(`  dropped (${d.lang}): ${d.sentence} – ${d.why}`);
       } catch (e) {
