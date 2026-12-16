@@ -71,7 +71,8 @@ export interface Detail { value: string; sources: string[]; /** from one shop or
   /** 1.17.0: the organiser of the campaign, event or series the item belongs to (not this object's own maker); or how rarity was inferred */ basis?: "campaign" | "quantity" | "distribution" | "period" | "product" }
 /** The value in euros: the average of the prices on pages about this item, sold prices and price guides first, else asking prices (1.5.10). */
 export interface Value { lowCents: number; highCents: number; avgCents: number; n: number; sources: string[]; asking: boolean; converted: string[]; rateDate: string; /** 1.17.0: from listings of the same series or campaign, not this exact item */ series?: boolean;
-  /** 1.18.0: some prices were for packs, divided by the number of items */ perUnit?: boolean }
+  /** 1.18.0: some prices were for packs, divided by the number of items */ perUnit?: boolean;
+  /** 1.18.5: from the prices in search results, not pages read */ snippets?: boolean }
 export interface Details { year?: Detail; maker?: Detail; series?: Detail; catalogue?: Detail & { url: string }; rarity?: Detail; value?: Value }
 export interface Research {
   searched: boolean; queries: string[]; sources: Source[]; claims: Claim[]; disagreements: { about: string; sources: string[] }[];
@@ -478,6 +479,31 @@ export function packPrice(text: string): { n: number; cents: number; text: strin
   const back = text.match(new RegExp(`(€\\s?\\d{1,4}(?:[.,]\\d{2})?)\\s*(?:per|voor|for|por|pour|für)\\s+(\\d{1,3})\\s*(?:${PACK_WORD})\\b`, "iu"));
   if (back) { const n = Number(back[2]), cents = euroCents(back[1]!); if (n >= 2 && n <= 100 && cents) return { n, cents, text: back[0].replace(/\s+/g, " ").trim().slice(0, 60) }; }
   return null;
+}
+/** Prices written in a text, in any common currency: "€ 2,50", "2,50 €", "$19.95", "R$ 75", "£12". */
+const PRICE_IN_TEXT = /(?:€|EUR|US\$|R\$|£|\$)\s?\d{1,5}(?:[.,]\d{2})?(?!\d)|\d{1,5}(?:[.,]\d{2})?\s?(?:€|EUR|euros?)(?![\p{L}])/giu;
+/**
+ * A ballpark from search results (1.18.5): titles and snippets that name this item, its product or every distinctive
+ * word written on it, in no other country, each with its first price (a pack price per item). Asking prices only.
+ */
+export function snippetValue(hits: { url: string; title: string; snippet: string }[], o: Observation, rates: Rates | null): { value: Value; from: { url: string; title: string; snippet: string; text: string }[] } | null {
+  const own = distinctiveWords(o.text.filter((t) => t.clear).map((t) => t.text)).map(normal);
+  const all: Price[] = [], from: { url: string; title: string; snippet: string; text: string }[] = [];
+  for (const h of hits.slice(0, 60)) {
+    const text = `${h.title} ${h.snippet}`.slice(0, 600), n = ` ${normal(text)} `;
+    const src: Source = { id: "", url: h.url, title: h.title, tier: 9, kind: "", excerpt: h.snippet, full: h.snippet };
+    const names = namesProduct(src, o) || (own.length > 0 && own.every((w) => n.includes(` ${w} `)));
+    if (!names || otherCountry(text, itemCountry(o)) || foreignScript(h.title, o)) continue;
+    const pk = packPrice(text);
+    const m = pk ? null : text.match(PRICE_IN_TEXT)?.[0];
+    const p = pk ? { currency: "EUR", amounts: [Math.round(pk.cents / pk.n)] } : m ? readPrice(m) : null;
+    const c = p?.amounts[0] !== undefined ? toEuroCents(p.amounts[0], p.currency, rates) : null;
+    if (!p || c === null || c <= 0 || c > 1_000_000) continue;
+    all.push({ cents: c, id: h.url, sold: false, currency: p.currency, text: pk?.text ?? m ?? "" });
+    from.push({ ...h, text: pk?.text ?? m ?? "" });
+  }
+  const v = valueOf(all, rates);
+  return v ? { value: { ...v.value, asking: true }, from: from.filter((x) => v.used.some((u) => u.id === x.url)) } : null;
 }
 /** Words for campaign material handed out or sold by the issuer itself (1.18.1). */
 const CAMPAIGN_MATERIAL = /campagnemateria\w*|communicatiemateria\w*|campaign materials?|promotional materials?|materia(?:l|is) de campanha|material de campaña|kampagnenmaterial|matériel de campagne|\bbestel(?:len|t)?\b|\bwebshop\b|loja online|tienda online|\border (?:online|now|here)\b|encomend\w+/i;
@@ -986,7 +1012,7 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
     item("Year or period", d.year?.value ?? "", d.year?.sources) + (d.year?.oneSite ? " (one shop or listing only, not verified)" : d.year?.basis === "period" ? " (years the series has been sold)" : ""), item("Maker or issuer", d.maker?.value ?? "", d.maker?.sources) + (d.maker?.basis === "campaign" ? " (organiser of the campaign or series)" : ""), item("Series or edition", d.series?.value ?? "", d.series?.sources) + (d.series?.basis === "product" ? " (the product or series as the pages name it)" : ""),
     item("Catalogue reference", d.catalogue ? (d.catalogue.url ? `[${d.catalogue.value}](${d.catalogue.url})` : d.catalogue.value) : "", d.catalogue?.sources),
     item("Rarity", d.rarity?.value ?? "", d.rarity?.sources) + (d.rarity?.basis === "quantity" ? " (made or distributed in large numbers)" : d.rarity?.basis === "distribution" ? " (sold or handed out widely)" : ""),
-    item("Value", d.value ? valueText(d.value) : "", d.value?.sources) + (d.value ? (d.value.series ? " (listings of the same series or campaign)" : d.value.asking ? " (asking prices in shops and listings)" : " (price guides and sold listings)") + (d.value.perUnit ? " (per item, packs divided)" : "") : "")
+    item("Value", d.value ? valueText(d.value) : "", d.value?.sources) + (d.value ? (d.value.series ? " (listings of the same series or campaign)" : d.value.asking ? " (asking prices in shops and listings)" : " (price guides and sold listings)") + (d.value.perUnit ? " (per item, packs divided)" : "") + (d.value.snippets ? " (prices in search results)" : "") : "")
       + (d.value?.converted.length ? (d.value.rateDate === "approximate" ? ` (converted from ${d.value.converted.join(", ")} at approximate rates)` : ` (converted from ${d.value.converted.join(", ")} at the European Central Bank rate of ${d.value.rateDate})`) : ""));
   if (r.prices.length) L.push("", "**Other prices seen (not counted in the value):** " + r.prices.map((p) => `${p.text} [${p.source}]`).join("; "));
   const subj = r.claims.filter((c) => c.status === "verified" && c.about === "subject"), obj = r.claims.filter((c) => c.status === "verified" && c.about === "object");
@@ -1381,8 +1407,22 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     const identities = read.filter(({ src, j }) => j?.same_item === true && aboutThisItem(src, o)).map(({ j }) => str(j?.identity, 160))
       .filter((x) => x && !otherCountry(x, itemCountry(o)) && !foreignScript(x, o) && namesItem(x, o));
     checked = checkClaims({ identity: identities[0] ?? "", claims }, sources, o);
-    found = readDetails(read, o, await euroRates(io.ai));
+    const rates = await euroRates(io.ai);
+    found = readDetails(read, o, rates);
     trace.fields = found.log;
+    // no price on the pages read: the prices in the search results that name this item or its product (1.18.5)
+    if (!found.details.value) {
+      const sv = snippetValue([...hits.entries()].map(([url, h]) => ({ url, title: h.title, snippet: h.snippet })), o, rates);
+      if (sv) {
+        const ids: string[] = [];
+        for (const x of sv.from) {
+          let s = sources.find((y) => y.url === x.url);
+          if (!s) { s = { id: `S${sources.length + 1}`, url: x.url, title: x.title, tier: sourceTier(x.url, o.subjects).tier, kind: sourceTier(x.url, o.subjects).kind, excerpt: x.snippet, full: x.snippet }; sources.push(s); }
+          ids.push(s.id); trace.fields.push({ field: "price", value: x.text, source: s.id, kept: true, why: "a price in a search result that names this item" });
+        }
+        found.details.value = { ...sv.value, sources: [...new Set(ids)], snippets: true };
+      }
+    }
   }
   // 5 rate
   const disagreements = [...checked.disagreements, ...found.disagreements];
