@@ -1110,12 +1110,15 @@ export function queriesFor(o: Observation): Query[] {
   // 1.18.0: with one word for what it shows, in the item's language ("VRIJHEID DRAAG JE UIT pin fakkel")
   const shownWord = (o.visualWords ?? []).find((w) => w.length >= 3 && !` ${normal(longest)} `.includes(` ${normal(w)} `)) ?? "";
   const textQ = !distinctiveWords([longest]).length ? "" : native ? `${withLocalKind(longest.slice(0, 60))}${shownWord ? ` ${shownWord}` : ""}` : `"${longest.slice(0, 60)}"${kind ? ` ${kind}` : ""}`;
-  const title = cap(withKind(o.hint ?? "") || textQ || (shown && withKind(shown)) || lensQ || o.queries[0] || "");
+  // a hint never replaces what is written on the item (1.18.3): "sitee ÉVORA" stays, the hint's other words follow
+  const withHint = (q: string) => { const extra = (o.hint ?? "").split(/[\s,;]+/).filter((w) => w && !` ${normal(q)} `.includes(` ${normal(w)} `)).join(" "); return extra ? `${q} ${extra}` : q; };
+  const title = cap(textQ ? withHint(textQ) : withKind(o.hint ?? "") || (shown && withKind(shown)) || lensQ || o.queries[0] || "");
   const out: Query[] = [];
   // the same words (case, quotes and punctuation aside) on the same websites are one search, never two (1.14.0)
   const add = (q: Query) => { if (q.q.length >= 3 && !out.some((x) => normal(x.q) === normal(q.q) && (x.domains ?? []).join() === (q.domains ?? []).join())) out.push(q); };
   if (title) add({ q: title, label: title });
-  const ident = !identifiable(o) && !o.hint ? "" : o.hint || (distinctiveWords([longest]).length ? longest : shown || o.lens.guess || o.lens.entities.slice(0, 2).join(" "));
+  const ownIdent = distinctiveWords([longest]).length ? longest : "";
+  const ident = !identifiable(o) && !o.hint ? "" : ownIdent ? (o.hint ? withHint(ownIdent) : ownIdent) : o.hint || shown || o.lens.guess || o.lens.entities.slice(0, 2).join(" ");
   const item = cap(withKind(ident));
   if (ident && item.length >= 3) {
     // the name without its year: the series or campaign ("Pirilampo Mágico"), for context and prices (1.17.0)
