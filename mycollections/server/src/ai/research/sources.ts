@@ -24,12 +24,19 @@ export interface Subject { name: string; type: "organisation" | "event" | "place
 const squash = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
 
 /** The host without "www." and its registrable-ish label ("rio2016" for www.rio2016.com, "olympics" for olympics.com). */
-function hostParts(url: string): { host: string; label: string } {
+const SOCIAL = /(^|\.)(facebook\.com|instagram\.com|x\.com|twitter\.com|linkedin\.com|youtube\.com|tiktok\.com|threads\.net)$/;
+const SOCIAL_PATHS = new Set(["groups", "pages", "watch", "share", "photo", "photos", "posts", "events", "search", "hashtag", "company", "channel", "status", "story.php", "permalink.php", "profile.php", "reel", "reels", "explore", "people", "marketplace"]);
+export function hostParts(url: string): { host: string; label: string } {
   let host = "";
   try { host = new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch { return { host: "", label: "" }; }
   const parts = host.split(".");
   // co.uk, com.pt, org.br…: the label is the part before the two-letter-country second level
   const label = parts.length >= 3 && parts.at(-2)!.length <= 3 && parts.at(-1)!.length === 2 ? parts.at(-3)! : parts.at(-2) ?? host;
+  // a page on a social network is the account's own (1.18.0): facebook.com/nationaalcomite4en5mei is that organisation's
+  if (SOCIAL.test(host)) {
+    const first = (() => { try { return decodeURIComponent(new URL(url).pathname.split("/")[1] ?? "").replace(/^@/, "").toLowerCase(); } catch { return ""; } })();
+    if (first.length >= 4 && !SOCIAL_PATHS.has(first)) return { host, label: first };
+  }
   return { host, label };
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords, queriesFor, queryKind } from "../server/src/ai/research/pipeline.js";
+import { britishWords, identified, inferCountry, queriesFor, queryKind, secondQueries } from "../server/src/ai/research/pipeline.js";
+import { sourceTier } from "../server/src/ai/research/sources.js";
 import { decodeEntities } from "../server/src/ai/research/entities.js";
 import { htmlToText } from "../server/src/ai/research/page.js";
 import { cleanDescription } from "../server/src/ai.js";
@@ -127,5 +128,87 @@ describe("issuer, rarity and value from the series or campaign (1.17.0)", () => 
     expect(quantityOf("120 000 pins")).toBe(120_000);
     expect(quantityOf("milhões de pirilampos")).toBe(1_000_000);
     expect(quantityOf("muitos")).toBe(0);
+  });
+});
+
+describe("two-round search and the issuer's own pages (1.18.0): the Vrijheidspin", () => {
+  const base = () => readObservation({ category: "enamel pin", language: "Dutch", country: "", summary: "A torch whose flame forms a dove.",
+    text: [{ text: "VRIJHEID DRAAG JE UIT", clear: true }], colours: ["red", "white", "blue"], visual_words: ["fakkel", "duif"] });
+  const hits = [
+    { title: "Vrijheidspin 2024 - Nationaal Comité 4 en 5 mei", snippet: "Draag de vrijheidspin met de vrijheidsfakkel. Vrijheid draag je uit." },
+    { title: "Webshop 4 en 5 mei: vrijheid-pin (5 stuks)", snippet: "5 vrijheidspins voor € 7,50." },
+    { title: "Blue Fairy - Cast Award", snippet: "Disney pin, Pinocchio." },
+  ];
+  const fb = src("S1", "https://www.facebook.com/nationaalcomite4en5mei/posts/123", 9, "Nationaal Comité 4 en 5 mei. Draag ook dit jaar de Vrijheidspin! De vrijheidsfakkel staat voor vrijheid. Sinds 2018 dragen duizenden mensen de pin, elk jaar in heel Nederland.", "Nationaal Comité 4 en 5 mei | Facebook");
+  const shop = src("S2", "https://webshop.4en5mei.nl/vrijheidspin-5-stuks", 9, "Vrijheidspin, 5 stuks. Prijs € 7,50. De vrijheid-pin wordt elk jaar landelijk verkocht in pakketten van 5.", "Vrijheidspin (5 stuks) - Webshop 4 en 5 mei");
+  const markt = src("S3", "https://www.marktplaats.nl/v/verzamelen/speldjes/m1-vrijheidspin", 9, "Vrijheidspin vrijheidsfakkel, nieuw. € 2,50.", "Vrijheidspin vrijheidsfakkel");
+  const disney = src("S4", "https://pinpics.com/pin/51986", 8, "Blue Fairy Cast Award pin. Pinocchio. $15.", "Blue Fairy - Cast Award");
+  const pdf = src("S5", "https://www.gave.nl/media/jaarverslag.pdf", 9, "Jaarverslag. Het Nationaal Comité 4 en 5 mei organiseert de herdenking en viering.", "Jaarverslag");
+
+  it("starts with the slogan, the object and what it shows, in Dutch", () => {
+    expect(queriesFor(base())[0]!.q).toBe("VRIJHEID DRAAG JE UIT pin fakkel");
+  });
+
+  it("keeps only the names and issuer the first results hold, never a foreign franchise", () => {
+    const p = identified({ names: ["Vrijheidspin", "vrijheid-pin", "Freedom Torch Pin"], issuer: "Nationaal Comité 4 en 5 mei" }, hits, base());
+    expect(p).toEqual({ names: ["Vrijheidspin", "vrijheid-pin"], issuer: "Nationaal Comité 4 en 5 mei" });
+    expect(identified({ names: ["Mickey"], issuer: "Disney" }, hits, base())).toEqual({ names: [], issuer: "" });
+  });
+
+  it("searches again with the product and issuer names, anywhere and on Dutch marketplaces", () => {
+    const o = { ...base(), product: { names: ["Vrijheidspin", "vrijheid-pin"], issuer: "Nationaal Comité 4 en 5 mei" } };
+    const q = secondQueries(o);
+    expect(q.map((x) => x.q)).toEqual(["Vrijheidspin Nationaal Comité 4 en 5 mei", "Vrijheidspin vrijheid-pin", "Vrijheidspin prijs"]);
+    expect(q[0]!.domains).toBeUndefined();
+    expect(q[2]!.domains).toContain("marktplaats.nl");
+    expect(secondQueries(base())).toEqual([]);
+  });
+
+  it("reads the issuer's Facebook post, its webshop and Dutch listings, never the Disney pin", () => {
+    const o = { ...base(), product: { names: ["Vrijheidspin", "vrijheid-pin"], issuer: "Nationaal Comité 4 en 5 mei" } };
+    expect(relevance(fb, o).keep).toBe(true);
+    expect(relevance(shop, o).keep).toBe(true);
+    expect(relevance(markt, o).keep).toBe(true);
+    expect(relevance(pdf, o)).toEqual({ keep: true, why: "background: names the issuer" });
+    expect(relevance(disney, o).keep).toBe(false);
+    // the issuer's own account and webshop rank as official
+    const subjects = [{ name: "Nationaal Comité 4 en 5 mei", type: "organisation" as const }];
+    expect(sourceTier(fb.url, subjects).tier).toBe(1);
+    expect(sourceTier(shop.url, subjects).tier).toBe(1);
+    expect(sourceTier("https://www.facebook.com/groups/123", subjects).tier).toBe(9);
+    // Dutch text and the issuer's .nl webshop: the Netherlands
+    expect(inferCountry(o, [disney, shop])).toEqual({ country: "Netherlands", source: "S2" });
+    expect(inferCountry({ ...o, language: "English" }, [shop])).toBeNull();
+  });
+
+  it("fills Series, the period, Rarity and a per-item value from the pages", () => {
+    const o = { ...base(), product: { names: ["Vrijheidspin", "vrijheid-pin"], issuer: "Nationaal Comité 4 en 5 mei" } };
+    const j = (context: Record<string, unknown>, item: Record<string, unknown> = {}) => ({ same_item: true, claims: [], item: { year: "", maker: "", series: "", catalogue: "", price: "", sold: false, rarity: "", ...item },
+      context: { issuer: "", quantity: "", price: "", pack: "", series: "", period: "", distribution: "", ...context } });
+    const r = readDetails([
+      { src: fb, j: j({ issuer: "Nationaal Comité 4 en 5 mei", series: "Vrijheidspin", period: "sinds 2018", distribution: "elk jaar in heel Nederland" }) },
+      { src: shop, j: j({ series: "Vrijheidspin", pack: "5", distribution: "elk jaar landelijk verkocht" }, { price: "€ 7,50" }) },
+      { src: markt, j: j({}, { price: "€ 2,50" }) },
+    ], o, null);
+    expect(r.details.maker).toMatchObject({ value: "Nationaal Comité 4 en 5 mei", basis: "campaign" });
+    expect(r.details.series).toMatchObject({ value: "Vrijheidspin", basis: "product" });
+    expect(r.details.year).toMatchObject({ value: `c. 2018–${new Date().getUTCFullYear()}`, basis: "period" });
+    expect(r.details.rarity).toMatchObject({ value: "common", basis: "distribution" });
+    expect(r.details.value).toMatchObject({ lowCents: 150, highCents: 250, perUnit: true });
+    const report = reportOf(o, { searched: true, queries: [], sources: [fb, shop, markt], claims: [], disagreements: [], visual: rateVisual(o), historical: rateVisual(o), provenance: rateVisual(o), details: r.details, prices: r.prices, similar: [] }, "");
+    expect(report).toContain("(per item, packs divided)");
+    expect(report).toContain("(the product or series as the pages name it)");
+    expect(report).toContain("(years the series has been sold)");
+  });
+
+  it("never takes a pack, period or series the page doesn't hold", () => {
+    const o = { ...base(), product: { names: ["Vrijheidspin"], issuer: "" } };
+    const j = { same_item: true, claims: [], item: { year: "", maker: "", series: "", catalogue: "", price: "€ 7,50", sold: false, rarity: "" }, context: { issuer: "", quantity: "", price: "", pack: "10", series: "Freedom Collection", period: "1995", distribution: "sold all over the world" } };
+    const r = readDetails([{ src: shop, j }], o, null);
+    expect(r.details.series).toBeUndefined();
+    expect(r.details.year).toBeUndefined();
+    expect(r.details.rarity).toBeUndefined();
+    expect(r.details.value).toMatchObject({ lowCents: 750, highCents: 750 });
+    expect(r.details.value?.perUnit).toBeUndefined();
   });
 });

@@ -19,7 +19,7 @@ export const LOOK_SCHEMA = obj({
   language: str, country: str,
   subjects: { type: "ARRAY", items: obj({ name: str, type: { type: "STRING", enum: ["organisation", "event", "place", "brand", "work", "person"] }, basis: { type: "STRING", enum: ["observed"] } }) },
   condition: str,
-  queries: list, local_query: str,
+  queries: list, local_query: str, visual_words: list,
 });
 
 /** Step 3, one web page: is it about this item, and what does it say (READ). */
@@ -29,9 +29,12 @@ export const READ_SCHEMA = obj({
   claims: { type: "ARRAY", items: obj({ claim: str, about: { type: "STRING", enum: ["object", "subject"] }, quote: str }) },
   item: obj({ year: str, maker: str, series: str, catalogue: str, price: str, sold: { type: "BOOLEAN" }, rarity: str }),
   // 1.17.0: the campaign's or series' organiser, how many were made, a price of the same series
-  context: obj({ issuer: str, quantity: str, price: str }),
+  context: obj({ issuer: str, quantity: str, price: str, pack: str, series: str, period: str, distribution: str }),
 });
 
 /** Step 5, the description in both languages (WRITE). */
 const parts = obj({ what: str, represents: str, details: str, collector: str });
 export const WRITE_SCHEMA = obj({ en: parts, pt: parts });
+
+/** Step 2b (1.18.0): what the first results call the product, and its issuer. */
+export const IDENTIFY_SCHEMA = obj({ names: list, issuer: str });
