@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ExpiryPill, OrgBadge } from "@/components/voucher-bits";
 import { VoucherForm } from "@/components/voucher-form";
 import { VoucherFiles } from "@/components/voucher-files";
-import { BarcodeDialog, isMatrix } from "@/components/barcode";
+import { BarcodeDialog } from "@/components/barcode";
 import { ConfirmButton, ErrorText, Field, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,7 +46,7 @@ export default function VoucherView({ id }: { id: string }) {
   const [missing, setMissing] = useState(false);
   const [secret, setSecret] = useState<{ code: string; pin: string } | null>(null);
   const [editing, setEditing] = useState(false);
-  const [barcode, setBarcode] = useState("");
+  const [barcode, setBarcode] = useState<{ code: string; kind: "qr" | "bar" } | null>(null);
   const [balance, setBalance] = useState("");
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
   useCrumbs(v ? [{ label: <span translate="no">{v.organisation}</span> }] : undefined, [v?.organisation]);
@@ -95,8 +95,9 @@ export default function VoucherView({ id }: { id: string }) {
             <div><div className="text-sm text-muted-foreground">{t("Expires")}</div><div className="text-lg">{v.expiresOn ? dateText(v.expiresOn) : t("Never")}</div></div>
           </div>
           {v.hasCode && <Secret label={t("Voucher code")} hint={v.codeHint} value={secret?.code ?? null} onReveal={async () => (await reveal())?.code ?? null} />}
-          {v.hasCode && v.codeFormat && <div><Button variant="outline" onClick={async () => { const s = await reveal(); if (s?.code) setBarcode(s.code); }}>
-            {isMatrix(v.codeFormat) ? <QrCode /> : <Barcode />}{t(isMatrix(v.codeFormat) ? "Show the QR code" : "Show the barcode")}</Button></div>}
+          {v.hasCode && <div className="flex flex-wrap gap-2">
+            {(["qr", "bar"] as const).map((kind) => <Button key={kind} variant="outline" onClick={async () => { const s = await reveal(); if (s?.code) setBarcode({ code: s.code, kind }); }}>
+              {kind === "qr" ? <QrCode /> : <Barcode />}{t(kind === "qr" ? "Show as QR code" : "Show as barcode")}</Button>)}</div>}
           {v.hasPin && <Secret label={t("PIN")} hint="" value={secret?.pin ?? null} onReveal={async () => (await reveal())?.pin ?? null} />}
           {!v.hasCode && !v.hasPin && <p className="text-sm text-muted-foreground">{t("No code saved. Add it with Edit.")}</p>}
           {v.note && <p className="text-sm whitespace-pre-line">{v.note}</p>}
@@ -162,7 +163,7 @@ export default function VoucherView({ id }: { id: string }) {
         </div>
       </div>
     </div>
-    {barcode && <BarcodeDialog code={barcode} format={v.codeFormat} title={v.organisation} onClose={() => setBarcode("")} />}
+    {barcode && <BarcodeDialog code={barcode.code} kind={barcode.kind} scanned={v.codeFormat} title={v.organisation} onClose={() => setBarcode(null)} />}
     {editing && <VoucherForm voucher={v} onClose={() => setEditing(false)} onSaved={(x) => { setEditing(false); setSecret(null); show(x); }} />}
   </>;
 }

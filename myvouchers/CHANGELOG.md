@@ -8,7 +8,8 @@
   swept at start and every 6 hours. The 10 MB body limit applies to the upload route only; everything else stays 64 KB.
 - Phone photos are shrunk in the browser (max 2400 px, JPEG) before upload, which drops EXIF/GPS.
 - A scanned code keeps its barcode type (migration 2: `vouchers.code_format`, `voucher_files`) and can be shown again
-  as a barcode or QR code (zxing-wasm writer, bundled, loaded on demand).
+  as a barcode or QR code (zxing-wasm writer, bundled, loaded on demand). Any code, also a typed one, can be shown as a
+  QR code or a Code 128 barcode.
 
 ## 1.1.0 (2026-12-15)
 
