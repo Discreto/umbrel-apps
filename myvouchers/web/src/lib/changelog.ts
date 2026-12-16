@@ -7,6 +7,11 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.3.0", date: "2026-12-16", title: "By organisation",
+    summary: "Group your vouchers by organisation, with the total available at each one.",
+    items: ["Group your vouchers by organisation, with the total available at each one."],
+  },
+  {
     version: "1.2.0", date: "2026-12-16", title: "Photos and barcodes",
     summary: "Keep photos and PDFs with each voucher, and show any code as a QR code or barcode at the till.",
     items: [
