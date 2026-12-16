@@ -17,6 +17,7 @@ import { aiDefaults } from "./config.js";
 import { longFetch } from "./ai/long-fetch.js";
 import { researchItem, type ResearchIo, type Trace } from "./ai/research/pipeline.js";
 import { DEFAULT_GEMINI_MODEL, GEMINI_MODEL_RE } from "./ai/gemini.js";
+import { decodeEntities } from "./ai/research/entities.js";
 
 export const AI_PROVIDERS = ["ollama", "anthropic", "gemini"] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
@@ -135,14 +136,15 @@ export interface Suggestion {
  */
 export function cleanReport(raw: unknown): string {
   if (typeof raw !== "string") return "";
-  return raw.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/<[^<>]{0,200}>/g, "").replace(/[<>]/g, "").replace(/\n{4,}/g, "\n\n\n").trim().slice(0, 20_000);
+  return decodeEntities(raw).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/<[^<>]{0,200}>/g, "").replace(/[<>]/g, "").replace(/\n{4,}/g, "\n\n\n").trim().slice(0, 20_000);
 }
 
 /** Text the model gave, tidied: no control characters, HTML or markdown, at most 1,500 characters (savable as item text). */
 export function cleanDescription(raw: unknown): string {
   if (typeof raw !== "string") return "";
+  const text = decodeEntities(raw);
   // no markup at all: tags go, then any stray < or > (item text never holds them), then markdown signs
-  return raw.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/<[^<>]{0,200}>/g, "").replace(/[<>]/g, "").replace(/[*_#`]+/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500);
+  return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/<[^<>]{0,200}>/g, "").replace(/[<>]/g, "").replace(/[*_#`]+/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500);
 }
 
 export type AiFetch = typeof fetch;

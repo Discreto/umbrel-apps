@@ -8,6 +8,7 @@
  * instructions [L-02].
  */
 import dns from "node:dns";
+import { decodeEntities } from "./entities.js";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
@@ -87,19 +88,15 @@ export const fetchPage: PageFetch = async (raw) => {
   return null;
 };
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", eacute: "é", aacute: "á", oacute: "ó", iacute: "í", uacute: "ú", ccedil: "ç", atilde: "ã", otilde: "õ", ecirc: "ê", acirc: "â", ocirc: "ô", agrave: "à" };
-
 /** Readable text from HTML: scripts, styles and navigation out, block tags become line breaks, entities decoded. */
 export function htmlToText(html: string): string {
-  return html.slice(0, MAX_BYTES)
+  const stripped = html.slice(0, MAX_BYTES)
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<(script|style|noscript|svg|nav|header|footer|form|iframe|template)\b[\s\S]*?<\/\1\s*>/gi, " ")
     .replace(/<\/?(p|div|br|li|h[1-6]|tr|td|th|section|article|blockquote|dd|dt)\b[^>]*>/gi, "\n")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (m, e: string) => {
-      if (e[0] === "#") { const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 31 && n < 0x110000 ? String.fromCodePoint(n) : " "; }
-      return ENTITIES[e.toLowerCase()] ?? m;
-    })
+    .replace(/<[^>]*>/g, " ");
+  // entities after the tags are gone (entities.ts), so an encoded "<" is text, never a tag
+  return decodeEntities(stripped)
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
     .replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim().slice(0, 60_000);
 }

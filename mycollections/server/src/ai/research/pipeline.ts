@@ -126,9 +126,10 @@ export function readObservation(o: Record<string, unknown> | null): Observation 
   }).filter((s) => s.name && s.basis === "observed" && distinctiveWords([s.name]).length);   // "2013" alone isn't a subject
   const cond = String(j.condition ?? "").toLowerCase().trim();
   return {
-    category: unknownish(str(j.category, 80)), name: unknownish(str(j.name, 100)), summary: str(j.summary, 300), text,
-    logos: strs(j.logos, 8, 80).map(unknownish).filter((l) => l && distinctiveWords([l]).length), colours: strs(j.colours ?? j.colors, 8, 40), materials: strs(j.materials, 6, 60),
-    features: strs(j.features, 10, 160), subjects, condition: CONDITIONS.includes(cond) ? cond : "", queries: strs(j.queries, MAX_QUERIES, 120),
+    // the model's own words (never the inscriptions) in British English: "football", "colour" (1.16.0)
+    category: britishWords(unknownish(str(j.category, 80))), name: unknownish(str(j.name, 100)), summary: britishWords(str(j.summary, 300)), text,
+    logos: strs(j.logos, 8, 80).map(unknownish).filter((l) => l && distinctiveWords([l]).length), colours: strs(j.colours ?? j.colors, 8, 40).map(britishWords), materials: strs(j.materials, 6, 60).map(britishWords),
+    features: strs(j.features, 10, 160).map(britishWords), subjects, condition: CONDITIONS.includes(cond) ? cond : "", queries: strs(j.queries, MAX_QUERIES, 120),
     dates: strs(j.dates, 6, 60).map(unknownish).filter(Boolean), marks: strs(j.marks, 6, 160).map(unknownish).filter(Boolean), numbers: strs(j.numbers, 6, 60).map(unknownish).filter(Boolean),
     language: unknownish(str(j.language, 40)), country: unknownish(str(j.country, 60)), localQuery: str(j.local_query ?? j.localQuery, 120),
     lens: NO_LENS,
@@ -635,7 +636,8 @@ Write "en" first, in British English (UK spelling). Then "pt": the same text in 
 - collectibles in Portugal's words: lanyard = "fita porta-crachás", pin = "pin" or "alfinete", enamel = "esmalte" (enamel pin = "pin esmaltado", never "enxofre"), badge = "crachá", magnet = "íman", patch = "emblema", coin = "moeda", stamp = "selo", postcard = "postal", mug = "caneca", thimble = "dedal", medal = "medalha", banknote = "nota", sugar packet = "pacote de açúcar", keychain = "porta-chaves", souvenir = "recordação".
 - keep names, titles and inscriptions exactly as written, in both languages: never translate a company, brand or organisation name (Spain's postal service is "Correos", never "Correios"; do not translate "The Last Ship" or "RIO 2016"); good grammar and agreement (o/a, os/as: "os Correos").
 - enamel pin = "pin esmaltado" (never "pin de medalha"); epoxy dome = "acabamento em resina epóxi" (an epoxy dome pin = "pin com acabamento em resina epóxi"); unknown = "desconhecido"; edition = "edição"; series = "série".
-- British English in "en": colour, catalogue, organisation, recognised, aluminium, grey, centre, jewellery; never US spelling.
+- British English in "en": colour, catalogue, organisation, recognised, aluminium, grey, centre, jewellery, football (never "soccer ball"); never US spelling or words.
+- Portuguese of Portugal in "pt": bola de futebol, cor, catálogo, desconhecido, edição, acabamento em resina epóxi; no Brazilian words or spelling.
 Answer with one JSON object: {"en": {"what": "...", "represents": "...", "details": "..."}, "pt": {"what": "...", "represents": "...", "details": "..."}}`;
 
 /** Words a small model takes from Brazilian Portuguese, in Portugal's usage (whole words only; fixed list). */
@@ -647,7 +649,7 @@ export function portugalWords(t: string): string {
 
 /** British spelling for the words a small model writes the American way (whole words; fixed list, 1.10.2). */
 const UK: [RegExp, string][] = [[/\bcolor/g, "colour"], [/\bColor/g, "Colour"], [/\bgray\b/g, "grey"], [/\bGray\b/g, "Grey"], [/\bcenter/g, "centre"], [/\bCenter/g, "Centre"],
-  [/\borganization/g, "organisation"], [/\bOrganization/g, "Organisation"], [/\brecognized\b/g, "recognised"], [/\baluminum\b/g, "aluminium"], [/\bfavorite/g, "favourite"], [/\bjewelry\b/g, "jewellery"], [/\bJewelry\b/g, "Jewellery"], [/\bhonor/g, "honour"], [/\bHonor/g, "Honour"], [/\bcatalog\b/g, "catalogue"]];
+  [/\bsoccer balls\b/g, "footballs"], [/\bsoccer ball\b/g, "football"], [/\bSoccer ball\b/g, "Football"], [/\bsoccer\b/g, "football"], [/\bSoccer\b/g, "Football"], [/\borganization/g, "organisation"], [/\bOrganization/g, "Organisation"], [/\brecognized\b/g, "recognised"], [/\baluminum\b/g, "aluminium"], [/\bfavorite/g, "favourite"], [/\bjewelry\b/g, "jewellery"], [/\bJewelry\b/g, "Jewellery"], [/\bhonor/g, "honour"], [/\bHonor/g, "Honour"], [/\bcatalog\b/g, "catalogue"]];
 export const britishWords = (t: string) => UK.reduce((x, [re, to]) => x.replace(re, to), t);
 
 /** The three parts of one language as one text (a paragraph each); a model that wrote one text instead is taken as it is. */
@@ -799,6 +801,22 @@ export function marketsFor(o: Observation): string[] {
 }
 
 /**
+ * The object's name for a search: "button / tin pin" → "pin", "epoxy dome pin" → "pin", "commemorative stamp" →
+ * "stamp" (1.16.0). Collectors and shops name the object plainly; the long category found pages about other things.
+ */
+const KINDS = ["sugar packet", "postcard", "keychain", "keyring", "lanyard", "magnet", "patch", "badge", "medal", "coin", "banknote", "stamp", "thimble", "mug", "pin"];
+export function queryKind(category: string): string {
+  const c = ` ${normal(category)} `;
+  const hit = KINDS.filter((k) => c.includes(` ${k} `) || c.includes(` ${k}s `)).sort((a, b) => c.lastIndexOf(` ${b}`) - c.lastIndexOf(` ${a}`))[0];
+  return hit ?? normal(category.split("/")[0] ?? "").split(" ").slice(-2).join(" ");
+}
+/** The object's name in the item's language, for the local search (fixed words; English otherwise). */
+const LOCAL_KIND: Record<string, (k: string) => string> = {
+  portuguese: (k) => ({ pin: "pin", badge: "crachá", lanyard: "fita", keychain: "porta-chaves", magnet: "íman", stamp: "selo", coin: "moeda", postcard: "postal", medal: "medalha", "sugar packet": "pacote de açúcar" } as Record<string, string>)[k] ?? k,
+  spanish: (k) => ({ pin: "pin", badge: "insignia", keychain: "llavero", magnet: "imán", stamp: "sello", coin: "moneda", postcard: "postal", medal: "medalla", "sugar packet": "sobre de azúcar" } as Record<string, string>)[k] ?? k,
+};
+
+/**
  * The searches (1.9.0), built by the app from what the photo shows, at most four, each about the collectible itself
  * (never a topic on Wikipedia):
  * 1. the exact title with the kind of object (the owner's hint first, else the longest clear inscription in quotes);
@@ -809,17 +827,23 @@ export function marketsFor(o: Observation): string[] {
  */
 export function queriesFor(o: Observation): Query[] {
   const clear = o.text.filter((t) => t.clear).map((t) => t.text.replace(/["“”]/g, "").trim()).filter((t) => t.length >= 3);
-  const longest = [...clear].sort((a, b) => b.length - a.length)[0] ?? "";
+  // words read one by one ("Pirilampo", "Mágico", "2008") are one phrase on the item: search for the whole phrase,
+  // in the order read, when it is short (1.16.0); otherwise the longest inscription
+  const all = o.text.filter((t) => t.clear).map((t) => t.text.replace(/["“”]/g, "").trim()).filter(Boolean);
+  const joined = all.join(" ").replace(/\s+/g, " ");
+  const phrase = all.length >= 2 && all.length <= 5 && joined.length <= 60 && distinctiveWords([joined]).length ? joined : "";
+  const longest = phrase || ([...clear].sort((a, b) => b.length - a.length)[0] ?? "");
   // logos and subjects shown, longest first, without one that another already holds ("Rio 2016" in "Rio 2016 Olympic Games")
   const names = [...o.subjects.map((s) => s.name), ...o.logos].sort((a, b) => b.length - a.length);
   const kept: string[] = [];
   for (const x of names) if (!kept.some((k) => normal(k).includes(normal(x)))) kept.push(x);
   const shown = kept.slice(0, 2).join(" ");
   const cap = (q: string) => q.replace(/\s+/g, " ").trim().slice(0, 120);
-  const withKind = (q: string) => (q && o.category && !normal(q).includes(normal(o.category)) ? `${q} ${o.category}` : q);
+  const kind = queryKind(o.category);
+  const withKind = (q: string) => (q && kind && !` ${normal(q)} `.includes(` ${normal(kind)} `) ? `${q} ${kind}` : q);
   // what the image search recognised: Google's guess, or its best names with the kind of object
   const lensQ = o.lens.guess && distinctiveWords([o.lens.guess]).length ? o.lens.guess : o.lens.entities.length ? withKind(o.lens.entities.slice(0, 2).join(" ")) : "";
-  const textQ = distinctiveWords([longest]).length ? `"${longest.slice(0, 60)}"${o.category ? ` ${o.category}` : ""}` : "";
+  const textQ = distinctiveWords([longest]).length ? `"${longest.slice(0, 60)}"${kind ? ` ${kind}` : ""}` : "";
   const title = cap(withKind(o.hint ?? "") || textQ || (shown && withKind(shown)) || lensQ || o.queries[0] || "");
   const out: Query[] = [];
   // the same words (case, quotes and punctuation aside) on the same websites are one search, never two (1.14.0)
@@ -830,7 +854,10 @@ export function queriesFor(o: Observation): Query[] {
   if (ident && item.length >= 3) {
     const cats = cataloguesFor(o.category);
     add({ q: item, domains: cats, label: `${item} (collector catalogues: ${cats.join(", ")})`, item: true });
-    if (o.language && !/^english$/i.test(o.language) && o.localQuery) add({ q: cap(o.localQuery), label: `${cap(o.localQuery)} (in ${o.language})` });
+    // in the item's own language: the exact phrase with the object's name there ("pin", "crachá"), else the model's query
+    const exact = phrase && LOCAL_KIND[o.language.toLowerCase()] ? `"${phrase}" ${LOCAL_KIND[o.language.toLowerCase()]!(kind)}` : "";
+    const local = exact && normal(exact) !== normal(title) ? exact : o.localQuery;
+    if (o.language && !/^english$/i.test(o.language) && local) add({ q: cap(local), label: `${cap(local)} (in ${o.language})` });
     else if (shown) add({ q: cap(withKind(shown)), label: cap(withKind(shown)) });
     const markets = marketsFor(o);
     add({ q: item, domains: markets, label: `${item} (marketplaces, for prices: ${markets.join(", ")})`, item: true });

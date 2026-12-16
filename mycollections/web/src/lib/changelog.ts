@@ -7,13 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.15.0", date: "2026-12-16", title: "No facts from other items",
+    version: "1.16.0", date: "2026-12-16", title: "No facts from other items",
     summary: "Suggest from the photo reads only pages about your item, and fills only what it could check.",
     items: [
       "Catalogue, shop and listing pages about another item are never read, so their names and facts can't end up in your item.",
       "Year, maker, series, catalogue reference, rarity and value are filled only when a page about your item backs them; otherwise they stay Unknown.",
       "With little checked, the description says only what the photo shows and what was verified.",
       "The suggestion names the AI that wrote it correctly, including Gemini.",
+      "Searches use the whole phrase on your item (for example \u201cPirilampo Mágico 2008\u201d pin), and accented letters from websites show correctly.",
     ],
   },
   {
