@@ -598,4 +598,5 @@ export const PT: Record<string, string> = {
   "Year, maker, series, catalogue reference, rarity and value are filled only when a page about your item backs them; otherwise they stay Unknown.": "Ano, fabricante, série, referência de catálogo, raridade e valor só são preenchidos quando uma página sobre o seu item os confirma; caso contrário, ficam Desconhecido.",
   "With little checked, the description says only what the photo shows and what was verified.": "Com pouco verificado, a descrição diz apenas o que a fotografia mostra e o que foi verificado.",
   "The suggestion names the AI that wrote it correctly, including Gemini.": "A sugestão indica corretamente a IA que a escreveu, incluindo o Gemini.",
+  "Searches use the whole phrase on your item (for example \u201cPirilampo Mágico 2008\u201d pin), and accented letters from websites show correctly.": "As pesquisas usam a frase completa do seu item (por exemplo, \u201cPirilampo Mágico 2008\u201d pin) e as letras acentuadas vindas de sites aparecem corretamente.",
 };

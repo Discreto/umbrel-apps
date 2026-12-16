@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.16.0 (2026-12-16)
+
+- Searches for local and campaign items:
+  - Words read one by one ("Pirilampo", "Mágico", "2008") are searched as the whole phrase on the item, in quotes.
+  - The object is named plainly: "pin", not "button / tin pin" (`queryKind`).
+  - In Portuguese or Spanish, the local search is the exact phrase with the object's name in that language.
+  - An issuer such as FENACERCI is added only when it is on the item or in the owner's hint, never guessed.
+- HTML entities are decoded in page text, search titles and snippets, descriptions and reports before anything is checked or shown (`research/entities.ts`). This covers named, numeric, upper-case and double-encoded entities ("M&amp;aacute;gico" → "Mágico"). Tags and "<" ">" are still removed afterwards.
+- British English for what the photo model wrote (summary, category, features, colours, materials; never the inscriptions): "football", not "soccer ball"; "grey", "colour".
+- Portugal's words in the writing prompt: bola de futebol, cor, catálogo, desconhecido, edição.
+
 ## 1.15.0 (2026-12-16)
 
 - Only relevant pages are read (`relevance()` in `research/pipeline.ts`):

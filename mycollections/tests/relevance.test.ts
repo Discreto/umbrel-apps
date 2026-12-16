@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { readDetails, readObservation, relevance, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords } from "../server/src/ai/research/pipeline.js";
+import { britishWords, queriesFor, queryKind } from "../server/src/ai/research/pipeline.js";
+import { decodeEntities } from "../server/src/ai/research/entities.js";
+import { htmlToText } from "../server/src/ai/research/page.js";
+import { cleanDescription } from "../server/src/ai.js";
 
 // 1.15.0: a Portuguese charity pin must not take a Disney pin's facts from PinPics
 const o = readObservation({ category: "epoxy dome pin", name: "Pirilampo Mágico 2008 pin", summary: "A green mascot with a football.", language: "Portuguese", country: "Portugal",
@@ -37,5 +40,44 @@ describe("which pages are read (1.15.0)", () => {
 describe("British spelling (1.15.0)", () => {
   it("writes organisation, recognised and aluminium", () => {
     expect(britishWords("The organization recognized the aluminum pin's color.")).toBe("The organisation recognised the aluminium pin's colour.");
+  });
+});
+
+describe("searches for local and campaign items (1.16.0)", () => {
+  it("searches the whole phrase read word by word, with the plain object name, in the item's language too", () => {
+    const split = readObservation({ category: "button / tin pin", language: "Portuguese", country: "Portugal", text: [{ text: "Pirilampo", clear: true }, { text: "Mágico", clear: true }, { text: "2008", clear: true }], local_query: "pin pirilampo" });
+    const q = queriesFor(split).map((x) => x.q);
+    expect(q[0]).toBe('"Pirilampo Mágico 2008" pin');
+    expect(q).toContain('"Pirilampo Mágico 2008" pin');
+    expect(q.some((x) => x.includes("button /"))).toBe(false);
+    expect(q.some((x) => x.startsWith('"Pirilampo" ') || x.startsWith("Pirilampo pin"))).toBe(false);   // never the fragment alone
+  });
+  it("names the object plainly", () => {
+    expect(queryKind("button / tin pin")).toBe("pin");
+    expect(queryKind("epoxy dome pin")).toBe("pin");
+    expect(queryKind("commemorative stamp")).toBe("stamp");
+    expect(queryKind("woven jacquard lanyard")).toBe("lanyard");
+    expect(queryKind("snow globe")).toBe("snow globe");
+  });
+});
+
+describe("HTML entities (1.16.0)", () => {
+  it("decodes named, numeric and double-encoded entities, upper and lower case", () => {
+    expect(decodeEntities("Pirilampo M&aacute;gico &amp; M&amp;aacute;gico &#233;&#x00E7; &Aacute;gua &ccedil;&atilde;o")).toBe("Pirilampo Mágico & Mágico éç Água ção");
+    expect(decodeEntities("&unknown; &#0;")).toBe("&unknown;  ");
+  });
+  it("never turns an encoded tag into markup in descriptions or page text", () => {
+    expect(cleanDescription("A &lt;script&gt;alert(1)&lt;/script&gt; pin, M&aacute;gico")).toBe("A alert(1) pin, Mágico");
+    expect(htmlToText("<p>M&aacute;gico &amp;lt;b&amp;gt;</p>")).toBe("Mágico <b>");
+  });
+});
+
+describe("British words for what the photo shows (1.16.0)", () => {
+  it("says football, never soccer ball, and keeps the inscriptions as written", () => {
+    expect(britishWords("A green mascot kicking a soccer ball; gray soccer cleats.")).toBe("A green mascot kicking a football; grey football cleats.");
+    const r = readObservation({ category: "pin", summary: "A mascot with a soccer ball.", features: ["soccer ball", "gray border"], text: [{ text: "SOCCER CLUB color", clear: true }] });
+    expect(r.summary).toBe("A mascot with a football.");
+    expect(r.features).toEqual(["football", "grey border"]);
+    expect(r.text[0]!.text).toBe("SOCCER CLUB color");
   });
 });

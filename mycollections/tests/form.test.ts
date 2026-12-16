@@ -44,7 +44,7 @@ describe("the item form (1.8.0): country, specifications, event / giveaway", () 
     const look = aiCalls.find((x) => x.url.endsWith("/api/chat"))!.body as any;
     expect(look.messages[0].content).toContain("The owner says about this item (use it to read the photo; it is not text on the item): Lumière & Fifi pin; category: Enamel pin; country: Portugal");
     const first = aiCalls.find((x) => x.url === "https://api.tavily.com/search")!.body as any;
-    expect(first.query).toBe("Lumière & Fifi pin enamel pin");
+    expect(first.query).toBe("Lumière & Fifi pin");
   });
 });
 
