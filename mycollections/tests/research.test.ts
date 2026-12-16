@@ -212,7 +212,7 @@ describe("more to go on (1.5.0): searches, looser background facts, the item's d
   it("builds at most four searches about the collectible (1.9.0): title, catalogues for its kind, its language, marketplaces; never Wikipedia", () => {
     const q = queriesFor(o);
     expect(q.map((x) => [x.q, x.domains?.[0] ?? ""])).toEqual([
-      ['"EXPO 98 LISBOA" pin', ""], ["EXPO 98 LISBOA pin", "pinpics.com"], ["pin expo 98 lisboa", ""], ["EXPO 98 LISBOA pin", "olx.pt"],
+      ["EXPO 98 LISBOA pin", ""], ["EXPO 98 LISBOA pin colecionismo", ""], ["EXPO 98 LISBOA pin", "pinpics.com"], ["EXPO 98 LISBOA pin preço", "olx.pt"],
     ]);
     expect(q[3]!.domains).toEqual(["olx.pt", "custojusto.pt", "ebay.es", "todocoleccion.net", "ebay.com", "delcampe.net"]);
     expect(q.some((x) => x.domains?.includes("wikipedia.org"))).toBe(false);

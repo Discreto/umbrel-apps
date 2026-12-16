@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.17.0", date: "2026-12-16", title: "Fuller entries for local items",
+    summary: "Suggest from the photo searches in your item's language and fills the issuer, rarity and value from the series when pages back them.",
+    items: [
+      "Items with Portuguese (or Spanish, French…) text are searched in that language across the whole web, including campaign and local collector pages and local marketplaces.",
+      "Maker or issuer can be the organiser of the campaign or series (e.g. FENACERCI), Rarity can be Common when pages say millions were distributed, and Estimated value can come from listings of the same series. Each is marked so you know where it came from.",
+      "Descriptions are fuller: what it shows, the campaign behind it, details and collector notes, each sentence still checked.",
+    ],
+  },
+  {
     version: "1.16.0", date: "2026-12-16", title: "No facts from other items",
     summary: "Suggest from the photo reads only pages about your item, and fills only what it could check.",
     items: [

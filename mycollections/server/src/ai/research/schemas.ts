@@ -28,8 +28,10 @@ export const READ_SCHEMA = obj({
   identity: str,
   claims: { type: "ARRAY", items: obj({ claim: str, about: { type: "STRING", enum: ["object", "subject"] }, quote: str }) },
   item: obj({ year: str, maker: str, series: str, catalogue: str, price: str, sold: { type: "BOOLEAN" }, rarity: str }),
+  // 1.17.0: the campaign's or series' organiser, how many were made, a price of the same series
+  context: obj({ issuer: str, quantity: str, price: str }),
 });
 
 /** Step 5, the description in both languages (WRITE). */
-const parts = obj({ what: str, represents: str, details: str });
+const parts = obj({ what: str, represents: str, details: str, collector: str });
 export const WRITE_SCHEMA = obj({ en: parts, pt: parts });
