@@ -231,4 +231,7 @@ export const PT: Record<string, string> = {
   "Available": "Disponível",
   "Left": "Restante",
   "Group your vouchers by organisation, with the total available at each one.": "Agrupe os vales por organização, com o total disponível em cada uma.",
+  "Expand all": "Expandir tudo",
+  "Collapse all": "Recolher tudo",
+  "Organisations can be collapsed, one by one or all at once.": "As organizações podem ser recolhidas, uma a uma ou todas de uma vez.",
 };

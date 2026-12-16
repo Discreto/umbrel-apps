@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1 (2026-12-16)
+
+- Organisation groups can be collapsed (one by one, or all at once); remembered per browser. Searching opens them.
+
 ## 1.3.0 (2026-12-16)
 
 - Vouchers and the archive can be grouped by organisation (remembered per browser), each group with its total
