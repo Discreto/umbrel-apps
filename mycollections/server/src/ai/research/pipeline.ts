@@ -511,6 +511,13 @@ export function catalogueFromUrl(url: string): string {
 /** A collector database's name for its page about the item when the address holds no number (never a bare domain). */
 const CATALOGUE_NAMES: [string, string][] = [["colnect.com", "Colnect"], ["numista.com", "Numista"], ["lastdodo.nl", "LastDodo"], ["lastdodo.com", "LastDodo"], ["pinpics.com", "PinPics"],
   ["pintradingdb.com", "PinTradingDB"], ["worthpoint.com", "WorthPoint"], ["delcampe.net", "Delcampe"], ["todocoleccion.net", "Todocoleccion"], ["catawiki.com", "Catawiki"]];
+/** Collector databases whose numbers are catalogue references (not WorthPoint, which archives sales listings). */
+const CATALOGUE_SITES = ["colnect.com", "numista.com", "lastdodo.nl", "lastdodo.com", "pinpics.com", "pintradingdb.com", "stampworld.com", "lanyardworld.com", "sugarpacket.org", "zuckertuetchen.de", "pinbook.com"];
+const isCatalogueSite = (url: string) => { const h = hostOf(url); return CATALOGUE_SITES.some((d) => h === d || h.endsWith(`.${d}`)); };
+/** A listing or sale number, not a catalogue reference: "#1826346606", "Item 1826346606". */
+const LISTING_NUMBER = /^#|\d{8,}/;
+/** A note on one object's owner or use: "used by …", "worn by …", "gift of …". */
+const OWNER_NOTE = /\b(used|worn|owned|carried|donated|belong(?:ed|ing)?|gift|bequest|issued to|awarded to|presented to)\b/i;
 const catalogueName = (url: string) => { const h = hostOf(url); return CATALOGUE_NAMES.find(([d]) => h === d || h.endsWith(`.${d}`))?.[1] ?? h; };
 const isListing = (url: string) => isListingHost(hostOf(url));
 
@@ -588,7 +595,8 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
     if (quantity) { const n = quantityOf(quantity); if (n && onPage(quantity.match(/\d[\d.,\u00a0 ]*/)?.[0]?.trim() || quantity.split(" ")[0] || "")) addCtx("quantity", quantity, src, n); else note("quantity", quantity, src, false, "not a number the page holds"); }
     // the product or series as the page names it ("Vrijheidspin"), when the page is about it or names the product
     const cs = unknownish(str(ctx.series, 100));
-    if (cs) { if (onPage(cs) && !otherCountry(cs, itemCountry(o)) && (aboutThisItem(src, o) || seriesPage(src, o) || namesProduct(src, o))) addCtx("series", cs, src); else note("series", cs, src, false, "the page doesn't hold that name"); }
+    if (cs && OWNER_NOTE.test(cs)) note("series", cs, src, false, "who owned or used this one object, not a series");
+    else if (cs) { if (onPage(cs) && !otherCountry(cs, itemCountry(o)) && (aboutThisItem(src, o) || seriesPage(src, o) || namesProduct(src, o))) addCtx("series", cs, src); else note("series", cs, src, false, "the page doesn't hold that name"); }
     // the years the design or series has been sold ("sinds 2018", "2018-2024"): each year on the page
     const cper = unknownish(str(ctx.period, 60)), py = [...cper.matchAll(YEAR)].map((m) => Number(m[1]));
     if (py.length && py.length <= 2 && py.every((y) => gives(ctxText, String(y))) && (aboutThisItem(src, o) || seriesPage(src, o))) addCtx("period", cper, src, py.length === 1 ? py[0]! * 10000 + Math.max(py[0]!, new Date().getUTCFullYear()) : Math.min(...py) * 10000 + Math.max(...py));
@@ -619,12 +627,18 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
     const years = [...y.matchAll(YEAR)];
     if (years.length && years.length <= 2 && years.every((m) => gives(text, m[1]!))) add("year", years.map((m) => m[1]! + m[2]!).join("–"), src);
     else note("year", y, src, false, "the page doesn't hold that year");
-    for (const k of ["maker", "series"] as const) { const v = unknownish(str(item[k], 120)); if (v && holds(v)) add(k, v, src); else note(k, v, src, false, "the page doesn't hold those words"); }
-    if (src.tier === 8) {
+    for (const k of ["maker", "series"] as const) {
+      const v = unknownish(str(item[k], 120));
+      // a museum's note on one object's owner ("used by …") is never a series or edition (1.18.4)
+      if (k === "series" && v && OWNER_NOTE.test(v)) { note(k, v, src, false, "who owned or used this one object, not a series"); continue; }
+      if (v && holds(v)) add(k, v, src); else note(k, v, src, false, "the page doesn't hold those words");
+    }
+    // catalogue numbers only from collector databases, never a listing's number on WorthPoint, eBay or other marketplaces (1.18.4)
+    if (src.tier === 8 && !isListing(src.url) && isCatalogueSite(src.url)) {
       const c = unknownish(str(item.catalogue, 80));
       // the page's own number, else the number in its address, else the collector database itself (its page about this item)
       // a catalogue reference only with its number (1.10.2): "Colnect" alone told nothing and was often a search page
-      const ref = c && holds(c) && /\d/.test(c) ? c : catalogueFromUrl(src.url);
+      const ref = c && holds(c) && /\d/.test(c) && !LISTING_NUMBER.test(c) ? c : catalogueFromUrl(src.url);
       if (ref) { add("catalogue", ref, src); if (!catUrl.has(normal(ref))) catUrl.set(normal(ref), src.url); }
     }
     const r = unknownish(str(item.rarity, 30)).toLowerCase();
@@ -973,7 +987,7 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
     item("Catalogue reference", d.catalogue ? (d.catalogue.url ? `[${d.catalogue.value}](${d.catalogue.url})` : d.catalogue.value) : "", d.catalogue?.sources),
     item("Rarity", d.rarity?.value ?? "", d.rarity?.sources) + (d.rarity?.basis === "quantity" ? " (made or distributed in large numbers)" : d.rarity?.basis === "distribution" ? " (sold or handed out widely)" : ""),
     item("Value", d.value ? valueText(d.value) : "", d.value?.sources) + (d.value ? (d.value.series ? " (listings of the same series or campaign)" : d.value.asking ? " (asking prices in shops and listings)" : " (price guides and sold listings)") + (d.value.perUnit ? " (per item, packs divided)" : "") : "")
-      + (d.value?.converted.length ? ` (converted from ${d.value.converted.join(", ")} at the European Central Bank rate of ${d.value.rateDate})` : ""));
+      + (d.value?.converted.length ? (d.value.rateDate === "approximate" ? ` (converted from ${d.value.converted.join(", ")} at approximate rates)` : ` (converted from ${d.value.converted.join(", ")} at the European Central Bank rate of ${d.value.rateDate})`) : ""));
   if (r.prices.length) L.push("", "**Other prices seen (not counted in the value):** " + r.prices.map((p) => `${p.text} [${p.source}]`).join("; "));
   const subj = r.claims.filter((c) => c.status === "verified" && c.about === "subject"), obj = r.claims.filter((c) => c.status === "verified" && c.about === "object");
   const line = (c: Claim) => `- ${britishWords(c.claim)}${cite(c.sources)}${c.listings ? " (said by 2 or more shops or listings)" : ""}`;
@@ -1146,7 +1160,9 @@ export function queriesFor(o: Observation): Query[] {
  * (official sites and webshops too) and on the local marketplaces for prices. Nothing when the results named nothing.
  */
 export function secondQueries(o: Observation, done: Query[] = [], official: string[] = []): Query[] {
-  const names = o.product?.names ?? [], issuer = o.product?.issuer ?? "";
+  // short, clean names (1.18.4): "Rio 2016 summer Olympics Lanyard (green)" → "Rio 2016 summer Olympics Lanyard"
+  const short = (x: string) => x.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 5).join(" ");
+  const names = [...new Set((o.product?.names ?? []).map(short).filter((x) => x.length >= 3))], issuer = (o.product?.issuer ?? "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
   if (!names.length && !issuer) return [];
   const cap = (q: string) => q.replace(/\s+/g, " ").trim().slice(0, 120);
   const lang = o.language.toLowerCase(), local = LOCAL_WORDS[lang];
@@ -1163,8 +1179,7 @@ export function secondQueries(o: Observation, done: Query[] = [], official: stri
   // prices: the issuer's own websites (its webshop) first, then the marketplaces with every name the results use (1.18.1)
   const price = local?.price ?? "price";
   if (official.length && (name || issuer)) { const q = cap(`${withKind(name || issuer)} ${price}`); add({ q, domains: official, label: `${q} (the issuer's own websites: ${official.join(", ")})`, item: true }); }
-  const anyName = names.length >= 2 ? `${names.slice(0, 3).join(" OR ")} ${has(names.join(" "), localKind) ? "" : localKind}` : withKind(name || issuer);
-  const p = cap(`${anyName} ${price}`);
+  const p = cap(`${withKind(name || issuer)} ${price}`);
   add({ q: p, domains: markets, label: `${p} (marketplaces, for prices: ${markets.join(", ")})`, item: true });
   return out.slice(0, ROUND2_QUERIES);
 }

@@ -158,7 +158,7 @@ describe("two-round search and the issuer's own pages (1.18.0): the Vrijheidspin
   it("searches again with the product and issuer names, anywhere and on Dutch marketplaces", () => {
     const o = { ...base(), product: { names: ["Vrijheidspin", "vrijheid-pin"], issuer: "Nationaal Comité 4 en 5 mei" } };
     const q = secondQueries(o);
-    expect(q.map((x) => x.q)).toEqual(["Vrijheidspin Nationaal Comité 4 en 5 mei", "Vrijheidspin vrijheid-pin", "Vrijheidspin OR vrijheid-pin prijs"]);
+    expect(q.map((x) => x.q)).toEqual(["Vrijheidspin Nationaal Comité 4 en 5 mei", "Vrijheidspin vrijheid-pin", "Vrijheidspin prijs"]);
     expect(q[0]!.domains).toBeUndefined();
     expect(q[2]!.domains).toContain("marktplaats.nl");
     // 1.18.1: the issuer's own websites (its webshop) for the price too
@@ -285,5 +285,31 @@ describe("the inscription always leads the searches (1.18.3)", () => {
     const q = queriesFor(o).map((x) => x.q);
     expect(q[0]).toBe("sitee ÉVORA fita transportes");
     expect(q.every((x) => x.includes("sitee"))).toBe(true);
+  });
+});
+
+describe("Rio 2016 lanyard (1.18.4): clean price search, no owner notes or listing numbers, any currency", () => {
+  const o = readObservation({ category: "lanyard", language: "English", country: "Brazil", text: [{ text: "Atos", clear: true }, { text: "Rio 2016", clear: true }], logos: ["Atos", "Rio 2016"] });
+  const none = { year: "", maker: "", series: "", catalogue: "", price: "", sold: false, rarity: "" };
+
+  it("searches prices with a short name, without brackets or OR", () => {
+    const q = secondQueries({ ...o, product: { names: ["Rio 2016 summer Olympics Lanyard (green)", "Official Rio 2016 Olympics Staff Lanyard"], issuer: "Atos" } });
+    const price = q.find((x) => x.item)!.q;
+    expect(price).toBe("Rio 2016 summer Olympics Lanyard price");
+    expect(q.every((x) => !x.q.includes("(") && !x.q.includes(" OR "))).toBe(true);
+  });
+
+  it("never takes a museum owner's note as Series, nor a WorthPoint number as Catalogue reference", () => {
+    const museum = src("S1", "https://nmaahc.si.edu/object/nmaahc_2018.99.7", 6, "Lanyard from the Rio 2016 Olympic Games used by Simone Manuel. Atos.", "Lanyard used by Simone Manuel at Rio 2016");
+    const wp = src("S2", "https://www.worthpoint.com/worthopedia/2016-rio-summer-olympics-official-1826346606", 8, "2016 Rio Summer Olympics official Atos lanyard. #1826346606. Sold for $16.77.", "2016 Rio Summer Olympics Official Atos lanyard");
+    const r = readDetails([
+      { src: museum, j: { same_item: true, claims: [], item: { ...none, series: "used by Simone Manuel" } } },
+      { src: wp, j: { same_item: true, claims: [], item: { ...none, catalogue: "#1826346606", price: "$16.77", sold: true } } },
+    ], o, { date: "approximate", perEuro: { USD: 1.1, BRL: 6 } });
+    expect(r.details.series).toBeUndefined();
+    expect(r.details.catalogue).toBeUndefined();
+    expect(r.details.value).toMatchObject({ lowCents: 1525, converted: ["USD"], rateDate: "approximate" });
+    const report = reportOf(o, { searched: true, queries: [], sources: [museum, wp], claims: [], disagreements: [], visual: rateVisual(o), historical: rateVisual(o), provenance: rateVisual(o), details: r.details, prices: r.prices, similar: [] }, "");
+    expect(report).toContain("(converted from USD at approximate rates)");
   });
 });

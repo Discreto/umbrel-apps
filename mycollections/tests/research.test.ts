@@ -436,7 +436,7 @@ describe("prices in any currency and an average value (1.5.10)", () => {
     resetRates();
     const asked: string[] = [];
     const down: typeof fetch = async (u) => { asked.push(String(u)); throw new TypeError("fetch failed"); };
-    expect(await euroRates(down)).toBeNull();
+    expect((await euroRates(down))?.date).toBe("approximate");                         // 1.18.4: approximate rates, the report says so
     expect(asked).toEqual([ECB_RATES]);
     const up: typeof fetch = async (u, init) => { asked.push(String(u)); expect(init?.redirect).toBe("error"); return new Response(ECB_XML, { status: 200 }); };
     expect((await euroRates(up))?.date).toBe("2026-12-11");

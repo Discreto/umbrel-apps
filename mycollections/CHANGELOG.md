@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.18.4 (2026-12-16)
+
+- Series or edition never takes a museum's note on one object's owner ("used by …", "worn by …", "gift of …").
+- Catalogue reference comes only from collector databases (Colnect, Numista, LastDodo, PinPics…), never a WorthPoint or marketplace listing number ("#1826346606").
+- The second-round searches use short, clean names: brackets removed, at most five words, no OR lists ("Rio 2016 summer Olympics Lanyard price").
+- Prices in dollars, pounds, reais and other common currencies always count: when the European Central Bank's rates can't be fetched, fixed approximate rates are used, and the report says "converted … at approximate rates".
+
 ## 1.18.3 (2026-12-16)
 
 - The "Hints for AI" box is removed from the item form: the check of what was read, before the search, covers it. The API still accepts a hint.
