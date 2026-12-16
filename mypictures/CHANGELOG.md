@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0 (2026-12-16)
+
+- Opening a photo or video shows it read-only: date, caption, folders (links), details and who it is shared with. For your own photos, **Edit** next to the date shows the caption field, date change, folder add/move/take out, crop and rotate, stop sharing and Delete; **Done** goes back. Each photo opens read-only again. Shared photos (someone else's) stay read-only as before. No API change.
+
 ## 1.3.0 (2026-12-12)
 
 - The app now opens on Folders. All photos and videos are one click away under Photos. Folders is first in the menu, and the logo leads there too.

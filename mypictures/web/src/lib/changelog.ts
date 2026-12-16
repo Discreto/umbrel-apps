@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.4.0", date: "2026-12-16", title: "See it first, then Edit",
+    summary: "A photo or video opens to look at; Edit shows what you can change.",
+    items: [
+      "Opening a photo or video shows it with its date, caption, folders and details, without fields or buttons in the way.",
+      "Edit (next to the date) shows the caption, date, folders, crop and rotate, sharing and Delete. Done goes back.",
+    ],
+  },
+  {
     version: "1.3.0", date: "2026-12-12", title: "Folders first, and your own folder covers",
     summary: "The app opens on your folders, and you choose what's on their covers.",
     items: [

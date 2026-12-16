@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0 (2026-12-16)
+
+- The voucher page is read-only: the inline Balance left field, the reminders toggle, adding/removing files and Delete voucher moved into **Edit**. Mark as used / Put back in use and Show/Copy/QR stay on the page. The Edit form lists the saved photos and PDFs with remove (deleted on Save, kept on Cancel) and keeps at most 10 in all. No API change.
+
 ## 1.3.1 (2026-12-16)
 
 - Organisation groups can be collapsed (one by one, or all at once); remembered per browser. Searching opens them.

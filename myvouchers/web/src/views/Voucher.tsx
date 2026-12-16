@@ -1,21 +1,20 @@
 /** One voucher: what's left on it, until when, its code and PIN (shown on request), where to use it, the offers
- *  found for it, and marking it used. */
-import { Barcode, Bell, BellOff, Check, Copy, Images, QrCode, ExternalLink, Eye, EyeOff, Loader2, Pencil, RefreshCw, RotateCcw, ShoppingBag, Trash2 } from "lucide-react";
+ *  found for it, and marking it used. Everything you can change (balance, reminders, files, delete) is under Edit. */
+import { Barcode, Bell, BellOff, Check, Copy, Images, QrCode, ExternalLink, Eye, EyeOff, Loader2, Pencil, RefreshCw, RotateCcw, ShoppingBag } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ExpiryPill, OrgBadge } from "@/components/voucher-bits";
 import { VoucherForm } from "@/components/voucher-form";
 import { VoucherFiles } from "@/components/voucher-files";
 import { BarcodeDialog } from "@/components/barcode";
-import { ConfirmButton, ErrorText, Field, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
+import { ErrorText, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { api, errorText } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { fmtDate } from "@/lib/format";
 import { dateText, plural, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
-import { getVoucher, money, moneyInput, parseMoney, valueOf, vouchersChanged, type Voucher } from "@/lib/vouchers";
+import { getVoucher, money, valueOf, vouchersChanged, type Voucher } from "@/lib/vouchers";
 import { cn } from "@/lib/utils";
 
 /** The code or PIN: dots until asked, then the value with Copy. Copy also works without showing it. */
@@ -47,10 +46,9 @@ export default function VoucherView({ id }: { id: string }) {
   const [secret, setSecret] = useState<{ code: string; pin: string } | null>(null);
   const [editing, setEditing] = useState(false);
   const [barcode, setBarcode] = useState<{ code: string; kind: "qr" | "bar" } | null>(null);
-  const [balance, setBalance] = useState("");
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
   useCrumbs(v ? [{ label: <span translate="no">{v.organisation}</span> }] : undefined, [v?.organisation]);
-  const show = (x: Voucher) => { setV(x); setBalance(moneyInput(x.balance)); };
+  const show = (x: Voucher) => setV(x);
   useEffect(() => { getVoucher(id).then(show, () => setMissing(true)); }, [id]);
 
   if (missing) return <Notice tone="warn" title={t("This voucher isn't here")} action={<Button size="sm" variant="outline" onClick={() => go("vouchers")}>{t("Back to vouchers")}</Button>}>{t("It may have been deleted.")}</Notice>;
@@ -104,7 +102,7 @@ export default function VoucherView({ id }: { id: string }) {
         </Section>
 
         <Section title={<><Images className="size-4" />{t("Photos and files")}</>}>
-          <VoucherFiles voucherId={v.id} files={v.files ?? []} onChange={(files) => setV({ ...v, files })} />
+          <VoucherFiles voucherId={v.id} files={v.files ?? []} />
         </Section>
 
         <Section title={<><ShoppingBag className="size-4" />{t("Offers to use it on")}</>}
@@ -131,39 +129,25 @@ export default function VoucherView({ id }: { id: string }) {
 
       <div className="flex min-w-0 flex-col gap-4">
         <Section title={t("Using it")} contentClassName="flex flex-col gap-4">
-          {v.status === "active" ? <>
-            {v.amount !== null && <form className="flex items-end gap-2" onSubmit={(e) => {
-              e.preventDefault();
-              const c = parseMoney(balance);
-              if (c === null || Number.isNaN(c)) return setError(t("Enter amounts like 25 or 12,50."));
-              void patch("balance", { balance: c }, "Balance saved");
-            }}>
-              <Field label={t("Balance left")} className="min-w-0 flex-1"><Input className="tabular-nums" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} maxLength={12} /></Field>
-              <Button type="submit" variant="secondary" disabled={!!busy}>{busy === "balance" && <Loader2 className="animate-spin" />}{t("Save")}</Button>
-            </form>}
-            <Button variant="outline" disabled={!!busy} onClick={() => void patch("used", { status: "used", ...(v.amount !== null ? { balance: 0 } : {}) }, "Marked as used")}><Check />{t("Mark as used")}</Button>
-          </> : <>
-            <p className="text-sm text-muted-foreground">{t("Marked as used on {date}.", { date: fmtDate(v.usedAt) })}</p>
-            <Button variant="outline" disabled={!!busy} onClick={() => void patch("used", { status: "active" }, "Back in use")}><RotateCcw />{t("Put back in use")}</Button>
-          </>}
+          {v.status === "active"
+            ? <Button variant="outline" disabled={!!busy} onClick={() => void patch("used", { status: "used", ...(v.amount !== null ? { balance: 0 } : {}) }, "Marked as used")}><Check />{t("Mark as used")}</Button>
+            : <>
+              <p className="text-sm text-muted-foreground">{t("Marked as used on {date}.", { date: fmtDate(v.usedAt) })}</p>
+              <Button variant="outline" disabled={!!busy} onClick={() => void patch("used", { status: "active" }, "Back in use")}><RotateCcw />{t("Put back in use")}</Button>
+            </>}
+          {v.status === "active" && v.amount !== null && <p className="text-xs text-muted-foreground">{t("Used part of it? Change the balance left with Edit.")}</p>}
           <ErrorText msg={error} />
         </Section>
 
         <Section title={<>{v.remind ? <Bell className="size-4" /> : <BellOff className="size-4" />}{t("Reminders")}</>} contentClassName="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">{!v.expiresOn ? t("This voucher has no expiry date, so there's nothing to remind you of.")
-            : v.remind ? t("You get a notification before it expires, on the days chosen in Settings → Notifications.") : t("No reminders for this voucher.")}</p>
-          {v.expiresOn && <div><Button size="sm" variant="outline" disabled={!!busy} onClick={() => void patch("remind", { remind: !v.remind })}>
-            {v.remind ? <BellOff /> : <Bell />}{v.remind ? t("Turn reminders off") : t("Turn reminders on")}</Button></div>}
+            : v.remind ? t("You get a notification before it expires, on the days chosen in Settings → Notifications.") : t("No reminders for this voucher. Turn them on with Edit.")}</p>
         </Section>
 
-        <div className="flex justify-end">
-          <ConfirmButton confirmText="Click again to delete" onConfirm={async () => {
-            try { await api("DELETE", `/api/vouchers/${encodeURIComponent(v.id)}`); vouchersChanged(); notify(t("Voucher deleted")); go("vouchers"); } catch (e) { notify(errorText(e), true); }
-          }}><Trash2 />{t("Delete voucher")}</ConfirmButton>
-        </div>
       </div>
     </div>
     {barcode && <BarcodeDialog code={barcode.code} kind={barcode.kind} scanned={v.codeFormat} title={v.organisation} onClose={() => setBarcode(null)} />}
-    {editing && <VoucherForm voucher={v} onClose={() => setEditing(false)} onSaved={(x) => { setEditing(false); setSecret(null); show(x); }} />}
+    {editing && <VoucherForm voucher={v} onClose={() => setEditing(false)} onSaved={(x) => { setEditing(false); setSecret(null); show(x); }}
+      onDeleted={() => { setEditing(false); go("vouchers"); }} />}
   </>;
 }

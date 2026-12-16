@@ -1,8 +1,8 @@
 /** Add or edit a voucher: who it's from, what it's worth, until when, its code and PIN, where to use it, and
  *  (optionally) a page or feed of that organisation's offers to watch. */
-import { ImagePlus, Loader2, Pencil, Plus, ScanLine, Search } from "lucide-react";
+import { ImagePlus, Loader2, Pencil, Plus, ScanLine, Search, Trash2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { ErrorText, Field, FormGrid, FormPanel } from "@/components/kit/blocks";
+import { ConfirmButton, ErrorText, Field, FormGrid, FormPanel } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -13,14 +13,14 @@ import { t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 import { OrgPicker } from "@/components/org-picker";
 import { FILE_ACCEPT, FileTile } from "@/components/voucher-files";
-import { discoverOffers, getVoucher, listOrganisations, uploadFile, moneyInput, parseMoney, vouchersChanged, type Organisation, type Voucher } from "@/lib/vouchers";
+import { discoverOffers, fileUrl, getVoucher, isImage, listOrganisations, uploadFile, moneyInput, parseMoney, vouchersChanged, type Organisation, type Voucher } from "@/lib/vouchers";
 
 // the scanner (and its WebAssembly) loads only when it is opened
 const Scanner = lazy(() => import("@/components/scanner").then((m) => ({ default: m.Scanner })));
 
 const CURRENCIES = ["EUR", "GBP", "USD", "CHF", "DKK", "SEK", "NOK", "PLN", "CZK", "BRL"];
 
-export function VoucherForm({ voucher, onClose, onSaved }: { voucher?: Voucher; onClose: () => void; onSaved: (v: Voucher) => void }) {
+export function VoucherForm({ voucher, onClose, onSaved, onDeleted }: { voucher?: Voucher; onClose: () => void; onSaved: (v: Voucher) => void; onDeleted?: () => void }) {
   const [f, setF] = useState({
     organisation: voucher?.organisation ?? "", title: voucher?.title ?? "", website: voucher?.website ?? "", currency: voucher?.currency ?? "EUR",
     amount: moneyInput(voucher?.amount ?? null), balance: voucher && voucher.balance !== voucher.amount ? moneyInput(voucher.balance) : "",
@@ -43,8 +43,12 @@ export function VoucherForm({ voucher, onClose, onSaved }: { voucher?: Voucher; 
   const [codeFormat, setCodeFormat] = useState(voucher?.codeFormat ?? "");
   // photos and PDFs to add once the voucher is saved
   const [pending, setPending] = useState<{ file: File; url: string }[]>([]);
+  // the ones already saved that you remove here: deleted when you save, kept when you cancel
+  const [dropped, setDropped] = useState<Set<string>>(new Set());
+  const kept = (voucher?.files ?? []).filter((x) => !dropped.has(x.id));
+  const room = Math.max(0, 10 - kept.length);
   const fileInput = useRef<HTMLInputElement>(null);
-  const addPending = (list: File[]) => setPending((p) => [...p, ...list.map((file) => ({ file, url: file.type.startsWith("image/") ? URL.createObjectURL(file) : "" }))].slice(0, 10));
+  const addPending = (list: File[]) => setPending((p) => [...p, ...list.map((file) => ({ file, url: file.type.startsWith("image/") ? URL.createObjectURL(file) : "" }))].slice(0, room));
   useEffect(() => () => pending.forEach((p) => p.url && URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
   // the offers feed or page: filled in from what MyVouchers knows, or looked for on the website (from the Umbrel)
   const [finding, setFinding] = useState(false), [found, setFound] = useState<"feed" | "page" | "known" | "none" | null>(null);
@@ -80,8 +84,9 @@ export function VoucherForm({ voucher, onClose, onSaved }: { voucher?: Voucher; 
       const r = voucher ? await api<{ voucher: Voucher }>("PUT", `/api/vouchers/${encodeURIComponent(voucher.id)}`, body)
         : await api<{ voucher: Voucher }>("POST", "/api/vouchers", body);
       let saved = r.voucher, failed = 0;
+      for (const id of dropped) { try { await api("DELETE", fileUrl(saved.id, id)); } catch (e) { failed++; notify(errorText(e), true); } }
       for (const p of pending) { try { await uploadFile(saved.id, p.file); } catch (e) { failed++; notify(`${p.file.name}: ${errorText(e)}`, true); } }
-      if (pending.length) saved = await getVoucher(saved.id).catch(() => saved);
+      if (pending.length || dropped.size) saved = await getVoucher(saved.id).catch(() => saved);
       if (!failed) notify(t(voucher ? "Saved" : "Voucher added"));
       vouchersChanged(); onSaved(saved);
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
@@ -89,6 +94,9 @@ export function VoucherForm({ voucher, onClose, onSaved }: { voucher?: Voucher; 
   return <FormPanel wide title={voucher ? <><Pencil className="size-4" />{t("Edit voucher")}</> : <><Plus className="size-4" />{t("Add a voucher")}</>} onClose={onClose}
     description={t("The code and PIN are stored encrypted on your Umbrel and only shown when you ask for them.")}
     footer={<>
+      {voucher && onDeleted && <><ConfirmButton size="default" confirmText="Click again to delete" onConfirm={async () => {
+        try { await api("DELETE", `/api/vouchers/${encodeURIComponent(voucher.id)}`); vouchersChanged(); notify(t("Voucher deleted")); onDeleted(); } catch (e) { setError(errorText(e)); }
+      }}><Trash2 />{t("Delete voucher")}</ConfirmButton><span className="flex-1" /></>}
       <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
       <Button disabled={busy || !loaded || !f.organisation.trim()} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}{t(voucher ? "Save" : "Add voucher")}</Button>
     </>}>
@@ -131,13 +139,14 @@ export function VoucherForm({ voucher, onClose, onSaved }: { voucher?: Voucher; 
     </div>
     <div className="flex flex-col gap-3 border-t pt-4">
       <div><div className="text-sm font-medium">{t("Photos and files (optional)")}</div>
-        <p className="text-sm text-muted-foreground">{voucher ? t("New photos or PDFs are added when you save. The ones already saved are on the voucher's page.")
+        <p className="text-sm text-muted-foreground">{voucher ? t("Photos and PDFs you add or remove here change when you save.")
           : t("A photo of the card, its QR code or the e-mail with the voucher (PDF). Stored encrypted on your Umbrel.")}</p></div>
-      {pending.length > 0 && <div className="flex flex-wrap gap-2">{pending.map((p, i) => <FileTile key={p.url || `${p.file.name}-${i}`} src={p.url} pdf={!p.url} name={p.file.name}
+      {(kept.length > 0 || pending.length > 0) && <div className="flex flex-wrap gap-2">{voucher && kept.map((x) => <FileTile key={x.id} src={isImage(x) ? fileUrl(voucher.id, x.id) : undefined} pdf={!isImage(x)} name={x.name}
+        onRemove={() => setDropped((d) => new Set(d).add(x.id))} />)}{pending.map((p, i) => <FileTile key={p.url || `${p.file.name}-${i}`} src={p.url} pdf={!p.url} name={p.file.name}
         onRemove={() => setPending((x) => { if (x[i]?.url) URL.revokeObjectURL(x[i]!.url); return x.filter((_, j) => j !== i); })} />)}</div>}
       <div>
         <input ref={fileInput} type="file" multiple accept={FILE_ACCEPT} className="hidden" onChange={(e) => { addPending([...(e.target.files ?? [])]); e.target.value = ""; }} />
-        <Button size="sm" variant="outline" disabled={pending.length >= 10} onClick={() => fileInput.current?.click()}><ImagePlus />{t("Add photo or PDF")}</Button>
+        <Button size="sm" variant="outline" disabled={pending.length >= room} onClick={() => fileInput.current?.click()}><ImagePlus />{t("Add photo or PDF")}</Button>
       </div>
     </div>
     <ErrorText msg={error} />
