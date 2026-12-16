@@ -461,6 +461,24 @@ export function relevance(src: Source, o: Observation): { keep: boolean; why: st
   return { keep: false, why: named ? "names only one word that is on the item" : "names nothing that is on the item" };
 }
 
+/** Pack words in the languages searched: "5 stuks", "5 pins", "pack of 5", "conjunto de 5". */
+const PACK_WORD = "stuks|st\\.|pins?|speldjes?|vrijheid-?pins?|pieces|pcs|pack|set|pakket|unidades|peças|pecas|pines|insignias|Stück|Stk\\.|pièces|pezzi|badges|crachás";
+/** A pack and its price in euros on a page: "5 stuks € 7,50", "set van 5 voor €7,50", "€ 7,50 per 5 stuks". */
+export function packPrice(text: string): { n: number; cents: number; text: string } | null {
+  const forms = [
+    new RegExp(`\\b(\\d{1,3})\\s*(?:x\\s*)?(?:[\\p{L}-]+\\s+){0,2}?(?:${PACK_WORD})\\b[^€\\d\\n]{0,30}?(€\\s?\\d{1,4}(?:[.,]\\d{2})?)`, "iu"),
+    new RegExp(`\\b(?:${PACK_WORD})\\s+(?:van|of|de|von|da)\\s+(\\d{1,3})\\b[^€\\d\\n]{0,30}?(€\\s?\\d{1,4}(?:[.,]\\d{2})?)`, "iu"),
+  ];
+  for (const re of forms) {
+    const m = text.match(re);
+    if (!m) continue;
+    const n = Number(m[1]), cents = euroCents(m[2]!);
+    if (n >= 2 && n <= 100 && cents && cents > 0) return { n, cents, text: m[0].replace(/\s+/g, " ").trim().slice(0, 60) };
+  }
+  const back = text.match(new RegExp(`(€\\s?\\d{1,4}(?:[.,]\\d{2})?)\\s*(?:per|voor|for|por|pour|für)\\s+(\\d{1,3})\\s*(?:${PACK_WORD})\\b`, "iu"));
+  if (back) { const n = Number(back[2]), cents = euroCents(back[1]!); if (n >= 2 && n <= 100 && cents) return { n, cents, text: back[0].replace(/\s+/g, " ").trim().slice(0, 60) }; }
+  return null;
+}
 /** Words for campaign material handed out or sold by the issuer itself (1.18.1). */
 const CAMPAIGN_MATERIAL = /campagnemateria\w*|communicatiemateria\w*|campaign materials?|promotional materials?|materia(?:l|is) de campanha|material de campaña|kampagnenmaterial|matériel de campagne|\bbestel(?:len|t)?\b|\bwebshop\b|loja online|tienda online|\border (?:online|now|here)\b|encomend\w+/i;
 const RARITY_WORDS = ["extremely rare", "very rare", "uncommon", "common", "rare"] as const;
@@ -627,6 +645,15 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
       if (p && inEuros.length && inEuros.every((c) => c !== null)) for (const c of inEuros) euros.push({ cents: c!, id: src.id, sold: guide || sold, currency: p.currency, text: price });
       else prices.push({ text: price, source: src.id });
     }
+  }
+  // the issuer's own shop (rank 1, about this item): a pack price written on the page or in its snippet
+  // ("5 vrijheid-pins € 7,50", "set van 5 voor € 7,50") counts per item even when the reader missed it (1.18.2)
+  for (const { src } of read) {
+    if (src.tier !== 1 || !(aboutThisItem(src, o) || namesProduct(src, o)) || euros.some((e) => e.id === src.id)) continue;
+    const pk = packPrice(src.full || src.excerpt);
+    if (!pk) continue;
+    euros.push({ cents: Math.round(pk.cents / pk.n), id: src.id, sold: false, currency: "EUR", text: pk.text });
+    perUnit = true; note("price", pk.text, src, true, `the issuer's own shop: ${pk.n} for ${euroText(pk.cents)}, per item`);
   }
   // a value counts from a ranked source or from two websites; the most supported wins, then the best-ranked
   const counted = (k: keyof typeof seen) => [...seen[k].values()].filter((x) => x.best <= 8 || x.hosts.size >= 2).sort((a, b) => b.hosts.size - a.hosts.size || a.best - b.best);
@@ -868,7 +895,10 @@ export function portugalWords(t: string): string {
 /** British spelling for the words a small model writes the American way (whole words; fixed list, 1.10.2). */
 const UK: [RegExp, string][] = [[/\bcolor/g, "colour"], [/\bColor/g, "Colour"], [/\bgray\b/g, "grey"], [/\bGray\b/g, "Grey"], [/\bcenter/g, "centre"], [/\bCenter/g, "Centre"],
   [/\bsoccer balls\b/g, "footballs"], [/\bsoccer ball\b/g, "football"], [/\bSoccer ball\b/g, "Football"], [/\bsoccer\b/g, "football"], [/\bSoccer\b/g, "Football"], [/\borganization/g, "organisation"], [/\bOrganization/g, "Organisation"], [/\brecognized\b/g, "recognised"], [/\baluminum\b/g, "aluminium"], [/\bfavorite/g, "favourite"], [/\bjewelry\b/g, "jewellery"], [/\bJewelry\b/g, "Jewellery"], [/\bhonor/g, "honour"], [/\bHonor/g, "Honour"], [/\bcatalog\b/g, "catalogue"]];
-export const britishWords = (t: string) => UK.reduce((x, [re, to]) => x.replace(re, to), t);
+/** -ize words written the British way (1.18.2): stylized → stylised, organization → organisation (only these stems: "size", "prize" stay) */
+const IZE = /\b([Ss]tyl|[Oo]rgan|[Rr]eal|[Rr]ecogn|[Cc]haracter|[Ss]ymbol|[Ee]mphas|[Mm]emorial|[Ss]pecial|[Ss]tandard|[Pp]opular|[Pp]ersonal|[Mm]inim|[Mm]axim|[Cc]ategor|[Vv]isual|[Mm]odern|[Aa]uthor|[Cc]apital|[Cc]ommercial|[Ii]mmortal|[Ii]deal|[Ss]ummar|[Ff]inal|[Gg]lobal|[Ll]ocal|[Cc]ustom|[Ff]amiliar|[Cc]ritic|[Aa]polog|[Uu]til|[Cc]olon|[Hh]armon|[Ss]ympath|[Ii]ronical)iz(e|ed|es|ing|ation|ations|er|ers)\b/g;
+const UK_MORE: [RegExp, string][] = [[/\banalyz(e|ed|es|ing)\b/g, "analys$1"], [/\blabeled\b/g, "labelled"], [/\btheater\b/g, "theatre"], [/\bTheater\b/g, "Theatre"], [/\bdefense\b/g, "defence"], [/\bfavor\b/g, "favour"], [/\bneighbor/g, "neighbour"], [/\bmold(s|ed)?\b/g, "mould$1"], [/\bjewelery\b/g, "jewellery"], [/\bmeter(s?)\b/g, "metre$1"]];
+export const britishWords = (t: string) => UK_MORE.reduce((x, [re, to]) => x.replace(re, to), UK.reduce((x, [re, to]) => x.replace(re, to), t)).replace(IZE, "$1is$2");
 
 /** The three parts of one language as one text (a paragraph each); a model that wrote one text instead is taken as it is. */
 export function descriptionOf(raw: unknown, allowed: string): string {
@@ -926,7 +956,7 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
   const NONE = "—";
   const field = (title: string, xs: string[], none = NONE) => L.push(`**${title}:** ${xs.length ? xs.join(", ") : none}`);
   L.push("## Layer 1: object identity (A. visually observed)");
-  L.push(o.summary || "No summary.");
+  L.push(britishWords(o.summary) || "No summary.");
   field("Category", o.category ? [o.category] : []);
   field("Inscriptions", o.text.map((t) => `“${t.text}”${t.clear ? "" : " (partly legible)"}`));
   field("Dates printed", o.dates.map((d) => `“${d}”`)); field("Marks and small print", o.marks.map((m) => `“${m}”`)); field("Numbers", o.numbers.map((m) => `“${m}”`));
@@ -934,7 +964,7 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
   field("Language of the text", o.language ? [o.language] : []); field("Country shown", o.country ? [`${o.country}${checks.countryInferred ? " (from the language and the issuer's websites)" : ""}`] : [], checks.countryNote ? "Unknown (the photo, the image search and the pages disagree)" : NONE);
   field("Shown on the item", o.subjects.map((s) => `${s.name} (${s.type})`));
   if (o.lens.guess || o.lens.entities.length) field("Image search found", [o.lens.guess && `“${o.lens.guess}”`, ...o.lens.entities].filter(Boolean));
-  field("Research identification", identity ? [identity] : []);
+  field("Research identification", identity ? [britishWords(identity)] : []);
   // "Unknown" when no source about this item gives it: never a guess (1.9.0)
   const d = r.details, none = r.searched ? "Unknown" : "Unknown (not researched)";
   const item = (title: string, v: string, ids: string[] | undefined) => `- **${title}:** ${v ? `${v}${cite(ids ?? [])}` : none}`;
@@ -946,11 +976,11 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
       + (d.value?.converted.length ? ` (converted from ${d.value.converted.join(", ")} at the European Central Bank rate of ${d.value.rateDate})` : ""));
   if (r.prices.length) L.push("", "**Other prices seen (not counted in the value):** " + r.prices.map((p) => `${p.text} [${p.source}]`).join("; "));
   const subj = r.claims.filter((c) => c.status === "verified" && c.about === "subject"), obj = r.claims.filter((c) => c.status === "verified" && c.about === "object");
-  const line = (c: Claim) => `- ${c.claim}${cite(c.sources)}${c.listings ? " (said by 2 or more shops or listings)" : ""}`;
+  const line = (c: Claim) => `- ${britishWords(c.claim)}${cite(c.sources)}${c.listings ? " (said by 2 or more shops or listings)" : ""}`;
   L.push("", "## Layer 2: subject history (C. verified subject history)", ...(subj.length ? subj.map(line) : [r.searched ? "Nothing verified." : `Not researched. ${r.historical.why}`]));
   L.push("", "## Layer 3: verified object connection (B. verified object facts)", ...(obj.length ? obj.map(line) : ["No evidence connects this exact object to its subject. Its origin and official status are unverified."]));
   const un = r.claims.filter((c) => c.status === "unverified");
-  if (un.length) L.push("", "## D. Unverified (not used in the description)", ...un.map((c) => `- ${c.claim}${cite(c.sources)} – ${c.why}`));
+  if (un.length) L.push("", "## D. Unverified (not used in the description)", ...un.map((c) => `- ${britishWords(c.claim)}${cite(c.sources)} – ${c.why}`));
   // what the sentence check took out of the descriptions (1.11.0), so a bad run can be seen in the app
   if (checks.dropped.length) L.push("", "## Removed from the description", ...checks.dropped.slice(0, 12).map((x) => `- (${x.lang === "pt" ? "PT" : "EN"}) “${x.sentence.replace(/[“”]/g, "\"")}” – ${x.why}`));
   if (r.disagreements.length) L.push("", "## Sources disagree", ...r.disagreements.map((x) => `- ${x.about} [${x.sources.join(", ")}]`));
@@ -1298,7 +1328,8 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     const ranked = pickSources([...hits.entries()].map(([url, r]) => ({ url, ...r, ...sourceTier(url, subjects) })), o, maxSources);
     const pages = await Promise.all(ranked.map(async (r) => (r.content ? r.content : await (io.page ?? fetchPage)(r.url).catch(() => null)) ?? ""));
     sources = ranked.map((r, i) => {
-      const full = pages[i] || r.snippet;
+      // the search result's snippet too (1.18.2): a shop page built by script often holds its price only there
+      const full = pages[i] ? (r.snippet && !pages[i]!.includes(r.snippet.slice(0, 60)) ? `${pages[i]}\n${r.snippet}` : pages[i]!) : r.snippet;
       return { id: `S${i + 1}`, url: r.url, title: r.title, tier: r.tier, kind: r.kind, full: full.slice(0, 60_000), excerpt: excerpt(full, words, EXCERPT_CHARS) || r.snippet.slice(0, EXCERPT_CHARS) || (o.lens.pages.some((p) => p.url === r.url) ? full.slice(0, EXCERPT_CHARS) : "") };
     }).filter((s) => s.excerpt);
     // only pages about this item, or background pages that name what it shows, are read (1.15.0)
