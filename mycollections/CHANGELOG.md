@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.18.0 (2026-12-16)
+
+- Two search rounds:
+  - Round 1 adds one word for what the item shows, in its language: "VRIJHEID DRAAG JE UIT pin fakkel" (`visual_words`).
+  - Then the model names the product and its issuer from the first results ("Vrijheidspin", "Nationaal Comité 4 en 5 mei"). A name is kept only when a result that names something on the item holds it, so a Disney pin in the same results is never taken.
+  - Round 2 searches with those names, anywhere on the web and on the local marketplaces: "Vrijheidspin Nationaal Comité 4 en 5 mei", "Vrijheidspin prijs" (`secondQueries`).
+- The issuer's own websites, webshop and social accounts rank as official (facebook.com/<account> counts as that account's site).
+- Unranked pages that aren't catalogues or listings (the issuer's posts, PDFs, blogs) are background when they name the product or the issuer, instead of being rejected as "a page about another item".
+- Country: when the photo gives none, the language plus a page about the item on that country's websites (Dutch + webshop.4en5mei.nl → Netherlands), marked in the report.
+- From the pages, each marked in the report:
+  - Series: the product or series name as the pages write it.
+  - Year or period: "c. 2018–2026" from the years the pages say the series has been sold.
+  - Rarity: Common when pages say it is sold or handed out every year, nationwide or in packs.
+  - Estimated value: per item when the price is for a pack the page names (5 for € 7,50 → € 1,50).
+- With a cloud AI (Gemini, Claude) up to 6 pages are read; with Ollama still 4.
+- The description says what the design visibly forms, and the collector notes name the country.
+
 ## 1.17.0 (2026-12-16)
 
 - Searches for items with text in Portuguese, Spanish, French, Italian, German or Dutch:

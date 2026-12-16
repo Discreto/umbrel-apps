@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.18.0", date: "2026-12-16", title: "Second search with the product's name",
+    summary: "Suggest from the photo searches again with the names the first results give, and fills more fields from official and local pages.",
+    items: [
+      "When the first search finds what your item is called and who issues it (for example \"Vrijheidspin\" by the Nationaal Comité 4 en 5 mei), a second search uses those names, on the web and on local marketplaces.",
+      "The issuer's own website, webshop and social media posts now count as official sources.",
+      "Country, Series, Year or period (for example c. 2018–2026), Rarity and Estimated value can now be filled from those pages, each marked in the report. A price for a pack is shown per item.",
+    ],
+  },
+  {
     version: "1.17.0", date: "2026-12-16", title: "Fuller entries for local items",
     summary: "Suggest from the photo searches in your item's language and fills the issuer, rarity and value from the series when pages back them.",
     items: [
