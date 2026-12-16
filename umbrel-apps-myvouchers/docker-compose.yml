@@ -7,7 +7,7 @@ services:
 
   web:
     # Pinned by index digest once CI has published 1.0.0 (scripts/release/release.sh) [U-03].
-    image: ghcr.io/discreto/myvouchers:1.3.0@sha256:6a8b04b4b030b8801ff44528241476a8bffe016bbe2068d533721bf61aebbbde
+    image: ghcr.io/discreto/myvouchers:1.4.0@sha256:629be2b435723e8cd2497e7e1008cd789888de3a02294da8795cedaab22706e0
     restart: on-failure
     init: true
     user: "1000:1000"
