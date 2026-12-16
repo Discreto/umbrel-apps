@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.17.0 (2026-12-16)
+
+- Searches for items with text in Portuguese, Spanish, French, Italian, German or Dutch:
+  - They are written in that language and without quotes.
+  - The title: "Pirilampo Mágico 2008 pin".
+  - The whole web, for official, campaign and local collector pages: "Pirilampo Mágico pin colecionismo".
+  - The collector catalogues.
+  - The local marketplaces first, without the year: "Pirilampo Mágico pin preço".
+  - English items keep the quoted title.
+- Pages about the same series or campaign are read:
+  - A listing of another year or design of the same series is read for prices and the organiser only, never for this item's year or number (`seriesPage`).
+  - A page naming another year in its title is no longer "about this item".
+  - Pages about other brands or countries are still never read.
+- The reader also gives each page's context: the organiser of the campaign or series, how many were made or distributed, and a price of the same series. Each value must be on the page. From these:
+  - **Maker or issuer:** the item's own maker, else the campaign's organiser (e.g. FENACERCI), marked "(organiser of the campaign or series)".
+  - **Rarity:** the page's own word, else "common" when a page says 100,000 or more were made or distributed ("milhões"), marked.
+  - **Estimated value:** this item's prices, else a range from listings of the same series, marked "(listings of the same series or campaign)". Small prices ("1 €") now count.
+  - The campaign's organiser and the rarity inferred from quantity are not counted as this object's provenance.
+- Descriptions have four parts, as natural paragraphs:
+  - what it is and shows;
+  - the campaign or event behind it;
+  - physical details;
+  - collector notes (series, issuer, how common, the price range and where), only from the checked details.
+  - Every sentence is still checked. Up to about 280 words per language.
+- The trace logs the issuer, rarity and series price candidates, each with why it was kept or rejected.
+
 ## 1.16.0 (2026-12-16)
 
 - Searches for local and campaign items:

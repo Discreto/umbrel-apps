@@ -64,9 +64,10 @@ export interface Observation {
 export interface Source { id: string; url: string; title: string; tier: number; kind: string; excerpt: string; full: string }
 export interface Claim { claim: string; about: "object" | "subject"; sources: string[]; quote: string; status: "verified" | "unverified"; why: string; /** verified only because 2+ shops or listings say it */ listings?: boolean }
 /** A detail of the item the sources give (year, maker…), with the sources that hold it. */
-export interface Detail { value: string; sources: string[]; /** from one shop or listing only (a year): shown and filled, not counted for provenance */ oneSite?: boolean }
+export interface Detail { value: string; sources: string[]; /** from one shop or listing only (a year): shown and filled, not counted for provenance */ oneSite?: boolean;
+  /** 1.17.0: the organiser of the campaign, event or series the item belongs to (not this object's own maker); or how rarity was inferred */ basis?: "campaign" | "quantity" }
 /** The value in euros: the average of the prices on pages about this item, sold prices and price guides first, else asking prices (1.5.10). */
-export interface Value { lowCents: number; highCents: number; avgCents: number; n: number; sources: string[]; asking: boolean; converted: string[]; rateDate: string }
+export interface Value { lowCents: number; highCents: number; avgCents: number; n: number; sources: string[]; asking: boolean; converted: string[]; rateDate: string; /** 1.17.0: from listings of the same series or campaign, not this exact item */ series?: boolean }
 export interface Details { year?: Detail; maker?: Detail; series?: Detail; catalogue?: Detail & { url: string }; rarity?: Detail; value?: Value }
 export interface Research {
   searched: boolean; queries: string[]; sources: Source[]; claims: Claim[]; disagreements: { about: string; sources: string[] }[];
@@ -177,7 +178,9 @@ ${src.excerpt}
 - History of an event is never proof of when or by whom the item was made, or that it is official.
 3. "item": only if "same_item" is true, the details the page gives about the item itself, copied as written, "" when it doesn't say:
 "year" (year or period it was made, issued or released), "maker" (who made or issued it), "series" (series, set or edition), "catalogue" (a catalogue number or code), "price" (a price or value with its currency as written, e.g. "€ 4,50" or "$12.99"), "sold" (true if that price is what it sold for, or a catalogue's value), "rarity" (only the words "common", "uncommon", "rare", "very rare" or "extremely rare" when the page uses them for this item).
-Answer with one JSON object: {"same_item": false, "identity": "what exact collectible this is, or \\"\\"", "claims": [{"claim": "...", "about": "object|subject", "quote": "..."}], "item": {"year": "", "maker": "", "series": "", "catalogue": "", "price": "", "sold": false, "rarity": ""}}`;
+4. "context" (1.17.0), from any page that speaks about the campaign, event, series or brand shown on the item, copied as written, "" when it doesn't say:
+"issuer" (the organisation that organises, issues or sells this campaign's or series' items, e.g. a charity running a yearly campaign), "quantity" (how many of these items were made, sold or distributed, with its words, e.g. "milhões de pirilampos", "2 million pins"), "price" (a price of an item of this same series or campaign on this page, with its currency as written).
+Answer with one JSON object: {"same_item": false, "identity": "what exact collectible this is, or \\"\\"", "claims": [{"claim": "...", "about": "object|subject", "quote": "..."}], "item": {"year": "", "maker": "", "series": "", "catalogue": "", "price": "", "sold": false, "rarity": ""}, "context": {"issuer": "", "quantity": "", "price": ""}}`;
 
 // ---------- step 4: check (deterministic)
 const OBJECT_WORDS = ["lanyard", "strap", "pin", "badge", "sachet", "packet", "sugar", "keychain", "keyring", "key ring", "souvenir", "merchandise", "memorabilia", "collectible", "collectable", "product", "item", "licensed", "official", "manufactur", "produced", "made by", "fita", "crachá", "porta-chaves", "pacote", "saqueta", "lembrança"];
@@ -365,8 +368,26 @@ export function aboutThisItem(src: Source, o: Observation): boolean {
   const pool = distinctiveWords(clearText).length ? keywords(clearText).filter((w) => !GENERIC.has(w)) : distinctiveWords(shown).length ? distinctiveWords(shown) : distinctiveWords([o.lens.guess, ...o.lens.entities.slice(0, 2)]);
   if (!pool.length) return false;
   const share = pool.filter((w) => text.includes(` ${normal(w)}`)).length / pool.length;
+  // another year's item of the same series ("Pin Pirilampo Mágico 2011" for the 2008 pin) is another item (1.17.0)
+  const mine = [...clearText.join(" ").matchAll(YEAR)].map((m) => m[1]!);
+  const head = `${src.title} ${(src.full || src.excerpt).slice(0, 200)}`;
+  const theirs = [...head.matchAll(YEAR)].map((m) => m[1]!);
+  if (mine.length && theirs.length && !theirs.some((y) => mine.includes(y))) return false;
   const kind = !o.category || src.tier === 8 || keywords([o.category]).some((w) => text.includes(` ${stem(normal(w))}`));
   return share >= 0.6 && kind;
+}
+
+/**
+ * A page about the same series or campaign (1.17.0): it names every distinctive word of the item's text except its
+ * years and numbers ("Pirilampo Mágico" for "Pirilampo Mágico 2008") and the kind of object, and no other country.
+ * Its prices count for a ballpark value of the series, and its organiser as the campaign's issuer, never more.
+ */
+export function seriesPage(src: Source, o: Observation): boolean {
+  const name = distinctiveWords(o.text.filter((t) => t.clear).map((t) => t.text)).filter((w) => !/\d/.test(w));
+  if (!name.length || otherCountry(`${src.title} ${src.full || src.excerpt}`, itemCountry(o))) return false;
+  const text = ` ${normal(`${src.title} ${src.full || src.excerpt}`)} `;
+  const kind = queryKind(o.category);
+  return name.every((w) => text.includes(` ${normal(w)} `)) && (!kind || text.includes(` ${normal(kind)}`) || keywords([o.category]).some((w) => text.includes(` ${stem(normal(w))}`)));
 }
 
 /**
@@ -378,7 +399,7 @@ export function aboutThisItem(src: Source, o: Observation): boolean {
 export function relevance(src: Source, o: Observation): { keep: boolean; why: string } {
   if (aboutThisItem(src, o)) return { keep: true, why: "about this item" };
   if (otherCountry(`${src.title} ${src.full || src.excerpt}`, itemCountry(o))) return { keep: false, why: "names another country, not the item's" };
-  if (src.tier >= 8) return { keep: false, why: "a catalogue, shop or listing page about another item" };
+  if (src.tier >= 8) return seriesPage(src, o) ? { keep: true, why: "same series or campaign (another year or design)" } : { keep: false, why: "a catalogue, shop or listing page about another item" };
   const clearText = o.text.filter((t) => t.clear).map((t) => t.text);
   const own = distinctiveWords([...clearText, ...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name), o.hint ?? ""]);
   const text = ` ${normal(`${src.title} ${src.full || src.excerpt}`)} `;
@@ -434,6 +455,21 @@ export function valueOf(all: Price[], rates: Rates | null): { value: Value; used
 }
 
 /**
+ * How many a quantity says, in any of the item languages' words: "2 milhões" = 2,000,000; "1.5 million"; "500 mil" =
+ * 500,000; "120 000 pins" = 120,000. 0 when there is no number (1.17.0). Fixed words, no model involved.
+ */
+export function quantityOf(q: string): number {
+  const t = q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const m = t.match(/(\d+(?:[ .,]\d{3})*(?:[.,]\d+)?)\s*(milhoes|milhao|millones|millon|millions|million|mil|thousand|milliers|mille)?/);
+  if (!m) return /\b(milhoes|millones|millions)\b/.test(t) ? 1_000_000 : 0;
+  const raw = m[1]!, unit = m[2] ?? "";
+  const num = unit ? Number(raw.replace(/\s/g, "").replace(",", ".")) : Number(raw.replace(/[ .,](?=\d{3}\b)/g, "").replace(",", "."));
+  const times = /^mil(hoes|hao|lones|lon|lions|lion)$/.test(unit) ? 1_000_000 : unit ? 1_000 : 1;
+  const n = num * times;
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+
+/**
  * The details each page gives about the item, checked: the page must be about this item (aboutThisItem) and hold
  * the detail's own words (a year: its digits). Year, maker and series count from a ranked source or from two
  * websites; the catalogue number only from a collector catalogue; a value only in euros from a price guide
@@ -445,7 +481,14 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
   type Seen = { value: string; sources: string[]; hosts: Set<string>; best: number };
   const seen: Record<"year" | "maker" | "series" | "catalogue" | "rarity", Map<string, Seen>> = { year: new Map(), maker: new Map(), series: new Map(), catalogue: new Map(), rarity: new Map() };
   const catUrl = new Map<string, string>();
-  const prices: { text: string; source: string }[] = [], euros: Price[] = [];
+  const prices: { text: string; source: string }[] = [], euros: Price[] = [], seriesEuros: Price[] = [];
+  // context (1.17.0): the campaign's organiser, and how many were made, each with the pages that say so
+  const ctxSeen = { issuer: new Map<string, { value: string; sources: string[]; hosts: Set<string>; n: number }>(), quantity: new Map<string, { value: string; sources: string[]; hosts: Set<string>; n: number }>() };
+  const addCtx = (k: "issuer" | "quantity", value: string, src: Source, n = 0) => {
+    const key = normal(value); const x = ctxSeen[k].get(key) ?? { value, sources: [], hosts: new Set<string>(), n };
+    if (!x.sources.includes(src.id)) x.sources.push(src.id);
+    x.hosts.add(hostOf(src.url)); ctxSeen[k].set(key, x);
+  };
   const similar: { title: string; url: string }[] = [];
   const add = (k: keyof typeof seen, value: string, src: Source) => {
     const key = normal(value); if (!key) return;
@@ -457,7 +500,25 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
   for (const { src, j } of read) {
     const item = (j?.item && typeof j.item === "object" ? j.item : {}) as Record<string, unknown>;
     const offered = () => { for (const k of ["year", "maker", "series", "catalogue", "price", "rarity"]) { const v = unknownish(str(item[k], 80)); if (v) return { k, v }; } return null; };
-    if (!aboutThisItem(src, o)) { const x = offered(); if (x) note(x.k, x.v, src, false, "the page isn't about this item"); continue; }
+    // 1.17.0: a page about the series or campaign, or background that names the item, gives context: the campaign's
+    // organiser, how many were made, and (series pages only) prices of the series; never this item's year or number
+    const ctx = (j?.context && typeof j.context === "object" ? j.context : {}) as Record<string, unknown>;
+    const ctxText = src.full || src.excerpt, ctxN = ` ${normal(ctxText)} `;
+    const onPage = (v: string) => normal(v).length >= 3 && ctxN.includes(` ${normal(v)} `);
+    const issuer = unknownish(str(ctx.issuer, 120));
+    if (issuer) { if (onPage(issuer) && !otherCountry(issuer, itemCountry(o))) addCtx("issuer", issuer, src); else note("issuer", issuer, src, false, "the page doesn't hold that name"); }
+    const quantity = unknownish(str(ctx.quantity, 80));
+    if (quantity) { const n = quantityOf(quantity); if (n && onPage(quantity.match(/\d[\d.,\u00a0 ]*/)?.[0]?.trim() || quantity.split(" ")[0] || "")) addCtx("quantity", quantity, src, n); else note("quantity", quantity, src, false, "not a number the page holds"); }
+    const series = !aboutThisItem(src, o) && seriesPage(src, o);
+    if (series) {
+      const cp = unknownish(str(ctx.price, 40)) || unknownish(str(item.price, 40));
+      const amount = cp.match(/\d[\d.,\u00a0 ]*/)?.[0]?.trim() ?? "";
+      const p = cp && amount && gives(ctxText, amount.replace(/[.,]\d{1,2}$/, "")) ? readPrice(cp) : null;
+      const inEuros = p ? p.amounts.map((a) => toEuroCents(a, p.currency, rates)) : [];
+      if (p && inEuros.length && inEuros.every((c) => c !== null)) { for (const c of inEuros) seriesEuros.push({ cents: c!, id: src.id, sold: false, currency: p.currency, text: cp }); note("price", cp, src, true, "a listing of the same series or campaign"); }
+      else if (cp) note("price", cp, src, false, "not a price the page holds");
+    }
+    if (!aboutThisItem(src, o)) { const x = offered(); if (x && x.k !== "price") note(x.k, x.v, src, false, series ? "same series, not this item: only its price and organiser count" : "the page isn't about this item"); continue; }
     if (src.tier >= 8 && similar.length < 5) similar.push({ title: src.title || hostOf(src.url), url: src.url });
     if (j?.same_item !== true && src.tier !== 8) { const x = offered(); if (x) note(x.k, x.v, src, false, "the reader said the page isn't about this same item"); continue; }
     const text = src.full || src.excerpt, n = ` ${normal(text)} `;
@@ -479,10 +540,12 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
     if (src.tier <= 8 && (RARITY_WORDS as readonly string[]).includes(r) && holds(r)) add("rarity", r, src);
     // the reader's price when the page holds it, else the price Google Lens gave for this page (structured shop data)
     const lensPrice = o.lens.pages.find((p) => p.url === src.url)?.price ?? "";
-    let price = unknownish(str(item.price, 40));
+    let price = unknownish(str(item.price, 40)) || unknownish(str(ctx.price, 40));
     let amount = price.match(/\d[\d.,\u00a0 ]*/)?.[0]?.trim() ?? "";
-    if (!(price && amount && holds(amount)) && lensPrice) { price = lensPrice; amount = price; }
-    if (price && amount && (price === lensPrice || holds(amount))) {
+    // the amount's digits on the page (small prices too: "1 €"), else the price Google Lens gave for this page
+    const amountOn = (a: string) => gives(text, a.replace(/[.,]\d{1,2}$/, ""));
+    if (!(price && amount && amountOn(amount)) && lensPrice) { price = lensPrice; amount = price; }
+    if (price && amount && (price === lensPrice || amountOn(amount))) {
       // any currency, in euros at the ECB's rate; sold prices and price guides count first, else asking prices
       const p = readPrice(price);
       const inEuros = p ? p.amounts.map((a) => toEuroCents(a, p.currency, rates)) : [];
@@ -513,6 +576,17 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
   if (cat) details.catalogue = { ...cat, url: catUrl.get(normal(cat.value)) ?? "" };
   const v = valueOf(euros, rates);
   if (v) details.value = v.value;
+  // no price for this exact item: a ballpark from listings of the same series or campaign, marked as such (1.17.0)
+  const sv = v ? null : valueOf(seriesEuros, rates);
+  if (sv) details.value = { ...sv.value, series: true };
+  // the maker: this item's own, else the campaign's organiser named by the pages (most pages first), marked (1.17.0)
+  const issuers = [...ctxSeen.issuer.values()].sort((a, b) => b.hosts.size - a.hosts.size);
+  for (const x of issuers) log.push({ field: "issuer", value: x.value.slice(0, 80), source: x.sources.join(", "), kept: !details.maker && x === issuers[0], why: details.maker ? "the item's own maker was found" : x === issuers[0] ? "organiser of the campaign or series, on a page that names it" : "fewer pages name it" });
+  if (!details.maker && issuers[0]) details.maker = { value: issuers[0].value, sources: issuers[0].sources, basis: "campaign" };
+  // rarity: the page's own word, else "common" when pages say 100,000 or more were made or distributed (1.17.0)
+  const many = [...ctxSeen.quantity.values()].filter((x) => x.n >= 100_000).sort((a, b) => b.n - a.n)[0];
+  if (many) log.push({ field: "rarity", value: `common (${many.value})`, source: many.sources.join(", "), kept: !details.rarity, why: details.rarity ? "a page gives its own rarity" : "100,000 or more made or distributed" });
+  if (!details.rarity && many) details.rarity = { value: "common", sources: many.sources, basis: "quantity" };
   // prices not counted (asking prices when sold ones exist, far from the others): still shown, once per page
   for (const e of euros) if (!v?.used.includes(e) && !prices.some((p) => p.text === e.text && p.source === e.id)) prices.push({ text: e.text, source: e.id });
   return { details, prices: prices.slice(0, 8), disagreements, similar, log: log.slice(0, 60) };
@@ -584,7 +658,7 @@ export function rateProvenance(claims: Claim[], sources: Source[], searched: boo
   if (!searched) return rating("unverified", [problem ? { k: "Not researched: {x}", v: { x: problem } } : { k: "No web search service is set up, so the object's origin wasn't researched." }]);
   const e = evidence(claims, "object", sources);
   // the item's details checked on pages about this item (readDetails): year, maker, series, catalogue number
-  const found = (["year", "maker", "series", "catalogue"] as const).filter((k) => details[k] && !details[k]!.oneSite);
+  const found = (["year", "maker", "series", "catalogue"] as const).filter((k) => details[k] && !details[k]!.oneSite && !details[k]!.basis);
   const dSrc = sources.filter((s) => found.some((k) => details[k]!.sources.includes(s.id)));
   const d = { n: found.length, sites: new Set(dSrc.map((s) => hostOf(s.url))).size, best: Math.min(9, ...dSrc.map((s) => s.tier)) };
   if (!e.n && !d.n) return rating("unverified", [{ k: "No source documents this exact object (maker, date or official status). Its branding alone doesn't prove where or when it was made." }]);
@@ -616,19 +690,21 @@ export const lensFacts = (o: Observation) => {
   if (!l.guess && !l.entities.length) return "";
   return `\nGoogle's image search matched this picture${l.pages.length ? ` (${l.pages.length} web pages show the same picture)` : ""}: ${[l.guess && `best guess "${l.guess}"`, l.entities.length && `related names: ${l.entities.join(", ")}`].filter(Boolean).join("; ")}. Use these names to say what it depicts (the film, show, characters or brand) when they fit what is visible; never invent others.`;
 };
-const WRITE = (o: Observation, objectFacts: string[], subjectFacts: string[], lensOk = true) => `Write a catalogue description of a collectible for a serious private collection, in the style of a museum catalogue: informative, precise, engaging. No filler, no generic statements, no URLs.
+const WRITE = (o: Observation, objectFacts: string[], subjectFacts: string[], lensOk = true, collectorFacts: string[] = []) => `Write a catalogue description of a collectible for a serious private collection, in the style of a museum catalogue: informative, precise, engaging. No filler, no generic statements, no URLs.
 
 USE ONLY THESE FACTS. Do not add any date, name, number or historical detail that is not below.
 What is visible: ${[o.summary, o.category && `Type: ${o.category}`, o.text.length && `Inscriptions: ${o.text.filter((t) => t.clear).map((t) => `"${t.text}"`).join(", ")}`, o.logos.length && `Logos: ${o.logos.join(", ")}`,
   o.marks.length && `Marks: ${o.marks.map((m) => `"${m}"`).join(", ")}`, o.colours.length && `Colours: ${o.colours.join(", ")}`, o.materials.length && `Materials: ${o.materials.join(", ")}`, o.features.length && `Features: ${o.features.join("; ")}`].filter(Boolean).join(". ")}.
 Verified facts about this object: ${objectFacts.length ? objectFacts.map((f) => `\n- ${f}`).join("") : "none (so do not say who made it, when it was made, or that it is official)."}
-Verified history of what it represents: ${subjectFacts.length ? subjectFacts.map((f) => `\n- ${f}`).join("") : "none."}${lensOk ? lensFacts(o) : ""}${identifiable(o) ? "" : "\nNothing on the item names what it shows (only a date or a number is legible): describe only what is visible, and don't say what event, year or place it commemorates."}
+Verified history of what it represents: ${subjectFacts.length ? subjectFacts.map((f) => `\n- ${f}`).join("") : "none."}
+Verified collector details (series, issuer of the campaign, how common, prices seen): ${collectorFacts.length ? collectorFacts.map((f) => `\n- ${f}`).join("") : "none."}${lensOk ? lensFacts(o) : ""}${identifiable(o) ? "" : "\nNothing on the item names what it shows (only a date or a number is legible): describe only what is visible, and don't say what event, year or place it commemorates."}
 
 Keep the two layers apart: history of an event, organisation or place is background to what the object depicts, never proof of the object's own date, maker or official status.
-Write three short parts in each language, with the same facts in both:
-"what": what the object is (type, maker, year and series if verified), in 1 or 2 sentences;
-"represents": ${subjectFacts.length || objectFacts.length ? "what it depicts or commemorates, ONLY from the verified facts above (1 to 3 sentences)" : "\"\" (nothing is verified, so say nothing about what it means, commemorates or symbolises)"};
-"details": notable physical details: inscriptions, colours, materials, attachments (1 to 3 sentences).
+Write four parts in each language, with the same facts in both, as cohesive, natural paragraphs (not lists):
+"what": what the object is and what it shows: type, finish, colours, the figure or subject, inscriptions (2 or 3 sentences);
+"represents": ${subjectFacts.length || objectFacts.length ? "the campaign, event or organisation behind it, ONLY from the verified facts above (1 to 3 sentences)" : "\"\" (nothing is verified, so say nothing about what it means, commemorates or symbolises)"};
+"details": notable physical details: materials, attachments, back, anything not said yet (1 or 2 sentences, or "");
+"collector": ${collectorFacts.length ? "practical collector notes ONLY from the verified collector details: series, who issues the campaign's items, how common it is, the price range seen and where (1 or 2 sentences)" : "\"\" (no collector details are verified)"}.
 Every sentence is checked against the facts above and dropped when it isn't backed: never say what is on the back unless the visible details say so; never say it is official, licensed, or who made or issued it unless a verified fact says so; never name a country, organisation or person that isn't above. With few facts, write less: a short, plain description is right.
 Write "en" first, in British English (UK spelling). Then "pt": the same text in correct, natural European Portuguese as written in Portugal, with the same facts and nothing added:
 - Portugal's usage, never Brazil's: "está a ser" (not "está sendo"), "facto", "equipa", "autocarro", "telemóvel", "ecrã", "registo"; no "você"; AO90 spelling ("ação", "ótimo", "coleção").
@@ -638,7 +714,7 @@ Write "en" first, in British English (UK spelling). Then "pt": the same text in 
 - enamel pin = "pin esmaltado" (never "pin de medalha"); epoxy dome = "acabamento em resina epóxi" (an epoxy dome pin = "pin com acabamento em resina epóxi"); unknown = "desconhecido"; edition = "edição"; series = "série".
 - British English in "en": colour, catalogue, organisation, recognised, aluminium, grey, centre, jewellery, football (never "soccer ball"); never US spelling or words.
 - Portuguese of Portugal in "pt": bola de futebol, cor, catálogo, desconhecido, edição, acabamento em resina epóxi; no Brazilian words or spelling.
-Answer with one JSON object: {"en": {"what": "...", "represents": "...", "details": "..."}, "pt": {"what": "...", "represents": "...", "details": "..."}}`;
+Answer with one JSON object: {"en": {"what": "...", "represents": "...", "details": "...", "collector": "..."}, "pt": {"what": "...", "represents": "...", "details": "...", "collector": "..."}}`;
 
 /** Words a small model takes from Brazilian Portuguese, in Portugal's usage (whole words only; fixed list). */
 export function portugalWords(t: string): string {
@@ -663,18 +739,18 @@ export function partsOf(raw: unknown): Record<string, string> {
   const clean = (v: string) => cleanDescription(v.replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, " ⟦link⟧ "));
   if (typeof raw === "string") return { what: clean(raw) };
   const x = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  return Object.fromEntries(["what", "represents", "details"].map((k) => [k, typeof x[k] === "string" ? clean(x[k]) : ""]));
+  return Object.fromEntries(["what", "represents", "details", "collector"].map((k) => [k, typeof x[k] === "string" ? clean(x[k]) : ""]));
 }
 /** The parts as one text (a paragraph each): no links, no number the facts don't hold, at most 220 words. */
 export function joinParts(x: Record<string, string>, allowed: string): string {
   const parts: string[] = []; let words = 0;
-  for (const k of ["what", "represents", "details"]) {
+  for (const k of ["what", "represents", "details", "collector"]) {
     const p = tidyDescription(x[k] ?? "", allowed);
     const w = p ? p.split(/\s+/).length : 0;
-    if (!p || words + w > 220) continue;
+    if (!p || words + w > 280) continue;
     parts.push(p); words += w;
   }
-  return parts.join("\n\n").slice(0, 1500);
+  return parts.join("\n\n").slice(0, 1950);   // both languages fit the item's 4,000 characters
 }
 
 /** A description as kept: plain text, no URLs, no number the facts don't hold, at most 200 words, ending on a full sentence. */
@@ -721,10 +797,10 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
   const d = r.details, none = r.searched ? "Unknown" : "Unknown (not researched)";
   const item = (title: string, v: string, ids: string[] | undefined) => `- **${title}:** ${v ? `${v}${cite(ids ?? [])}` : none}`;
   L.push("", r.searched ? "## Details found (checked in the sources)" : "## Details (not researched: no web search)",
-    item("Year or period", d.year?.value ?? "", d.year?.sources) + (d.year?.oneSite ? " (one shop or listing only, not verified)" : ""), item("Maker or issuer", d.maker?.value ?? "", d.maker?.sources), item("Series or edition", d.series?.value ?? "", d.series?.sources),
+    item("Year or period", d.year?.value ?? "", d.year?.sources) + (d.year?.oneSite ? " (one shop or listing only, not verified)" : ""), item("Maker or issuer", d.maker?.value ?? "", d.maker?.sources) + (d.maker?.basis === "campaign" ? " (organiser of the campaign or series)" : ""), item("Series or edition", d.series?.value ?? "", d.series?.sources),
     item("Catalogue reference", d.catalogue ? (d.catalogue.url ? `[${d.catalogue.value}](${d.catalogue.url})` : d.catalogue.value) : "", d.catalogue?.sources),
-    item("Rarity", d.rarity?.value ?? "", d.rarity?.sources),
-    item("Value", d.value ? valueText(d.value) : "", d.value?.sources) + (d.value ? (d.value.asking ? " (asking prices in shops and listings)" : " (price guides and sold listings)") : "")
+    item("Rarity", d.rarity?.value ?? "", d.rarity?.sources) + (d.rarity?.basis === "quantity" ? " (made or distributed in large numbers)" : ""),
+    item("Value", d.value ? valueText(d.value) : "", d.value?.sources) + (d.value ? (d.value.series ? " (listings of the same series or campaign)" : d.value.asking ? " (asking prices in shops and listings)" : " (price guides and sold listings)") : "")
       + (d.value?.converted.length ? ` (converted from ${d.value.converted.join(", ")} at the European Central Bank rate of ${d.value.rateDate})` : ""));
   if (r.prices.length) L.push("", "**Other prices seen (not counted in the value):** " + r.prices.map((p) => `${p.text} [${p.source}]`).join("; "));
   const subj = r.claims.filter((c) => c.status === "verified" && c.about === "subject"), obj = r.claims.filter((c) => c.status === "verified" && c.about === "object");
@@ -815,14 +891,26 @@ const LOCAL_KIND: Record<string, (k: string) => string> = {
   portuguese: (k) => ({ pin: "pin", badge: "crachá", lanyard: "fita", keychain: "porta-chaves", magnet: "íman", stamp: "selo", coin: "moeda", postcard: "postal", medal: "medalha", "sugar packet": "pacote de açúcar" } as Record<string, string>)[k] ?? k,
   spanish: (k) => ({ pin: "pin", badge: "insignia", keychain: "llavero", magnet: "imán", stamp: "sello", coin: "moneda", postcard: "postal", medal: "medalla", "sugar packet": "sobre de azúcar" } as Record<string, string>)[k] ?? k,
 };
+/** Collectors' and sellers' words in the item's language (1.17.0): what local collector pages and listings say. */
+const LOCAL_WORDS: Record<string, { collecting: string; price: string }> = {
+  portuguese: { collecting: "colecionismo", price: "preço" },
+  spanish: { collecting: "coleccionismo", price: "precio" },
+  french: { collecting: "collection", price: "prix" },
+  italian: { collecting: "collezionismo", price: "prezzo" },
+  german: { collecting: "Sammler", price: "Preis" },
+  dutch: { collecting: "verzamelen", price: "prijs" },
+};
 
 /**
  * The searches (1.9.0), built by the app from what the photo shows, at most four, each about the collectible itself
- * (never a topic on Wikipedia):
- * 1. the exact title with the kind of object (the owner's hint first, else the longest clear inscription in quotes);
- * 2. the collector catalogues for that kind of item;
- * 3. the brand or issuer in the language of the text (when that isn't English);
- * 4. the marketplaces, for prices: local ones first, then eBay and Delcampe.
+ * (never a topic on Wikipedia). For an item whose text is in another language than English (1.17.0), in that
+ * language and without quotes, so local, official and campaign pages are found, not only English catalogues:
+ * 1. the item's phrase with the object ("Pirilampo Mágico 2008 pin");
+ * 2. the phrase without its year, with the object and the collectors' word, anywhere on the web
+ *    ("Pirilampo Mágico pin colecionismo": the campaign's own site, Wikipedia in that language, collectors' blogs);
+ * 3. the collector catalogues for that kind of item;
+ * 4. the local marketplaces first, for prices, without the year ("Pirilampo Mágico pin preço").
+ * In English: the exact title in quotes, catalogues, what it shows, marketplaces (as before).
  * 2–4 only when something on the item names it: "2013 pin" finds every pin of 2013.
  */
 export function queriesFor(o: Observation): Query[] {
@@ -841,9 +929,13 @@ export function queriesFor(o: Observation): Query[] {
   const cap = (q: string) => q.replace(/\s+/g, " ").trim().slice(0, 120);
   const kind = queryKind(o.category);
   const withKind = (q: string) => (q && kind && !` ${normal(q)} `.includes(` ${normal(kind)} `) ? `${q} ${kind}` : q);
+  const lang = o.language.toLowerCase(), local = LOCAL_WORDS[lang], native = !!local && !!longest && distinctiveWords([longest]).length > 0;
+  const localKind = LOCAL_KIND[lang]?.(kind) ?? kind;
+  const withLocalKind = (q: string) => (q && localKind && !` ${normal(q)} `.includes(` ${normal(localKind)} `) ? `${q} ${localKind}` : q);
   // what the image search recognised: Google's guess, or its best names with the kind of object
   const lensQ = o.lens.guess && distinctiveWords([o.lens.guess]).length ? o.lens.guess : o.lens.entities.length ? withKind(o.lens.entities.slice(0, 2).join(" ")) : "";
-  const textQ = distinctiveWords([longest]).length ? `"${longest.slice(0, 60)}"${kind ? ` ${kind}` : ""}` : "";
+  // English: the exact words in quotes; another language: no quotes, so pages that word it a little differently are found too
+  const textQ = !distinctiveWords([longest]).length ? "" : native ? withLocalKind(longest.slice(0, 60)) : `"${longest.slice(0, 60)}"${kind ? ` ${kind}` : ""}`;
   const title = cap(withKind(o.hint ?? "") || textQ || (shown && withKind(shown)) || lensQ || o.queries[0] || "");
   const out: Query[] = [];
   // the same words (case, quotes and punctuation aside) on the same websites are one search, never two (1.14.0)
@@ -852,15 +944,21 @@ export function queriesFor(o: Observation): Query[] {
   const ident = !identifiable(o) && !o.hint ? "" : o.hint || (distinctiveWords([longest]).length ? longest : shown || o.lens.guess || o.lens.entities.slice(0, 2).join(" "));
   const item = cap(withKind(ident));
   if (ident && item.length >= 3) {
+    // the name without its year: the series or campaign ("Pirilampo Mágico"), for context and prices (1.17.0)
+    const series = cap(ident.split(/\s+/).filter((w) => !/^(1[6-9]|20)\d{2}$/.test(w.replace(/[^\p{L}\p{N}]/gu, ""))).join(" ")) || ident;
     const cats = cataloguesFor(o.category);
-    add({ q: item, domains: cats, label: `${item} (collector catalogues: ${cats.join(", ")})`, item: true });
-    // in the item's own language: the exact phrase with the object's name there ("pin", "crachá"), else the model's query
-    const exact = phrase && LOCAL_KIND[o.language.toLowerCase()] ? `"${phrase}" ${LOCAL_KIND[o.language.toLowerCase()]!(kind)}` : "";
-    const local = exact && normal(exact) !== normal(title) ? exact : o.localQuery;
-    if (o.language && !/^english$/i.test(o.language) && local) add({ q: cap(local), label: `${cap(local)} (in ${o.language})` });
-    else if (shown) add({ q: cap(withKind(shown)), label: cap(withKind(shown)) });
     const markets = marketsFor(o);
-    add({ q: item, domains: markets, label: `${item} (marketplaces, for prices: ${markets.join(", ")})`, item: true });
+    if (native) {
+      add({ q: cap(`${withLocalKind(series)} ${local!.collecting}`), label: `${cap(`${withLocalKind(series)} ${local!.collecting}`)} (in ${o.language}, anywhere on the web)` });
+      add({ q: item, domains: cats, label: `${item} (collector catalogues: ${cats.join(", ")})`, item: true });
+      const priceQ = cap(`${withLocalKind(series)} ${local!.price}`);
+      add({ q: priceQ, domains: markets, label: `${priceQ} (marketplaces, for prices: ${markets.join(", ")})`, item: true });
+    } else {
+      add({ q: item, domains: cats, label: `${item} (collector catalogues: ${cats.join(", ")})`, item: true });
+      if (o.language && !/^english$/i.test(o.language) && o.localQuery) add({ q: cap(o.localQuery), label: `${cap(o.localQuery)} (in ${o.language})` });
+      else if (shown) add({ q: cap(withKind(shown)), label: cap(withKind(shown)) });
+      add({ q: item, domains: markets, label: `${item} (marketplaces, for prices: ${markets.join(", ")})`, item: true });
+    }
   }
   return out.slice(0, MAX_QUERIES);
 }
@@ -1025,23 +1123,32 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   progress.total = progress.done + 1;
   stage("writing");
   const d = found.details;
-  const detailFacts = [d.maker && `It was made or issued by ${d.maker.value}.`, d.year && !d.year.oneSite && `It dates from ${d.year.value}.`, d.series && `It belongs to the series or edition "${d.series.value}".`].filter((x): x is string => !!x);
+  const detailFacts = [d.maker && !d.maker.basis && `It was made or issued by ${d.maker.value}.`, d.year && !d.year.oneSite && `It dates from ${d.year.value}.`, d.series && `It belongs to the series or edition "${d.series.value}".`].filter((x): x is string => !!x);
   const objectFacts = [...detailFacts, ...checked.claims.filter((c) => c.status === "verified" && c.about === "object").map((c) => c.claim)];
   const subjectFacts = checked.claims.filter((c) => c.status === "verified" && c.about === "subject").map((c) => c.claim);
+  // collector notes (1.17.0): the campaign's issuer, how common, the price range of the series, each as the pages say
+  const hosts = (ids: string[]) => [...new Set(ids.map((id) => sources.find((x) => x.id === id)).filter((x): x is Source => !!x).map((x) => hostOf(x.url)))].join(", ");
+  const collectorFacts = [
+    d.maker?.basis === "campaign" && `Items of this campaign or series are issued by ${d.maker.value}.`,
+    d.series && `Series or edition: ${d.series.value}.`,
+    d.rarity && (d.rarity.basis === "quantity" ? `It is common: the pages say large numbers were made or distributed.` : `Sources call it ${d.rarity.value}.`),
+    d.value && `${d.value.series ? "Items of the same series are" : "It is"} offered for ${euroText(d.value.lowCents)} to ${euroText(d.value.highCents)} on ${hosts(d.value.sources)}.`,
+  ].filter((x): x is string => !!x);
   // Google Lens' names are look-alikes until a page about this item (not one of Lens' own) names them (1.11.0)
   const lensOk = lensBacked(o, sources);
   const lensWords = lensOk ? [o.lens.guess, ...o.lens.entities] : [];
   const seen = [o.hint ?? "", o.summary, o.category, ...o.text.map((t) => t.text), ...o.logos, ...o.marks, ...o.features, ...o.dates, ...o.numbers, ...o.colours, ...o.materials, ...o.subjects.map((s) => s.name), ...lensWords].join(" ");
-  const allowed = [seen, ...objectFacts, ...subjectFacts].join(" ");
-  const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts, lensOk), maxTokens: 1600, ticket: io.ticket, text: true, schema: WRITE_SCHEMA }, io.ai);
+  const allowed = [seen, ...objectFacts, ...subjectFacts, ...collectorFacts].join(" ");
+  const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts, lensOk, collectorFacts), maxTokens: 1600, ticket: io.ticket, text: true, schema: WRITE_SCHEMA }, io.ai);
   const w = jsonObject(write.text) ?? {};
   // every sentence checked against what was seen and what was verified (verify.ts); "represents" only with facts
   const partsEn = partsOf(w.en), partsPt = partsOf(w.pt);
   if (!subjectFacts.length && !objectFacts.length) { partsEn.represents = ""; partsPt.represents = ""; }
   // little verified (no fact about the object, at most one about what it shows): one sentence of background at most (1.15.0)
+  if (!collectorFacts.length) { partsEn.collector = ""; partsPt.collector = ""; }
   if (!objectFacts.length && subjectFacts.length <= 1) for (const p of [partsEn, partsPt]) p.represents = sentencesOf(p.represents ?? "").slice(0, 1).join(" ");
   const backSeen = photos.length >= 2 && /\b(back|reverse|rear|backstamp|verso|reverso)\b/i.test([o.summary, ...o.features, ...o.marks].join(" "));
-  const checkedText = checkParts(partsEn, partsPt, { seen, objectFacts, subjectFacts, backSeen, country: itemCountry(o) });
+  const checkedText = checkParts(partsEn, partsPt, { seen, objectFacts: [...objectFacts, ...collectorFacts], subjectFacts, backSeen, country: itemCountry(o) });
   const pt = portugalWords(joinParts(checkedText.pt, allowed)), en = britishWords(joinParts(checkedText.en, allowed));
   // the name: the research's identification when a page about this item backs it, otherwise what's visible
   // else Google's image search guess when pages show this same picture, else what's visible

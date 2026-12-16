@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readDetails, readObservation, relevance, type Source } from "../server/src/ai/research/pipeline.js";
+import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
 import { britishWords, queriesFor, queryKind } from "../server/src/ai/research/pipeline.js";
 import { decodeEntities } from "../server/src/ai/research/entities.js";
 import { htmlToText } from "../server/src/ai/research/page.js";
@@ -44,13 +44,11 @@ describe("British spelling (1.15.0)", () => {
 });
 
 describe("searches for local and campaign items (1.16.0)", () => {
-  it("searches the whole phrase read word by word, with the plain object name, in the item's language too", () => {
+  it("searches a Portuguese item in Portuguese, without quotes, on the whole web, and for prices without the year (1.17.0)", () => {
     const split = readObservation({ category: "button / tin pin", language: "Portuguese", country: "Portugal", text: [{ text: "Pirilampo", clear: true }, { text: "Mágico", clear: true }, { text: "2008", clear: true }], local_query: "pin pirilampo" });
-    const q = queriesFor(split).map((x) => x.q);
-    expect(q[0]).toBe('"Pirilampo Mágico 2008" pin');
-    expect(q).toContain('"Pirilampo Mágico 2008" pin');
-    expect(q.some((x) => x.includes("button /"))).toBe(false);
-    expect(q.some((x) => x.startsWith('"Pirilampo" ') || x.startsWith("Pirilampo pin"))).toBe(false);   // never the fragment alone
+    expect(queriesFor(split).map((x) => [x.q, x.domains?.[0] ?? ""])).toEqual([
+      ["Pirilampo Mágico 2008 pin", ""], ["Pirilampo Mágico pin colecionismo", ""], ["Pirilampo Mágico 2008 pin", "pinpics.com"], ["Pirilampo Mágico pin preço", "olx.pt"],
+    ]);
   });
   it("names the object plainly", () => {
     expect(queryKind("button / tin pin")).toBe("pin");
@@ -79,5 +77,55 @@ describe("British words for what the photo shows (1.16.0)", () => {
     expect(r.summary).toBe("A mascot with a football.");
     expect(r.features).toEqual(["football", "grey border"]);
     expect(r.text[0]!.text).toBe("SOCCER CLUB color");
+  });
+});
+
+describe("issuer, rarity and value from the series or campaign (1.17.0)", () => {
+  const pin = readObservation({ category: "epoxy dome pin", language: "Portuguese", country: "Portugal", summary: "A green firefly mascot with a football.",
+    text: [{ text: "Pirilampo Mágico 2008", clear: true }], colours: ["green", "yellow"] });
+  const wiki = src("S1", "https://pt.wikipedia.org/wiki/Pirilampo_M%C3%A1gico", 7, "O Pirilampo Mágico é uma campanha de solidariedade organizada pela FENACERCI desde 1987. Todos os anos são vendidos milhões de pirilampos em Portugal.", "Pirilampo Mágico – Wikipédia");
+  const olx1 = src("S2", "https://www.olx.pt/d/anuncio/pin-pirilampo-magico-2011", 9, "Pin Pirilampo Mágico 2011, como novo. 2 €. Lisboa.", "Pin Pirilampo Mágico 2011");
+  const olx2 = src("S3", "https://www.olx.pt/d/anuncio/pins-pirilampo-magico-varios", 9, "Pins do Pirilampo Mágico de 2009 e 2010, 1 € cada.", "Pins Pirilampo Mágico 2009 e 2010");
+  const disney = src("S4", "https://pinpics.com/pin/51986", 8, "Blue Fairy Cast Award pin. Pinocchio. 2008. $15.", "Blue Fairy - Cast Award");
+  const j = (context: Record<string, unknown>, item: Record<string, unknown> = {}) => ({ same_item: false, claims: [], item: { year: "", maker: "", series: "", catalogue: "", price: "", sold: false, rarity: "", ...item }, context: { issuer: "", quantity: "", price: "", ...context } });
+
+  it("reads listings of the same campaign (another year) and never the Disney pin", () => {
+    expect(seriesPage(olx1, pin)).toBe(true);
+    expect(relevance(olx1, pin)).toEqual({ keep: true, why: "same series or campaign (another year or design)" });
+    expect(seriesPage(disney, pin)).toBe(false);
+    expect(relevance(disney, pin).keep).toBe(false);
+  });
+
+  it("fills Maker or issuer, Rarity and Estimated value from the pages, each marked and cited", () => {
+    const r = readDetails([
+      { src: wiki, j: j({ issuer: "FENACERCI", quantity: "milhões de pirilampos" }) },
+      { src: olx1, j: j({ price: "2 €" }, { year: "2011" }) },
+      { src: olx2, j: j({ price: "1 €" }) },
+    ], pin, null);
+    expect(r.details.maker).toEqual({ value: "FENACERCI", sources: ["S1"], basis: "campaign" });
+    expect(r.details.rarity).toEqual({ value: "common", sources: ["S1"], basis: "quantity" });
+    expect(r.details.value).toMatchObject({ lowCents: 100, highCents: 200, series: true, sources: ["S2", "S3"] });
+    expect(r.details.year).toBeUndefined();                                                   // another year's listing never dates this pin
+    expect(r.log).toContainEqual(expect.objectContaining({ field: "year", value: "2011", kept: false }));
+    const report = reportOf(pin, { searched: true, queries: [], sources: [wiki, olx1, olx2], claims: [], disagreements: [], visual: rateVisual(pin), historical: rateVisual(pin), provenance: rateVisual(pin), details: r.details, prices: r.prices, similar: [] }, "");
+    expect(report).toContain("- **Maker or issuer:** FENACERCI [S1] (organiser of the campaign or series)");
+    expect(report).toContain("- **Rarity:** common [S1] (made or distributed in large numbers)");
+    expect(report).toContain("(listings of the same series or campaign)");
+  });
+
+  it("never takes an issuer, quantity or price the page doesn't hold", () => {
+    const r = readDetails([{ src: wiki, j: j({ issuer: "Disney", quantity: "5 milhões", price: "9 €" }) }, { src: olx1, j: j({ price: "7 €" }) }], pin, null);
+    expect(r.details.maker).toBeUndefined();
+    expect(r.details.rarity).toBeUndefined();
+    expect(r.details.value).toBeUndefined();
+  });
+
+  it("reads quantities in Portuguese, Spanish and English", () => {
+    expect(quantityOf("2 milhões")).toBe(2_000_000);
+    expect(quantityOf("1,5 millones")).toBe(1_500_000);
+    expect(quantityOf("500 mil pins")).toBe(500_000);
+    expect(quantityOf("120 000 pins")).toBe(120_000);
+    expect(quantityOf("milhões de pirilampos")).toBe(1_000_000);
+    expect(quantityOf("muitos")).toBe(0);
   });
 });
