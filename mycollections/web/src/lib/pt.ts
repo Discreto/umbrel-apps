@@ -591,4 +591,11 @@ export const PT: Record<string, string> = {
   "Answers keep to a fixed form, and anything Gemini can't see or find stays Unknown. The same checks as before remove any sentence nothing backs.": "As respostas seguem um formato fixo e o que o Gemini não consegue ver nem encontrar fica Desconhecido. As mesmas verificações de antes retiram qualquer frase sem fundamento.",
   "When Gemini is busy, the app waits and tries again before giving up.": "Quando o Gemini está ocupado, a aplicação espera e tenta de novo antes de desistir.",
   "Your own SearXNG can be the web search, and the same search is never run twice.": "O seu próprio SearXNG pode ser a pesquisa na web, e a mesma pesquisa nunca é feita duas vezes.",
+  "By {x} (Google Gemini)": "Por {x} (Google Gemini)",
+  "No facts from other items": "Sem factos de outros itens",
+  "Suggest from the photo reads only pages about your item, and fills only what it could check.": "Sugerir a partir da fotografia lê apenas páginas sobre o seu item e preenche apenas o que conseguiu verificar.",
+  "Catalogue, shop and listing pages about another item are never read, so their names and facts can't end up in your item.": "As páginas de catálogos, lojas e anúncios sobre outro item nunca são lidas, por isso os nomes e factos delas não podem acabar no seu item.",
+  "Year, maker, series, catalogue reference, rarity and value are filled only when a page about your item backs them; otherwise they stay Unknown.": "Ano, fabricante, série, referência de catálogo, raridade e valor só são preenchidos quando uma página sobre o seu item os confirma; caso contrário, ficam Desconhecido.",
+  "With little checked, the description says only what the photo shows and what was verified.": "Com pouco verificado, a descrição diz apenas o que a fotografia mostra e o que foi verificado.",
+  "The suggestion names the AI that wrote it correctly, including Gemini.": "A sugestão indica corretamente a IA que a escreveu, incluindo o Gemini.",
 };

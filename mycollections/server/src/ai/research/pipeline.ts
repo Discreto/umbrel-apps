@@ -43,7 +43,7 @@ import { lensReady, lensSearch, NO_LENS, type Lens } from "./lens.js";
 import { euroRates, readPrice, toEuroCents, type Rates } from "./money.js";
 import { excerpt, keywords, normal, sourceTier, STOP, type Subject } from "./sources.js";
 import { countriesIn, countryOf, otherCountry } from "./countries.js";
-import { checkParts, type Dropped } from "./verify.js";
+import { checkParts, sentencesOf, type Dropped } from "./verify.js";
 
 export type { Level, Rating };
 export type Stage = "looking" | "confirming" | "searching" | "reading" | "writing";
@@ -368,6 +368,23 @@ export function aboutThisItem(src: Source, o: Observation): boolean {
   return share >= 0.6 && kind;
 }
 
+/**
+ * Whether a page may be read for this item at all (1.15.0), and why. Catalogue, shop and listing pages (rank 8–9)
+ * show one item each: one that isn't about this item is about another item ("Blue Fairy" on PinPics for a Pirilampo
+ * Mágico pin), so nothing on it is used, not even background. Other pages (official, encyclopaedia, news) may give
+ * background only when they name something on the item, and never when they name only another country.
+ */
+export function relevance(src: Source, o: Observation): { keep: boolean; why: string } {
+  if (aboutThisItem(src, o)) return { keep: true, why: "about this item" };
+  if (otherCountry(`${src.title} ${src.full || src.excerpt}`, itemCountry(o))) return { keep: false, why: "names another country, not the item's" };
+  if (src.tier >= 8) return { keep: false, why: "a catalogue, shop or listing page about another item" };
+  const clearText = o.text.filter((t) => t.clear).map((t) => t.text);
+  const own = distinctiveWords([...clearText, ...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name), o.hint ?? ""]);
+  const text = ` ${normal(`${src.title} ${src.full || src.excerpt}`)} `;
+  if (own.length && own.some((w) => text.includes(` ${normal(w)} `))) return { keep: true, why: "background: names what the item shows" };
+  return { keep: false, why: "names nothing that is on the item" };
+}
+
 const RARITY_WORDS = ["extremely rare", "very rare", "uncommon", "common", "rare"] as const;
 const YEAR = /\b(1[6-9]\d{2}|20\d{2})(s?)\b/g;
 /** "€ 4,50", "4.50 EUR", "1.200,00 €" → cents; null when it isn't a price in euros. */
@@ -421,7 +438,9 @@ export function valueOf(all: Price[], rates: Rates | null): { value: Value; used
  * websites; the catalogue number only from a collector catalogue; a value only in euros from a price guide
  * (collector catalogue) or a sold listing; rarity only in the scale's own words. Other prices go to the report.
  */
-export function readDetails(read: { src: Source; j: Record<string, unknown> | null }[], o: Observation, rates: Rates | null = null): { details: Details; prices: { text: string; source: string }[]; disagreements: { about: string; sources: string[] }[]; similar: { title: string; url: string }[] } {
+export function readDetails(read: { src: Source; j: Record<string, unknown> | null }[], o: Observation, rates: Rates | null = null): { details: Details; prices: { text: string; source: string }[]; disagreements: { about: string; sources: string[] }[]; similar: { title: string; url: string }[]; log: Trace["fields"] } {
+  const log: Trace["fields"] = [];
+  const note = (field: string, value: string, src: Source, kept: boolean, why: string) => { if (value && log.length < 60) log.push({ field, value: value.slice(0, 80), source: src.id, kept, why }); };
   type Seen = { value: string; sources: string[]; hosts: Set<string>; best: number };
   const seen: Record<"year" | "maker" | "series" | "catalogue" | "rarity", Map<string, Seen>> = { year: new Map(), maker: new Map(), series: new Map(), catalogue: new Map(), rarity: new Map() };
   const catUrl = new Map<string, string>();
@@ -435,17 +454,19 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
     seen[k].set(key, x);
   };
   for (const { src, j } of read) {
-    if (!aboutThisItem(src, o)) continue;
-    if (src.tier >= 8 && similar.length < 5) similar.push({ title: src.title || hostOf(src.url), url: src.url });
-    if (j?.same_item !== true && src.tier !== 8) continue;
     const item = (j?.item && typeof j.item === "object" ? j.item : {}) as Record<string, unknown>;
+    const offered = () => { for (const k of ["year", "maker", "series", "catalogue", "price", "rarity"]) { const v = unknownish(str(item[k], 80)); if (v) return { k, v }; } return null; };
+    if (!aboutThisItem(src, o)) { const x = offered(); if (x) note(x.k, x.v, src, false, "the page isn't about this item"); continue; }
+    if (src.tier >= 8 && similar.length < 5) similar.push({ title: src.title || hostOf(src.url), url: src.url });
+    if (j?.same_item !== true && src.tier !== 8) { const x = offered(); if (x) note(x.k, x.v, src, false, "the reader said the page isn't about this same item"); continue; }
     const text = src.full || src.excerpt, n = ` ${normal(text)} `;
     const holds = (v: string) => normal(v).length >= 3 && n.includes(` ${normal(v)} `);
     // year: every year it names is in the page; "1990s" stays a period
     const y = unknownish(str(item.year, 30));
     const years = [...y.matchAll(YEAR)];
     if (years.length && years.length <= 2 && years.every((m) => gives(text, m[1]!))) add("year", years.map((m) => m[1]! + m[2]!).join("–"), src);
-    for (const k of ["maker", "series"] as const) { const v = unknownish(str(item[k], 120)); if (v && holds(v)) add(k, v, src); }
+    else note("year", y, src, false, "the page doesn't hold that year");
+    for (const k of ["maker", "series"] as const) { const v = unknownish(str(item[k], 120)); if (v && holds(v)) add(k, v, src); else note(k, v, src, false, "the page doesn't hold those words"); }
     if (src.tier === 8) {
       const c = unknownish(str(item.catalogue, 80));
       // the page's own number, else the number in its address, else the collector database itself (its page about this item)
@@ -471,7 +492,11 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
   }
   // a value counts from a ranked source or from two websites; the most supported wins, then the best-ranked
   const counted = (k: keyof typeof seen) => [...seen[k].values()].filter((x) => x.best <= 8 || x.hosts.size >= 2).sort((a, b) => b.hosts.size - a.hosts.size || a.best - b.best);
-  const pick = (k: keyof typeof seen): Detail | undefined => { const ok = counted(k); return ok[0] ? { value: ok[0].value, sources: ok[0].sources } : undefined; };
+  const pick = (k: keyof typeof seen): Detail | undefined => {
+    const ok = counted(k);
+    for (const x of seen[k].values()) log.push({ field: k, value: x.value.slice(0, 80), source: x.sources.join(", "), kept: x === ok[0], why: x === ok[0] ? "on a page about this item, ranked or on 2+ websites" : ok.includes(x) ? "less supported than another value" : "one unranked shop or listing only" });
+    return ok[0] ? { value: ok[0].value, sources: ok[0].sources } : undefined;
+  };
   // a year (release date) from one shop or listing about this same item, when nothing better dates it: filled, marked, not counted for provenance
   const oneYear = (): Detail | undefined => {
     const all = [...seen.year.values()].sort((a, b) => b.hosts.size - a.hosts.size || a.best - b.best);
@@ -489,7 +514,7 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
   if (v) details.value = v.value;
   // prices not counted (asking prices when sold ones exist, far from the others): still shown, once per page
   for (const e of euros) if (!v?.used.includes(e) && !prices.some((p) => p.text === e.text && p.source === e.id)) prices.push({ text: e.text, source: e.id });
-  return { details, prices: prices.slice(0, 8), disagreements, similar };
+  return { details, prices: prices.slice(0, 8), disagreements, similar, log: log.slice(0, 60) };
 }
 
 // ---------- step 5: rate (deterministic, documented in the report)
@@ -609,7 +634,8 @@ Write "en" first, in British English (UK spelling). Then "pt": the same text in 
 - Portugal's words for films and drawings: film = "filme" (never "película"), cartoon = "desenhos animados", character = "personagem", backstamp = "marca no verso".
 - collectibles in Portugal's words: lanyard = "fita porta-crachás", pin = "pin" or "alfinete", enamel = "esmalte" (enamel pin = "pin esmaltado", never "enxofre"), badge = "crachá", magnet = "íman", patch = "emblema", coin = "moeda", stamp = "selo", postcard = "postal", mug = "caneca", thimble = "dedal", medal = "medalha", banknote = "nota", sugar packet = "pacote de açúcar", keychain = "porta-chaves", souvenir = "recordação".
 - keep names, titles and inscriptions exactly as written, in both languages: never translate a company, brand or organisation name (Spain's postal service is "Correos", never "Correios"; do not translate "The Last Ship" or "RIO 2016"); good grammar and agreement (o/a, os/as: "os Correos").
-- enamel pin = "pin esmaltado" (never "pin de medalha").
+- enamel pin = "pin esmaltado" (never "pin de medalha"); epoxy dome = "acabamento em resina epóxi" (an epoxy dome pin = "pin com acabamento em resina epóxi"); unknown = "desconhecido"; edition = "edição"; series = "série".
+- British English in "en": colour, catalogue, organisation, recognised, aluminium, grey, centre, jewellery; never US spelling.
 Answer with one JSON object: {"en": {"what": "...", "represents": "...", "details": "..."}, "pt": {"what": "...", "represents": "...", "details": "..."}}`;
 
 /** Words a small model takes from Brazilian Portuguese, in Portugal's usage (whole words only; fixed list). */
@@ -621,7 +647,7 @@ export function portugalWords(t: string): string {
 
 /** British spelling for the words a small model writes the American way (whole words; fixed list, 1.10.2). */
 const UK: [RegExp, string][] = [[/\bcolor/g, "colour"], [/\bColor/g, "Colour"], [/\bgray\b/g, "grey"], [/\bGray\b/g, "Grey"], [/\bcenter/g, "centre"], [/\bCenter/g, "Centre"],
-  [/\bfavorite/g, "favourite"], [/\bjewelry\b/g, "jewellery"], [/\bJewelry\b/g, "Jewellery"], [/\bhonor/g, "honour"], [/\bHonor/g, "Honour"], [/\bcatalog\b/g, "catalogue"]];
+  [/\borganization/g, "organisation"], [/\bOrganization/g, "Organisation"], [/\brecognized\b/g, "recognised"], [/\baluminum\b/g, "aluminium"], [/\bfavorite/g, "favourite"], [/\bjewelry\b/g, "jewellery"], [/\bJewelry\b/g, "Jewellery"], [/\bhonor/g, "honour"], [/\bHonor/g, "Honour"], [/\bcatalog\b/g, "catalogue"]];
 export const britishWords = (t: string) => UK.reduce((x, [re, to]) => x.replace(re, to), t);
 
 /** The three parts of one language as one text (a paragraph each); a model that wrote one text instead is taken as it is. */
@@ -693,7 +719,7 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
   const d = r.details, none = r.searched ? "Unknown" : "Unknown (not researched)";
   const item = (title: string, v: string, ids: string[] | undefined) => `- **${title}:** ${v ? `${v}${cite(ids ?? [])}` : none}`;
   L.push("", r.searched ? "## Details found (checked in the sources)" : "## Details (not researched: no web search)",
-    item("Year or period", d.year?.value ?? "", d.year?.sources) + (d.year?.oneSite ? " (one shop or listing only)" : ""), item("Maker or issuer", d.maker?.value ?? "", d.maker?.sources), item("Series or edition", d.series?.value ?? "", d.series?.sources),
+    item("Year or period", d.year?.value ?? "", d.year?.sources) + (d.year?.oneSite ? " (one shop or listing only, not verified)" : ""), item("Maker or issuer", d.maker?.value ?? "", d.maker?.sources), item("Series or edition", d.series?.value ?? "", d.series?.sources),
     item("Catalogue reference", d.catalogue ? (d.catalogue.url ? `[${d.catalogue.value}](${d.catalogue.url})` : d.catalogue.value) : "", d.catalogue?.sources),
     item("Rarity", d.rarity?.value ?? "", d.rarity?.sources),
     item("Value", d.value ? valueText(d.value) : "", d.value?.sources) + (d.value ? (d.value.asking ? " (asking prices in shops and listings)" : " (price guides and sold listings)") : "")
@@ -728,7 +754,10 @@ export interface Reading { category: string; country: string; inscriptions: stri
 export interface Trace {
   reading: { category: string; country: string; language: string; inscriptions: string[]; logos: string[]; confirmed: boolean };
   country: string; countryNote: string; queries: string[];
-  pages: { url: string; tier: number; about: boolean }[];
+  /** every page found, whether it was read and why (1.15.0) */
+  pages: { url: string; tier: number; about: boolean; used: boolean; why: string }[];
+  /** each candidate detail (year, maker…), kept for the top fields or not, and why (1.15.0) */
+  fields: { field: string; value: string; source: string; kept: boolean; why: string }[];
   name: string; nameFrom: string; lensUsed: boolean; lensInPrompt: boolean;
   kept: number; dropped: Dropped[];
 }
@@ -873,7 +902,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       o.text = fix.inscriptions.map((t) => t.trim().slice(0, 200)).filter(Boolean).slice(0, 12).map((t) => ({ text: t, clear: before.get(t) ?? true }));
     }
   }
-  const trace: Trace = { reading: { category: o.category, country: o.country, language: o.language, inscriptions: o.text.map((t) => t.text), logos: o.logos, confirmed }, country: "", countryNote: "", queries: [], pages: [], name: "", nameFrom: "", lensUsed: false, lensInPrompt: false, kept: 0, dropped: [] };
+  const trace: Trace = { reading: { category: o.category, country: o.country, language: o.language, inscriptions: o.text.map((t) => t.text), logos: o.logos, confirmed }, country: "", countryNote: "", queries: [], pages: [], name: "", nameFrom: "", lensUsed: false, lensInPrompt: false, kept: 0, dropped: [], fields: [] };
   // 2 search (1.9.0). Something on the item (or the owner's hint) names it: the text searches, and the image search
   // only as a fallback when they find no page about the item. Nothing names it (no words, no logo): the image search
   // first, as the only way to find it; with nothing found there either, no web search (it would only find look-alikes).
@@ -925,6 +954,9 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       const full = pages[i] || r.snippet;
       return { id: `S${i + 1}`, url: r.url, title: r.title, tier: r.tier, kind: r.kind, full: full.slice(0, 60_000), excerpt: excerpt(full, words, EXCERPT_CHARS) || r.snippet.slice(0, EXCERPT_CHARS) || (o.lens.pages.some((p) => p.url === r.url) ? full.slice(0, EXCERPT_CHARS) : "") };
     }).filter((s) => s.excerpt);
+    // only pages about this item, or background pages that name what it shows, are read (1.15.0)
+    for (const x of sources) { const r = relevance(x, o); trace.pages.push({ url: x.url, tier: x.tier, about: aboutThisItem(x, o), used: r.keep, why: r.why }); }
+    sources = sources.filter((x) => relevance(x, o).keep);
     sources.forEach((s, i) => { s.id = `S${i + 1}`; });
   }
   if (!hits.size && problem) searched = false;
@@ -932,7 +964,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   if (!queries.length && !o.lens.pages.length) searched = false;
   // 3 read, one source at a time; 4 check
   let checked: ReturnType<typeof checkClaims> = { identity: "", claims: [], disagreements: [] };
-  let found: ReturnType<typeof readDetails> = { details: {}, prices: [], disagreements: [], similar: [] };
+  let found: ReturnType<typeof readDetails> = { details: {}, prices: [], disagreements: [], similar: [], log: [] };
   if (sources.length) {
     progress.total = 2 + sources.length;
     const read: { src: Source; j: Record<string, unknown> | null }[] = [];
@@ -952,6 +984,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       .filter((x) => x && !otherCountry(x, itemCountry(o)) && !foreignScript(x, o) && namesItem(x, o));
     checked = checkClaims({ identity: identities[0] ?? "", claims }, sources, o);
     found = readDetails(read, o, await euroRates(io.ai));
+    trace.fields = found.log;
   }
   // 5 rate
   const disagreements = [...checked.disagreements, ...found.disagreements];
@@ -965,7 +998,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   progress.total = progress.done + 1;
   stage("writing");
   const d = found.details;
-  const detailFacts = [d.maker && `It was made or issued by ${d.maker.value}.`, d.year && `It dates from ${d.year.value}.`, d.series && `It belongs to the series or edition "${d.series.value}".`].filter((x): x is string => !!x);
+  const detailFacts = [d.maker && `It was made or issued by ${d.maker.value}.`, d.year && !d.year.oneSite && `It dates from ${d.year.value}.`, d.series && `It belongs to the series or edition "${d.series.value}".`].filter((x): x is string => !!x);
   const objectFacts = [...detailFacts, ...checked.claims.filter((c) => c.status === "verified" && c.about === "object").map((c) => c.claim)];
   const subjectFacts = checked.claims.filter((c) => c.status === "verified" && c.about === "subject").map((c) => c.claim);
   // Google Lens' names are look-alikes until a page about this item (not one of Lens' own) names them (1.11.0)
@@ -978,6 +1011,8 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   // every sentence checked against what was seen and what was verified (verify.ts); "represents" only with facts
   const partsEn = partsOf(w.en), partsPt = partsOf(w.pt);
   if (!subjectFacts.length && !objectFacts.length) { partsEn.represents = ""; partsPt.represents = ""; }
+  // little verified (no fact about the object, at most one about what it shows): one sentence of background at most (1.15.0)
+  if (!objectFacts.length && subjectFacts.length <= 1) for (const p of [partsEn, partsPt]) p.represents = sentencesOf(p.represents ?? "").slice(0, 1).join(" ");
   const backSeen = photos.length >= 2 && /\b(back|reverse|rear|backstamp|verso|reverso)\b/i.test([o.summary, ...o.features, ...o.marks].join(" "));
   const checkedText = checkParts(partsEn, partsPt, { seen, objectFacts, subjectFacts, backSeen, country: itemCountry(o) });
   const pt = portugalWords(joinParts(checkedText.pt, allowed)), en = britishWords(joinParts(checkedText.en, allowed));
@@ -988,12 +1023,15 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const ownName = o.name && !otherCountry(o.name, itemCountry(o)) && !foreignScript(o.name, o) ? o.name : "";
   const fromPages = !!checked.identity && (objectFacts.length > 0 || found.similar.length > 0);
   const name = britishWords((fromPages ? checked.identity : lensName || ownName || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120));
-  Object.assign(trace, { country: o.country, queries: queries.map((q) => q.label || q.q), pages: sources.map((x) => ({ url: x.url, tier: x.tier, about: aboutThisItem(x, o) })), name,
+  Object.assign(trace, { country: o.country, queries: queries.map((q) => q.label || q.q), name,
     nameFrom: fromPages ? "page" : lensName ? "image search" : ownName ? "photo" : "category and inscription", lensUsed, lensInPrompt: lensOk,
     kept: [...Object.values(checkedText.en), ...Object.values(checkedText.pt)].filter(Boolean).length, dropped: checkedText.dropped });
   // a year printed on the item, when no source dates it: an estimate ("c. 2016"), the report says where it's from
   const printed = [...o.dates.join(" ").matchAll(YEAR)].map((m) => m[1]!);
-  const year = d.year?.value ?? (printed.length === 1 || new Set(printed).size === 1 ? (printed[0] ? `c. ${printed[0]}` : "") : "");
+  // a year from one shop or listing only isn't verified: the report shows it, the Year field doesn't (1.15.0)
+  const verifiedYear = d.year && !d.year.oneSite ? d.year : undefined;
+  if (d.year?.oneSite) trace.fields.push({ field: "year", value: d.year.value, source: d.year.sources.join(", "), kept: false, why: "one shop or listing only: in the report, not in the Year field" });
+  const year = verifiedYear?.value ?? (printed.length === 1 || new Set(printed).size === 1 ? (printed[0] ? `c. ${printed[0]}` : "") : "");
   const place = o.subjects.find((s) => s.type === "place" && s.basis === "observed")?.name ?? "";
   const host = (ids: string[] | undefined) => [...new Set((ids ?? []).map((id) => sources.find((x) => x.id === id)).filter((x): x is Source => !!x).map((x) => hostOf(x.url)))];
   const rarity = d.rarity?.value as Suggestion["rarity"] | undefined;
@@ -1004,7 +1042,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     catalogueRef: (d.catalogue?.value ?? "").slice(0, 80), catalogueUrl: d.catalogue?.url ?? "",
     rarity: rarity ?? "", valueLowCents: d.value?.lowCents ?? null, valueHighCents: d.value?.highCents ?? null, valueAvgCents: d.value?.avgCents ?? null, condition: o.condition,
     inscriptions: o.text.filter((t) => t.clear).map((t) => t.text).slice(0, 8),
-    from: { year: d.year ? host(d.year.sources) : printed.length ? ["photo"] : [], maker: host(d.maker?.sources), series: series.known && !d.series ? ["collection"] : host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
+    from: { year: verifiedYear ? host(verifiedYear.sources) : printed.length ? ["photo"] : [], maker: host(d.maker?.sources), series: series.known && !d.series ? ["collection"] : host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
     similar: found.similar,
     report: reportOf(o, research, checked.identity, { dropped: checkedText.dropped, countryNote: trace.countryNote }),
     research: { searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length,

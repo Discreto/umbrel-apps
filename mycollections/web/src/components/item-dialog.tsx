@@ -282,7 +282,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
           <ErrorText msg={error} />
         </div>
       </div>
-      {suggestion && <SuggestionCard s={suggestion.s} by={suggestion.provider === "ollama" ? t("By {x}, on your Umbrel", { x: suggestion.model }) : t("By {x} (Anthropic)", { x: suggestion.model })}
+      {suggestion && <SuggestionCard s={suggestion.s} by={suggestion.provider === "ollama" ? t("By {x}, on your Umbrel", { x: suggestion.model }) : suggestion.provider === "gemini" ? t("By {x} (Google Gemini)", { x: suggestion.model }) : t("By {x} (Anthropic)", { x: suggestion.model })}
         onUse={() => {
           const s = suggestion.s;
           const mid = s.valueAvgCents ?? (s.valueLowCents !== null && s.valueHighCents !== null ? Math.round((s.valueLowCents + s.valueHighCents) / 2) : null);
