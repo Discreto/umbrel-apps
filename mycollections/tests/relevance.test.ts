@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords, finishText, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
+import { britishWords, finishText, packPrice, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
 import { sourceTier } from "../server/src/ai/research/sources.js";
 import { decodeEntities } from "../server/src/ai/research/entities.js";
 import { htmlToText } from "../server/src/ai/research/page.js";
@@ -244,5 +244,35 @@ describe("Vrijheidspin polish (1.18.1)", () => {
     expect(finishText("De Brasil, Em Reino Unido.", [], "pt")).toBe("Do Brasil, No Reino Unido.");
     // ordinary words that only look like the inscription are left alone
     expect(finishText("You wear freedom: draag je uit.", ["VRIJHEID DRAAG JE UIT"], "en")).toBe("You wear freedom: draag je uit.");
+  });
+});
+
+describe("pack prices on the issuer's shop and UK spelling in the report (1.18.2)", () => {
+  const o = { ...readObservation({ category: "enamel pin", language: "Dutch", country: "Netherlands", summary: "A stylized torch.", text: [{ text: "VRIJHEID DRAAG JE UIT", clear: true }] }),
+    product: { names: ["vrijheid-pin"], issuer: "Nationaal Comité 4 en 5 mei" } };
+  const none = { same_item: true, claims: [], item: { year: "", maker: "", series: "", catalogue: "", price: "", sold: false, rarity: "" }, context: { issuer: "", quantity: "", price: "", pack: "", series: "", period: "", distribution: "" } };
+
+  it("reads pack prices, and never a date as a pack", () => {
+    expect(packPrice("Bestel 5 vrijheid-pins €7,50")).toMatchObject({ n: 5, cents: 750 });
+    expect(packPrice("Set van 5 voor € 7,50")).toMatchObject({ n: 5, cents: 750 });
+    expect(packPrice("€ 7,50 per 5 stuks")).toMatchObject({ n: 5, cents: 750 });
+    expect(packPrice("4 en 5 mei € 7,50")).toBeNull();
+    expect(packPrice("Prijs € 2,50")).toBeNull();
+  });
+
+  it("fills Estimated value per item from the issuer's shop even when the reader gave no price", () => {
+    const shop = src("S1", "https://webshop.4en5mei.nl/", 1, "Webshop 4 en 5 mei. De vrijheid-pin.\n5 vrijheid-pins €7,50", "Webshop - 4 en 5 mei");
+    const r = readDetails([{ src: shop, j: none }], o, null);
+    expect(r.details.value).toMatchObject({ lowCents: 150, highCents: 150, perUnit: true, sources: ["S1"] });
+    // not on a page of another website, nor on one not about the item
+    const other = src("S2", "https://blog.example.nl/x", 9, "5 vrijheid-pins €7,50", "Blog");
+    expect(readDetails([{ src: other, j: none }], o, null).details.value).toBeUndefined();
+  });
+
+  it("writes UK spelling in the report", () => {
+    expect(britishWords("A stylized dove by the organization; size and prize stay.")).toBe("A stylised dove by the organisation; size and prize stay.");
+    const report = reportOf(o, { searched: true, queries: [], sources: [], claims: [{ claim: "The organization recognized the pin.", about: "subject", sources: ["S1"], quote: "", status: "verified", why: "" }], disagreements: [], visual: rateVisual(o), historical: rateVisual(o), provenance: rateVisual(o), details: {}, prices: [], similar: [] }, "");
+    expect(report).toContain("A stylised torch.");
+    expect(report).toContain("The organisation recognised the pin.");
   });
 });

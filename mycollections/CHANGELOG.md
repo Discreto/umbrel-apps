@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.18.2 (2026-12-16)
+
+- Estimated value from the issuer's own shop: a pack price on the page or in its search snippet ("5 vrijheid-pins €7,50", "set van 5 voor € 7,50", "€ 7,50 per 5 stuks") counts per item (€ 1,50) even when the reader gave no price (`packPrice`). Only on rank-1 pages about the item; a date such as "4 en 5 mei € 7,50" is never a pack.
+- The search snippet is kept with the page text, so prices that a script-built shop page shows only in the snippet are read.
+- UK spelling in the report (summary, identification, Layer 2 and 3 facts, unverified facts): stylised, organisation, recognised, analyse, labelled, theatre, metre…
+
 ## 1.18.1 (2026-12-16)
 
 - Price searches: the issuer's own websites (its webshop, found among the first results) and the marketplaces with every name the results use ("vrijheid-pin OR vrijheidspin prijs").
