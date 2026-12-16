@@ -1,5 +1,5 @@
 /**
- * One call to the AI chosen in Settings → AI (Ollama on your network, or Claude with your key), with or
+ * One call to the AI chosen in Settings → AI (Ollama on your network, or Claude or Gemini with your key), with or
  * without photos, asking for one JSON object. The answer is untrusted [L-01]: callers read it key by key.
  * The research steps (research/pipeline.ts) use this; nothing here knows about collectibles.
  */
@@ -8,6 +8,7 @@ import { ollamaRoute } from "./queue.js";
 import type { DB } from "../db.js";
 import { apiKey } from "../apis.js";
 import { HttpError } from "../security/http.js";
+import { geminiChat, type Schema } from "./gemini.js";
 
 const ANTHROPIC = "https://api.anthropic.com";
 
@@ -21,6 +22,8 @@ export interface ChatRequest {
   ticket?: string;
   /** a text-only step (reading a page, writing): Ollama uses the text model of Settings → AI when one is chosen (1.9.0) */
   text?: boolean;
+  /** the answer's JSON shape: Gemini keeps to it (structured output); the others get it from the prompt (1.14.0) */
+  schema?: Schema;
 }
 
 /**
@@ -35,9 +38,15 @@ const tidy = (s: string) => s.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/
 const anthropicKey = (db: DB, settingsKey: Buffer) => apiKey(db, settingsKey, "anthropic");
 
 /** The model's text answer. Throws a clear HttpError when the AI isn't set up, can't be reached or fails. */
-export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetcher: AiFetch): Promise<{ text: string; model: string; provider: "ollama" | "anthropic" }> {
+export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetcher: AiFetch): Promise<{ text: string; model: string; provider: "ollama" | "anthropic" | "gemini" }> {
   const s = readAi(db, settingsKey);
   const images = req.images ?? [];
+  if (s.provider === "gemini") {
+    const key = apiKey(db, settingsKey, "gemini");
+    if (!key) throw new HttpError(409, "ai_not_configured", "Add your Gemini API key in Connections → APIs, or choose another AI in Settings → AI.");
+    const text = await geminiChat(key, s.geminiModel, { prompt: req.prompt, images, maxTokens: req.maxTokens, schema: req.schema }, fetcher);
+    return { text, model: s.geminiModel, provider: "gemini" };
+  }
   if (s.provider === "anthropic") {
     const key = anthropicKey(db, settingsKey);
     if (!key) throw new HttpError(409, "ai_not_configured", "Add your Anthropic API key in Settings → APIs, or choose Ollama in Settings → AI.");

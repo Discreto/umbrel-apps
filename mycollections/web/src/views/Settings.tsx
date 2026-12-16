@@ -56,16 +56,16 @@ function AdminSettings(shared: ComponentProps<typeof SettingsPage>) {
   const [use, setUse] = useState<{ ai: string; search: string }>({ ai: "", search: "" });
   const [tick, setTick] = useState(0);
   const uses: Record<string, string> = {};
-  if (use.ai === "anthropic") uses.anthropic = "In use for AI descriptions.";
+  if (use.ai === "anthropic" || use.ai === "gemini") uses[use.ai] = "In use for AI descriptions.";
   if (use.search && use.search !== "none") uses[use.search] = "In use for web research.";
   return <SettingsPage {...shared}
     app={<AiSettings apis={apis} tick={tick} onUse={(u) => setUse((was) => ({ ...was, ...u }))} />}
     apis={<ApiSettings apis={apis} setApis={setApis} uses={uses} onChange={() => { void reload(); setTick((n) => n + 1); }} />} />;
 }
 
-interface Ai { provider: "ollama" | "anthropic"; queue?: boolean; confirmReading?: boolean; ollamaUrl: string; ollamaModel: string; ollamaTextModel: string; claudeModel: string; keySet: boolean; keyHint: string;
+interface Ai { provider: "ollama" | "anthropic" | "gemini"; geminiModel: string; geminiModels: string[]; queue?: boolean; confirmReading?: boolean; ollamaUrl: string; ollamaModel: string; ollamaTextModel: string; claudeModel: string; keySet: boolean; keyHint: string;
   visionModels: { name: string; size: string; note: string }[]; textModels: { name: string; size: string; note: string }[]; claudeModels: string[]; pulls: { model: string; status: string; percent: number | null; error: string }[] }
-type AiChoice = Pick<Ai, "provider" | "ollamaUrl" | "ollamaModel" | "ollamaTextModel" | "claudeModel">;
+type AiChoice = Pick<Ai, "provider" | "ollamaUrl" | "ollamaModel" | "ollamaTextModel" | "claudeModel" | "geminiModel">;
 interface Search { provider: SearchProvider; ready: Exclude<SearchProvider, "none">[] }
 interface ModelRow { name: string; size: string; note: string }
 
@@ -83,7 +83,7 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
   const load = async () => {
     const a = await api<Ai>("GET", "/api/settings/ai");
     setAi(a); onUse({ ai: a.provider });
-    const choice = { provider: a.provider, ollamaUrl: a.ollamaUrl, ollamaModel: a.ollamaModel, ollamaTextModel: a.ollamaTextModel, claudeModel: a.claudeModel };
+    const choice = { provider: a.provider, ollamaUrl: a.ollamaUrl, ollamaModel: a.ollamaModel, ollamaTextModel: a.ollamaTextModel, claudeModel: a.claudeModel, geminiModel: a.geminiModel };
     setF(choice); setUrl(a.ollamaUrl);
     return a;
   };
@@ -146,9 +146,10 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
       <div className="text-sm font-medium">Who describes the photo</div>
       <div className="segmented self-start" role="group" aria-label="AI provider">
         <button type="button" disabled={busy} aria-pressed={f.provider === "ollama"} onClick={() => f.provider !== "ollama" && void save({ provider: "ollama" })}>Ollama (on your Umbrel)</button>
+        <button type="button" disabled={busy} aria-pressed={f.provider === "gemini"} onClick={() => f.provider !== "gemini" && void save({ provider: "gemini" })}>Gemini (Google, cloud)</button>
         <button type="button" disabled={busy} aria-pressed={f.provider === "anthropic"} onClick={() => f.provider !== "anthropic" && void save({ provider: "anthropic" })}>Claude (Anthropic, cloud)</button>
       </div>
-      <p className="text-sm text-muted-foreground">{f.provider === "ollama" ? "Photos stay on your Umbrel. Slower." : "Quicker, but the photo goes to Anthropic."}</p>
+      <p className="text-sm text-muted-foreground">{f.provider === "ollama" ? "Photos stay on your Umbrel. Slower." : f.provider === "gemini" ? "Quick, but the photo goes to Google." : "Quicker, but the photo goes to Anthropic."}</p>
     </div>
 
     {f.provider === "ollama" ? <div className={row}>
@@ -186,6 +187,10 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
         </div>
       </Field>
       {f.ollamaTextModel && have && !isHere(f.ollamaTextModel) && !writerPull && <p className="text-sm text-muted-foreground">{t("Until {x} is downloaded, the vision model writes.", { x: f.ollamaTextModel })}</p>}
+    </div> : f.provider === "gemini" ? <div className={row}>
+      <Field label="Model" className="max-w-md" hint={apis?.gemini?.keySet ? t("Gemini key saved ({x}) in Connections → APIs.", { x: apis.gemini.keyHint }) : "Add your Gemini key in Connections → APIs."}>
+        <select className="h-9 rounded-md border bg-transparent px-3 text-sm" disabled={busy} value={f.geminiModel} onChange={(e) => void save({ geminiModel: e.target.value })}>
+          {[...new Set([...ai.geminiModels, f.geminiModel])].map((m) => <option key={m} value={m} translate="no">{m}</option>)}</select></Field>
     </div> : <div className={row}>
       <Field label="Model" className="max-w-md" hint={apis?.anthropic?.keySet ? `Anthropic key saved (${apis.anthropic.keyHint}) in Connections → APIs.` : "Add your Anthropic key in Connections → APIs."}>
         <select className="h-9 rounded-md border bg-transparent px-3 text-sm" disabled={busy} value={f.claudeModel} onChange={(e) => void save({ claudeModel: e.target.value })}>{ai.claudeModels.map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>
@@ -197,7 +202,7 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
         <button type="button" aria-pressed={search.provider === "none"} onClick={() => void saveSearch("none")}>Off</button>
         {choices.map((p) => <button key={p} type="button" aria-pressed={search.provider === p} onClick={() => void saveSearch(p)} translate="no">{SEARCH_NAME[p]}</button>)}
       </div> : null}
-      <p className="text-sm text-muted-foreground">{choices.length ? "Only the search words (never the photos) go to the search service, and the suggestion lists its sources." : "Add a web search API in Connections → APIs (Tavily, RapidAPI, Brave Search or Serper), then choose it here."}</p>
+      <p className="text-sm text-muted-foreground">{choices.length ? "Only the search words (never the photos) go to the search service, and the suggestion lists its sources." : "Add a web search API in Connections → APIs (Tavily, RapidAPI, Brave Search or Serper), then choose it here. SearXNG on your network works too, when the app's SEARXNG_URL is set."}</p>
     </div>}
     <div className={row}>
       <div className="text-sm font-medium">Confirm what the AI read before searching</div>

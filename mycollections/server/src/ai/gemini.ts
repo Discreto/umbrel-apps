@@ -1,0 +1,103 @@
+/**
+ * Google Gemini (1.14.0), called over its REST API with fetch: no SDK, so no new dependencies [A03-2].
+ * One fixed https host (no address from the page or from results) [A01-4]; the key goes in the x-goog-api-key
+ * header (never in the URL, so it can't end up in a log) and is never logged [A09-2, C-05].
+ *
+ * - temperature 0: the same photo and pages give the same answer, no invented detail "for variety";
+ * - structured output: responseMimeType application/json with a response schema, so the answer is one JSON object
+ *   of the expected shape (still untrusted: callers read it key by key) [L-01];
+ * - rate limits: 429 and 500/503 are tried again, up to GEMINI_TRIES times, after Retry-After or a growing wait.
+ */
+import { HttpError } from "../security/http.js";
+import type { AiFetch } from "../ai.js";
+
+const HOST = "https://generativelanguage.googleapis.com";
+
+/** Gemini model names: "gemini-" and lowercase letters, digits, dots and dashes (no path, no query) [A05-4]. */
+export const GEMINI_MODEL_RE = /^gemini-[a-z0-9][a-z0-9.-]{1,60}$/;
+/** Suggested models: fast and low-cost multimodal ones (December 2026). Any other Gemini model name can be typed. */
+export const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"] as const;
+export const DEFAULT_GEMINI_MODEL = GEMINI_MODELS[0];
+
+/** Tries per call, and the first wait in ms (doubled each time); tests set the wait to 0. */
+export const GEMINI_TRIES = 4;
+export const geminiRetry = { baseMs: 2000, maxMs: 60_000 };
+
+/** A JSON schema in Gemini's form (an OpenAPI subset: OBJECT, ARRAY, STRING, BOOLEAN, NUMBER). */
+export type Schema =
+  | { type: "STRING"; enum?: string[] }
+  | { type: "BOOLEAN" } | { type: "NUMBER" } | { type: "INTEGER" }
+  | { type: "ARRAY"; items: Schema }
+  | { type: "OBJECT"; properties: Record<string, Schema>; required?: string[] };
+
+export interface GeminiRequest {
+  prompt: string;
+  images?: { mime: string; b64: string }[];
+  maxTokens: number;
+  schema?: Schema;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** How long to wait before the next try: Retry-After in seconds when Google sends it, else 2 s, 4 s, 8 s… */
+export function waitFor(res: Response | null, attempt: number): number {
+  const ra = Number(res?.headers.get("retry-after") ?? "");
+  const ms = Number.isFinite(ra) && ra > 0 ? ra * 1000 : geminiRetry.baseMs * 2 ** attempt;
+  return Math.min(geminiRetry.maxMs, ms);
+}
+
+/** Gemini's error message, tidied (no markup or control characters, never the key: Google doesn't echo it). */
+const tidy = (s: unknown) => (typeof s === "string" ? s.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) : "");
+
+/** One generateContent call. Throws a clear HttpError when the key, the model or Google fails. */
+export async function geminiChat(key: string, model: string, req: GeminiRequest, fetcher: AiFetch): Promise<string> {
+  if (!GEMINI_MODEL_RE.test(model)) throw new HttpError(409, "ai_model_missing", "That isn't a Gemini model name. Pick one in Settings → AI.");
+  const body = JSON.stringify({
+    contents: [{ role: "user", parts: [...(req.images ?? []).map((p) => ({ inlineData: { mimeType: p.mime, data: p.b64 } })), { text: req.prompt }] }],
+    generationConfig: { temperature: 0, maxOutputTokens: req.maxTokens, responseMimeType: "application/json", ...(req.schema ? { responseSchema: req.schema } : {}) },
+  });
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < GEMINI_TRIES; attempt++) {
+    if (attempt) await sleep(waitFor(res, attempt - 1));
+    try {
+      res = await fetcher(`${HOST}/v1beta/models/${model}:generateContent`, {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(3 * 60_000),
+        headers: { "content-type": "application/json", "x-goog-api-key": key }, body,
+      });
+    } catch (e) {
+      res = null;
+      if (attempt < GEMINI_TRIES - 1) continue;
+      if ((e as Error).name === "TimeoutError") throw new HttpError(504, "ai_timeout", "Gemini took too long. Try again.");
+      throw new HttpError(503, "ai_unreachable", "Gemini could not be reached. Check the network and try again.");
+    }
+    if (res.status === 429 || res.status === 500 || res.status === 503) { if (attempt < GEMINI_TRIES - 1) continue; break; }
+    break;
+  }
+  if (!res) throw new HttpError(503, "ai_unreachable", "Gemini could not be reached. Check the network and try again.");
+  const raw = await res.text().catch(() => "");
+  let j: Record<string, unknown> = {};
+  try { j = JSON.parse(raw) as Record<string, unknown>; } catch { /* not JSON */ }
+  if (!res.ok) {
+    const err = (j.error ?? {}) as { message?: unknown; status?: unknown };
+    const msg = tidy(err.message), status = typeof err.status === "string" ? err.status : "";
+    if (res.status === 429) throw new HttpError(503, "ai_busy", "Gemini asks to slow down (rate limit or daily quota). Try again in a minute.");
+    // a wrong key comes back as 400 "API key not valid"; a key without access as 403
+    if (res.status === 401 || res.status === 403 || (res.status === 400 && (msg.toLowerCase().includes("api key") || status === "UNAUTHENTICATED"))) throw new HttpError(502, "ai_key_rejected", "Google refused the Gemini API key. Check it in Connections → APIs.");
+    if (res.status === 404) throw new HttpError(409, "ai_model_missing", `Gemini has no model called ${model}. Pick another in Settings → AI.`);
+    throw new HttpError(502, "ai_error", msg ? `Gemini: ${msg}` : "Gemini answered with an error. Try again later.");
+  }
+  const cand = Array.isArray(j.candidates) ? (j.candidates[0] as { content?: { parts?: { text?: unknown; thought?: unknown }[] }; finishReason?: unknown } | undefined) : undefined;
+  const blocked = (j.promptFeedback as { blockReason?: unknown } | undefined)?.blockReason;
+  if (blocked || cand?.finishReason === "SAFETY" || cand?.finishReason === "PROHIBITED_CONTENT") throw new HttpError(502, "ai_refused", "Gemini declined to describe this photo.");
+  // thinking models may send their thoughts as parts marked "thought": only the answer counts
+  return (cand?.content?.parts ?? []).filter((p) => p.thought !== true && typeof p.text === "string").map((p) => p.text as string).join("");
+}
+
+/** Whether Google accepts the key (and knows the model): asked once when the key is saved. */
+export async function checkGeminiKey(key: string, model: string, fetcher: AiFetch): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetcher(`${HOST}/v1beta/models/${GEMINI_MODEL_RE.test(model) ? model : DEFAULT_GEMINI_MODEL}`, { redirect: "error", signal: AbortSignal.timeout(15_000), headers: { "x-goog-api-key": key } });
+  } catch { throw new Error("Google could not be reached to check the key. Try again."); }
+  if (res.ok || res.status === 404 || res.status === 429) return; // 404: the key works, only the model name is unknown here
+  throw new Error("Google refused this Gemini API key. Copy it again from aistudio.google.com → Get API key.");
+}

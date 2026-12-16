@@ -33,6 +33,7 @@ import type { DB } from "../../db.js";
 import { apiKey } from "../../apis.js";
 import { HttpError } from "../../security/http.js";
 import { chat, jsonObject } from "../chat.js";
+import { LOOK_SCHEMA, READ_SCHEMA, WRITE_SCHEMA } from "./schemas.js";
 import { fetchPage, type PageFetch } from "./page.js";
 import sharp from "sharp";
 import { aiDefaults } from "../../config.js";
@@ -792,7 +793,8 @@ export function queriesFor(o: Observation): Query[] {
   const textQ = distinctiveWords([longest]).length ? `"${longest.slice(0, 60)}"${o.category ? ` ${o.category}` : ""}` : "";
   const title = cap(withKind(o.hint ?? "") || textQ || (shown && withKind(shown)) || lensQ || o.queries[0] || "");
   const out: Query[] = [];
-  const add = (q: Query) => { if (q.q.length >= 3 && !out.some((x) => x.q.toLowerCase() === q.q.toLowerCase() && (x.domains ?? []).join() === (q.domains ?? []).join())) out.push(q); };
+  // the same words (case, quotes and punctuation aside) on the same websites are one search, never two (1.14.0)
+  const add = (q: Query) => { if (q.q.length >= 3 && !out.some((x) => normal(x.q) === normal(q.q) && (x.domains ?? []).join() === (q.domains ?? []).join())) out.push(q); };
   if (title) add({ q: title, label: title });
   const ident = !identifiable(o) && !o.hint ? "" : o.hint || (distinctiveWords([longest]).length ? longest : shown || o.lens.guess || o.lens.entities.slice(0, 2).join(" "));
   const item = cap(withKind(ident));
@@ -850,7 +852,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   stage("looking");
   const ow = io.owner ?? { hint: "", category: "", country: "", year: "" };
   const ownerText = [ow.hint, ow.category && `category: ${ow.category}`, ow.country && `country: ${ow.country}`, ow.year && `year: ${ow.year}`].filter(Boolean).join("; ").replace(/["\n]/g, " ");
-  const look = await chat(db, settingsKey, { prompt: LOOK(collection.slice(0, 60).replace(/["\n]/g, " "), images.length, ownerText), images, maxTokens: 1100, ticket: io.ticket }, io.ai);
+  const look = await chat(db, settingsKey, { prompt: LOOK(collection.slice(0, 60).replace(/["\n]/g, " "), images.length, ownerText), images, maxTokens: 1100, ticket: io.ticket, schema: LOOK_SCHEMA }, io.ai);
   const o = readObservation(jsonObject(look.text));
   // the owner's form comes first: their category and country steer the searches (1.8.0)
   if (ow.category) o.category = ow.category.toLowerCase();
@@ -937,7 +939,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     for (const [i, src] of sources.entries()) {
       progress.page = i + 1; progress.pages = sources.length;
       stage("reading");
-      const r = await chat(db, settingsKey, { prompt: READ(o, src), maxTokens: 500, ticket: io.ticket, text: true }, io.ai);
+      const r = await chat(db, settingsKey, { prompt: READ(o, src), maxTokens: 500, ticket: io.ticket, text: true, schema: READ_SCHEMA }, io.ai);
       read.push({ src, j: jsonObject(r.text) });
       progress.done += 1;
     }
@@ -971,7 +973,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const lensWords = lensOk ? [o.lens.guess, ...o.lens.entities] : [];
   const seen = [o.hint ?? "", o.summary, o.category, ...o.text.map((t) => t.text), ...o.logos, ...o.marks, ...o.features, ...o.dates, ...o.numbers, ...o.colours, ...o.materials, ...o.subjects.map((s) => s.name), ...lensWords].join(" ");
   const allowed = [seen, ...objectFacts, ...subjectFacts].join(" ");
-  const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts, lensOk), maxTokens: 1600, ticket: io.ticket, text: true }, io.ai);
+  const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts, lensOk), maxTokens: 1600, ticket: io.ticket, text: true, schema: WRITE_SCHEMA }, io.ai);
   const w = jsonObject(write.text) ?? {};
   // every sentence checked against what was seen and what was verified (verify.ts); "represents" only with facts
   const partsEn = partsOf(w.en), partsPt = partsOf(w.pt);
@@ -986,7 +988,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const ownName = o.name && !otherCountry(o.name, itemCountry(o)) && !foreignScript(o.name, o) ? o.name : "";
   const fromPages = !!checked.identity && (objectFacts.length > 0 || found.similar.length > 0);
   const name = britishWords((fromPages ? checked.identity : lensName || ownName || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120));
-  Object.assign(trace, { country: o.country, queries: queries.map((q) => q.q), pages: sources.map((x) => ({ url: x.url, tier: x.tier, about: aboutThisItem(x, o) })), name,
+  Object.assign(trace, { country: o.country, queries: queries.map((q) => q.label || q.q), pages: sources.map((x) => ({ url: x.url, tier: x.tier, about: aboutThisItem(x, o) })), name,
     nameFrom: fromPages ? "page" : lensName ? "image search" : ownName ? "photo" : "category and inscription", lensUsed, lensInPrompt: lensOk,
     kept: [...Object.values(checkedText.en), ...Object.values(checkedText.pt)].filter(Boolean).length, dropped: checkedText.dropped });
   // a year printed on the item, when no source dates it: an estimate ("c. 2016"), the report says where it's from

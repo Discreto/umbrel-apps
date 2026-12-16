@@ -10,7 +10,7 @@ describe("Settings → APIs", () => {
   it("lists every API with only whether a key is saved, and keeps keys encrypted", async () => {
     const r = await client.get("/api/settings/apis");
     expect(r.status).toBe(200);
-    expect(Object.keys(r.data.apis).sort()).toEqual(["anthropic", "brave", "googlelens", "googlevision", "rapidapi", "serper", "tavily"]);
+    expect(Object.keys(r.data.apis).sort()).toEqual(["anthropic", "brave", "gemini", "googlelens", "googlevision", "rapidapi", "serper", "tavily"]);
     expect(r.data.apis.rapidapi).toEqual({ keySet: false, keyHint: "" });
     const saved = await client.put("/api/settings/apis/rapidapi", { key: RAPIDAPI_TEST_KEY });
     expect(saved.status).toBe(200);

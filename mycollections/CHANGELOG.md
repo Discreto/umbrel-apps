@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.14.0 (2026-12-16)
+
+- Google Gemini as a third AI provider (Settings → AI → "Gemini (Google, cloud)"), next to Ollama and Claude. New `server/src/ai/gemini.ts` calls the REST API (`generateContent`) with fetch: no SDK, no new dependency. Temperature 0; `responseMimeType: application/json` with a response schema for each step (`server/src/ai/research/schemas.ts`: reading the photo, reading a page, writing), so the answer keeps to the expected keys and enums ("" allowed everywhere: Unknown, never a guess). The sentence checks, the country rules, Confirm what the AI read and the trace work the same for every provider.
+- Rate limits: a 429, 500 or 503 is tried again up to 4 times, after Google's Retry-After or 2 s, 4 s, 8 s (at most a minute); then a clear "Gemini asks to slow down" message. A wrong key, an unknown model or a refusal each get their own message. Thinking parts are ignored.
+- The Gemini key is added under Connections → APIs (checked with Google before it is saved, stored encrypted like the others, sent only in the `x-goog-api-key` header, never logged). The model is any `gemini-…` name (default `gemini-3.5-flash-lite`; `gemini-3.1-flash-lite` and `gemini-3.5-flash` suggested).
+- Environment defaults for a fresh install (Settings saved in the app win): `GEMINI_API_KEY`, `GEMINI_MODEL`, `SEARCH_PROVIDER`, `SEARXNG_URL`, `RAPIDAPI_KEY`, next to `ENABLE_LENS_FALLBACK`. An invalid value is ignored alone (and refused at startup). See `.env.example`.
+- SearXNG as a web search service, at `SEARXNG_URL` from the environment only (JSON format on). Private addresses are allowed (it runs on your network); link-local / metadata addresses, credentials and paths are refused, as for Ollama.
+- The same search words in another case or with quotes and punctuation are one search, not two; the research trace lists each search with the websites it was limited to.
+
 ## 1.13.0 (2026-12-16)
 
 - "Country or region" is a searchable dropdown (the shared kit's SearchSelect): every ISO 3166-1 country and territory plus the European Union and the Canary Islands, each with the kit's flag, named in the chosen language by the browser (`Intl.DisplayNames`); then regions and former countries without a flag (England, Scotland, Wales, Northern Ireland, the Azores, Madeira, Catalonia, the Soviet Union, Yugoslavia, Czechoslovakia, East and West Germany…), in English and European Portuguese. New `web/src/lib/countries.tsx` and `components/country-field.tsx`.
