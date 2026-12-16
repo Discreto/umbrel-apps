@@ -276,3 +276,14 @@ describe("pack prices on the issuer's shop and UK spelling in the report (1.18.2
     expect(report).toContain("The organisation recognised the pin.");
   });
 });
+
+describe("the inscription always leads the searches (1.18.3)", () => {
+  it("keeps the brand and the place, and a hint only adds words", () => {
+    const o = readObservation({ category: "lanyard", language: "Portuguese", country: "Portugal", text: [{ text: "sitee", clear: true }, { text: "ÉVORA", clear: true }], logos: ["sitee logo"] });
+    expect(queriesFor(o)[0]!.q).toMatch(/^sitee ÉVORA /);
+    o.hint = "Évora, transportes";
+    const q = queriesFor(o).map((x) => x.q);
+    expect(q[0]).toBe("sitee ÉVORA fita transportes");
+    expect(q.every((x) => x.includes("sitee"))).toBe(true);
+  });
+});

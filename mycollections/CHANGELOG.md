@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.18.3 (2026-12-16)
+
+- The "Hints for AI" box is removed from the item form: the check of what was read, before the search, covers it. The API still accepts a hint.
+- Searches always lead with what is written on the item ("sitee ÉVORA"). A hint only adds its other words after it, and never replaces the inscription with generic words such as "transportes".
+
 ## 1.18.2 (2026-12-16)
 
 - Estimated value from the issuer's own shop: a pack price on the page or in its search snippet ("5 vrijheid-pins €7,50", "set van 5 voor € 7,50", "€ 7,50 per 5 stuks") counts per item (€ 1,50) even when the reader gave no price (`packPrice`). Only on rank-1 pages about the item; a date such as "4 en 5 mei € 7,50" is never a pack.

@@ -56,7 +56,6 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
   });
   const [specs, setSpecs] = useState<Partial<Record<SpecKey, string>>>(item?.specs ?? {});
   // what the owner tells the AI first (1.8.0): kept while the window is open
-  const [hint, setHint] = useState("");
   // the collection's own fields: only sent when known here (the wishlist doesn't know them, and must not wipe them)
   const [extra, setExtra] = useState<Record<string, string>>(item?.extra ?? {});
   const [aiReport, setAiReport] = useState(item?.aiReport ?? "");
@@ -127,7 +126,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
     try {
       // the AI works in the background (a local model can take minutes); ask how it's going every few seconds
       const { job, expected, ahead } = await api<{ job: string; expected: number | null; ahead?: number }>("POST", `/api/photos/${encodeURIComponent(photos[0])}/describe`,
-        { lang: currentLang() === "pt-PT" ? "pt" : "en", hint: hint.trim(), known: { category: f.category.trim(), country: f.country.trim(), year: f.year.trim() } });
+        { lang: currentLang() === "pt-PT" ? "pt" : "en", known: { category: f.category.trim(), country: f.country.trim(), year: f.year.trim() } });
       setAiWait({ elapsed: 0, expected, stage: ahead ? "queued" : "", ahead: ahead ?? 0 });
       let drops = 0;
       for (let i = 0; i < 1800; i++) {      // up to 2 hours: the server keeps a running job for 3
@@ -210,7 +209,6 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
           </div>
           {photos.length > 1 && <p className="text-xs text-muted-foreground">{t("Drag a photo, or use its arrows, to change the order. The first is the cover.")}</p>}
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => void addPhotos(e.target.files)} />
-          <Field label={t("Hints for AI (optional)")}><Textarea rows={2} className="min-h-0 resize-none" value={hint} onChange={(e) => setHint(e.target.value)} maxLength={200} placeholder={t("e.g. Portuguese beer brand, Lumière & Fifi pin, 2010 World Cup…")} /></Field>
           <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
           <Button variant="outline" disabled={!photos.length || busy !== "" || photos.length >= 12} onClick={() => setEnhancing(photos[0] ?? "")} title={photos.length >= 12 ? t("An item has at most 12 photos. Remove one first.") : undefined}>
             <Wand2 />{t("Enhance photo")}</Button>
