@@ -236,4 +236,7 @@ export const PT: Record<string, string> = {
   "The voucher page no longer has a balance field or reminder and file buttons: the balance left, reminders, photos and files and Delete are under Edit.": "A página do vale já não tem o campo do saldo nem os botões dos lembretes e dos ficheiros: o saldo restante, os lembretes, as fotografias e ficheiros e Eliminar estão em Editar.",
   "In Edit you can now remove photos and files already saved; nothing changes until you save.": "Em Editar pode agora remover fotografias e ficheiros já guardados; nada muda até guardar.",
   "See it first, then Edit": "Ver primeiro, depois Editar",
+  "Expand all": "Expandir tudo",
+  "Collapse all": "Recolher tudo",
+  "Organisations can be collapsed, one by one or all at once.": "As organizações podem ser recolhidas, uma a uma ou todas de uma vez.",
 };

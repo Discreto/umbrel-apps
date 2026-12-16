@@ -1,5 +1,5 @@
 /** Your vouchers (soonest expiry first) or the used and expired ones, with a search and Add a voucher. */
-import { Archive, LayoutGrid, Plus, Rows3, Search, Ticket } from "lucide-react";
+import { Archive, ChevronDown, ChevronsDownUp, ChevronsUpDown, LayoutGrid, Plus, Rows3, Search, Ticket } from "lucide-react";
 import { useEffect, useState } from "react";
 import { OrgBadge, VoucherCard } from "@/components/voucher-bits";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -11,9 +11,12 @@ import { errorText } from "@/lib/api";
 import { plural, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 import { listVouchers, money, valueOf, type Voucher } from "@/lib/vouchers";
 
 const GROUP_KEY = "myvouchers-group";
+const FOLDED_KEY = "myvouchers-folded";
+const readFolded = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]") as string[]); } catch { return new Set(); } };
 const readGroup = () => { try { return localStorage.getItem(GROUP_KEY) === "organisation"; } catch { return false; } };
 
 /** Vouchers per organisation (alphabetical), with what is left on them per currency. */
@@ -37,6 +40,10 @@ export default function Vouchers({ archive = false }: { archive?: boolean }) {
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const [grouped, setGrouped] = useState(readGroup);
+  // organisations folded shut (by lower-case name), remembered in this browser
+  const [folded, setFolded] = useState(readFolded);
+  const saveFolded = (next: Set<string>) => { setFolded(next); try { localStorage.setItem(FOLDED_KEY, JSON.stringify([...next].slice(0, 500))); } catch { /* private mode */ } };
+  const fold = (key: string) => { const next = new Set(folded); if (next.has(key)) next.delete(key); else next.add(key); saveFolded(next); };
   const setGroup = (on: boolean) => { setGrouped(on); try { localStorage.setItem(GROUP_KEY, on ? "organisation" : "list"); } catch { /* private mode */ } };
   useEffect(() => {
     const load = () => listVouchers(archive ? "archive" : "active").then(setList, (e) => { notify(errorText(e), true); setList([]); });
@@ -63,16 +70,30 @@ export default function Vouchers({ archive = false }: { archive?: boolean }) {
       : <EmptyState icon={Ticket} title={t("No vouchers yet")} action={<Button onClick={() => setAdding(true)}><Plus />{t("Add a voucher")}</Button>}>
         {t("Keep your gift cards and vouchers in one place, with their codes, and get a reminder before they expire.")}</EmptyState>)
       : !shown.length ? <p className="py-6 text-center text-sm text-muted-foreground">{t("No voucher matches.")}</p>
-      : grouped ? <div className="flex flex-col gap-6">{groups(shown).map((g) => <section key={g.name.toLowerCase()} className="flex flex-col gap-3">
-        <div className="flex items-center gap-3">
-          <OrgBadge name={g.name} website={g.website} />
-          <div className="min-w-0 flex-1"><h2 className="truncate font-medium" translate="no">{g.name}</h2>
-            <div className="text-sm text-muted-foreground">{plural(g.items.length, "{n} voucher", "{n} vouchers")}</div></div>
-          {g.totals.size > 0 && <div className="text-right"><div className="text-xs text-muted-foreground">{archive ? t("Left") : t("Available")}</div>
-            {[...g.totals].map(([c, x]) => <div key={c} className="privacy-sensitive text-lg font-medium whitespace-nowrap tabular-nums">{money(x, c)}</div>)}</div>}
-        </div>
-        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{g.items.map((v) => <VoucherCard key={v.id} v={v} />)}</div>
-      </section>)}</div>
+      : grouped ? (() => {
+        const all = groups(shown);
+        const allFolded = all.every((g) => folded.has(g.name.toLowerCase()));
+        return <div className="flex flex-col gap-4">
+          {all.length > 1 && <div className="-mt-2 flex justify-end">
+            <Button variant="ghost" size="sm" onClick={() => saveFolded(allFolded ? new Set() : new Set([...folded, ...all.map((g) => g.name.toLowerCase())]))}>
+              {allFolded ? <ChevronsUpDown /> : <ChevronsDownUp />}{t(allFolded ? "Expand all" : "Collapse all")}</Button></div>}
+          {all.map((g) => {
+            const key = g.name.toLowerCase(), open = !folded.has(key) || !!needle;
+            return <section key={key} className="flex flex-col gap-3">
+              <button type="button" onClick={() => fold(key)} aria-expanded={open}
+                className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-accent/60">
+                <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
+                <OrgBadge name={g.name} website={g.website} />
+                <div className="min-w-0 flex-1"><h2 className="truncate font-medium" translate="no">{g.name}</h2>
+                  <div className="text-sm text-muted-foreground">{plural(g.items.length, "{n} voucher", "{n} vouchers")}</div></div>
+                {g.totals.size > 0 && <div className="text-right"><div className="text-xs text-muted-foreground">{archive ? t("Left") : t("Available")}</div>
+                  {[...g.totals].map(([c, x]) => <div key={c} className="privacy-sensitive text-lg font-medium whitespace-nowrap tabular-nums">{money(x, c)}</div>)}</div>}
+              </button>
+              {open && <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{g.items.map((v) => <VoucherCard key={v.id} v={v} />)}</div>}
+            </section>;
+          })}
+        </div>;
+      })()
       : <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{shown.map((v) => <VoucherCard key={v.id} v={v} />)}</div>}
     {adding && <VoucherForm onClose={() => setAdding(false)} onSaved={(v) => { setAdding(false); go(`voucher/${v.id}`); }} />}
   </>;

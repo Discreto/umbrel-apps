@@ -15,9 +15,9 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: "1.3.0", date: "2026-12-16", title: "By organisation",
+    version: "1.3.1", date: "2026-12-16", title: "By organisation",
     summary: "Group your vouchers by organisation, with the total available at each one.",
-    items: ["Group your vouchers by organisation, with the total available at each one."],
+    items: ["Group your vouchers by organisation, with the total available at each one.", "Organisations can be collapsed, one by one or all at once."],
   },
   {
     version: "1.2.0", date: "2026-12-16", title: "Photos and barcodes",
