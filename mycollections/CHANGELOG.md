@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.2 (2026-12-16)
+
+- Gemini refused every request with "response_schema.properties[condition].enum[6]: cannot be empty". Gemini doesn't accept "" as an enum value, so condition and rarity are now plain strings in the schema. They are still checked against their lists when read, and "" still means unknown. A test walks every schema for empty or repeated enum values, and the fake Gemini in the tests now refuses them as Google does.
+
 ## 1.14.1 (2026-12-16)
 
 - The Gemini key field accepts Google AI Studio's newer auth keys (`AQ.…`) as well as the older `AIza…` keys. Both are sent in the `x-goog-api-key` header to the native Gemini endpoint.

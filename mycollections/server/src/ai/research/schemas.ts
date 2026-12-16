@@ -2,7 +2,8 @@
  * The JSON shapes of the three AI steps (1.14.0). Gemini keeps its answer to them (structured output), so a fast
  * model can't wander into prose or invent keys; Ollama and Claude get the same shape from the prompt. Every value is
  * still untrusted and read key by key (pipeline.ts) [L-01]. "" or an empty list is always allowed: the prompts ask
- * for "" whenever something can't be seen or isn't stated, never a guess.
+ * for "" whenever something can't be seen or isn't stated, never a guess. Gemini refuses "" as an enum value, so
+ * fields that may be "" (condition, rarity) are plain strings, checked against their lists when read (1.14.2).
  */
 import type { Schema } from "../gemini.js";
 
@@ -17,7 +18,7 @@ export const LOOK_SCHEMA = obj({
   logos: list, colours: list, materials: list, features: list, dates: list, marks: list, numbers: list,
   language: str, country: str,
   subjects: { type: "ARRAY", items: obj({ name: str, type: { type: "STRING", enum: ["organisation", "event", "place", "brand", "work", "person"] }, basis: { type: "STRING", enum: ["observed"] } }) },
-  condition: { type: "STRING", enum: ["new", "mint", "very good", "good", "fair", "poor", ""] },
+  condition: str,
   queries: list, local_query: str,
 });
 
@@ -26,7 +27,7 @@ export const READ_SCHEMA = obj({
   same_item: { type: "BOOLEAN" },
   identity: str,
   claims: { type: "ARRAY", items: obj({ claim: str, about: { type: "STRING", enum: ["object", "subject"] }, quote: str }) },
-  item: obj({ year: str, maker: str, series: str, catalogue: str, price: str, sold: { type: "BOOLEAN" }, rarity: { type: "STRING", enum: ["common", "uncommon", "rare", "very rare", "extremely rare", ""] } }),
+  item: obj({ year: str, maker: str, series: str, catalogue: str, price: str, sold: { type: "BOOLEAN" }, rarity: str }),
 });
 
 /** Step 5, the description in both languages (WRITE). */

@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.14.1", date: "2026-12-16", title: "Gemini for Suggest from the photo",
+    version: "1.14.2", date: "2026-12-16", title: "Gemini for Suggest from the photo",
     summary: "Settings → AI can use Google Gemini: quick, with answers in a fixed form.",
     items: [
       "Settings → AI → Gemini (Google, cloud): Gemini reads the photos and writes the suggested descriptions. Add your key from Google AI Studio in Connections → APIs (new AQ. keys and older AIza keys both work). The photos go to Google.",

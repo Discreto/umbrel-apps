@@ -142,6 +142,8 @@ export const fakeAi: typeof fetch = async (input, init) => {
     if (k !== GEMINI_TEST_KEY) return new Response(JSON.stringify({ error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } }), { status: 400 });
     if (!url.endsWith(":generateContent")) return new Response(JSON.stringify({ name: "models/x" }), { status: 200 });
     if (url.includes("/gemini-nope:")) return new Response(JSON.stringify({ error: { code: 404, message: "models/gemini-nope is not found", status: "NOT_FOUND" } }), { status: 404 });
+    // like Google: an empty enum value is a 400 (1.14.2)
+    if (JSON.stringify(body.generationConfig?.responseSchema ?? {}).includes('""')) return new Response(JSON.stringify({ error: { code: 400, message: "enum cannot be empty", status: "INVALID_ARGUMENT" } }), { status: 400 });
     if (fakeGemini.busy > 0) { fakeGemini.busy--; return new Response(JSON.stringify({ error: { code: 429, message: "Resource exhausted", status: "RESOURCE_EXHAUSTED" } }), { status: 429, headers: fakeGemini.retryAfter ? { "retry-after": fakeGemini.retryAfter } : {} }); }
     const parts = body.contents[0].parts as { text?: string; inlineData?: unknown }[];
     const text = answer(parts.find((x) => typeof x.text === "string")?.text ?? "", parts.some((x) => x.inlineData));
