@@ -35,7 +35,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const ai = readAi(getDb(), settingsKey);
     // whether Ollama calls go through the shared AI Queue app (ai/queue.ts)
     const queue = ai.provider === "ollama" && (await ollamaRoute(ai.ollamaUrl, DEFAULT_OLLAMA_URL, { model: ai.ollamaModel }, aiFetch ?? longFetch)).queued;
-    res.json({ ...ai, queue, visionModels: VISION_MODELS, textModels: TEXT_MODELS, claudeModels: CLAUDE_MODELS, pulls: pullStatus() });
+    res.json({ ...ai, queue, confirmReading: getSetting(getDb(), "confirm_reading")?.value === "1", visionModels: VISION_MODELS, textModels: TEXT_MODELS, claudeModels: CLAUDE_MODELS, pulls: pullStatus() });
   });
   r.get("/settings/ai/models", async (_req, res) => {
     const list = await ollamaModels(getDb(), settingsKey, aiFetch);
@@ -57,6 +57,14 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     saveAi(db, settingsKey, { ...b, ollamaUrl: url });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model", ...(b.ollamaTextModel !== undefined ? ["ollama_text_model"] : []), "claude_model", ...(b.key !== undefined ? ["anthropic_key"] : [])], provider: b.provider });
     res.json(readAi(db, settingsKey));
+  });
+  /** "Confirm what the AI read before searching" (1.11.0): off by default, for quick runs one after another. */
+  r.put("/settings/ai/confirm-reading", requireAdmin(getDb), (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ on: z.boolean() }).strict(), req.body);
+    setSetting(db, "confirm_reading", b.on ? "1" : "0");
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["confirm_reading"] });
+    res.json({ confirmReading: b.on });
   });
   // ---- web search for the research behind "Suggest from the photo" (the key stays on the server)
   r.get("/settings/search", (_req, res) => {

@@ -23,7 +23,7 @@ import { currentLang, t, translateShown, useLang } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 
 /** What the research is doing now (research/pipeline.ts on the server). */
-const STAGES: Record<string, string> = { looking: "Looking at the photos…", searching: "Searching the web…", reading: "Reading and checking the sources…", writing: "Writing the descriptions…" };
+const STAGES: Record<string, string> = { looking: "Looking at the photos…", confirming: "Check what the AI read, then search.", searching: "Searching the web…", reading: "Reading and checking the sources…", writing: "Writing the descriptions…" };
 /** The run's progress from the server: model calls done of the total, and the page being read. */
 type AiStep = { done: number; total: number; page?: number; pages?: number };
 /** "Reading and checking page 3 of 8… (step 4 of 10)": what the AI does now, and how far it is. */
@@ -111,6 +111,15 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
     } catch (e) { setError(errorText(e)); } finally { setBusy(""); if (file.current) file.current.value = ""; }
   };
   const [aiWait, setAiWait] = useState<{ elapsed: number; expected: number | null; stage?: string; ahead?: number; shared?: { ahead: number; apps: string[] }; step?: AiStep } | null>(null);
+  /** "Confirm what the AI read" (1.11.0): the reading to check before the search, and the run waiting for it */
+  const [reading, setReading] = useState<{ job: string; category: string; country: string; inscriptions: string; sending: boolean } | null>(null);
+  const sendReading = async (fixed: boolean) => {
+    if (!reading) return;
+    setReading({ ...reading, sending: true });
+    const body = fixed ? { reading: { category: reading.category.trim(), country: reading.country.trim(), inscriptions: reading.inscriptions.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12) } } : { reading: null };
+    try { await api("POST", `/api/describe-jobs/${encodeURIComponent(reading.job)}/reading`, body); setReading(null); }
+    catch (e) { setReading((r) => (r ? { ...r, sending: false } : r)); notify(errorText(e), true); }
+  };
   const suggest = async () => {
     if (!photos[0]) return;
     setError(""); setAiError(""); setBusy("ai"); setSuggestion(null);
@@ -122,7 +131,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
       let drops = 0;
       for (let i = 0; i < 1800; i++) {      // up to 2 hours: the server keeps a running job for 3
         await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 4000));
-        let r: { status: string; stage?: string; ahead?: number; shared?: { ahead: number; apps: string[] }; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null; step?: AiStep };
+        let r: { status: string; stage?: string; reading?: { category: string; country: string; inscriptions: string[] }; ahead?: number; shared?: { ahead: number; apps: string[] }; suggestion?: Suggestion; model?: string; provider?: string; error?: string; seconds?: number; expected?: number | null; step?: AiStep };
         // the AI keeps working on the Umbrel when the connection drops for a moment (tunnel, Wi-Fi, a phone
         // locking): keep asking for up to 2 minutes of drops instead of giving up on the first one
         try { r = await api("GET", `/api/describe-jobs/${encodeURIComponent(job)}`); drops = 0; }
@@ -131,6 +140,10 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
           if (passing && ++drops < 30) continue;
           throw e;
         }
+        if (r.status === "running" && r.stage === "confirming" && r.reading) {
+          const got = r.reading;
+          setReading((was) => (was?.job === job ? was : { job, category: got.category, country: got.country, inscriptions: got.inscriptions.join("\n"), sending: false }));
+        } else setReading((was) => (was?.job === job ? null : was));
         if (r.status === "running") setAiWait({ elapsed: r.seconds ?? 0, expected: r.expected ?? expected, stage: r.stage ?? "", ahead: r.ahead ?? 0, shared: r.shared, step: r.step });
         if (r.status === "done" && r.suggestion) { setSuggestion({ s: r.suggestion, model: r.model ?? "", provider: r.provider ?? "" }); return; }
         if (r.status === "failed") throw new Error(r.error || t("The AI couldn't describe the photo."));
@@ -138,7 +151,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
       throw new Error(t("The AI took too long. Try a smaller vision model in Settings → AI."));
     }
     // shown where you look (a toast over the window) as well as next to the Suggest button
-    catch (e) { setAiError(errorText(e)); notify(errorText(e), true); } finally { setBusy(""); setAiWait(null); }
+    catch (e) { setAiError(errorText(e)); notify(errorText(e), true); } finally { setBusy(""); setAiWait(null); setReading(null); }
   };
   /** "Enhance photo" (1.10.0): opens the enhancer for the cover photo; the result is added right after it. */
   const [enhancing, setEnhancing] = useState("");
@@ -206,6 +219,15 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
               // this photo's turn here, but Ollama is busy with requests from the shared AI Queue (other apps)
               ? <p className="text-xs text-muted-foreground">{aiWait.shared.ahead === 1 ? t("Waiting for Ollama: 1 request is ahead of yours ({apps}).", { apps: aiWait.shared.apps.join(", ") }) : t("Waiting for Ollama: {n} requests are ahead of yours ({apps}).", { n: aiWait.shared.ahead, apps: aiWait.shared.apps.join(", ") })}</p>
               : STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{stageText(aiWait.stage ?? "", aiWait.step)}</p>}
+            {reading && <div className="flex flex-col gap-2 rounded-lg border bg-container-inset/60 p-2.5">
+              <Field label={t("Category")}><Input value={reading.category} maxLength={80} onChange={(e) => setReading({ ...reading, category: e.target.value })} /></Field>
+              <Field label={t("Country or region")}><Input value={reading.country} maxLength={60} onChange={(e) => setReading({ ...reading, country: e.target.value })} placeholder={t("Unknown")} /></Field>
+              <Field label={t("Inscriptions (one per line)")}><Textarea rows={3} className="min-h-0 resize-none" translate="no" value={reading.inscriptions} onChange={(e) => setReading({ ...reading, inscriptions: e.target.value })} /></Field>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" disabled={reading.sending} onClick={() => void sendReading(true)}>{reading.sending && <Loader2 className="animate-spin" />}{t("Search with this")}</Button>
+                <Button size="sm" variant="ghost" disabled={reading.sending} onClick={() => void sendReading(false)}>{t("Use as read")}</Button>
+              </div>
+            </div>}
             {aiWait.elapsed > Math.max(300, (aiWait.expected ?? 0) * 1.5) && <p className="text-xs text-muted-foreground">{t("Ollama answers one app at a time, so this takes longer while another app is using it. It keeps working if you close this window, and Suggest from the photo rejoins it.")}</p>}<AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} /></>}
             {aiError && <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-sm text-destructive"><TriangleAlert className="mt-0.5 size-4 shrink-0" /><span>{aiError}</span></div>}
         </div>

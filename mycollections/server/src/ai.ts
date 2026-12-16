@@ -14,7 +14,7 @@ import { HttpError } from "./security/http.js";
 export const DEFAULT_OLLAMA_URL = "http://ollama_ollama_1:11434";
 import { aiDefaults } from "./config.js";
 import { longFetch } from "./ai/long-fetch.js";
-import { researchItem, type ResearchIo } from "./ai/research/pipeline.js";
+import { researchItem, type ResearchIo, type Trace } from "./ai/research/pipeline.js";
 
 /** Vision models that fit a home server, as named in the Ollama library. */
 export const VISION_MODELS = [
@@ -136,7 +136,7 @@ export const MAX_AI_PHOTOS = 4;
  * Identify, research and describe an item from its photos (JPEG/PNG/WebP bytes): research/pipeline.ts.
  * Throws a clear HttpError when the AI isn't set up or fails.
  */
-export async function describeItem(db: DB, settingsKey: Buffer, photos: { bytes: Buffer; mime: string }[], collection: string, io: ResearchIo): Promise<{ suggestion: Suggestion; model: string; provider: string }> {
+export async function describeItem(db: DB, settingsKey: Buffer, photos: { bytes: Buffer; mime: string }[], collection: string, io: ResearchIo): Promise<{ suggestion: Suggestion; model: string; provider: string; trace: Trace }> {
   return researchItem(db, settingsKey, photos.slice(0, MAX_AI_PHOTOS), collection, io);
 }
 

@@ -37,6 +37,13 @@ describe("cutting the item out (1.10.0)", () => {
     expect(png.mime).toBe("image/png");
     expect(await sharp(png.bytes).metadata()).toMatchObject({ hasAlpha: true });
     expect(Math.max((await sharp(png.bytes).metadata()).width!, (await sharp(png.bytes).metadata()).height!)).toBeLessThanOrEqual(200);
+    // the owner's touch (1.11.0): brighter is brighter in the middle of the item, the outline stays, the background colour doesn't move
+    const mid = async (b: Buffer) => { const { data, info } = await sharp(b).raw().toBuffer({ resolveWithObject: true }); const i = (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2)) * info.channels; return data[i]! + data[i + 1]! + data[i + 2]!; };
+    const plain = await onBackground(cut, "auto", 200), bright = await onBackground(cut, "auto", 200, { brightness: 40, contrast: 0, sharpness: 0 });
+    expect(await mid(bright.bytes)).toBeGreaterThan(await mid(plain.bytes) + 60);
+    expect(bright.colour).toBe(plain.colour);
+    const flat = await onBackground(cut, "transparent", 200, { brightness: 0, contrast: -50, sharpness: 100 });
+    expect(await sharp(flat.bytes).metadata()).toMatchObject({ hasAlpha: true });
   }, 30_000);
 
   it("picks a background that contrasts with the item, and only takes known values", () => {
@@ -68,6 +75,11 @@ describe("Enhance photo with a cut-out (1.10.0)", () => {
     // malformed, someone else's, signed out
     expect((await fetch(`${app.base}/api/photos/${ph}/enhance-preview?bg=javascript:x`, { headers: { cookie: client.cookie } })).status).toBe(400);
     expect((await fetch(`${app.base}/api/photos/${ph}/enhance-preview?bg=auto&x=1`, { headers: { cookie: client.cookie } })).status).toBe(400);
+    expect((await fetch(`${app.base}/api/photos/${ph}/enhance-preview?bg=auto&brightness=51`, { headers: { cookie: client.cookie } })).status).toBe(400);
+    expect((await fetch(`${app.base}/api/photos/${ph}/enhance-preview?bg=auto&sharpness=-1`, { headers: { cookie: client.cookie } })).status).toBe(400);
+    expect((await fetch(`${app.base}/api/photos/${ph}/enhance-preview?bg=auto&contrast=abc`, { headers: { cookie: client.cookie } })).status).toBe(400);
+    expect((await fetch(`${app.base}/api/photos/${ph}/enhance-preview?bg=auto&brightness=20&contrast=-10&sharpness=50`, { headers: { cookie: client.cookie } })).status).toBe(200);
+    expect((await client.post(`/api/photos/${ph}/enhance`, { background: "auto", adjust: { brightness: 99 } })).status).toBe(400);
     expect((await fetch(`${app.base}/api/photos/${ph}/enhance-preview?bg=auto`)).status).toBe(401);
     const other = (await addPerson(app, client)).client;
     expect((await fetch(`${app.base}/api/photos/${ph}/enhance-preview?bg=auto`, { headers: { cookie: other.cookie } })).status).toBe(404);
@@ -80,6 +92,8 @@ describe("Enhance photo with a cut-out (1.10.0)", () => {
     expect(saved.data.steps).toEqual({ cutout: true, background: "transparent" });
     const img = await fetch(`${app.base}/api/photos/${saved.data.id}`, { headers: { cookie: client.cookie } });
     expect(img.headers.get("content-type")).toBe("image/png");
+    const touched = await client.post(`/api/photos/${ph}/enhance`, { background: "offwhite", adjust: { brightness: 10, contrast: 5, sharpness: 20 } });
+    expect(touched.data.steps).toEqual({ cutout: true, background: "#F8FAFC", adjust: { brightness: 10, contrast: 5, sharpness: 20 } });
     // without a background: the tidy-up of before 1.10.0, as older pages ask for it
     const plain = await client.post(`/api/photos/${ph}/enhance`, {});
     expect(plain.status).toBe(201);
