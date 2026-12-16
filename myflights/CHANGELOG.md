@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.0 (2026-12-16)
+
+- Forwarded e-mails are kept on your Umbrel, so the source is at hand when a flight needs correcting. A flight from an e-mail has "Source e-mail" on its page (Settings → Import from e-mail: click the subject): the e-mail's text, its attachments to open or save (PDFs as PDFs) and the original (.eml) to open in any mail app. An e-mail is kept as long as a flight added from it exists (otherwise among your last 50). Forwarding an e-mail again links it to flights that are already there. E-mails received before 1.9.0 weren't kept.
+
 ## 1.8.0 (2026-12-13)
 
 - Confirm details: a flight from a forwarded e-mail that AeroDataBox can't confirm (too far back, or a date that looks off) is still added, with the airports next to the flight number when AeroDataBox's airport list knows them (else blank), and marked "Confirm details" in the lists and on its page, with Edit flight and "Details are right". Before, such a flight was only added when it was in the past and both airports were found. The notification lists them with the year and "(confirm details)". Flights added that way since 1.5.5 are marked too (migration 7). Less sure guesses by the rules still need AeroDataBox.

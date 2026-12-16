@@ -59,7 +59,7 @@ export function createApp(opts: AppOptions): Express {
   // it checks its own signature (flights/inbound.ts) and has its own body limit.
   app.post(INBOUND_PATH, ...inboundWebhook(getDb, {
     settingsKey: opts.settingsKey, hmacKey: opts.inbound?.hmacKey ?? null, ai: opts.ai ?? null,
-    flightFetch: opts.flightFetch, notifyFetch: opts.notifyFetch, aiFetch: opts.aiFetch, today: opts.today, onAdded: (userId) => google.kick(userId),
+    flightFetch: opts.flightFetch, notifyFetch: opts.notifyFetch, aiFetch: opts.aiFetch, today: opts.today, onAdded: (userId) => google.kick(userId), dataDir: opts.dataDir,
   }));
   // opened through Umbrel's local link while a public address (tunnel) is set: go there [see public-address.ts]
   app.use(publicAddressRedirect(getDb));
@@ -89,7 +89,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api", calendarRouter(getDb, opts.settingsKey));
   app.use("/api", googleRouter(getDb, opts.settingsKey, google));
   app.use("/api", tilesRouter(opts.dataDir, opts.tileFetch));
-  app.use("/api", emailSettingsRouter(getDb, { enabled: !!opts.inbound?.hmacKey, address: opts.inbound?.address ?? null, ai: !!opts.ai }));
+  app.use("/api", emailSettingsRouter(getDb, { enabled: !!opts.inbound?.hmacKey, address: opts.inbound?.address ?? null, ai: !!opts.ai, dataDir: opts.dataDir }));
   app.use("/api", () => {
     throw notFound();
   });

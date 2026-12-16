@@ -180,6 +180,11 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       UPDATE flights SET needs_confirm = 1 WHERE source = 'manual' AND (note LIKE 'From your e-mail. AeroDataBox doesn''t know%' OR note LIKE 'Do seu e-mail. A AeroDataBox não conhece%');
     `,
   },
+  {
+    // The forwarded e-mail a flight came from (flights/sources.ts keeps the e-mail itself)
+    version: 8,
+    sql: `ALTER TABLE flights ADD COLUMN email_import_id TEXT;`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

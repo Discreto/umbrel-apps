@@ -8,12 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, errorText } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
+import { EmailSource } from "@/components/email-source";
 import { useNav } from "@/lib/router";
 import { t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 
 interface Imported { id: string; number: string; date: string; from: string; to: string }
-interface Import { id: string; receivedAt: number; subject: string; status: string; via: string; flights: Imported[] }
+interface Import { id: string; receivedAt: number; subject: string; status: string; via: string; hasSource: boolean; flights: Imported[] }
 interface Status { enabled: boolean; address: string | null; ai: boolean; senders: string[]; imports: Import[] }
 
 const RESULT: Record<string, string> = {
@@ -32,6 +33,7 @@ export function EmailImportSettings() {
   const [address, setAddress] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
   const load = () => api<Status>("GET", "/api/email-import").then(setS, () => {});
   useEffect(() => { void load(); }, []);
   // while an e-mail is being read, look again every 10 seconds
@@ -78,12 +80,15 @@ export function EmailImportSettings() {
           <TableHeader className={tableHead}><TableRow><TableHead>{t("Received")}</TableHead><TableHead>{t("Subject")}</TableHead><TableHead>{t("Result")}</TableHead></TableRow></TableHeader>
           <TableBody>{s.imports.map((i) => <TableRow key={i.id}>
             <TableCell className="whitespace-nowrap tabular-nums">{fmtDate(i.receivedAt)}</TableCell>
-            <TableCell className="max-w-64 truncate" title={i.subject}>{i.subject || "—"}</TableCell>
+            <TableCell className="max-w-64 truncate" title={i.subject}>{i.hasSource
+              ? <button type="button" className="max-w-full truncate text-left underline underline-offset-2" onClick={() => setOpen(i.id)}>{i.subject || t("(no subject)")}</button>
+              : i.subject || "—"}</TableCell>
             <TableCell>{i.flights.length ? <span className="flex flex-wrap gap-x-3 gap-y-1">{i.flights.map((f) => <button key={f.id} type="button" className="whitespace-nowrap underline underline-offset-2" onClick={() => go(`flight/${f.id}`)} translate="no">{f.number} {f.from}→{f.to}</button>)}</span>
               : <span className="text-muted-foreground">{t(RESULT[i.status] ?? i.status)}</span>}</TableCell>
           </TableRow>)}</TableBody>
         </Table>
       </div>}
     </>}
+    {open && <EmailSource id={open} onClose={() => setOpen(null)} />}
   </Section>;
 }

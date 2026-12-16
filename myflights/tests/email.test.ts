@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { signedRequest } from "../email-worker/worker.js";
 import { checkAnswer, chooseModel, promptText } from "../server/src/flights/ai.js";
@@ -285,6 +287,42 @@ describe("attachments and past flights", () => {
     const ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Flight KL1693 Amsterdam (AMS) - Lisbon (L\r\n IS)\r\nDTSTART;TZID=Europe/Amsterdam:20300601T100000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
     const { s } = await go(withAttachment("text/calendar", "trip.ics", Buffer.from(ics)));
     expect(s.imports[0].flights[0]).toMatchObject({ number: "KL1693", date: "2030-06-01", from: "AMS", to: "LIS" });
+  });
+
+  it("keeps the e-mail: readable as text, the original and its attachments as downloads, only for its owner", async () => {
+    const pdf = Buffer.from("%PDF-1.4\nnot really a pdf");
+    const { client, s } = await go(withAttachment("application/pdf", "../../ticket<x>.pdf", pdf));
+    const id = s.imports[0].id as string;
+    expect(s.imports[0].hasSource).toBe(true);
+    const file = path.join(app!.dataDir, "email", `${id}.eml`);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    const src = await client.get(`/api/email-import/${id}/source`);
+    expect(src.status).toBe(200);
+    expect(src.data.source.text).toContain("See attached.");
+    expect(src.data.source.attachments).toEqual([{ n: 0, name: "../../ticket<x>.pdf", type: "application/pdf", size: pdf.length }]);
+    const orig = await client.get(`/api/email-import/${id}/original`);
+    expect(orig.headers.get("content-disposition")).toContain("attachment; filename=email.eml");
+    expect(orig.headers.get("content-security-policy")).toContain("sandbox");
+    const att = await client.get(`/api/email-import/${id}/attachments/0`);
+    expect([att.status, att.headers.get("content-type"), att.text]).toEqual([200, "application/pdf", pdf.toString()]);
+    expect(att.headers.get("content-disposition")).toContain("filename=.._.._ticket_x_.pdf");
+    for (const u of [`/api/email-import/${id}/attachments/1`, `/api/email-import/${id}/attachments/x`, "/api/email-import/../source", "/api/email-import/00000000-0000-4000-8000-000000000000/source"])
+      expect((await client.get(u)).status).toBe(404);
+    const other = await addPerson(app!, client);
+    expect((await other.client.get(`/api/email-import/${id}/source`)).status).toBe(404);
+    expect((await other.client.get(`/api/email-import/${id}/original`)).status).toBe(404);
+    expect((await new Client(app!.base).get(`/api/email-import/${id}/source`)).status).toBe(401);
+  });
+
+  it("links a flight to its e-mail, and an earlier flight to the e-mail forwarded again", async () => {
+    const { client, s } = await go(email({ body: "Flight KL1693 on 1 June 2025 from AMS to LIS." }));
+    const f = (await client.get(`/api/flights/${s.imports[0].flights[0].id}`)).data.flight;
+    expect(f.sourceEmail).toBe(s.imports[0].id);
+    app!.db.prepare("UPDATE flights SET email_import_id = NULL").run();
+    expect((await deliver(email({ body: "Flight KL1693 on 1 June 2025 from AMS to LIS.", id: "<again@x>" }))).status).toBe(202);
+    const again = await settled(client);
+    expect(again.imports[0].status).toBe("already_added");
+    expect((await client.get(`/api/flights/${f.id}`)).data.flight.sourceEmail).toBe(again.imports[0].id);
   });
 
   it("reads an Apple Wallet pass (.pkpass)", async () => {
