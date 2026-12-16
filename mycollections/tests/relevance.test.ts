@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords, identified, inferCountry, queriesFor, queryKind, secondQueries } from "../server/src/ai/research/pipeline.js";
+import { britishWords, finishText, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
 import { sourceTier } from "../server/src/ai/research/sources.js";
 import { decodeEntities } from "../server/src/ai/research/entities.js";
 import { htmlToText } from "../server/src/ai/research/page.js";
@@ -158,9 +158,14 @@ describe("two-round search and the issuer's own pages (1.18.0): the Vrijheidspin
   it("searches again with the product and issuer names, anywhere and on Dutch marketplaces", () => {
     const o = { ...base(), product: { names: ["Vrijheidspin", "vrijheid-pin"], issuer: "Nationaal Comité 4 en 5 mei" } };
     const q = secondQueries(o);
-    expect(q.map((x) => x.q)).toEqual(["Vrijheidspin Nationaal Comité 4 en 5 mei", "Vrijheidspin vrijheid-pin", "Vrijheidspin prijs"]);
+    expect(q.map((x) => x.q)).toEqual(["Vrijheidspin Nationaal Comité 4 en 5 mei", "Vrijheidspin vrijheid-pin", "Vrijheidspin OR vrijheid-pin prijs"]);
     expect(q[0]!.domains).toBeUndefined();
     expect(q[2]!.domains).toContain("marktplaats.nl");
+    // 1.18.1: the issuer's own websites (its webshop) for the price too
+    const withShop = secondQueries(o, [], ["4en5mei.nl"]);
+    expect(withShop.find((x) => x.domains?.[0] === "4en5mei.nl")?.q).toBe("Vrijheidspin prijs");
+    expect(siteOf("webshop.4en5mei.nl")).toBe("4en5mei.nl");
+    expect(siteOf("shop.example.co.uk")).toBe("example.co.uk");
     expect(secondQueries(base())).toEqual([]);
   });
 
@@ -210,5 +215,34 @@ describe("two-round search and the issuer's own pages (1.18.0): the Vrijheidspin
     expect(r.details.rarity).toBeUndefined();
     expect(r.details.value).toMatchObject({ lowCents: 750, highCents: 750 });
     expect(r.details.value?.perUnit).toBeUndefined();
+  });
+});
+
+describe("Vrijheidspin polish (1.18.1)", () => {
+  const o = { ...readObservation({ category: "enamel pin", language: "Dutch", country: "Netherlands", summary: "A torch whose flame forms a dove.", text: [{ text: "VRIJHEID DRAAG JE UIT", clear: true }] }),
+    product: { names: ["vrijheid-pin"], issuer: "Nationaal Comité 4 en 5 mei" } };
+  const statue = src("S5", "https://www.journee-mondiale.com/nl/vrijheidsbeeld-na-138-jaar", 9, "Het Vrijheidsbeeld in New York staat voor vrijheid en democratie.", "Vrijheidsbeeld na 138 jaar");
+  const official = src("S1", "https://www.4en5mei.nl/voor-organisatoren/communicatiemateriaal", 1, "Communicatiemateriaal: de vrijheid-pin, posters en vlaggen voor 5 mei.", "Communicatiemateriaal - 4 en 5 mei");
+
+  it("drops a page that only shares one word with the item", () => {
+    expect(relevance(statue, o)).toEqual({ keep: false, why: "names neither the product nor its issuer" });
+    const before = { ...o, product: undefined };
+    expect(relevance(statue, before)).toEqual({ keep: false, why: "names only one word that is on the item" });
+    expect(relevance(official, o).keep).toBe(true);
+  });
+
+  it("calls official campaign material Common", () => {
+    const j = { same_item: true, claims: [], item: { year: "", maker: "", series: "", catalogue: "", price: "", sold: false, rarity: "" }, context: { issuer: "", quantity: "", price: "", pack: "", series: "", period: "", distribution: "" } };
+    expect(readDetails([{ src: official, j }], o, null).details.rarity).toMatchObject({ value: "common", basis: "distribution" });
+    const shopNoWords = src("S2", "https://www.4en5mei.nl/over-ons", 1, "Over de vrijheid-pin.", "Over ons");
+    expect(readDetails([{ src: shopNoWords, j }], o, null).details.rarity).toBeUndefined();
+  });
+
+  it("keeps inscriptions exact, single full stops and countries with their article", () => {
+    expect(finishText('A pin reading "VRIJHEID DRAAG JE IT".. It comes from Netherlands.', ["VRIJHEID DRAAG JE UIT"], "en")).toBe('A pin reading "VRIJHEID DRAAG JE UIT". It comes from the Netherlands.');
+    expect(finishText("É um pin de Países Baixos, vendido em Países Baixos e em Portugal. Tem reticências...", ["VRIJHEID DRAAG JE UIT"], "pt")).toBe("É um pin dos Países Baixos, vendido nos Países Baixos e em Portugal. Tem reticências...");
+    expect(finishText("De Brasil, Em Reino Unido.", [], "pt")).toBe("Do Brasil, No Reino Unido.");
+    // ordinary words that only look like the inscription are left alone
+    expect(finishText("You wear freedom: draag je uit.", ["VRIJHEID DRAAG JE UIT"], "en")).toBe("You wear freedom: draag je uit.");
   });
 });

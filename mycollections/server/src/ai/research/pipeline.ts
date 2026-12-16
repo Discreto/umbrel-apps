@@ -82,7 +82,7 @@ export interface Research {
 
 const MAX_QUERIES = 4, /** the vision model sees the photos at most this big (1.9.0): about 1,000 tokens each for qwen2.5vl */ VISION_SIDE = 896, /** the other photos (back, details): enough to read a stamp, a quarter of the work (1.10.1) */ DETAIL_SIDE = 448, RESULTS_PER_QUERY = 5,
   /** 1.10.1: 4 pages of 1,000 characters (8 of 1,500 before): on a home server's CPU each page read is about a minute */
-  MAX_SOURCES = 4, /** with a cloud AI (Gemini, Claude), where a page is read in seconds, not a minute (1.18.0) */ CLOUD_SOURCES = 6, /** searches of round 2, with the names the first results gave (1.18.0) */ ROUND2_QUERIES = 3, /** places kept for pages about the item itself (catalogues, listings) */ ITEM_SLOTS = 3, EXCERPT_CHARS = 1000, CLAIMS_PER_SOURCE = 4, MAX_CLAIMS = 24;
+  MAX_SOURCES = 4, /** with a cloud AI (Gemini, Claude), where a page is read in seconds, not a minute (1.18.0) */ CLOUD_SOURCES = 6, /** searches of round 2, with the names the first results gave (1.18.0) */ ROUND2_QUERIES = 4, /** places kept for pages about the item itself (catalogues, listings) */ ITEM_SLOTS = 3, EXCERPT_CHARS = 1000, CLAIMS_PER_SOURCE = 4, MAX_CLAIMS = 24;
 const CONDITIONS = ["new", "mint", "very good", "good", "fair", "poor"];
 
 // ---------- reading the model's answers (untrusted: expected keys only, plain text, capped)
@@ -452,10 +452,17 @@ export function relevance(src: Source, o: Observation): { keep: boolean; why: st
   const clearText = o.text.filter((t) => t.clear).map((t) => t.text);
   const own = distinctiveWords([...clearText, ...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name), o.hint ?? ""]);
   const text = ` ${normal(`${src.title} ${src.full || src.excerpt}`)} `;
-  if (own.length && own.some((w) => text.includes(` ${normal(w)} `))) return { keep: true, why: "background: names what the item shows" };
-  return { keep: false, why: "names nothing that is on the item" };
+  // 1.18.1: one word in common is not enough ("vrijheid" on a page about the Statue of Liberty): with two or more
+  // distinctive words on the item, a background page names at least two of them; once the results have named the
+  // product or issuer, a page that names neither is not read
+  const named = own.filter((w) => text.includes(` ${normal(w)} `)).length;
+  if (o.product && (o.product.names.length || o.product.issuer)) return { keep: false, why: "names neither the product nor its issuer" };
+  if (own.length && named >= Math.min(2, own.length)) return { keep: true, why: "background: names what the item shows" };
+  return { keep: false, why: named ? "names only one word that is on the item" : "names nothing that is on the item" };
 }
 
+/** Words for campaign material handed out or sold by the issuer itself (1.18.1). */
+const CAMPAIGN_MATERIAL = /campagnemateria\w*|communicatiemateria\w*|campaign materials?|promotional materials?|materia(?:l|is) de campanha|material de campaña|kampagnenmaterial|matériel de campagne|\bbestel(?:len|t)?\b|\bwebshop\b|loja online|tienda online|\border (?:online|now|here)\b|encomend\w+/i;
 const RARITY_WORDS = ["extremely rare", "very rare", "uncommon", "common", "rare"] as const;
 const YEAR = /\b(1[6-9]\d{2}|20\d{2})(s?)\b/g;
 /** "€ 4,50", "4.50 EUR", "1.200,00 €" → cents; null when it isn't a price in euros. */
@@ -666,6 +673,11 @@ export function readDetails(read: { src: Source; j: Record<string, unknown> | nu
   const many = [...ctxSeen.quantity.values()].filter((x) => x.n >= 100_000).sort((a, b) => b.n - a.n)[0];
   if (many) log.push({ field: "rarity", value: `common (${many.value})`, source: many.sources.join(", "), kept: !details.rarity, why: details.rarity ? "a page gives its own rarity" : "100,000 or more made or distributed" });
   if (!details.rarity && many) details.rarity = { value: "common", sources: many.sources, basis: "quantity" };
+  // the issuer's own page offers it as campaign material or to order (1.18.1): handed out or sold nationwide
+  if (!ctxSeen.distribution.size) for (const { src } of read) {
+    const m = src.tier === 1 && (aboutThisItem(src, o) || namesProduct(src, o)) ? `${src.url} ${src.title} ${src.full || src.excerpt}`.match(CAMPAIGN_MATERIAL) : null;
+    if (m) { addCtx("distribution", m[0], src); break; }
+  }
   // or when pages say it is sold or handed out every year, nationwide or in packs (1.18.0)
   const wide = [...ctxSeen.distribution.values()][0];
   if (wide) log.push({ field: "rarity", value: `common (${wide.value})`, source: wide.sources.join(", "), kept: !details.rarity, why: details.rarity ? "a page gives its own rarity" : "sold or handed out widely" });
@@ -798,6 +810,53 @@ Write "en" first, in British English (UK spelling). Then "pt": the same text in 
 - British English in "en": colour, catalogue, organisation, recognised, aluminium, grey, centre, jewellery, football (never "soccer ball"); never US spelling or words.
 - Portuguese of Portugal in "pt": bola de futebol, cor, catálogo, desconhecido, edição, acabamento em resina epóxi; no Brazilian words or spelling.
 Answer with one JSON object: {"en": {"what": "...", "represents": "...", "details": "...", "collector": "..."}, "pt": {"what": "...", "represents": "...", "details": "...", "collector": "..."}}`;
+
+/** Edit distance (Levenshtein), for inscriptions a model copied with a letter missing. */
+function editDistance(a: string, b: string): number {
+  const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0]!; d[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = d[j]!; d[j] = Math.min(d[j]! + 1, d[j - 1]! + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return d[b.length]!;
+}
+/** Countries written with "the" in English. */
+const THE_COUNTRIES = ["Netherlands", "United Kingdom", "United States", "United States of America", "Czech Republic", "Dominican Republic", "Philippines", "United Arab Emirates", "Bahamas", "Gambia", "Maldives", "Vatican"];
+export const countryAfter = (country: string) => (THE_COUNTRIES.includes(country) ? `the ${country}` : country);
+/** Portuguese countries with their article: "dos Países Baixos", "do Reino Unido", "do Brasil". */
+const PT_ARTICLE: [string, "o" | "a" | "os" | "as"][] = [["Países Baixos", "os"], ["Estados Unidos", "os"], ["Reino Unido", "o"], ["Brasil", "o"], ["Japão", "o"], ["Canadá", "o"], ["México", "o"], ["Luxemburgo", "o"], ["Chile", "o"], ["Peru", "o"], ["Uruguai", "o"], ["Paraguai", "o"],
+  ["Equador", "o"], ["Vaticano", "o"], ["Egito", "o"], ["Irão", "o"], ["Iraque", "o"], ["Líbano", "o"], ["Nepal", "o"], ["Vietname", "o"], ["Camboja", "o"], ["Senegal", "o"], ["Quénia", "o"], ["Ruanda", "o"],
+  ["República Checa", "a"], ["Alemanha", "a"], ["Bélgica", "a"], ["Suíça", "a"], ["Áustria", "a"], ["Grécia", "a"], ["Suécia", "a"], ["Noruega", "a"], ["Dinamarca", "a"], ["Finlândia", "a"], ["Irlanda", "a"], ["Polónia", "a"],
+  ["Hungria", "a"], ["Roménia", "a"], ["Croácia", "a"], ["Turquia", "a"], ["Rússia", "a"], ["Ucrânia", "a"], ["China", "a"], ["Índia", "a"], ["Argentina", "a"], ["Colômbia", "a"], ["Venezuela", "a"], ["Austrália", "a"], ["Nova Zelândia", "a"], ["África do Sul", "a"],
+  ["Filipinas", "as"], ["Maldivas", "as"]];
+const PT_CONTRACT: Record<string, Record<"o" | "a" | "os" | "as", string>> = { de: { o: "do", a: "da", os: "dos", as: "das" }, em: { o: "no", a: "na", os: "nos", as: "nas" }, por: { o: "pelo", a: "pela", os: "pelos", as: "pelas" } };
+/**
+ * The last fixes on a description (1.18.1): each inscription exactly as read on the item (a model that wrote
+ * "VRIJHEID DRAAG JE IT" gets "VRIJHEID DRAAG JE UIT"), no double full stops, and countries with their article
+ * ("from the Netherlands", "dos Países Baixos").
+ */
+export function finishText(t: string, inscriptions: string[], lang: "en" | "pt"): string {
+  let out = t;
+  for (const ins of inscriptions) {
+    const words = ins.trim().split(/\s+/);
+    if (words.length < 2 || ins.length < 8 || out.includes(ins)) continue;
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${Array(words.length).fill("[\\p{L}\\p{N}'’-]+").join("\\s+")}(?![\\p{L}\\p{N}])`, "gu");
+    out = out.replace(re, (m) => {
+      const same = m.toLowerCase() === ins.toLowerCase();
+      const near = editDistance(m.toLowerCase(), ins.toLowerCase()) <= Math.max(1, Math.floor(ins.length / 10));
+      // only a copy in the same case as the item (an inscription in capitals is written in capitals), so ordinary words are never touched
+      const sameCase = (m === m.toUpperCase()) === (ins === ins.toUpperCase());
+      return !same && near && sameCase ? ins : m;
+    });
+  }
+  out = out.replace(/(?<!\.)\.\.(?!\.)/g, ".").replace(/\s+([.,;:])/g, "$1");
+  if (lang === "en") {
+    for (const c of THE_COUNTRIES) out = out.replace(new RegExp(`\\b(from|in|of|to|across|throughout) (${c})\\b`, "g"), "$1 the $2");
+  } else {
+    for (const [c, art] of PT_ARTICLE) out = out.replace(new RegExp(`(?<![\\p{L}])(de|em|por|De|Em|Por) (${c})(?![\\p{L}])`, "gu"), (_, p: string, name: string) => { const w = PT_CONTRACT[p.toLowerCase()]![art]; return `${p[0] === p[0]!.toUpperCase() ? w[0]!.toUpperCase() + w.slice(1) : w} ${name}`; });
+  }
+  return out;
+}
 
 /** Words a small model takes from Brazilian Portuguese, in Portugal's usage (whole words only; fixed list). */
 export function portugalWords(t: string): string {
@@ -1053,7 +1112,7 @@ export function queriesFor(o: Observation): Query[] {
  * "Nationaal Comité 4 en 5 mei"), the searches use those names, in the item's language, anywhere on the web
  * (official sites and webshops too) and on the local marketplaces for prices. Nothing when the results named nothing.
  */
-export function secondQueries(o: Observation, done: Query[] = []): Query[] {
+export function secondQueries(o: Observation, done: Query[] = [], official: string[] = []): Query[] {
   const names = o.product?.names ?? [], issuer = o.product?.issuer ?? "";
   if (!names.length && !issuer) return [];
   const cap = (q: string) => q.replace(/\s+/g, " ").trim().slice(0, 120);
@@ -1068,11 +1127,21 @@ export function secondQueries(o: Observation, done: Query[] = []): Query[] {
   add({ q: a, label: `${a} (the name and issuer the first results gave, anywhere on the web)` });
   if (both && both !== name) add({ q: cap(withKind(both)), label: `${cap(withKind(both))} (the names the first results gave)` });
   else if (name && local) add({ q: cap(`${withKind(name)} ${local.collecting}`), label: `${cap(`${withKind(name)} ${local.collecting}`)} (in ${o.language}, anywhere on the web)` });
-  const p = cap(`${withKind(name || issuer)} ${local?.price ?? "price"}`);
+  // prices: the issuer's own websites (its webshop) first, then the marketplaces with every name the results use (1.18.1)
+  const price = local?.price ?? "price";
+  if (official.length && (name || issuer)) { const q = cap(`${withKind(name || issuer)} ${price}`); add({ q, domains: official, label: `${q} (the issuer's own websites: ${official.join(", ")})`, item: true }); }
+  const anyName = names.length >= 2 ? `${names.slice(0, 3).join(" OR ")} ${has(names.join(" "), localKind) ? "" : localKind}` : withKind(name || issuer);
+  const p = cap(`${anyName} ${price}`);
   add({ q: p, domains: markets, label: `${p} (marketplaces, for prices: ${markets.join(", ")})`, item: true });
   return out.slice(0, ROUND2_QUERIES);
 }
 
+const SOCIAL_HOST = /(^|\.)(facebook\.com|instagram\.com|x\.com|twitter\.com|linkedin\.com|youtube\.com|tiktok\.com|threads\.net)$/;
+/** The website a host belongs to: webshop.4en5mei.nl → 4en5mei.nl, shop.example.co.uk → example.co.uk. */
+export function siteOf(host: string): string {
+  const p = host.split(".");
+  return p.length >= 3 && p.at(-2)!.length <= 3 && p.at(-1)!.length === 2 ? p.slice(-3).join(".") : p.slice(-2).join(".");
+}
 /** The country of a language, when the issuer's own websites are in that country (1.18.0). */
 const LANGUAGE_COUNTRY: Record<string, { country: string; tld: string }> = {
   dutch: { country: "Netherlands", tld: "nl" }, portuguese: { country: "Portugal", tld: "pt" }, spanish: { country: "Spain", tld: "es" },
@@ -1203,7 +1272,10 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       if (o.product) {
         // the issuer is the item's own organisation: its websites and accounts rank as official
         if (o.product.issuer && !o.subjects.some((x) => normal(x.name) === normal(o.product!.issuer))) o.subjects.push({ name: o.product.issuer, type: "organisation", basis: "observed" });
-        const more = secondQueries(o, queries);
+        // the issuer's own websites among the first results (its site, its webshop), for the price search
+        const issuerSubject = o.product.issuer ? [{ name: o.product.issuer, type: "organisation" as const }] : [];
+        const official = [...new Set([...hits.keys()].filter((u) => issuerSubject.length && sourceTier(u, issuerSubject).tier === 1 && !SOCIAL_HOST.test(hostOf(u))).map((u) => siteOf(hostOf(u))))].slice(0, 3);
+        const more = secondQueries(o, queries, official);
         await runQueries(more);
         queries.push(...more);
       }
@@ -1286,7 +1358,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     d.rarity && (d.rarity.basis === "quantity" ? `It is common: the pages say large numbers were made or distributed.` : d.rarity.basis === "distribution" ? `It is common: the pages say it is sold or handed out widely.` : `Sources call it ${d.rarity.value}.`),
     d.year?.basis === "period" && `The series has been sold in ${d.year.value.replace(/^c\. /, "")}.`,
     d.value && `${d.value.series ? "Items of the same series are" : "It is"} offered for ${euroText(d.value.lowCents)} to ${euroText(d.value.highCents)}${d.value.perUnit ? " each (packs divided by the number of items)" : ""} on ${hosts(d.value.sources)}.`,
-    o.country && `It comes from ${o.country}.`,
+    o.country && `It comes from ${countryAfter(o.country)}.`,
   ].filter((x): x is string => !!x);
   // Google Lens' names are look-alikes until a page about this item (not one of Lens' own) names them (1.11.0)
   const lensOk = lensBacked(o, sources);
@@ -1303,7 +1375,8 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   if (!objectFacts.length && subjectFacts.length <= 1) for (const p of [partsEn, partsPt]) p.represents = sentencesOf(p.represents ?? "").slice(0, 1).join(" ");
   const backSeen = photos.length >= 2 && /\b(back|reverse|rear|backstamp|verso|reverso)\b/i.test([o.summary, ...o.features, ...o.marks].join(" "));
   const checkedText = checkParts(partsEn, partsPt, { seen, objectFacts: [...objectFacts, ...collectorFacts], subjectFacts, backSeen, country: itemCountry(o) });
-  const pt = portugalWords(joinParts(checkedText.pt, allowed)), en = britishWords(joinParts(checkedText.en, allowed));
+  const inscriptions = o.text.filter((t) => t.clear).map((t) => t.text);
+  const pt = finishText(portugalWords(joinParts(checkedText.pt, allowed)), inscriptions, "pt"), en = finishText(britishWords(joinParts(checkedText.en, allowed)), inscriptions, "en");
   // the name: the research's identification when a page about this item backs it, otherwise what's visible
   // else Google's image search guess when pages show this same picture, else what's visible
   const lensName = lensOk && distinctiveWords([o.lens.guess]).length && !otherCountry(o.lens.guess, itemCountry(o)) && !foreignScript(o.lens.guess, o) ? o.lens.guess.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()) : "";
