@@ -1,0 +1,70 @@
+/**
+ * Countries named in a text (1.10.3), in English, Portuguese, Spanish, French, German, Dutch and Italian, and in
+ * the country's own script where it isn't Latin. Used to keep pages, names and facts about an item from another
+ * country away from this one: a Spanish "Correos" pin got the name of a Russian postal pin ("Historia del Correo de
+ * Rusia") from a shop page. Whole words only; a fixed list (no web content decides what counts).
+ */
+import { normal } from "./sources.js";
+
+const COUNTRIES: Record<string, string[]> = {
+  portugal: ["portugal", "portuguese", "português", "portuguesa", "portugués", "portugiesisch", "portugees"],
+  spain: ["spain", "spanish", "espanha", "espanhol", "espanhola", "españa", "espana", "español", "española", "espagne", "spanien", "spanje", "spagna"],
+  france: ["france", "french", "frança", "francês", "francia", "francés", "frankreich", "frankrijk", "francese"],
+  germany: ["germany", "german", "alemanha", "alemão", "alemania", "alemán", "allemagne", "deutschland", "duitsland", "germania", "ddr"],
+  netherlands: ["netherlands", "dutch", "holland", "países baixos", "holanda", "nederland", "pays-bas", "paesi bassi", "olanda"],
+  belgium: ["belgium", "belgian", "bélgica", "belgique", "belgië", "belgien", "belgio"],
+  italy: ["italy", "italian", "itália", "italia", "italiano", "italie", "italien"],
+  "united kingdom": ["united kingdom", "britain", "british", "england", "reino unido", "royaume-uni", "großbritannien", "verenigd koninkrijk"],
+  ireland: ["ireland", "irish", "irlanda", "irlande", "irland", "ierland"],
+  "united states": ["united states", "usa", "u.s.a.", "american", "estados unidos", "états-unis", "vereinigte staaten", "verenigde staten", "stati uniti"],
+  canada: ["canada", "canadian", "canadá"],
+  brazil: ["brazil", "brazilian", "brasil", "brasileiro", "brasileira", "brésil", "brasilien", "brazilië"],
+  mexico: ["mexico", "mexican", "méxico", "mexique", "mexiko"],
+  argentina: ["argentina", "argentine", "argentinien", "argentinië"],
+  russia: ["russia", "russian", "rússia", "russo", "russa", "rusia", "ruso", "rusa", "russie", "russland", "rusland", "россия", "россии", "российская", "ссср", "ussr", "soviet", "soviética", "soviético", "urss"],
+  ukraine: ["ukraine", "ukrainian", "ucrânia", "ucrania", "oekraïne", "україна"],
+  poland: ["poland", "polish", "polónia", "polonia", "pologne", "polen", "polska"],
+  czechia: ["czechia", "czech republic", "czechoslovakia", "chéquia", "república checa", "tschechien", "tsjechië", "česko"],
+  austria: ["austria", "austrian", "áustria", "autriche", "österreich", "oostenrijk"],
+  switzerland: ["switzerland", "swiss", "suíça", "suiza", "suisse", "schweiz", "zwitserland", "svizzera"],
+  sweden: ["sweden", "swedish", "suécia", "suecia", "suède", "schweden", "zweden", "sverige"],
+  norway: ["norway", "norwegian", "noruega", "norvège", "norwegen", "noorwegen", "norge"],
+  denmark: ["denmark", "danish", "dinamarca", "danemark", "dänemark", "denemarken", "danmark"],
+  finland: ["finland", "finnish", "finlândia", "finlandia", "finlande", "finnland", "suomi"],
+  greece: ["greece", "greek", "grécia", "grecia", "grèce", "griechenland", "griekenland", "ελλάδα"],
+  turkey: ["turkey", "turkish", "turquia", "turquía", "turquie", "türkei", "turkije", "türkiye"],
+  japan: ["japan", "japanese", "japão", "japón", "japon", "日本"],
+  china: ["china", "chinese", "chine", "中国"],
+  "south korea": ["south korea", "korean", "coreia do sul", "corea del sur", "corée du sud", "südkorea", "zuid-korea", "한국"],
+  india: ["india", "indian", "índia", "inde", "indien"],
+  australia: ["australia", "australian", "austrália", "australie", "australien", "australië"],
+  "south africa": ["south africa", "áfrica do sul", "sudáfrica", "afrique du sud", "südafrika", "zuid-afrika"],
+  angola: ["angola", "angolan", "angolano"],
+  mozambique: ["mozambique", "moçambique", "mosambik"],
+  "cape verde": ["cape verde", "cabo verde"],
+};
+
+const ALIASES = new Map<string, string>();
+for (const [c, names] of Object.entries(COUNTRIES)) for (const n of names) ALIASES.set(normal(n), c);
+
+/** The countries a text names (canonical English names). */
+export function countriesIn(text: string): Set<string> {
+  // "Made in China" says where it was made, not whose item it is.
+  const t = ` ${normal(text).replace(/\b(made in|fabricado em|fabricado en|fabrique en|hergestellt in)\s+\S+/g, " ")} `;
+  const out = new Set<string>();
+  for (const [alias, c] of ALIASES) if (t.includes(` ${alias} `)) out.add(c);
+  return out;
+}
+
+/** The item's country (from the form, the photo or the hint), as a canonical name, or "". */
+export function countryOf(...texts: string[]): string {
+  for (const x of texts) { const c = [...countriesIn(x)][0]; if (c) return c; }
+  return "";
+}
+
+/** Does the text name another country than the item's, and not the item's own? (false when the item's is unknown) */
+export function otherCountry(text: string, mine: string): boolean {
+  if (!mine) return false;
+  const named = countriesIn(text);
+  return named.size > 0 && !named.has(mine);
+}
