@@ -27,6 +27,10 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
   const [preview, setPreview] = useState(""), [auto, setAuto] = useState("");
   const [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // the owner's touch (1.11.0): brightness, contrast, sharpness; the preview follows a moment after the slider stops
+  const [adj, setAdj] = useState({ brightness: 0, contrast: 0, sharpness: 0 }), [shown, setShown] = useState(adj);
+  useEffect(() => { const k = setTimeout(() => setShown(adj), 250); return () => clearTimeout(k); }, [adj]);
+  const touched = adj.brightness !== 0 || adj.contrast !== 0 || adj.sharpness !== 0;
 
   // the preview, made on the Umbrel: the first one cuts the item out (a few seconds), then only the background changes
   useEffect(() => {
@@ -36,7 +40,7 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
     void (async () => {
       try {
         for (let i = 0; i < 20; i++) {
-          const r = await fetch(`${photoUrl(photoId)}/enhance-preview?${new URLSearchParams({ bg })}`, { credentials: "same-origin" });
+          const r = await fetch(`${photoUrl(photoId)}/enhance-preview?${new URLSearchParams({ bg, brightness: String(shown.brightness), contrast: String(shown.contrast), sharpness: String(shown.sharpness) })}`, { credentials: "same-origin" });
           if (r.status === 429) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }   // another photo is being cut out
           if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { error?: { message?: string } }; throw new Error(j.error?.message ?? t("This photo couldn't be enhanced.")); }
           const blob = await r.blob();
@@ -50,12 +54,12 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
       } catch (e) { if (live) setError(errorText(e)); } finally { if (live) setLoading(false); }
     })();
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [photoId, bg]);
+  }, [photoId, bg, shown]);
 
   const apply = async () => {
     setBusy(true);
     try {
-      const r = await api<{ photos: string[] }>("POST", `${photoUrl(photoId)}/enhance`, { background: bg });
+      const r = await api<{ photos: string[] }>("POST", `${photoUrl(photoId)}/enhance`, { background: bg, ...(bg !== "off" && touched ? { adjust: adj } : {}) });
       onSaved(r.photos);
       notify(t("Enhanced copy added next to the original. Make it the cover with the star if you prefer it."));
       onClose();
@@ -86,9 +90,17 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
         <span className="hidden h-12 w-px self-center bg-border sm:block" />
         {swatch("off", "No cut-out", "", { background: "linear-gradient(135deg, var(--muted) 45%, var(--border) 45% 55%, var(--muted) 55%)" })}
       </div>
+      {bg !== "off" && <div className="grid gap-x-5 gap-y-2 px-1 sm:grid-cols-3">
+        {([["brightness", "Brightness", -50, 50], ["contrast", "Contrast", -50, 50], ["sharpness", "Sharpness", 0, 100]] as const).map(([k, label, lo, hi]) => <label key={k} className="flex flex-col gap-1 text-sm">
+          <span className="flex justify-between gap-2"><span className="whitespace-nowrap">{t(label)}</span>
+            <span className="text-muted-foreground tabular-nums">{adj[k] > 0 && k !== "sharpness" ? "+" : ""}{adj[k]}</span></span>
+          <input type="range" min={lo} max={hi} step={1} value={adj[k]} disabled={busy || !!error} className="w-full accent-primary"
+            onChange={(e) => setAdj((x) => ({ ...x, [k]: Number(e.target.value) }))} onDoubleClick={() => setAdj((x) => ({ ...x, [k]: 0 }))} />
+        </label>)}
+      </div>}
       {bg === "off" && <p className="text-sm text-muted-foreground">{t("Straightens, crops and evens out the light, keeping the photo's own background.")}</p>}
       <DialogFooter className="flex-row flex-wrap items-center gap-2 sm:justify-between">
-        <Button variant="ghost" disabled={busy || bg === "auto"} onClick={() => setBg("auto")}>{t("Reset")}</Button>
+        <Button variant="ghost" disabled={busy || (bg === "auto" && !touched)} onClick={() => { setBg("auto"); setAdj({ brightness: 0, contrast: 0, sharpness: 0 }); }}>{t("Reset")}</Button>
         <span className="ml-auto flex gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>{t("Cancel")}</Button>
           <Button disabled={busy || (bg !== "off" && (loading || !!error))} onClick={() => void apply()}>{busy && <Loader2 className="animate-spin" />}{t("Apply")}</Button></span>
       </DialogFooter>

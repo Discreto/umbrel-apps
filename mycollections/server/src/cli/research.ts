@@ -56,6 +56,13 @@ async function main() {
         console.log(`  ${secs(total)} in all: ${[...steps.entries()].map(([k, v]) => `${k} ${secs(v)}`).join(", ")}`);
         console.log(`  name: ${s.name} | year: ${s.year || "Unknown"} | maker: ${s.maker || "Unknown"} | series: ${s.series || "Unknown"} | catalogue: ${s.catalogueRef || "Unknown"} | value: ${typeof s.valueAvgCents === "number" ? `€ ${(s.valueAvgCents / 100).toFixed(2)}` : "Unknown"}`);
         console.log(`  ${s.research?.sources ?? 0} sources, ${s.research?.verified ?? 0} verified facts; image search: ${s.research?.imageSearch ?? "off"}; model ${out.model}`);
+        // the run's trace (1.11.0): what was read, searched and matched, and each sentence the check took out
+        const tr = out.trace;
+        console.log(`  read: ${tr.reading.category || "?"}; ${tr.reading.inscriptions.map((x) => `"${x}"`).join(", ") || "no text"}; country ${tr.reading.country || "none"}${tr.countryNote ? ` (Unknown: ${tr.countryNote})` : ""}`);
+        for (const q of tr.queries) console.log(`  search: ${q}`);
+        for (const p of tr.pages) console.log(`  page: ${p.about ? "about the item" : "other"} (rank ${p.tier}) ${p.url}`);
+        console.log(`  name from ${tr.nameFrom}; image search names ${tr.lensInPrompt ? "used" : "not used"} in the writing; ${tr.kept} part(s) kept`);
+        for (const d of tr.dropped) console.log(`  dropped (${d.lang}): ${d.sentence} – ${d.why}`);
       } catch (e) {
         mark(null);
         console.log(`  failed after ${secs(Date.now() - began)}: ${e instanceof Error ? e.message.slice(0, 200) : "error"}`);

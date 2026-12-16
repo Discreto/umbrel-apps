@@ -14,6 +14,7 @@ const HEADINGS: Record<string, string> = {
   "Layer 2: subject history (C. verified subject history)": "Camada 2: história do tema (C. história do tema verificada)",
   "Layer 3: verified object connection (B. verified object facts)": "Camada 3: ligação verificada ao objeto (B. factos verificados sobre o objeto)",
   "D. Unverified (not used in the description)": "D. Não verificado (não usado na descrição)",
+  "Removed from the description": "Retirado da descrição",
   "Sources disagree": "As fontes não estão de acordo",
   "Similar items found": "Itens semelhantes encontrados",
   "Sources": "Fontes",
@@ -52,15 +53,27 @@ const SENTENCES: Record<string, string> = {
   "It only repeats the text on the item.": "Limita-se a repetir o texto do item.",
   "No source was found.": "Não foi encontrada nenhuma fonte.",
   "Nothing on the item names what it shows, so this can't be about it.": "Nada no item indica o que representa, por isso isto não pode ser sobre ele.",
+  "It names a country that no fact or the photo gives.": "Indica um país que nenhum facto nem a fotografia indicam.",
+  "It says who made, issued or licensed it, or that it is official, and no page about this item says so.": "Diz quem o fez, emitiu ou licenciou, ou que é oficial, e nenhuma página sobre este item o diz.",
+  "It says what the item means or commemorates, and no verified fact says so.": "Diz o que o item significa ou comemora, e nenhum facto verificado o diz.",
+  "It describes the back, and no photo shows the back.": "Descreve o verso, e nenhuma fotografia mostra o verso.",
+  "The English text lost this claim: it wasn't backed by a fact.": "O texto em inglês perdeu esta afirmação: nenhum facto a sustentava.",
 };
 const VALUES: [RegExp, string][] = [
   [/^not found$/, "não encontrado"], [/^not researched$/, "não pesquisado"],
-  [/^Unknown$/, "Desconhecido"], [/^Unknown \(not researched\)$/, "Desconhecido (não pesquisado)"],
+  [/^Unknown$/, "Desconhecido"], [/^Unknown \(the photo, the image search and the pages disagree\)$/, "Desconhecido (a fotografia, a pesquisa por imagem e as páginas não estão de acordo)"], [/^Unknown \(not researched\)$/, "Desconhecido (não pesquisado)"],
 ];
 
 /** A reason or rating explanation: fixed sentences here, then the app's own dictionary (with numbers), passed in. */
 let translateShown: (s: string) => string | null = () => null;
-const reason = (s: string) => SENTENCES[s.trim()] ?? (/^The source doesn't give (.+)\.$/.exec(s.trim()) ? `A fonte não indica ${/^The source doesn't give (.+)\.$/.exec(s.trim())![1]}.` : null)
+/** Reasons with a number or a name in them (1.11.0: the sentence check of the descriptions). */
+const PATTERNS: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/^The source doesn't give (.+)\.$/, (m) => `A fonte não indica ${m[1]}.`],
+  [/^It gives (.+), which no fact holds\.$/, (m) => `Indica ${m[1]}, que nenhum facto contém.`],
+  [/^It names “(.+)”, which no fact or the photo gives\.$/, (m) => `Indica “${m[1]}”, que nenhum facto nem a fotografia indicam.`],
+];
+const patterned = (s: string) => { for (const [re, f] of PATTERNS) { const m = re.exec(s.trim()); if (m) return f(m); } return null; };
+const reason = (s: string) => SENTENCES[s.trim()] ?? patterned(s)
   ?? translateShown(s) ?? s;
 
 /** A reason as a whole first (the app's dictionary keeps two-sentence reasons together), then sentence by sentence. */
@@ -108,7 +121,7 @@ export function reportLinePt(line: string, dictionary?: (s: string) => string | 
   // - claim [S1] – reason   /   (said by 2 or more shops or listings)
   const cut = line.startsWith("- ") ? line.lastIndexOf(" – ") : -1;
   const head = cut > 0 ? line.slice(0, cut) : "", tail = cut > 0 ? line.slice(cut + 3) : "";
-  let out = tail && (SENTENCES[tail.trim()] || tail.startsWith("The source doesn't give ")) ? `${head} – ${reason(tail)}` : line;
+  let out = tail && (SENTENCES[tail.trim()] || patterned(tail)) ? `${head} – ${reason(tail)}` : line;
   out = out.replace(" (said by 2 or more shops or listings)", " (dito por 2 ou mais lojas ou anúncios)").replace(/^- Year: /, "- Ano: ");
   return out;
 }

@@ -32,6 +32,14 @@ export const SWATCHES = { offwhite: "#F8FAFC", softgrey: "#E2E8F0", darkslate: "
 /** "auto", a swatch, "transparent", or any "#RRGGBB" [A05-4]. */
 export const backgroundSchema = z.union([z.enum(["auto", "transparent", ...Object.keys(SWATCHES) as (keyof typeof SWATCHES)[]]), z.string().regex(/^#[0-9A-Fa-f]{6}$/)]);
 export type Background = z.infer<typeof backgroundSchema>;
+/** The owner's touch on the cut-out (1.11.0): brightness and contrast −50 to +50, sharpness 0 to 100; 0 = as cut out. */
+export const adjustSchema = z.object({
+  brightness: z.coerce.number().int().min(-50).max(50).default(0),
+  contrast: z.coerce.number().int().min(-50).max(50).default(0),
+  sharpness: z.coerce.number().int().min(0).max(100).default(0),
+}).strict();
+export type Adjust = z.infer<typeof adjustSchema>;
+export const NO_ADJUST: Adjust = { brightness: 0, contrast: 0, sharpness: 0 };
 
 /** A light item gets a dark background, a dark one a light background, anything between soft grey (the owner's rule). */
 export function autoBackground(luminance: number): string {
@@ -121,9 +129,17 @@ export async function cutOut(input: Buffer): Promise<Cutout> {
 export class CutoutError extends Error {}
 
 /** The cut-out item on its background: a JPEG on a colour, or a PNG when transparent; at most `side` pixels. */
-export async function onBackground(cut: Cutout, bg: Background, side = MAX_SIDE): Promise<{ bytes: Buffer; mime: "image/jpeg" | "image/png"; colour: string | null }> {
+export async function onBackground(cut: Cutout, bg: Background, side = MAX_SIDE, adj: Adjust = NO_ADJUST): Promise<{ bytes: Buffer; mime: "image/jpeg" | "image/png"; colour: string | null }> {
+  // the background is picked from the item as cut out (its light before the owner's touch), so it doesn't jump
   const colour = colourOf(bg, cut.luminance);
-  let img = sharp(cut.rgba, { raw: { width: cut.width, height: cut.height, channels: 4 } }).resize(side, side, { fit: "inside", withoutEnlargement: true });
+  let img = sharp(cut.rgba, { raw: { width: cut.width, height: cut.height, channels: 4 } });
+  // brightness and contrast on the colour channels only (the item's outline, its alpha, stays as it is)
+  if (adj.brightness || adj.contrast) {
+    const k = 1 + adj.contrast / 100, add = 128 * (1 - k) + adj.brightness * 2.55;
+    img = sharp(await img.linear([k, k, k, 1], [add, add, add, 0]).raw().toBuffer(), { raw: { width: cut.width, height: cut.height, channels: 4 } });
+  }
+  img = img.resize(side, side, { fit: "inside", withoutEnlargement: true });
+  if (adj.sharpness) img = img.sharpen({ sigma: 0.5 + adj.sharpness / 50, m1: 1, m2: 2 });
   if (!colour) return { bytes: await img.png({ compressionLevel: 8 }).toBuffer(), mime: "image/png", colour };
   img = img.flatten({ background: colour });
   return { bytes: await img.jpeg({ quality: 90, mozjpeg: true }).toBuffer(), mime: "image/jpeg", colour };

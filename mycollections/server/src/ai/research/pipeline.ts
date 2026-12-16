@@ -41,10 +41,11 @@ import { isListingHost, localMarkets } from "./markets.js";
 import { lensReady, lensSearch, NO_LENS, type Lens } from "./lens.js";
 import { euroRates, readPrice, toEuroCents, type Rates } from "./money.js";
 import { excerpt, keywords, normal, sourceTier, STOP, type Subject } from "./sources.js";
-import { countryOf, otherCountry } from "./countries.js";
+import { countriesIn, countryOf, otherCountry } from "./countries.js";
+import { checkParts, type Dropped } from "./verify.js";
 
 export type { Level, Rating };
-export type Stage = "looking" | "searching" | "reading" | "writing";
+export type Stage = "looking" | "confirming" | "searching" | "reading" | "writing";
 
 export interface Observation {
   category: string; name: string; summary: string;
@@ -320,6 +321,35 @@ export function foreignScript(text: string, o: Observation): boolean {
   const own = o.text.map((t) => t.text).join(" ");
   return own.trim() !== "" && latin(own) && !other(own) && other(text);
 }
+/**
+ * The photo model's country against the image search's guess and the search results that name the item (their
+ * title and snippet): "" when nothing contradicts it, else what disagrees. Only results with most of the item's own
+ * words count, so a page about something else can't overrule the photo. (1.11.0)
+ */
+export function countryConflict(o: Observation, results: string[]): string {
+  const mine = countryOf(o.country);
+  if (!mine) return "";
+  const named = distinctiveWords([...o.text.filter((t) => t.clear).map((t) => t.text), ...o.logos, o.hint ?? ""]);
+  const about = results.filter((t) => named.length && named.filter((w) => ` ${normal(t)} `.includes(` ${normal(w)}`)).length / named.length >= 0.6);
+  const others = new Set<string>(); let agree = 0;
+  for (const t of [...about, o.lens.guess]) { const c = countriesIn(t); if (c.has(mine)) agree++; else for (const x of c) others.add(x); }
+  return !agree && others.size ? `the photo says ${mine}, the image search or the pages say ${[...others].join(", ")}` : "";
+}
+/** Does a name share a distinctive word with the item (its clear text, else its logos and subjects, or the hint)? (1.11.0) */
+export function namesItem(name: string, o: Observation): boolean {
+  const clear = o.text.filter((t) => t.clear).map((t) => t.text);
+  const own = [...(distinctiveWords(clear).length ? distinctiveWords(clear) : distinctiveWords([...o.logos, ...o.subjects.map((x) => x.name)])), ...distinctiveWords([o.hint ?? ""])];
+  if (!own.length) return true;
+  const t = ` ${normal(name)} `;
+  return own.some((w) => t.includes(` ${normal(w)} `));
+}
+/** Google Lens' best guess, backed by a page about this item that isn't one of Lens' own look-alike matches. (1.11.0) */
+export function lensBacked(o: Observation, sources: Source[]): boolean {
+  const words = distinctiveWords([o.lens.guess]);
+  if (!words.length) return false;
+  return sources.some((s) => !o.lens.pages.some((p) => p.url === s.url) && aboutThisItem(s, o)
+    && words.filter((w) => ` ${normal(s.full || s.excerpt)} `.includes(` ${normal(w)}`)).length / words.length >= 0.6);
+}
 export function aboutThisItem(src: Source, o: Observation): boolean {
   const text = ` ${normal(src.full || src.excerpt)} `;
   // a page about the same kind of thing from another country is about another item (1.10.3): "Historia del Correo de
@@ -559,19 +589,20 @@ export const lensFacts = (o: Observation) => {
   if (!l.guess && !l.entities.length) return "";
   return `\nGoogle's image search matched this picture${l.pages.length ? ` (${l.pages.length} web pages show the same picture)` : ""}: ${[l.guess && `best guess "${l.guess}"`, l.entities.length && `related names: ${l.entities.join(", ")}`].filter(Boolean).join("; ")}. Use these names to say what it depicts (the film, show, characters or brand) when they fit what is visible; never invent others.`;
 };
-const WRITE = (o: Observation, objectFacts: string[], subjectFacts: string[]) => `Write a catalogue description of a collectible for a serious private collection, in the style of a museum catalogue: informative, precise, engaging. No filler, no generic statements, no URLs.
+const WRITE = (o: Observation, objectFacts: string[], subjectFacts: string[], lensOk = true) => `Write a catalogue description of a collectible for a serious private collection, in the style of a museum catalogue: informative, precise, engaging. No filler, no generic statements, no URLs.
 
 USE ONLY THESE FACTS. Do not add any date, name, number or historical detail that is not below.
 What is visible: ${[o.summary, o.category && `Type: ${o.category}`, o.text.length && `Inscriptions: ${o.text.filter((t) => t.clear).map((t) => `"${t.text}"`).join(", ")}`, o.logos.length && `Logos: ${o.logos.join(", ")}`,
   o.marks.length && `Marks: ${o.marks.map((m) => `"${m}"`).join(", ")}`, o.colours.length && `Colours: ${o.colours.join(", ")}`, o.materials.length && `Materials: ${o.materials.join(", ")}`, o.features.length && `Features: ${o.features.join("; ")}`].filter(Boolean).join(". ")}.
 Verified facts about this object: ${objectFacts.length ? objectFacts.map((f) => `\n- ${f}`).join("") : "none (so do not say who made it, when it was made, or that it is official)."}
-Verified history of what it represents: ${subjectFacts.length ? subjectFacts.map((f) => `\n- ${f}`).join("") : "none."}${lensFacts(o)}${identifiable(o) ? "" : "\nNothing on the item names what it shows (only a date or a number is legible): describe only what is visible, and don't say what event, year or place it commemorates."}
+Verified history of what it represents: ${subjectFacts.length ? subjectFacts.map((f) => `\n- ${f}`).join("") : "none."}${lensOk ? lensFacts(o) : ""}${identifiable(o) ? "" : "\nNothing on the item names what it shows (only a date or a number is legible): describe only what is visible, and don't say what event, year or place it commemorates."}
 
 Keep the two layers apart: history of an event, organisation or place is background to what the object depicts, never proof of the object's own date, maker or official status.
 Write three short parts in each language, with the same facts in both:
 "what": what the object is (type, maker, year and series if verified), in 1 or 2 sentences;
-"represents": what it depicts or commemorates, from the verified history (${subjectFacts.length ? "2 to 4 sentences" : "one sentence, or \"\" if nothing is verified"});
+"represents": ${subjectFacts.length || objectFacts.length ? "what it depicts or commemorates, ONLY from the verified facts above (1 to 3 sentences)" : "\"\" (nothing is verified, so say nothing about what it means, commemorates or symbolises)"};
 "details": notable physical details: inscriptions, colours, materials, attachments (1 to 3 sentences).
+Every sentence is checked against the facts above and dropped when it isn't backed: never say what is on the back unless the visible details say so; never say it is official, licensed, or who made or issued it unless a verified fact says so; never name a country, organisation or person that isn't above. With few facts, write less: a short, plain description is right.
 Write "en" first, in British English (UK spelling). Then "pt": the same text in correct, natural European Portuguese as written in Portugal, with the same facts and nothing added:
 - Portugal's usage, never Brazil's: "está a ser" (not "está sendo"), "facto", "equipa", "autocarro", "telemóvel", "ecrã", "registo"; no "você"; AO90 spelling ("ação", "ótimo", "coleção").
 - Portugal's words for films and drawings: film = "filme" (never "película"), cartoon = "desenhos animados", character = "personagem", backstamp = "marca no verso".
@@ -595,10 +626,21 @@ export const britishWords = (t: string) => UK.reduce((x, [re, to]) => x.replace(
 /** The three parts of one language as one text (a paragraph each); a model that wrote one text instead is taken as it is. */
 export function descriptionOf(raw: unknown, allowed: string): string {
   if (typeof raw === "string") return tidyDescription(raw, allowed);
+  return joinParts(partsOf(raw), allowed);
+}
+/** A language's three parts as the model wrote them (a model that wrote one text instead: that text as "what"). */
+export function partsOf(raw: unknown): Record<string, string> {
+  // a web address is marked first, so its dots don't split sentences (tidyDescription drops the sentence)
+  const clean = (v: string) => cleanDescription(v.replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, " ⟦link⟧ "));
+  if (typeof raw === "string") return { what: clean(raw) };
   const x = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries(["what", "represents", "details"].map((k) => [k, typeof x[k] === "string" ? clean(x[k]) : ""]));
+}
+/** The parts as one text (a paragraph each): no links, no number the facts don't hold, at most 220 words. */
+export function joinParts(x: Record<string, string>, allowed: string): string {
   const parts: string[] = []; let words = 0;
   for (const k of ["what", "represents", "details"]) {
-    const p = tidyDescription(typeof x[k] === "string" ? (x[k] as string) : "", allowed);
+    const p = tidyDescription(x[k] ?? "", allowed);
     const w = p ? p.split(/\s+/).length : 0;
     if (!p || words + w > 220) continue;
     parts.push(p); words += w;
@@ -627,7 +669,7 @@ const LEVEL: Record<Level, string> = { high: "HIGH", medium: "MEDIUM", low: "LOW
 const euroText = (c: number) => `€ ${(c / 100).toFixed(2).replace(".", ",")}`;
 /** "€ 13,40 on average (2 prices, € 11,10 to € 15,70)"; one price: "€ 12,00" */
 const valueText = (v: Value) => v.n === 1 || v.lowCents === v.highCents ? euroText(v.avgCents) : `${euroText(v.avgCents)} on average (${v.n} prices, ${euroText(v.lowCents)} to ${euroText(v.highCents)})`;
-export function reportOf(o: Observation, r: Research, identity: string): string {
+export function reportOf(o: Observation, r: Research, identity: string, checks: { dropped: Dropped[]; countryNote: string } = { dropped: [], countryNote: "" }): string {
   const L: string[] = [];
   const cite = (ids: string[]) => (ids.length ? ` [${ids.join(", ")}]` : "");
   // object provenance only when something documents it: "unverified" said the same thing every time (1.5.12)
@@ -642,7 +684,7 @@ export function reportOf(o: Observation, r: Research, identity: string): string 
   field("Inscriptions", o.text.map((t) => `“${t.text}”${t.clear ? "" : " (partly legible)"}`));
   field("Dates printed", o.dates.map((d) => `“${d}”`)); field("Marks and small print", o.marks.map((m) => `“${m}”`)); field("Numbers", o.numbers.map((m) => `“${m}”`));
   field("Logos", o.logos); field("Colours", o.colours); field("Materials", o.materials); field("Features", o.features);
-  field("Language of the text", o.language ? [o.language] : []); field("Country shown", o.country ? [o.country] : []);
+  field("Language of the text", o.language ? [o.language] : []); field("Country shown", o.country ? [o.country] : [], checks.countryNote ? "Unknown (the photo, the image search and the pages disagree)" : NONE);
   field("Shown on the item", o.subjects.map((s) => `${s.name} (${s.type})`));
   if (o.lens.guess || o.lens.entities.length) field("Image search found", [o.lens.guess && `“${o.lens.guess}”`, ...o.lens.entities].filter(Boolean));
   field("Research identification", identity ? [identity] : []);
@@ -662,6 +704,8 @@ export function reportOf(o: Observation, r: Research, identity: string): string 
   L.push("", "## Layer 3: verified object connection (B. verified object facts)", ...(obj.length ? obj.map(line) : ["No evidence connects this exact object to its subject. Its origin and official status are unverified."]));
   const un = r.claims.filter((c) => c.status === "unverified");
   if (un.length) L.push("", "## D. Unverified (not used in the description)", ...un.map((c) => `- ${c.claim}${cite(c.sources)} – ${c.why}`));
+  // what the sentence check took out of the descriptions (1.11.0), so a bad run can be seen in the app
+  if (checks.dropped.length) L.push("", "## Removed from the description", ...checks.dropped.slice(0, 12).map((x) => `- (${x.lang === "pt" ? "PT" : "EN"}) “${x.sentence.replace(/[“”]/g, "\"")}” – ${x.why}`));
   if (r.disagreements.length) L.push("", "## Sources disagree", ...r.disagreements.map((x) => `- ${x.about} [${x.sources.join(", ")}]`));
   if (r.similar.length) L.push("", "## Similar items found", ...r.similar.map((x) => `- [${x.title}](${x.url}) – ${hostOf(x.url)}`));
   if (r.sources.length) L.push("", "## Sources", ...r.sources.map((x) => `- ${x.id}: [${x.title || hostOf(x.url)}](${x.url}) – ${x.kind}`));
@@ -674,7 +718,19 @@ export interface Progress { done: number; total: number; /** the page being read
 export interface ResearchIo { ai: AiFetch; page?: PageFetch; onStage?: (s: Stage, p?: Progress) => void; /** ticket in the shared AI Queue (ai/queue.ts) */ ticket?: string;
   /** the series names already used in this collection, most used first (1.7.0) */ knownSeries?: string[];
   /** what the owner typed (1.8.0): a hint, and the form's category, country and year when filled in; plain text, capped */
-  owner?: { hint: string; category: string; country: string; year: string } }
+  owner?: { hint: string; category: string; country: string; year: string };
+  /** "Confirm what the AI read" (1.11.0): the reading before the search; the owner's corrections, or null to go on as read */
+  confirm?: (r: Reading) => Promise<Reading | null> }
+/** What the photo model read, as the owner checks it before the search (1.11.0). */
+export interface Reading { category: string; country: string; inscriptions: string[] }
+/** What a run saw, searched, read and kept (1.11.0): logged, never sent to the browser. */
+export interface Trace {
+  reading: { category: string; country: string; language: string; inscriptions: string[]; logos: string[]; confirmed: boolean };
+  country: string; countryNote: string; queries: string[];
+  pages: { url: string; tier: number; about: boolean }[];
+  name: string; nameFrom: string; lensUsed: boolean; lensInPrompt: boolean;
+  kept: number; dropped: Dropped[];
+}
 
 /** "  Amadora  BD " → "amadora bd" (series names compared case-insensitively, accents kept). */
 export const seriesKey = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
@@ -782,7 +838,7 @@ export async function forVision(p: { bytes: Buffer; mime: string }, side = VISIO
 }
 
 /** The whole run. Throws a clear HttpError when the AI fails; search problems only make the research thinner. */
-export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes: Buffer; mime: string }[], collection: string, io: ResearchIo): Promise<{ suggestion: Suggestion; model: string; provider: string }> {
+export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes: Buffer; mime: string }[], collection: string, io: ResearchIo): Promise<{ suggestion: Suggestion; model: string; provider: string; trace: Trace }> {
   // the vision model sees each photo at most 896 px (1.9.0): sharper is no better for a 3B model, and much slower
   // 1.10.1: the cover in full detail, the others small (a CPU reads ~10 photo tokens a second: 3 big photos were 8 minutes)
   const images = await Promise.all(photos.map(async (p, i) => { const v = await forVision(p, i === 0 ? VISION_SIDE : DETAIL_SIDE); return { mime: v.mime, b64: v.bytes.toString("base64") }; }));
@@ -802,6 +858,20 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   o.hint = ow.hint;
   progress.done = 1;
   if (!o.category && !o.name && !o.text.length && !o.summary) throw new HttpError(502, "ai_error", "The model didn't describe the photo. Is it a vision model? Pick one in Settings → AI.");
+  // the owner checks what was read before anything is searched (1.11.0, off unless turned on in Settings → AI)
+  let ownerCountry = !!ow.country, confirmed = false;
+  if (io.confirm) {
+    stage("confirming");
+    const fix = await io.confirm({ category: o.category, country: o.country, inscriptions: o.text.map((t) => t.text) });
+    if (fix) {
+      confirmed = true;
+      o.category = fix.category.trim().toLowerCase().slice(0, 80);
+      o.country = fix.country.trim().slice(0, 60); ownerCountry = !!o.country;
+      const before = new Map(o.text.map((t) => [t.text, t.clear]));
+      o.text = fix.inscriptions.map((t) => t.trim().slice(0, 200)).filter(Boolean).slice(0, 12).map((t) => ({ text: t, clear: before.get(t) ?? true }));
+    }
+  }
+  const trace: Trace = { reading: { category: o.category, country: o.country, language: o.language, inscriptions: o.text.map((t) => t.text), logos: o.logos, confirmed }, country: "", countryNote: "", queries: [], pages: [], name: "", nameFrom: "", lensUsed: false, lensInPrompt: false, kept: 0, dropped: [] };
   // 2 search (1.9.0). Something on the item (or the owner's hint) names it: the text searches, and the image search
   // only as a fallback when they find no page about the item. Nothing names it (no words, no logo): the image search
   // first, as the only way to find it; with nothing found there either, no web search (it would only find look-alikes).
@@ -836,6 +906,13 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   // the fallback: the catalogue and marketplace searches found nothing about this item
   const itemHits = queries.reduce((k, q, i) => k + (q.item ? counts[i] ?? 0 : 0), 0);
   if (lensOn && !lensUsed && named && aiDefaults().ENABLE_LENS_FALLBACK && itemHits === 0) { await runLens(); addLensPages(); }
+  // the country: the owner's, or the photo's when nothing contradicts it (1.11.0). The photo model's country is a
+  // reading, not a fact: when the image search or the pages that name the item only name another country, it is
+  // Unknown, and nothing is filtered by it.
+  if (!ownerCountry && o.country) {
+    const note = countryConflict(o, [...hits.values()].map((h) => `${h.title} ${h.snippet}`));
+    if (note) { trace.countryNote = note; o.country = ""; }
+  }
   if (hits.size) {
     const subjects: Subject[] = o.subjects;
     const words = keywords([clearText, ...o.logos, ...o.subjects.map((s) => s.name), o.lens.guess, ...o.lens.entities.slice(0, 3), o.category]);
@@ -870,7 +947,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       .map((c) => (c && typeof c === "object" ? { ...(c as Record<string, unknown>), sources: [src.id] } : c)));
     // a name from another country's item, or in another script than the item's, isn't this item's name (1.10.3)
     const identities = read.filter(({ src, j }) => j?.same_item === true && aboutThisItem(src, o)).map(({ j }) => str(j?.identity, 160))
-      .filter((x) => x && !otherCountry(x, itemCountry(o)) && !foreignScript(x, o));
+      .filter((x) => x && !otherCountry(x, itemCountry(o)) && !foreignScript(x, o) && namesItem(x, o));
     checked = checkClaims({ identity: identities[0] ?? "", claims }, sources, o);
     found = readDetails(read, o, await euroRates(io.ai));
   }
@@ -889,14 +966,29 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const detailFacts = [d.maker && `It was made or issued by ${d.maker.value}.`, d.year && `It dates from ${d.year.value}.`, d.series && `It belongs to the series or edition "${d.series.value}".`].filter((x): x is string => !!x);
   const objectFacts = [...detailFacts, ...checked.claims.filter((c) => c.status === "verified" && c.about === "object").map((c) => c.claim)];
   const subjectFacts = checked.claims.filter((c) => c.status === "verified" && c.about === "subject").map((c) => c.claim);
-  const allowed = [o.hint ?? "", o.summary, ...o.text.map((t) => t.text), ...o.logos, ...o.marks, ...o.features, ...o.subjects.map((s) => s.name), o.lens.guess, ...o.lens.entities, ...objectFacts, ...subjectFacts].join(" ");
-  const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts), maxTokens: 1600, ticket: io.ticket, text: true }, io.ai);
+  // Google Lens' names are look-alikes until a page about this item (not one of Lens' own) names them (1.11.0)
+  const lensOk = lensBacked(o, sources);
+  const lensWords = lensOk ? [o.lens.guess, ...o.lens.entities] : [];
+  const seen = [o.hint ?? "", o.summary, o.category, ...o.text.map((t) => t.text), ...o.logos, ...o.marks, ...o.features, ...o.dates, ...o.numbers, ...o.colours, ...o.materials, ...o.subjects.map((s) => s.name), ...lensWords].join(" ");
+  const allowed = [seen, ...objectFacts, ...subjectFacts].join(" ");
+  const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts, lensOk), maxTokens: 1600, ticket: io.ticket, text: true }, io.ai);
   const w = jsonObject(write.text) ?? {};
-  const pt = portugalWords(descriptionOf(w.pt, allowed)), en = britishWords(descriptionOf(w.en, allowed));
+  // every sentence checked against what was seen and what was verified (verify.ts); "represents" only with facts
+  const partsEn = partsOf(w.en), partsPt = partsOf(w.pt);
+  if (!subjectFacts.length && !objectFacts.length) { partsEn.represents = ""; partsPt.represents = ""; }
+  const backSeen = photos.length >= 2 && /\b(back|reverse|rear|backstamp|verso|reverso)\b/i.test([o.summary, ...o.features, ...o.marks].join(" "));
+  const checkedText = checkParts(partsEn, partsPt, { seen, objectFacts, subjectFacts, backSeen, country: itemCountry(o) });
+  const pt = portugalWords(joinParts(checkedText.pt, allowed)), en = britishWords(joinParts(checkedText.en, allowed));
   // the name: the research's identification when a page about this item backs it, otherwise what's visible
   // else Google's image search guess when pages show this same picture, else what's visible
-  const lensName = o.lens.pages.length && distinctiveWords([o.lens.guess]).length && !otherCountry(o.lens.guess, itemCountry(o)) && !foreignScript(o.lens.guess, o) ? o.lens.guess.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()) : "";
-  const name = britishWords((checked.identity && (objectFacts.length || found.similar.length) ? checked.identity : lensName || o.name || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120));
+  const lensName = lensOk && distinctiveWords([o.lens.guess]).length && !otherCountry(o.lens.guess, itemCountry(o)) && !foreignScript(o.lens.guess, o) ? o.lens.guess.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()) : "";
+  // the photo model's own name only when it holds no country but the item's and no other script (1.11.0)
+  const ownName = o.name && !otherCountry(o.name, itemCountry(o)) && !foreignScript(o.name, o) ? o.name : "";
+  const fromPages = !!checked.identity && (objectFacts.length > 0 || found.similar.length > 0);
+  const name = britishWords((fromPages ? checked.identity : lensName || ownName || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120));
+  Object.assign(trace, { country: o.country, queries: queries.map((q) => q.q), pages: sources.map((x) => ({ url: x.url, tier: x.tier, about: aboutThisItem(x, o) })), name,
+    nameFrom: fromPages ? "page" : lensName ? "image search" : ownName ? "photo" : "category and inscription", lensUsed, lensInPrompt: lensOk,
+    kept: [...Object.values(checkedText.en), ...Object.values(checkedText.pt)].filter(Boolean).length, dropped: checkedText.dropped });
   // a year printed on the item, when no source dates it: an estimate ("c. 2016"), the report says where it's from
   const printed = [...o.dates.join(" ").matchAll(YEAR)].map((m) => m[1]!);
   const year = d.year?.value ?? (printed.length === 1 || new Set(printed).size === 1 ? (printed[0] ? `c. ${printed[0]}` : "") : "");
@@ -912,9 +1004,9 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     inscriptions: o.text.filter((t) => t.clear).map((t) => t.text).slice(0, 8),
     from: { year: d.year ? host(d.year.sources) : printed.length ? ["photo"] : [], maker: host(d.maker?.sources), series: series.known && !d.series ? ["collection"] : host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
     similar: found.similar,
-    report: reportOf(o, research, checked.identity),
+    report: reportOf(o, research, checked.identity, { dropped: checkedText.dropped, countryNote: trace.countryNote }),
     research: { searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length,
       imageSearch: !lensOn ? "off" : !lensUsed ? "not needed" : lensNote ? `failed: ${lensNote}` : `${o.lens.by ?? ""}: ${o.lens.pages.length} pages, ${o.lens.pages.filter((p) => p.price).length} prices, ${o.lens.entities.length} names${o.lens.note ? ` (Google Lens failed: ${o.lens.note})` : ""}` },
   };
-  return { suggestion, model: look.model, provider: look.provider };
+  return { suggestion, model: look.model, provider: look.provider, trace };
 }

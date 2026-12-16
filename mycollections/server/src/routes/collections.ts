@@ -10,20 +10,20 @@ import fs from "node:fs";
 import path from "node:path";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { tx, type DB } from "../db.js";
+import { getSetting, tx, type DB } from "../db.js";
 import { cleanReport, describeItem, MAX_AI_PHOTOS, type AiFetch } from "../ai.js";
 import { newTicket, queuePosition } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
 import { enhancePhoto } from "../photos/enhance.js";
-import { backgroundSchema, cutOut, CutoutError, onBackground, type Cutout } from "../photos/cutout.js";
+import { adjustSchema, backgroundSchema, cutOut, CutoutError, onBackground, type Cutout } from "../photos/cutout.js";
 import { editPhoto, editSchema, isNoEdit } from "../photos/edit.js";
 import { photoFiles } from "../photos/files.js";
 import type { PageFetch } from "../ai/research/page.js";
-import type { Progress, Stage } from "../ai/research/pipeline.js";
+import type { Progress, Reading, Stage } from "../ai/research/pipeline.js";
 import { liveExpected } from "../ai/progress.js";
 import { newId } from "../security/crypto.js";
 import { badRequest, ctx, HttpError, notFound } from "../security/http.js";
-import { logError, logSecurityEvent } from "../security/log.js";
+import { logError, logInfo, logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { requireRecentAuth } from "../security/auth.js";
 import { idParam, parseBody } from "../validation.js";
@@ -403,9 +403,10 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   r.get("/photos/:id/enhance-preview", previewLimit, async (req, res) => {
     const db = getDb();
     const p = getPhoto(db, res, idParam(req, "id"));
-    const q = parseBody(z.object({ bg: backgroundSchema.default("auto") }).strict(), req.query ?? {});
+    const q = parseBody(adjustSchema.extend({ bg: backgroundSchema.default("auto") }).strict(), req.query ?? {});
     let out: Awaited<ReturnType<typeof onBackground>>;
-    try { out = await onBackground(await cutoutOf(p), q.bg, 900); } catch (e) { return cutoutFailed(e); }
+    // colour and touch changes reuse the cut-out kept in memory: the model runs once per photo
+    try { out = await onBackground(await cutoutOf(p), q.bg, 900, q); } catch (e) { return cutoutFailed(e); }
     res.setHeader("Content-Type", out.mime);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
@@ -418,11 +419,11 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const db = getDb();
     const p = getPhoto(db, res, idParam(req, "id"));
     // background: "off" (or none, as before 1.10.0) = the tidy-up without a cut-out
-    const b = parseBody(z.object({ background: z.union([z.literal("off"), backgroundSchema]).default("off") }).strict(), req.body ?? {});
+    const b = parseBody(z.object({ background: z.union([z.literal("off"), backgroundSchema]).default("off"), adjust: adjustSchema.optional() }).strict(), req.body ?? {});
     if ((db.prepare("SELECT COUNT(*) AS n FROM photos WHERE item_id = ?").get(p.item_id) as { n: number }).n >= MAX_PHOTOS) throw new HttpError(409, "too_many", `An item has at most ${MAX_PHOTOS} photos. Remove one first.`);
     let out: { bytes: Buffer; mime: "image/jpeg" | "image/png"; steps: Record<string, unknown> };
     if (b.background !== "off") {
-      try { const o = await onBackground(await cutoutOf(p), b.background); out = { bytes: o.bytes, mime: o.mime, steps: { cutout: true, background: o.colour ?? "transparent" } }; }
+      try { const o = await onBackground(await cutoutOf(p), b.background, undefined, b.adjust); out = { bytes: o.bytes, mime: o.mime, steps: { cutout: true, background: o.colour ?? "transparent", ...(b.adjust ? { adjust: b.adjust } : {}) } }; }
       catch (e) { return cutoutFailed(e); }
     } else {
       if (enhancing) throw new HttpError(429, "busy", "Another photo is being enhanced. Try again in a moment.");
@@ -546,7 +547,10 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
    * GET then also tells how many requests are ahead there, and from which apps.
    */
   type Job = { owner: string; item: string; status: "running" | "done" | "failed"; stage: Stage | "queued"; result?: unknown; error?: { status: number; code: string; message: string }; at: number; started: number; expected: number | null; ticket: string;
-    /** live progress: model calls done of the total, when the run itself began and when the last call ended */ progress?: Progress & { began: number; lastAt: number } };
+    /** live progress: model calls done of the total, when the run itself began and when the last call ended */ progress?: Progress & { began: number; lastAt: number };
+    /** "Confirm what the AI read" (1.11.0): the reading waiting for the owner, and how to go on */ reading?: Reading; answer?: (r: Reading | null) => void };
+  /** how long a run waits for the owner to confirm the reading before it goes on as read */
+  const CONFIRM_WAIT = 15 * 60_000;
   const jobs = new Map<string, Job>();
   const line: { id: string; run: () => Promise<void> }[] = [];   // waiting and running, in order; the first runs
   let busy = false;
@@ -587,12 +591,22 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     line.push({ id, run: () => {
       const began = Date.now();
       job.stage = "looking";
-      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, ticket: job.ticket, knownSeries, owner: { hint: b.hint, ...b.known }, onStage: (s, p) => {
+      // the owner checks what the photo model read before the search, when turned on in Settings → AI (1.11.0)
+      const confirm = getSetting(db, "confirm_reading")?.value === "1" ? (r: Reading) => new Promise<Reading | null>((done) => {
+        const timer = setTimeout(() => { delete job.reading; delete job.answer; done(null); }, CONFIRM_WAIT);
+        job.reading = r;
+        job.answer = (x) => { clearTimeout(timer); delete job.reading; delete job.answer; done(x); };
+      }) : undefined;
+      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, ticket: job.ticket, knownSeries, owner: { hint: b.hint, ...b.known }, confirm, onStage: (s, p) => {
         job.stage = s;
         if (p) job.progress = { ...p, began, lastAt: p.done !== job.progress?.done ? Date.now() : job.progress?.lastAt ?? began };
       } }).then((out) => {
         recordAiRun(db, timing.key, Date.now() - began);   // its own run, not the wait in line
-        job.status = "done"; job.result = out; job.at = Date.now();
+        // the run's trace goes to the log only (1.11.0): what was read, searched, matched, kept and dropped
+        const { trace, ...result } = out;
+        job.status = "done"; job.result = result; job.at = Date.now();
+        logInfo("research_trace", { itemId: i.id, requestId: where.requestId, reading: trace.reading, country: trace.country, countryNote: trace.countryNote, queries: trace.queries, pages: trace.pages,
+          chosen: trace.name, chosenFrom: trace.nameFrom, lensUsed: trace.lensUsed, lensInPrompt: trace.lensInPrompt, keptSentences: trace.kept, droppedSentences: trace.dropped.map((d) => `${d.lang}: ${d.why} | ${d.sentence}`) });
         logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length, sources: out.suggestion.research?.sources ?? 0, imageSearch: out.suggestion.research?.imageSearch ?? "off" });
       }, (e) => {
         job.status = "failed"; job.at = Date.now();
@@ -604,6 +618,15 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     next();
     res.status(202).json({ job: id, expected: timing.expected, ahead: n });
   });
+  /** The owner's check of what the photo model read (1.11.0): corrected, or as read (`reading` null). */
+  r.post("/describe-jobs/:id/reading", (req, res) => {
+    const j = jobs.get(idParam(req, "id"));
+    if (!j || j.owner !== me(res)) throw notFound();
+    const b = parseBody(z.object({ reading: z.object({ category: plain(80), country: plain(60), inscriptions: z.array(plain(200)).max(12) }).strict().nullable() }).strict(), req.body ?? {});
+    if (j.status !== "running" || !j.answer) throw new HttpError(409, "not_waiting", "This run isn't waiting for a check any more.");
+    j.answer(b.reading);
+    res.json({ ok: true });
+  });
   r.get("/describe-jobs/:id", async (req, res) => {
     const j = jobs.get(idParam(req, "id"));
     if (!j || j.owner !== me(res)) throw notFound();
@@ -612,7 +635,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     // running here, but its Ollama call may be waiting in the shared AI Queue behind other apps
     const shared = j.stage !== "queued" ? await queuePosition(j.ticket, aiFetch ?? longFetch) : null;
     const p = j.progress;
-    res.json({ status: "running", stage: j.stage, ahead: j.stage === "queued" ? ahead(idParam(req, "id")) : 0, ...(shared ? { shared } : {}), seconds: Math.round((Date.now() - j.started) / 1000),
+    res.json({ status: "running", stage: j.stage, ...(j.stage === "confirming" && j.reading ? { reading: j.reading } : {}), ahead: j.stage === "queued" ? ahead(idParam(req, "id")) : 0, ...(shared ? { shared } : {}), seconds: Math.round((Date.now() - j.started) / 1000),
       expected: liveExpected(j, Date.now()), ...(p ? { step: { done: p.done, total: p.total, ...(p.page ? { page: p.page, pages: p.pages } : {}) } } : {}) });
   });
 
