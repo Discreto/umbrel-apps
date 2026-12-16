@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.1 (2026-12-16)
+
+- The Gemini key field accepts Google AI Studio's newer auth keys (`AQ.…`) as well as the older `AIza…` keys. Both are sent in the `x-goog-api-key` header to the native Gemini endpoint.
+
 ## 1.14.0 (2026-12-16)
 
 - Google Gemini as a third AI provider (Settings → AI → "Gemini (Google, cloud)"), next to Ollama and Claude. New `server/src/ai/gemini.ts` calls the REST API (`generateContent`) with fetch: no SDK, no new dependency. Temperature 0; `responseMimeType: application/json` with a response schema for each step (`server/src/ai/research/schemas.ts`: reading the photo, reading a page, writing), so the answer keeps to the expected keys and enums ("" allowed everywhere: Unknown, never a guess). The sentence checks, the country rules, Confirm what the AI read and the trace work the same for every provider.

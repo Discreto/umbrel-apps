@@ -128,6 +128,9 @@ describe("Gemini helpers and environment defaults (1.14.0)", () => {
     expect(aiDefaults({ GEMINI_MODEL: "../x" }).GEMINI_MODEL).toBeUndefined();
     expect(envKey("gemini", { GEMINI_API_KEY: GEMINI_TEST_KEY })).toBe(GEMINI_TEST_KEY);
     expect(envKey("gemini", { GEMINI_API_KEY: "nope" })).toBe("");
+    // AI Studio's newer auth keys (1.14.1); never with spaces, quotes or markup
+    expect(envKey("gemini", { GEMINI_API_KEY: "AQ.Ab8" + "k".repeat(40) })).toBe("AQ.Ab8" + "k".repeat(40));
+    for (const bad of ["AQ.short", "AQ." + "k".repeat(30) + " x", "AQ." + "k".repeat(30) + "<b>", "AQ" + "k".repeat(30)]) expect(envKey("gemini", { GEMINI_API_KEY: bad })).toBe("");
     expect(envKey("tavily", { TAVILY_API_KEY: "tvly-" + "t".repeat(20) })).toBe("");          // only the listed ones
   });
 

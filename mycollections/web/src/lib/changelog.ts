@@ -7,10 +7,10 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.14.0", date: "2026-12-16", title: "Gemini for Suggest from the photo",
+    version: "1.14.1", date: "2026-12-16", title: "Gemini for Suggest from the photo",
     summary: "Settings → AI can use Google Gemini: quick, with answers in a fixed form.",
     items: [
-      "Settings → AI → Gemini (Google, cloud): Gemini reads the photos and writes the suggested descriptions. Add your key from Google AI Studio in Connections → APIs. The photos go to Google.",
+      "Settings → AI → Gemini (Google, cloud): Gemini reads the photos and writes the suggested descriptions. Add your key from Google AI Studio in Connections → APIs (new AQ. keys and older AIza keys both work). The photos go to Google.",
       "Answers keep to a fixed form, and anything Gemini can't see or find stays Unknown. The same checks as before remove any sentence nothing backs.",
       "When Gemini is busy, the app waits and tries again before giving up.",
       "Your own SearXNG can be the web search, and the same search is never run twice.",

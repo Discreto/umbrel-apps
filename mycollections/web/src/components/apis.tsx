@@ -12,7 +12,7 @@ export const CATALOG: ApiDef[] = [
   { id: "anthropic", name: "Anthropic (Claude)", group: "AI", placeholder: "sk-ant-…", link: "https://console.anthropic.com/settings/keys",
     what: "Claude reads the photos and writes the suggested descriptions, when you choose Claude in Settings → AI. The photos go to Anthropic.",
     how: "console.anthropic.com → API keys." },
-  { id: "gemini", name: "Google Gemini", group: "AI", placeholder: "AIza…", link: "https://aistudio.google.com/apikey",
+  { id: "gemini", name: "Google Gemini", group: "AI", placeholder: "AQ.… or AIza…", link: "https://aistudio.google.com/apikey",
     what: "Gemini reads the photos and writes the suggested descriptions, when you choose Gemini in Settings → AI. Fast, and its answers keep to a fixed form. The photos go to Google.",
     how: "aistudio.google.com → Get API key → Create API key. There is a free tier with daily limits." },
   { id: "tavily", name: "Tavily", group: "Web search", placeholder: "tvly-…", link: "https://app.tavily.com",
