@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { geminiRetry, waitFor, GEMINI_TRIES } from "../server/src/ai/gemini.js";
+import { geminiRetry, waitFor, GEMINI_TRIES, type Schema } from "../server/src/ai/gemini.js";
+import { LOOK_SCHEMA, READ_SCHEMA, WRITE_SCHEMA } from "../server/src/ai/research/schemas.js";
 import { envKey } from "../server/src/apis.js";
 import { aiDefaults } from "../server/src/config.js";
 import { queriesFor, type Observation } from "../server/src/ai/research/pipeline.js";
@@ -115,6 +116,15 @@ describe("Gemini as the AI (1.14.0)", () => {
 });
 
 describe("Gemini helpers and environment defaults (1.14.0)", () => {
+  it("sends schemas Gemini accepts: no empty or repeated enum values, every required key defined (1.14.2)", () => {
+    const walk = (x: Schema, at: string): void => {
+      if ("enum" in x && x.enum) { for (const v of x.enum) expect(v, at).not.toBe(""); expect(new Set(x.enum).size, at).toBe(x.enum.length); }
+      if (x.type === "ARRAY") walk(x.items, `${at}[]`);
+      if (x.type === "OBJECT") { for (const r of x.required ?? []) expect(x.properties[r], `${at}.${r}`).toBeDefined(); for (const [k, v] of Object.entries(x.properties)) walk(v, `${at}.${k}`); }
+    };
+    walk(LOOK_SCHEMA, "look"); walk(READ_SCHEMA, "read"); walk(WRITE_SCHEMA, "write");
+  });
+
   it("waits as Google asks (Retry-After), else 2 s, 4 s, 8 s, never more than a minute", () => {
     expect(GEMINI_TRIES).toBe(4);
     expect(waitFor(new Response("", { headers: { "retry-after": "7" } }), 0)).toBe(7000);
