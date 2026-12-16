@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.18.5 (2026-12-16)
+
+- Estimated value from search results: when no page read gives a price, the titles and snippets of the search results that name the item (its product name, or every word written on it) and no other country give one. Each result counts its first price (a pack price per item), in any common currency, converted to euros. These are asking prices, marked "(prices in search results)", and each result is listed as a source.
+- The research log puts pages and fields on lines of their own (`research_pages`, `research_fields`). One long line was being cut short.
+
 ## 1.18.4 (2026-12-16)
 
 - Series or edition never takes a museum's note on one object's owner ("used by …", "worn by …", "gift of …").

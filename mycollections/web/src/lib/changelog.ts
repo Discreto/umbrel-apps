@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.18.4", date: "2026-12-16", title: "Second search with the product's name",
+    version: "1.18.5", date: "2026-12-16", title: "Second search with the product's name",
     summary: "Suggest from the photo searches again with the names the first results give, and fills more fields from official and local pages.",
     items: [
       "When the first search finds what your item is called and who issues it (for example \"Vrijheidspin\" by the Nationaal Comité 4 en 5 mei), a second search uses those names, on the web and on local marketplaces.",
@@ -17,6 +17,7 @@ export const RELEASES: Release[] = [
       "A pack price on the issuer's own webshop (for example 5 pins for €7,50) now fills Estimated value per item, and the report uses UK spelling throughout.",
       "The “Hints for AI” box is gone (you check what was read before the search anyway), and searches always start with the text on your item, such as “sitee ÉVORA”.",
       "Prices in dollars, pounds or reais are converted to euros for Estimated value, and Series and Catalogue reference no longer pick up a museum's owner note or a listing number.",
+      "When the pages read give no price, Estimated value comes from the prices in search results that name your item, marked as such.",
     ],
   },
   {

@@ -605,7 +605,10 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
         // the run's trace goes to the log only (1.11.0): what was read, searched, matched, kept and dropped
         const { trace, ...result } = out;
         job.status = "done"; job.result = result; job.at = Date.now();
-        logInfo("research_trace", { itemId: i.id, requestId: where.requestId, reading: trace.reading, country: trace.country, countryNote: trace.countryNote, queries: trace.queries, pages: trace.pages, fields: trace.fields,
+        // pages and fields on lines of their own (1.18.5): one long line was cut short in the log
+        logInfo("research_pages", { itemId: i.id, requestId: where.requestId, pages: trace.pages.map((p) => ({ ...p, url: p.url.slice(0, 120) })) });
+        logInfo("research_fields", { itemId: i.id, requestId: where.requestId, fields: trace.fields });
+        logInfo("research_trace", { itemId: i.id, requestId: where.requestId, reading: trace.reading, country: trace.country, countryNote: trace.countryNote, queries: trace.queries,
           chosen: trace.name, chosenFrom: trace.nameFrom, lensUsed: trace.lensUsed, lensInPrompt: trace.lensInPrompt, keptSentences: trace.kept, droppedSentences: trace.dropped.map((d) => `${d.lang}: ${d.why} | ${d.sentence}`) });
         logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length, sources: out.suggestion.research?.sources ?? 0, imageSearch: out.suggestion.research?.imageSearch ?? "off" });
       }, (e) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords, finishText, packPrice, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
+import { britishWords, finishText, packPrice, snippetValue, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
 import { sourceTier } from "../server/src/ai/research/sources.js";
 import { decodeEntities } from "../server/src/ai/research/entities.js";
 import { htmlToText } from "../server/src/ai/research/page.js";
@@ -311,5 +311,24 @@ describe("Rio 2016 lanyard (1.18.4): clean price search, no owner notes or listi
     expect(r.details.value).toMatchObject({ lowCents: 1525, converted: ["USD"], rateDate: "approximate" });
     const report = reportOf(o, { searched: true, queries: [], sources: [museum, wp], claims: [], disagreements: [], visual: rateVisual(o), historical: rateVisual(o), provenance: rateVisual(o), details: r.details, prices: r.prices, similar: [] }, "");
     expect(report).toContain("(converted from USD at approximate rates)");
+  });
+});
+
+describe("prices in search results (1.18.5)", () => {
+  const o = { ...readObservation({ category: "enamel pin", language: "Dutch", country: "Netherlands", text: [{ text: "VRIJHEID DRAAG JE UIT", clear: true }] }), product: { names: ["vrijheid-pin"], issuer: "Nationaal Comité 4 en 5 mei" } };
+  const rates = { date: "2026-12-11", perEuro: { USD: 1.05 } };
+  it("takes the prices of results that name the item, per item for packs, in euros", () => {
+    const v = snippetValue([
+      { url: "https://webshop.4en5mei.nl/", title: "Webshop 4 en 5 mei", snippet: "Bestel 5 vrijheid-pins €7,50" },
+      { url: "https://www.marktplaats.nl/v/1", title: "Vrijheid-pin fakkel", snippet: "Nieuw. € 2,50" },
+      { url: "https://www.ebay.com/itm/2", title: "Dutch vrijheid pin", snippet: "US $3.15" },
+      { url: "https://www.marktplaats.nl/v/3", title: "Oranje speldje", snippet: "€ 40,00" },
+      { url: "https://www.ebay.com/itm/4", title: "Vrijheid-pin USA flag", snippet: "$5.00 United States" },
+    ], o, rates);
+    expect(v?.value).toMatchObject({ lowCents: 150, highCents: 300, asking: true });
+    expect(v?.from.map((x) => x.url)).toEqual(["https://webshop.4en5mei.nl/", "https://www.marktplaats.nl/v/1", "https://www.ebay.com/itm/2"]);
+  });
+  it("finds nothing when no result names the item", () => {
+    expect(snippetValue([{ url: "https://x.nl/1", title: "Oranje speldje", snippet: "€ 4,00" }], o, rates)).toBeNull();
   });
 });
