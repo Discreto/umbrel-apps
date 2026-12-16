@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { geminiRetry, waitFor, GEMINI_TRIES } from "../server/src/ai/gemini.js";
+import { envKey } from "../server/src/apis.js";
+import { aiDefaults } from "../server/src/config.js";
+import { queriesFor, type Observation } from "../server/src/ai/research/pipeline.js";
+import { webSearch } from "../server/src/ai/research/search.js";
+import { addPerson, aiCalls, Client, fakeAi, fakeGemini, GEMINI_TEST_KEY, setUp, startApp, type TestApp } from "./helpers.js";
+
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c40000000049454e44ae426082", "hex");
+const AI = { provider: "gemini", ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "qwen2.5vl:3b", claudeModel: "claude-haiku-5-5" };
+const isGemini = (u: string) => u.startsWith("https://generativelanguage.googleapis.com/") && u.endsWith(":generateContent");
+
+async function describeNow(c: Client, photo: string) {
+  const start = await c.post(`/api/photos/${photo}/describe`, {});
+  if (start.status !== 202) return start;
+  for (let i = 0; i < 100; i++) {
+    const r = await c.get(`/api/describe-jobs/${start.data.job}`);
+    if (r.data.status !== "running") return r;
+    await new Promise((ok) => setTimeout(ok, 20));
+  }
+  throw new Error("job never finished");
+}
+
+describe("Gemini as the AI (1.14.0)", () => {
+  let app: TestApp, client: Client, photo: string;
+  beforeEach(async () => {
+    geminiRetry.baseMs = 0; fakeGemini.busy = 0; fakeGemini.retryAfter = "";
+    app = await startApp(); ({ client } = await setUp(app));
+    const c = (await client.post("/api/collections", { name: "Lanyards" })).data.id;
+    const item = (await client.post(`/api/collections/${c}/items`, { name: "Teal" })).data.item;
+    photo = (await client.req("POST", `/api/items/${item.id}/photos`, { body: PNG, headers: { "content-type": "image/png" } })).data.id;
+  });
+  afterEach(async () => { geminiRetry.baseMs = 2000; await app.close(); });
+
+  it("describes a photo with structured JSON, temperature 0 and the key in a header only", async () => {
+    expect((await client.put("/api/settings/apis/gemini", { key: GEMINI_TEST_KEY })).status).toBe(200);
+    const s = await client.put("/api/settings/ai", { ...AI, geminiModel: "gemini-3.5-flash-lite" });
+    expect(s.status).toBe(200);
+    expect(s.data).toMatchObject({ provider: "gemini", geminiModel: "gemini-3.5-flash-lite" });
+    aiCalls.length = 0;
+    const r = await describeNow(client, photo);
+    expect(r.data).toMatchObject({ status: "done", provider: "gemini", model: "gemini-3.5-flash-lite", suggestion: { category: "lanyard" } });
+    const calls = aiCalls.filter((c) => isGemini(c.url));
+    expect(calls).toHaveLength(2);                                                        // look, write
+    const look = calls[0]!.body as any;
+    expect(look.generationConfig).toMatchObject({ temperature: 0, responseMimeType: "application/json" });
+    expect(look.generationConfig.responseSchema.properties.subjects.items.properties.basis.enum).toEqual(["observed"]);
+    expect(look.contents[0].parts[0].inlineData.mimeType).toMatch(/^image\/(jpeg|png)$/);
+    expect((calls[1]!.body as any).generationConfig.responseSchema.properties.pt.type).toBe("OBJECT");
+    for (const c of calls) { expect(c.url).not.toContain("AIza"); expect(c.headers?.["x-goog-api-key"]).toBe(GEMINI_TEST_KEY); }
+    expect(JSON.stringify(r.data)).not.toContain(GEMINI_TEST_KEY);
+  });
+
+  it("waits and tries again when Gemini is rate-limited, then says so clearly when it stays busy", async () => {
+    await client.put("/api/settings/apis/gemini", { key: GEMINI_TEST_KEY });
+    await client.put("/api/settings/ai", AI);
+    fakeGemini.busy = 2;                                                                  // two 429s, then an answer
+    aiCalls.length = 0;
+    expect((await describeNow(client, photo)).data.status).toBe("done");
+    expect(aiCalls.filter((c) => isGemini(c.url)).length).toBe(4);                       // 2 refused + look + write
+    fakeGemini.busy = 99;
+    const busy = await describeNow(client, photo);
+    expect(busy.data.status).toBe("failed");
+    expect(JSON.stringify(busy.data)).toContain("Gemini asks to slow down");
+    fakeGemini.busy = 0;
+  });
+
+  it("refuses a bad key before saving it, a wrong model name, and runs without a key", async () => {
+    expect((await client.put("/api/settings/apis/gemini", { key: "not-a-key" })).status).toBe(400);     // shape
+    const bad = await client.put("/api/settings/apis/gemini", { key: `AIza${"x".repeat(35)}` });
+    expect(bad.status).toBe(400);
+    expect(bad.text).toContain("Google refused this Gemini API key");
+    expect(bad.text).not.toContain("x".repeat(20));                                       // never echoed
+    expect(app.db.prepare("SELECT 1 FROM settings WHERE key = 'gemini_key'").get()).toBeUndefined();
+    // model names: only Gemini's own shape (no paths, queries or other hosts)
+    for (const m of ["../../evil", "gemini-x/../y", "gpt-4o", "gemini-3.5-flash-lite?key=1", "GEMINI-3"]) expect((await client.put("/api/settings/ai", { ...AI, geminiModel: m })).status).toBe(400);
+    // chosen without a key: a clear message, no call to Google
+    expect((await client.put("/api/settings/ai", AI)).status).toBe(200);
+    aiCalls.length = 0;
+    const r = await describeNow(client, photo);
+    expect(JSON.stringify(r.data)).toContain("Add your Gemini API key");
+    expect(aiCalls.some((c) => isGemini(c.url))).toBe(false);
+    // a model Google doesn't know
+    await client.put("/api/settings/apis/gemini", { key: GEMINI_TEST_KEY });
+    await client.put("/api/settings/ai", { ...AI, geminiModel: "gemini-nope" });
+    expect(JSON.stringify((await describeNow(client, photo)).data)).toContain("Gemini has no model called gemini-nope");
+  });
+
+  it("searches with your own SearXNG from SEARXNG_URL, never at a metadata address (1.14.0)", async () => {
+    const was = process.env.SEARXNG_URL;
+    try {
+      delete process.env.SEARXNG_URL;
+      expect((await client.put("/api/settings/search", { provider: "searxng" })).status).toBe(400);      // not set up
+      expect((await client.put("/api/settings/search", { provider: "searxng", key: "x".repeat(30) })).status).toBe(400);
+      process.env.SEARXNG_URL = "http://127.0.0.1:8888";
+      const s = await client.put("/api/settings/search", { provider: "searxng" });
+      expect(s.status).toBe(200);
+      expect(s.data).toMatchObject({ provider: "searxng", keySet: true, keyHint: "" });
+      const found = await webSearch(app.db, app.settingsKey, "Rio 2016 lanyard", 3, fakeAi);
+      expect(found.length).toBeGreaterThan(0);
+      expect(found[0]!.snippet.length).toBeGreaterThan(0);
+      process.env.SEARXNG_URL = "http://169.254.169.254";
+      await expect(webSearch(app.db, app.settingsKey, "Rio 2016 lanyard again", 3, fakeAi)).rejects.toThrow("can't be used for SearXNG");
+      process.env.SEARXNG_URL = "http://127.0.0.1:8888/admin?x=1";
+      await expect(webSearch(app.db, app.settingsKey, "another", 3, fakeAi)).rejects.toThrow("without a path");
+    } finally { if (was === undefined) delete process.env.SEARXNG_URL; else process.env.SEARXNG_URL = was; }
+  });
+
+  it("is chosen by admins only, with the password confirmed", async () => {
+    const { client: other } = await addPerson(app, client);
+    expect((await other.put("/api/settings/ai", AI)).status).toBe(403);
+    expect((await other.put("/api/settings/apis/gemini", { key: GEMINI_TEST_KEY })).status).toBe(403);
+    expect((await client.put("/api/settings/ai", { ...AI, provider: "openai" })).status).toBe(400);
+  });
+});
+
+describe("Gemini helpers and environment defaults (1.14.0)", () => {
+  it("waits as Google asks (Retry-After), else 2 s, 4 s, 8 s, never more than a minute", () => {
+    expect(GEMINI_TRIES).toBe(4);
+    expect(waitFor(new Response("", { headers: { "retry-after": "7" } }), 0)).toBe(7000);
+    expect(waitFor(new Response("", { headers: { "retry-after": "9999" } }), 0)).toBe(60_000);
+    expect(waitFor(null, 0)).toBe(2000);
+    expect(waitFor(null, 2)).toBe(8000);
+  });
+
+  it("reads GEMINI_MODEL, SEARCH_PROVIDER and keys from the environment only when they are valid", () => {
+    expect(aiDefaults({ GEMINI_MODEL: "gemini-3.1-flash-lite", SEARCH_PROVIDER: "searxng" })).toMatchObject({ GEMINI_MODEL: "gemini-3.1-flash-lite", SEARCH_PROVIDER: "searxng" });
+    expect(aiDefaults({ GEMINI_MODEL: "../x" }).GEMINI_MODEL).toBeUndefined();
+    expect(envKey("gemini", { GEMINI_API_KEY: GEMINI_TEST_KEY })).toBe(GEMINI_TEST_KEY);
+    expect(envKey("gemini", { GEMINI_API_KEY: "nope" })).toBe("");
+    expect(envKey("tavily", { TAVILY_API_KEY: "tvly-" + "t".repeat(20) })).toBe("");          // only the listed ones
+  });
+
+  it("never runs the same search twice (words in other case or quotes are the same search)", () => {
+    const o = { category: "enamel pin", name: "", summary: "", text: [], logos: ["Correos"], colours: [], materials: [], features: [], dates: [], marks: [], numbers: [], country: "Spain", condition: "", subjects: [], hint: "Spain, Correos", language: "Spanish", localQuery: "spain correos Enamel Pin", queries: [], lens: { guess: "", entities: [], pages: [] } } as unknown as Observation;
+    const qs = queriesFor(o);
+    const keys = qs.map((q) => `${q.q.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}|${(q.domains ?? []).join()}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});

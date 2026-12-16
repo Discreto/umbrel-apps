@@ -6,12 +6,15 @@ import { api, errorText } from "@/lib/api";
 import { notify } from "@/lib/toast";
 
 export type ApiState = Record<string, { keySet: boolean; keyHint: string }>;
-export type SearchProvider = "none" | "tavily" | "rapidapi" | "brave" | "serper";
+export type SearchProvider = "none" | "tavily" | "rapidapi" | "brave" | "serper" | "searxng";
 
 export const CATALOG: ApiDef[] = [
   { id: "anthropic", name: "Anthropic (Claude)", group: "AI", placeholder: "sk-ant-…", link: "https://console.anthropic.com/settings/keys",
     what: "Claude reads the photos and writes the suggested descriptions, when you choose Claude in Settings → AI. The photos go to Anthropic.",
     how: "console.anthropic.com → API keys." },
+  { id: "gemini", name: "Google Gemini", group: "AI", placeholder: "AIza…", link: "https://aistudio.google.com/apikey",
+    what: "Gemini reads the photos and writes the suggested descriptions, when you choose Gemini in Settings → AI. Fast, and its answers keep to a fixed form. The photos go to Google.",
+    how: "aistudio.google.com → Get API key → Create API key. There is a free tier with daily limits." },
   { id: "tavily", name: "Tavily", group: "Web search", placeholder: "tvly-…", link: "https://app.tavily.com",
     what: "Searches the web for the research behind “Suggest from the photo” and sends each page's text with the results, so research is quickest.",
     how: "Free at tavily.com: 1,000 searches a month, up to 3 per suggestion." },
@@ -31,7 +34,7 @@ export const CATALOG: ApiDef[] = [
     what: "Finds the web pages that show the same picture as your item, like Google Lens, and what Google thinks it is. “Suggest from the photo” then reads those pages, for every collection. The cover photo goes to Google, once per suggestion.",
     how: "In Google Cloud: enable the Cloud Vision API, then APIs & Services → Credentials → Create API key (restrict it to the Cloud Vision API). The first 1,000 images a month are free." },
 ];
-export const SEARCH_NAME: Record<Exclude<SearchProvider, "none">, string> = { tavily: "Tavily", rapidapi: "RapidAPI", brave: "Brave Search", serper: "Serper" };
+export const SEARCH_NAME: Record<Exclude<SearchProvider, "none">, string> = { tavily: "Tavily", rapidapi: "RapidAPI", brave: "Brave Search", serper: "Serper", searxng: "SearXNG" };
 
 /** The keys' state, shared by Settings → APIs and the AI card. */
 export function useApis() {

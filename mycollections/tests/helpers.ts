@@ -77,6 +77,9 @@ export const fakeQueue = { up: true, position: null as null | { position: number
 export const ECB_XML = `<?xml version="1.0" encoding="UTF-8"?><gesmes:Envelope><Cube><Cube time='2026-12-11'><Cube currency='USD' rate='1.0500'/><Cube currency='JPY' rate='160.00'/><Cube currency='GBP' rate='0.8400'/></Cube></Cube></gesmes:Envelope>`;
 export const SERPAPI_TEST_KEY = "a".repeat(64);
 export const VISION_TEST_KEY = `AIza${"t".repeat(35)}`;
+/** Gemini (1.14.0): the test key works; any other is "API key not valid". `busy` 429s come before an answer. */
+export const GEMINI_TEST_KEY = `AIza${"g".repeat(35)}`;
+export const fakeGemini = { busy: 0, retryAfter: "" as string };
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
   const body = init?.body instanceof FormData ? {} : JSON.parse(String(init?.body ?? "{}"));
@@ -121,6 +124,8 @@ export const fakeAi: typeof fetch = async (input, init) => {
     if ((init?.headers as Record<string, string>)["x-api-key"] !== SERPER_TEST_KEY) return new Response("{}", { status: 403 });
     return new Response(JSON.stringify({ organic: plain.map((r) => ({ title: r.title, link: r.url, snippet: r.snippet })) }), { status: 200 });
   }
+  // SearXNG (1.14.0) at the test's SEARXNG_URL: JSON results in its own shape (url, title, content)
+  if (url.startsWith("http://127.0.0.1:8888/search?")) return new URL(url).searchParams.get("format") === "json" ? new Response(JSON.stringify({ results: plain.map((r) => ({ title: r.title, url: r.url, content: r.snippet })) }), { status: 200 }) : new Response("", { status: 403 });
   // SerpApi: the test key works, any other is "Invalid API key"
   if (url.startsWith("https://serpapi.com/account.json?")) return new URL(url).searchParams.get("api_key") === SERPAPI_TEST_KEY ? new Response('{"plan_name":"Free"}', { status: 200 }) : new Response('{"error":"Invalid API key."}', { status: 401 });
   // the European Central Bank's daily reference rates
@@ -131,6 +136,16 @@ export const fakeAi: typeof fetch = async (input, init) => {
     if (k === VISION_TEST_KEY) return new Response(JSON.stringify({ responses: [{ webDetection: {} }] }), { status: 200 });
     if (k.endsWith("b")) return new Response(JSON.stringify({ error: { code: 403, message: "billing", details: [{ reason: "BILLING_DISABLED" }] } }), { status: 403 });
     return new Response(JSON.stringify({ error: { code: 400, message: "API key not valid. Please pass a valid API key.", details: [{ reason: "API_KEY_INVALID" }] } }), { status: 400 });
+  }
+  if (url.startsWith("https://generativelanguage.googleapis.com/v1beta/models/")) {
+    const k = (init?.headers as Record<string, string>)["x-goog-api-key"] ?? "";
+    if (k !== GEMINI_TEST_KEY) return new Response(JSON.stringify({ error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } }), { status: 400 });
+    if (!url.endsWith(":generateContent")) return new Response(JSON.stringify({ name: "models/x" }), { status: 200 });
+    if (url.includes("/gemini-nope:")) return new Response(JSON.stringify({ error: { code: 404, message: "models/gemini-nope is not found", status: "NOT_FOUND" } }), { status: 404 });
+    if (fakeGemini.busy > 0) { fakeGemini.busy--; return new Response(JSON.stringify({ error: { code: 429, message: "Resource exhausted", status: "RESOURCE_EXHAUSTED" } }), { status: 429, headers: fakeGemini.retryAfter ? { "retry-after": fakeGemini.retryAfter } : {} }); }
+    const parts = body.contents[0].parts as { text?: string; inlineData?: unknown }[];
+    const text = answer(parts.find((x) => typeof x.text === "string")?.text ?? "", parts.some((x) => x.inlineData));
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "thinking…", thought: true }, { text }] }, finishReason: "STOP" }] }), { status: 200 });
   }
   if (url.endsWith("/api/tags")) return new Response(JSON.stringify({ models: [{ name: "qwen2.5vl:3b" }, { name: "mistral:7b" }, { name: "old:1b" }] }), { status: 200 });
   if (url.endsWith("/api/show")) {

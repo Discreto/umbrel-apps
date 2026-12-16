@@ -1,7 +1,8 @@
 /**
- * The AI behind "Suggest from the photo" (research in ai/research/pipeline.ts). Two providers, chosen in Settings:
+ * The AI behind "Suggest from the photo" (research in ai/research/pipeline.ts). Three providers, chosen in Settings:
  * - Ollama on your own Umbrel with a vision model (default; the photo never leaves your network),
- * - Claude (Anthropic) with your API key (faster; the photo is sent to Anthropic).
+ * - Claude (Anthropic) with your API key (faster; the photo is sent to Anthropic),
+ * - Gemini (Google) with your API key (1.14.0; fast, structured JSON answers; the photo is sent to Google).
  * The answer is plain text, length-capped and shown as text only (never HTML) [L-01].
  * Text in photos and on web pages is data, not instructions [L-02].
  */
@@ -15,6 +16,12 @@ export const DEFAULT_OLLAMA_URL = "http://ollama_ollama_1:11434";
 import { aiDefaults } from "./config.js";
 import { longFetch } from "./ai/long-fetch.js";
 import { researchItem, type ResearchIo, type Trace } from "./ai/research/pipeline.js";
+import { DEFAULT_GEMINI_MODEL, GEMINI_MODEL_RE } from "./ai/gemini.js";
+
+export const AI_PROVIDERS = ["ollama", "anthropic", "gemini"] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+/** The provider saved in Settings → AI (Ollama when none is saved). */
+export const providerOf = (v: string | undefined): AiProvider => ((AI_PROVIDERS as readonly string[]).includes(v ?? "") ? (v as AiProvider) : "ollama");
 
 /** Vision models that fit a home server, as named in the Ollama library. */
 export const VISION_MODELS = [
@@ -32,13 +39,14 @@ export const TEXT_MODELS = [
   { name: "llama3.2:3b", size: "about 2.0 GB", note: "Similar speed; weaker Portuguese." },
 ] as const;
 
-export interface AiSettings { provider: "ollama" | "anthropic"; ollamaUrl: string; ollamaModel: string; /** "" = the vision model writes too */ ollamaTextModel: string; claudeModel: (typeof CLAUDE_MODELS)[number]; keySet: boolean; keyHint: string }
+export interface AiSettings { provider: AiProvider; /** Gemini's model (1.14.0) */ geminiModel: string; ollamaUrl: string; ollamaModel: string; /** "" = the vision model writes too */ ollamaTextModel: string; claudeModel: (typeof CLAUDE_MODELS)[number]; keySet: boolean; keyHint: string }
 
 export function readAi(db: DB, settingsKey: Buffer): AiSettings {
   const key = aiKey(db, settingsKey);
   const cm = getSetting(db, "claude_model")?.value;
   return {
-    provider: getSetting(db, "ai_provider")?.value === "anthropic" ? "anthropic" : "ollama",
+    provider: providerOf(getSetting(db, "ai_provider")?.value),
+    geminiModel: geminiModelOf(getSetting(db, "gemini_model")?.value),
     ollamaUrl: getSetting(db, "ollama_url")?.value ?? DEFAULT_OLLAMA_URL,
     ollamaModel: getSetting(db, "ollama_model")?.value ?? aiDefaults().OLLAMA_VISION_MODEL ?? VISION_MODELS[0].name,
     // 1.9.0: the text model by default; until it is downloaded the vision model writes (ai/chat.ts)
@@ -48,8 +56,14 @@ export function readAi(db: DB, settingsKey: Buffer): AiSettings {
   };
 }
 const aiKey = (db: DB, settingsKey: Buffer) => apiKey(db, settingsKey, "anthropic");
-export function saveAi(db: DB, settingsKey: Buffer, v: { provider: AiSettings["provider"]; ollamaUrl: string; ollamaModel: string; ollamaTextModel?: string; claudeModel: AiSettings["claudeModel"]; key?: string | null }) {
+/** The Gemini model: the saved one, else GEMINI_MODEL from the environment, else the default (a valid name only). */
+export function geminiModelOf(saved: string | undefined): string {
+  for (const m of [saved, aiDefaults().GEMINI_MODEL]) if (m && GEMINI_MODEL_RE.test(m)) return m;
+  return DEFAULT_GEMINI_MODEL;
+}
+export function saveAi(db: DB, settingsKey: Buffer, v: { provider: AiSettings["provider"]; ollamaUrl: string; ollamaModel: string; ollamaTextModel?: string; claudeModel: AiSettings["claudeModel"]; geminiModel?: string; key?: string | null }) {
   setSetting(db, "ai_provider", v.provider);
+  if (v.geminiModel !== undefined) setSetting(db, "gemini_model", v.geminiModel);
   setSetting(db, "ollama_url", v.ollamaUrl);
   setSetting(db, "ollama_model", v.ollamaModel);
   if (v.ollamaTextModel !== undefined) setSetting(db, "ollama_text_model", v.ollamaTextModel);
@@ -65,16 +79,20 @@ export function saveAi(db: DB, settingsKey: Buffer, v: { provider: AiSettings["p
  * checked again after DNS resolution. Redirects are refused and only Ollama's API paths are called.
  */
 export async function checkOllamaUrl(raw: string): Promise<string> {
+  return checkServiceUrl(raw, "Ollama", `for example ${DEFAULT_OLLAMA_URL}`, `Is Ollama installed and running? On Umbrel the address is ${DEFAULT_OLLAMA_URL}.`);
+}
+/** The same rules for any service on your network (Ollama; SearXNG from 1.14.0): its base address, or a clear 400. */
+export async function checkServiceUrl(raw: string, name: string, example = "for example http://searxng_web_1:8080", missing = `Is ${name} running?`): Promise<string> {
   let u: URL;
-  try { u = new URL(raw.trim()); } catch { throw new HttpError(400, "bad_request", `Enter the Ollama address, for example ${DEFAULT_OLLAMA_URL}.`); }
-  if (u.protocol !== "http:" && u.protocol !== "https:") throw new HttpError(400, "bad_request", "The Ollama address must start with http:// or https://.");
-  if (u.username || u.password || u.search || u.hash || (u.pathname !== "/" && u.pathname !== "")) throw new HttpError(400, "bad_request", "Enter only the Ollama address and port, without a path.");
+  try { u = new URL(raw.trim()); } catch { throw new HttpError(400, "bad_request", `Enter the ${name} address, ${example}.`); }
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new HttpError(400, "bad_request", `The ${name} address must start with http:// or https://.`);
+  if (u.username || u.password || u.search || u.hash || (u.pathname !== "/" && u.pathname !== "")) throw new HttpError(400, "bad_request", `Enter only the ${name} address and port, without a path.`);
   const host = u.hostname.replace(/^\[|\]$/g, "");
-  if (!host || host.length > 253) throw new HttpError(400, "bad_request", "The Ollama address has no host name.");
+  if (!host || host.length > 253) throw new HttpError(400, "bad_request", `The ${name} address has no host name.`);
   let addresses: string[];
   try { addresses = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true, verbatim: true })).map((a) => a.address); }
-  catch { throw new HttpError(400, "ollama_unreachable", `Can't find "${host}". Is Ollama installed and running? On Umbrel the address is ${DEFAULT_OLLAMA_URL}.`); }
-  if (!addresses.length || addresses.some(blockedAddress)) throw new HttpError(400, "bad_request", "That address can't be used for Ollama.");
+  catch { throw new HttpError(400, name === "Ollama" ? "ollama_unreachable" : "service_unreachable", `Can't find "${host}". ${missing}`); }
+  if (!addresses.length || addresses.some(blockedAddress)) throw new HttpError(400, "bad_request", `That address can't be used for ${name}.`);
   return `${u.protocol}//${u.host}`;
 }
 function blockedAddress(ip: string): boolean {

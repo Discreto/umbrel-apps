@@ -34,8 +34,9 @@ export function recordAiRun(db: DB, key: string, ms: number): void {
 
 /** "Suggest from the photo" by the AI chosen in Settings now: its key and usual seconds (Claude ~15 s, a local vision model on a CPU ~1.5 min). */
 export function describeTiming(db: DB): { key: string; expected: number | null } {
-  const provider = getSetting(db, "ai_provider")?.value === "anthropic" ? "anthropic" : "ollama";
-  const model = provider === "ollama" ? getSetting(db, "ollama_model")?.value ?? "" : getSetting(db, "claude_model")?.value ?? "";
+  const saved = getSetting(db, "ai_provider")?.value;
+  const provider = saved === "anthropic" || saved === "gemini" ? saved : "ollama";
+  const model = getSetting(db, provider === "ollama" ? "ollama_model" : provider === "gemini" ? "gemini_model" : "claude_model")?.value ?? "";
   // "research": look at the photos, search the web, read sources, write two descriptions (9 Dec 2026)
   const key = timingKey("research", provider, model);
   return { key, expected: expectedAiSeconds(db, key, provider === "ollama" ? 540 : 60) };

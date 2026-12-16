@@ -12,10 +12,11 @@ import path from "node:path";
 import { photoFiles } from "../photos/files.js";
 import { readSearch, saveSearch, SEARCH_PROVIDERS } from "../ai/research/search.js";
 import { API_IDS, API_KEYS, keyFits, readApis, saveApiKey, type ApiId } from "../apis.js";
-import { checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, TEXT_MODELS, VISION_MODELS, type AiFetch } from "../ai.js";
+import { AI_PROVIDERS, checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, TEXT_MODELS, VISION_MODELS, type AiFetch } from "../ai.js";
 import { ollamaRoute } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
 import { checkLensKey, checkSerpKey } from "../ai/research/lens.js";
+import { checkGeminiKey, GEMINI_MODEL_RE, GEMINI_MODELS } from "../ai/gemini.js";
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
   const r = Router();
@@ -35,7 +36,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const ai = readAi(getDb(), settingsKey);
     // whether Ollama calls go through the shared AI Queue app (ai/queue.ts)
     const queue = ai.provider === "ollama" && (await ollamaRoute(ai.ollamaUrl, DEFAULT_OLLAMA_URL, { model: ai.ollamaModel }, aiFetch ?? longFetch)).queued;
-    res.json({ ...ai, queue, confirmReading: getSetting(getDb(), "confirm_reading")?.value === "1", visionModels: VISION_MODELS, textModels: TEXT_MODELS, claudeModels: CLAUDE_MODELS, pulls: pullStatus() });
+    res.json({ ...ai, queue, confirmReading: getSetting(getDb(), "confirm_reading")?.value === "1", visionModels: VISION_MODELS, textModels: TEXT_MODELS, claudeModels: CLAUDE_MODELS, geminiModels: GEMINI_MODELS, pulls: pullStatus() });
   });
   r.get("/settings/ai/models", async (_req, res) => {
     const list = await ollamaModels(getDb(), settingsKey, aiFetch);
@@ -45,17 +46,19 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
   r.put("/settings/ai", requireAdmin(getDb), requireRecentAuth, async (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({
-      provider: z.enum(["ollama", "anthropic"]),
+      provider: z.enum(AI_PROVIDERS),
       ollamaUrl: z.string().max(300),
       ollamaModel: z.string().max(130).regex(OLLAMA_MODEL_RE, "That isn't a model name."),
       // "" = the vision model also reads the pages and writes (1.9.0)
       ollamaTextModel: z.union([z.literal(""), z.string().max(130).regex(OLLAMA_MODEL_RE, "That isn't a model name.")]).optional(),
       claudeModel: z.enum(CLAUDE_MODELS),
+      // any Gemini model name (1.14.0): Google lists new ones often, so the name's shape is checked, not a list
+      geminiModel: z.string().max(70).regex(GEMINI_MODEL_RE, "That isn't a Gemini model name (e.g. gemini-3.5-flash-lite).").optional(),
       key: z.string().trim().regex(/^sk-ant-[A-Za-z0-9_-]{20,300}$/, "Paste the key exactly as Anthropic shows it (it starts with sk-ant-).").nullable().optional(),
     }).strict(), req.body);
     const url = await checkOllamaUrl(b.ollamaUrl);
     saveAi(db, settingsKey, { ...b, ollamaUrl: url });
-    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model", ...(b.ollamaTextModel !== undefined ? ["ollama_text_model"] : []), "claude_model", ...(b.key !== undefined ? ["anthropic_key"] : [])], provider: b.provider });
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model", ...(b.ollamaTextModel !== undefined ? ["ollama_text_model"] : []), "claude_model", ...(b.geminiModel !== undefined ? ["gemini_model"] : []), ...(b.key !== undefined ? ["anthropic_key"] : [])], provider: b.provider });
     res.json(readAi(db, settingsKey));
   });
   /** "Confirm what the AI read before searching" (1.11.0): off by default, for quick runs one after another. */
@@ -79,11 +82,13 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
       key: z.string().trim().max(400).nullable().optional(),
     }).strict().superRefine((v, c) => {
       if (typeof v.key !== "string") return;
+      // SearXNG has no key: its address comes from the environment only
+      if (v.provider === "searxng") { c.addIssue({ code: "custom", path: ["key"], message: "SearXNG needs no key." }); return; }
       const id = v.provider === "none" ? "tavily" : v.provider;
       if (!keyFits(id, v.key)) c.addIssue({ code: "custom", path: ["key"], message: API_KEYS[id].shape });
     }), req.body);
     saveSearch(db, settingsKey, b);
-    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["search_provider", ...(b.key !== undefined ? [API_KEYS[b.provider === "none" ? "tavily" : b.provider].setting] : [])], provider: b.provider });
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["search_provider", ...(b.key !== undefined && b.provider !== "searxng" ? [API_KEYS[b.provider === "none" ? "tavily" : b.provider].setting] : [])], provider: b.provider });
     res.json(readSearch(db, settingsKey));
   });
 
@@ -103,14 +108,17 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     if (id === "googlevision") {
       try { await checkLensKey(b.key, aiFetch ?? longFetch); } catch (e) { throw new HttpError(400, "key_refused", e instanceof Error ? e.message : "Google Cloud Vision refused the key."); }
     }
+    if (id === "gemini") {
+      try { await checkGeminiKey(b.key, readAi(db, settingsKey).geminiModel, aiFetch ?? longFetch); } catch (e) { throw new HttpError(400, "key_refused", e instanceof Error ? e.message : "Google refused the Gemini API key."); }
+    }
     if (id === "googlelens") {
       try { await checkSerpKey(b.key, aiFetch ?? longFetch); } catch (e) { throw new HttpError(400, "key_refused", e instanceof Error ? e.message : "SerpApi refused the key."); }
     }
     saveApiKey(db, settingsKey, id, b.key);
     // the first web search API added is the one research uses: adding a key is the clear sign it's wanted
     const search = readSearch(db, settingsKey);
-    const chose = id !== "anthropic" && id !== "googlevision" && id !== "googlelens" && (search.provider === "none" || !search.keySet);
-    if (chose) saveSearch(db, settingsKey, { provider: id as Exclude<ApiId, "anthropic" | "googlevision" | "googlelens"> });
+    const chose = id !== "anthropic" && id !== "gemini" && id !== "googlevision" && id !== "googlelens" && (search.provider === "none" || !search.keySet);
+    if (chose) saveSearch(db, settingsKey, { provider: id as Exclude<ApiId, "anthropic" | "gemini" | "googlevision" | "googlelens"> });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting, ...(chose ? ["search_provider"] : [])], api: id });
     res.json({ apis: readApis(db, settingsKey) });
   });

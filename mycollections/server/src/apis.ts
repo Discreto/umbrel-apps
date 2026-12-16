@@ -8,12 +8,13 @@
 import { deleteSetting, getSetting, setSetting, type DB } from "./db.js";
 import { decrypt, encrypt } from "./security/crypto.js";
 
-export const API_IDS = ["anthropic", "tavily", "rapidapi", "brave", "serper", "googlevision", "googlelens"] as const;
+export const API_IDS = ["anthropic", "gemini", "tavily", "rapidapi", "brave", "serper", "googlevision", "googlelens"] as const;
 export type ApiId = (typeof API_IDS)[number];
 
 /** Per API: where its key is kept, and the message when a key doesn't fit (keyFits, before saving) [A05-4]. */
 export const API_KEYS: Record<ApiId, { setting: string; shape: string }> = {
   anthropic: { setting: "anthropic_key", shape: "Paste the key exactly as Anthropic shows it (it starts with sk-ant-)." },
+  gemini: { setting: "gemini_key", shape: "Paste the key exactly as Google AI Studio shows it (it starts with AIza)." },
   tavily: { setting: "tavily_key", shape: "Paste the key exactly as Tavily shows it (it starts with tvly-)." },
   rapidapi: { setting: "rapidapi_key", shape: "Paste your RapidAPI key (letters and digits, from the X-RapidAPI-Key field)." },
   brave: { setting: "brave_key", shape: "Paste your Brave Search API key exactly as Brave shows it." },
@@ -26,6 +27,7 @@ export const API_KEYS: Record<ApiId, { setting: string; shape: string }> = {
 export function keyFits(id: ApiId, key: string): boolean {
   switch (id) {
     case "anthropic": return /^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(key);
+    case "gemini": return /^AIza[A-Za-z0-9_-]{30,60}$/.test(key);
     case "tavily": return /^tvly-[A-Za-z0-9_-]{10,200}$/.test(key);
     case "rapidapi": return /^[A-Za-z0-9]{30,80}$/.test(key);
     case "brave": return /^[A-Za-z0-9_-]{20,80}$/.test(key);
@@ -35,11 +37,23 @@ export function keyFits(id: ApiId, key: string): boolean {
   }
 }
 
-/** The saved key, or "" when none is saved (or it can't be decrypted any more). */
+/**
+ * Keys that may come from the environment when none is saved in the app (1.14.0): only a default for a fresh
+ * install, so normal setup still needs no .env edits [U-02]. A key saved in Settings → APIs wins.
+ */
+const ENV_KEYS: Partial<Record<ApiId, string>> = { gemini: "GEMINI_API_KEY", rapidapi: "RAPIDAPI_KEY" };
+/** The key from the environment, when it has the API's shape (an invalid value is ignored, never logged). */
+export function envKey(id: ApiId, env: NodeJS.ProcessEnv = process.env): string {
+  const name = ENV_KEYS[id];
+  const v = name ? (env[name] ?? "").trim() : "";
+  return v && keyFits(id, v) ? v : "";
+}
+
+/** The saved key (or, for a few APIs, the one from the environment), or "" when there is none. */
 export function apiKey(db: DB, settingsKey: Buffer, id: ApiId): string {
   const name = API_KEYS[id].setting;
   const s = getSetting(db, name);
-  if (!s) return "";
+  if (!s) return envKey(id);
   try { return decrypt(settingsKey, s.value, `setting:${name}`); } catch { return ""; }
 }
 
@@ -51,9 +65,11 @@ export function saveApiKey(db: DB, settingsKey: Buffer, id: ApiId, key: string |
 }
 
 /** What the page may know: per API, whether a key is saved and its last four characters. */
-export function readApis(db: DB, settingsKey: Buffer): Record<ApiId, { keySet: boolean; keyHint: string }> {
+/** fromEnv: the key comes from the environment (it can't be removed in the app, only replaced). */
+export function readApis(db: DB, settingsKey: Buffer): Record<ApiId, { keySet: boolean; keyHint: string; fromEnv?: boolean }> {
   return Object.fromEntries(API_IDS.map((id) => {
     const k = apiKey(db, settingsKey, id);
-    return [id, { keySet: !!k, keyHint: k ? `…${k.slice(-4)}` : "" }];
-  })) as Record<ApiId, { keySet: boolean; keyHint: string }>;
+    const fromEnv = !!k && !getSetting(db, API_KEYS[id].setting);
+    return [id, { keySet: !!k, keyHint: k ? `…${k.slice(-4)}` : "", ...(fromEnv ? { fromEnv } : {}) }];
+  })) as Record<ApiId, { keySet: boolean; keyHint: string; fromEnv?: boolean }>;
 }
