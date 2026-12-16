@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import { fetchableUrl, fetchPage, htmlToText, privateAddress } from "../server/src/ai/research/page.js";
 import { isListingHost, localMarkets } from "../server/src/ai/research/markets.js";
 import { parseRates, readPrice, toEuroCents, euroRates, resetRates, ECB_RATES } from "../server/src/ai/research/money.js";
-import { cataloguesFor, portugalWords, aboutThisItem, identifiable, pickSources, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
+import { cataloguesFor, portugalWords, aboutThisItem, foreignScript, itemCountry, identifiable, pickSources, catalogueFromUrl, checkClaims, reportOf, descriptionOf, euroCents, queriesFor, rateHistory, readDetails, sourceId, rateProvenance, rateVisual, readObservation, tidyDescription, type Source } from "../server/src/ai/research/pipeline.js";
 import { excerpt, keywords, sourceTier } from "../server/src/ai/research/sources.js";
 import { ECB_XML } from "./helpers.js";
+import { countriesIn, otherCountry } from "../server/src/ai/research/countries.js";
 
 describe("reading source pages safely [A01-4]", () => {
   it("refuses private, loopback, link-local, CGNAT, metadata and odd addresses", () => {
@@ -113,6 +114,33 @@ describe("checking claims and rating confidence (deterministic)", () => {
     // the same kind of fact, said where the item is named, still counts
     const good = [src("S1", "https://shop-a.example/p", 9, "This Correos pin was issued for postal staff in Spain."), src("S2", "https://www.ebay.es/itm/1", 9, "Correos enamel pin: this Correos pin was issued for postal staff in Spain.")];
     expect(checkClaims({ claims: [{ claim: "This Correos pin was issued for postal staff in Spain.", about: "object", sources: ["S1"] }] }, good, pin).claims[0]).toMatchObject({ status: "verified" });
+  });
+
+  it("keeps pages, names and facts about another country's item away from this one (1.10.3)", () => {
+    // the owner's Spanish Correos pin was named after a Russian postal pin from a shop page that also says "Correo"
+    const pin = readObservation({ category: "enamel pin", country: "Spain", text: [{ text: "CORREOS", clear: true }], logos: ["Correos"] });
+    pin.hint = "Spain Correos";
+    expect(itemCountry(pin)).toBe("spain");
+    const russian = src("S1", "https://www.todocoleccion.net/pins/1", 9, "PIN \"ИСТОРИЯ ПОЧТЫ РОССИИ\" (HISTORIA DEL CORREO DE RUSIA). Correos pin esmaltado de Rusia.");
+    const spanish = src("S2", "https://www.todocoleccion.net/pins/2", 9, "Pin esmaltado de Correos, España, con corona. Correos pin.");
+    expect(aboutThisItem(russian, pin)).toBe(false);
+    expect(aboutThisItem(spanish, pin)).toBe(true);
+    // a page that names both countries can still be about this item; "made in China" is where it was made
+    expect(aboutThisItem(src("S3", "https://x.example/p", 9, "Correos pin from Spain, made in China, sold to collectors in Russia."), pin)).toBe(true);
+    // no facts about the object from the Russian page, even where its passage names "Correos"
+    const claim = { claim: "This Correos pin marks the history of the Russian post.", about: "object", sources: ["S1"] };
+    expect(checkClaims({ claims: [claim] }, [russian, spanish], pin).claims[0]!.status).toBe("unverified");
+    // no similar items or details from it either
+    expect(readDetails([{ src: russian, j: { same_item: true, maker: "Почта России", year: "2013" } }], pin, null).details.year).toBeUndefined();
+    // a name in Cyrillic isn't the name of an item written in Latin letters
+    expect(foreignScript("ИСТОРИЯ ПОЧТЫ РОССИИ", pin)).toBe(true);
+    expect(foreignScript("Pin de Correos", pin)).toBe(false);
+    // the country names, in several languages, whole words only
+    expect([...countriesIn("Historia del Correo de Rusia")]).toEqual(["russia"]);
+    expect([...countriesIn("ИСТОРИЯ ПОЧТЫ РОССИИ")]).toEqual(["russia"]);
+    expect([...countriesIn("Correos de España")]).toEqual(["spain"]);
+    expect(countriesIn("Prussian blue enamel").size).toBe(0);
+    expect(otherCountry("anything from Russia", "")).toBe(false);   // the item's country unknown: nothing is excluded
   });
 
   // What a 3B model really answers: paraphrased quotes, no quote, ids as numbers or "[S1]", the wrong source cited,

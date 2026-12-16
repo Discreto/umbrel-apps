@@ -41,6 +41,7 @@ import { isListingHost, localMarkets } from "./markets.js";
 import { lensReady, lensSearch, NO_LENS, type Lens } from "./lens.js";
 import { euroRates, readPrice, toEuroCents, type Rates } from "./money.js";
 import { excerpt, keywords, normal, sourceTier, STOP, type Subject } from "./sources.js";
+import { countryOf, otherCountry } from "./countries.js";
 
 export type { Level, Rating };
 export type Stage = "looking" | "searching" | "reading" | "writing";
@@ -288,7 +289,8 @@ export function checkClaims(raw: Record<string, unknown> | null, sources: Source
     // a fact about the object only from a page about this item, in a passage that names it (1.10.2): a shop page
     // listing many pins said "sold through Shop Disney to cast members" of another pin, and it reached a Correos pin
     const named = (t: string) => !itemWords.length || itemWords.some((w) => ` ${normal(t)}`.includes(` ${normal(w)}`));
-    const mine = about === "object" ? ranked.filter((r) => aboutThisItem(byId.get(r.id)!, o) && named(r.text)) : ranked;
+    const country = itemCountry(o);
+    const mine = about === "object" ? ranked.filter((r) => aboutThisItem(byId.get(r.id)!, o) && named(r.text) && !otherCountry(`${claim} ${r.text}`, country)) : ranked;
     if (!mine.length) { out.sources = ranked.map((r) => r.id); out.quote = ranked[0]!.text.slice(0, 400); out.why = "The source isn't about this item."; continue; }
     const fit = about === "object" ? mine.filter((r) => objectWords.some((w) => ` ${normal(r.text)}`.includes(` ${normal(w)}`))) : mine;
     if (!fit.length) { out.sources = ranked.map((r) => r.id); out.quote = ranked[0]!.text.slice(0, 400); out.why = "The source speaks about the subject, not about this object."; continue; }
@@ -309,8 +311,20 @@ export function checkClaims(raw: Record<string, unknown> | null, sources: Source
  * it (or, without legible text, the logos and subjects shown), and the kind of object, unless it is a collector
  * catalogue. Deterministic: a model's "same item" alone isn't trusted.
  */
+/** The item's country from the form, the photo or the owner's hint, as a canonical English name, or "". */
+export const itemCountry = (o: Observation) => countryOf(o.country, o.hint ?? "");
+/** Text in another script than the item's (Cyrillic, Greek, CJK, Arabic… on an item written in Latin letters). */
+export function foreignScript(text: string, o: Observation): boolean {
+  const latin = (t: string) => /\p{Script=Latin}/u.test(t);
+  const other = (t: string) => /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Han}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(t);
+  const own = o.text.map((t) => t.text).join(" ");
+  return own.trim() !== "" && latin(own) && !other(own) && other(text);
+}
 export function aboutThisItem(src: Source, o: Observation): boolean {
   const text = ` ${normal(src.full || src.excerpt)} `;
+  // a page about the same kind of thing from another country is about another item (1.10.3): "Historia del Correo de
+  // Rusia" isn't a Spanish Correos pin, though both say "Correo"; checked before the image search, which finds look-alikes
+  if (otherCountry(`${src.title} ${src.full || src.excerpt}`, itemCountry(o))) return false;
   // the item's own words, without the generic ones; only a date or a number on it identifies nothing
   const clearText = o.text.filter((t) => t.clear).map((t) => t.text);
   const shown = [...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name)];
@@ -854,7 +868,9 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     // every claim with the page it came from; the check then looks for it in every source
     const claims = read.flatMap(({ src, j }) => (Array.isArray(j?.claims) ? j.claims : []).slice(0, CLAIMS_PER_SOURCE)
       .map((c) => (c && typeof c === "object" ? { ...(c as Record<string, unknown>), sources: [src.id] } : c)));
-    const identities = read.filter(({ src, j }) => j?.same_item === true && aboutThisItem(src, o)).map(({ j }) => str(j?.identity, 160)).filter(Boolean);
+    // a name from another country's item, or in another script than the item's, isn't this item's name (1.10.3)
+    const identities = read.filter(({ src, j }) => j?.same_item === true && aboutThisItem(src, o)).map(({ j }) => str(j?.identity, 160))
+      .filter((x) => x && !otherCountry(x, itemCountry(o)) && !foreignScript(x, o));
     checked = checkClaims({ identity: identities[0] ?? "", claims }, sources, o);
     found = readDetails(read, o, await euroRates(io.ai));
   }
@@ -879,7 +895,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const pt = portugalWords(descriptionOf(w.pt, allowed)), en = britishWords(descriptionOf(w.en, allowed));
   // the name: the research's identification when a page about this item backs it, otherwise what's visible
   // else Google's image search guess when pages show this same picture, else what's visible
-  const lensName = o.lens.pages.length && distinctiveWords([o.lens.guess]).length ? o.lens.guess.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()) : "";
+  const lensName = o.lens.pages.length && distinctiveWords([o.lens.guess]).length && !otherCountry(o.lens.guess, itemCountry(o)) && !foreignScript(o.lens.guess, o) ? o.lens.guess.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()) : "";
   const name = britishWords((checked.identity && (objectFacts.length || found.similar.length) ? checked.identity : lensName || o.name || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120));
   // a year printed on the item, when no source dates it: an estimate ("c. 2016"), the report says where it's from
   const printed = [...o.dates.join(" ").matchAll(YEAR)].map((m) => m[1]!);

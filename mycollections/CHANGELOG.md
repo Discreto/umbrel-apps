@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.3 (2026-12-16)
+
+- Pages, names and facts about an item from another country are left out when the item's country is known (from the form, the photo or the hint). A Spanish Correos pin had been named "PIN "ИСТОРИЯ ПОЧТЫ РОССИИ" (HISTORIA DEL CORREO DE RUSIA)" from a shop page about a Russian postal pin that also says "Correo". A page that names another country and not the item's own isn't about the item; a name in another script than the item's (Cyrillic on a Latin-lettered pin) isn't its name. Country names are matched as whole words in English, Portuguese, Spanish, French, German, Dutch, Italian and the country's own script; "Made in …" doesn't count.
+
 ## 1.10.2 (2026-12-15)
 
 - A fact about the object only counts from a page about this item, in a passage that names it: its own distinctive text, else its logos and what it shows, or the owner's hint. Shop pages listing many items had given a Correos pin "sold through Shop Disney to cast members due to COVID-19". Such claims now read "The source isn't about this item." ("A fonte não é sobre este item.").
