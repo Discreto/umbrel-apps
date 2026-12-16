@@ -7,7 +7,7 @@
 # The image digest is filled in by scripts/pin-images.sh once CI has published the release.
 services:
   web:
-    image: ghcr.io/discreto/myvouchers:1.2.0@sha256:1be5919251337b796a3f3df812ddc63c1f0f37e52d81f62ec5ea7bbe1c3b42ac
+    image: ghcr.io/discreto/myvouchers:1.3.0@sha256:6a8b04b4b030b8801ff44528241476a8bffe016bbe2068d533721bf61aebbbde
     restart: on-failure
     init: true
     user: "1000:1000"
