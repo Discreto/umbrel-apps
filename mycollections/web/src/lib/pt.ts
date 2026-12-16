@@ -41,6 +41,9 @@ export const PT: Record<string, string> = {
   "Collection": "Coleção",
   "Notes": "Notas",
   "On my wishlist (I don't have it yet)": "Nos meus desejos (ainda não o tenho)",
+  "On my wishlist": "Nos meus desejos",
+  "No photos yet": "Ainda sem fotografias",
+  "No details yet. Add them with Edit.": "Ainda sem detalhes. Adicione-os em Editar.",
   "Delete this item?": "Eliminar este item?",
   "Item deleted": "Item eliminado",
   "This account protects your collections, even when someone reaches the app without your Umbrel login.": "Esta conta protege as suas coleções, mesmo quando alguém chega à app sem o início de sessão do Umbrel.",
@@ -552,4 +555,8 @@ export const PT: Record<string, string> = {
   "When the photo, the image search and the pages disagree on the country, the country is Unknown. A name from a page must share a word with your item.": "Quando a fotografia, a pesquisa por imagem e as páginas não estão de acordo quanto ao país, o país fica Desconhecido. Um nome vindo de uma página tem de ter uma palavra em comum com o seu item.",
   "Settings → AI → Confirm what the AI read before searching (off by default): Suggest from the photo stops after reading the photo, so you can correct the category, country and inscriptions first.": "Definições → IA → Confirmar o que a IA leu antes de pesquisar (desligada por predefinição): Sugerir a partir da fotografia para depois de ler a fotografia, para poder corrigir primeiro a categoria, o país e as inscrições.",
   "Enhance photo has brightness, contrast and sharpness sliders; changing them or the background doesn't cut the item out again.": "Melhorar fotografia tem controlos de brilho, contraste e nitidez; mudá-los, ou mudar o fundo, não volta a recortar o item.",
+  "An item opens to look at; Edit shows the form.": "Um item abre-se para ver; Editar mostra o formulário.",
+  "Opening an item shows its photos and details topic by topic, with only what you filled in. Tap a photo to see it large.": "Ao abrir um item, vê as fotografias e os detalhes por tema, só com o que preencheu. Toque numa fotografia para a ver em grande.",
+  "Edit opens the form, with the photos, Suggest from the photo, Enhance photo and Delete. Adding an item still opens the form straight away.": "Editar abre o formulário, com as fotografias, Sugerir a partir da fotografia, Melhorar fotografia e Eliminar. Adicionar um item continua a abrir logo o formulário.",
+  "See it first, then Edit": "Ver primeiro, depois Editar",
 };

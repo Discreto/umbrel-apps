@@ -1,4 +1,5 @@
-/** Add or edit an item: photos (the first is the cover), the details, and "Suggest from the photo" by the AI. */
+/** Open an item (read-only, item-view.tsx), then Edit; or add one: photos (the first is the cover), the details,
+ *  and "Suggest from the photo" by the AI. */
 import { Check, ChevronLeft, ChevronRight, Crop, ExternalLink, ImagePlus, Loader2, Sparkles, Star, Trash2, TriangleAlert, Wand2, X } from "lucide-react";
 import { AiCountdown } from "@/components/kit/ai-countdown";
 import { useRef, useState, type ReactNode } from "react";
@@ -13,6 +14,7 @@ import { api, ApiError } from "@/lib/api";
 import { PhotoEditor } from "@/components/photo-editor";
 import { PhotoEnhancer } from "@/components/photo-enhancer";
 import { PhotoViewer } from "@/components/photo-viewer";
+import { ItemView } from "@/components/item-view";
 import { Report } from "@/components/report";
 import { Flag } from "@/components/kit/flag";
 import { catalogueCode, catalogueName } from "@/lib/catalogue";
@@ -31,8 +33,16 @@ function stageText(stage: string, step?: AiStep): string {
 }
 const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : t("Something went wrong."));
 
-export function ItemDialog({ item, collectionId, collections, fields, wishlist = false, onClose, onSaved }:
-  { item: Item | null; collectionId: string; collections: Collection[]; fields?: FieldDef[]; wishlist?: boolean; onClose: () => void; onSaved: () => void }) {
+type ItemDialogProps = { item: Item | null; collectionId: string; collections: Collection[]; fields?: FieldDef[]; wishlist?: boolean; onClose: () => void; onSaved: () => void };
+
+/** An item opens read-only (its photos and details); Edit shows the form. A new item goes straight to the form. */
+export function ItemDialog(props: ItemDialogProps) {
+  const [editing, setEditing] = useState(!props.item);
+  if (props.item && !editing) return <ItemView item={props.item} collections={props.collections} fields={props.fields} onEdit={() => setEditing(true)} onClose={props.onClose} />;
+  return <ItemForm {...props} />;
+}
+
+function ItemForm({ item, collectionId, collections, fields, wishlist = false, onClose, onSaved }: ItemDialogProps) {
   const [id, setId] = useState(item?.id ?? "");
   const [photos, setPhotos] = useState<string[]>(item?.photos ?? []);
   const [f, setF] = useState({

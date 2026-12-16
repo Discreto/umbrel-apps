@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.11.0 (2026-12-16)
+## 1.12.0 (2026-12-16)
 
 - Sentence-level check of the descriptions (`server/src/ai/research/verify.ts`). Every sentence of the English and Portuguese text is checked against what the photo model saw (inscriptions, logos, marks, features, the owner's hint) and the facts verified on pages about this item. A sentence is dropped when it holds a number, a name (a capitalised word past the first) or a country that no evidence gives, or when it claims official status, a maker or issuer, a meaning or symbolism, or something on the back without a fact or photo behind it. When a part has as many sentences in both languages, a sentence dropped in English is dropped in Portuguese too. The report lists every removed sentence with its reason ("Removed from the description").
 - The "represents" paragraph is only written with verified facts. Google Lens' best guess and related names go into the writing prompt, and can name the item, only when a page about this item (not one of Lens' own look-alike matches) names them.
@@ -8,6 +8,10 @@
 - Diagnostic log per run (`research_trace`, stdout only, never sent to the browser): what the photo model read, the country decision, the searches, the pages and whether each is about the item, where the name came from, whether Lens' names were used, and each dropped sentence with its reason. `node server/dist/cli/research.js --limit 5` prints the same.
 - "Confirm what the AI read before searching" in Settings → AI (off by default; `PUT /api/settings/ai/confirm-reading`, admin only). When on, the run stops after the photo is read; the item window shows the category, country and inscriptions to correct; `POST /api/describe-jobs/:id/reading` (owner only, schema-checked, 409 when not waiting) goes on. After 15 minutes the run goes on as read.
 - Enhance photo: brightness and contrast (−50 to +50) and sharpness (0 to 100) sliders. The preview reuses the cut-out kept in memory; `adjust` on `POST /api/photos/:id/enhance` and `brightness`, `contrast`, `sharpness` on the preview are range-checked.
+
+## 1.11.0 (2026-12-16)
+
+- Opening an item (grid, list or wishlist) shows it read-only (`components/item-view.tsx`): photos (tap for full screen), then the filled-in details under the same topics as the form and the list, the catalogue link, specifications, your own fields and the AI report. **Edit** opens the existing form (`ItemForm`, unchanged); a new item opens the form directly. No API change.
 
 ## 1.10.3 (2026-12-16)
 

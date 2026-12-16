@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0 (2026-12-16)
+
+- A package's Details are read-only (what it is, shop, carrier, tracking number, postcode); **Edit** shows the fields with Save and Cancel, and Delete package moved there. No API change.
+
 ## 1.3.1 (2026-12-11)
 
 - Settings keeps the same size on every tab: the four panels share one grid cell, so the page has the height of the tallest tab and switching tabs no longer moves the page or shows and hides the scrollbar. The app's scroll area keeps room for its scrollbar (`scrollbar-gutter: stable`), so content never shifts sideways. Hidden tabs are invisible and inert.

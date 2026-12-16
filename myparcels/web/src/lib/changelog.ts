@@ -7,6 +7,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.4.0", date: "2026-12-16", title: "See it first, then Edit",
+    summary: "A package's details are shown first; Edit shows the fields.",
+    items: [
+      "A package shows what it is, the shop, carrier, tracking number and your postcode as text. Edit shows the fields, with Save, Cancel and Delete.",
+    ],
+  },
+  {
     version: "1.3.1", date: "2026-12-11", title: "Simpler Settings",
     summary: "Settings is split into four tabs: General, Connections, Account and Data.",
     items: [

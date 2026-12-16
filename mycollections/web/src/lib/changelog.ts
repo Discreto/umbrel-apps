@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.11.0", date: "2026-12-16", title: "Descriptions checked sentence by sentence",
+    version: "1.12.0", date: "2026-12-16", title: "Descriptions checked sentence by sentence",
     summary: "Only what the photo shows or a page about your item says, and you can check what the AI read.",
     items: [
       "Every sentence of a suggested description is checked, not only its numbers: a name, a country, who made or issued it, that it is official, what it means or commemorates, or what is on the back must come from the photo or from a fact on a page about this item. Anything else is left out, and the report lists what was removed and why.",
@@ -15,6 +15,14 @@ export const RELEASES: Release[] = [
       "When the photo, the image search and the pages disagree on the country, the country is Unknown. A name from a page must share a word with your item.",
       "Settings → AI → Confirm what the AI read before searching (off by default): Suggest from the photo stops after reading the photo, so you can correct the category, country and inscriptions first.",
       "Enhance photo has brightness, contrast and sharpness sliders; changing them or the background doesn't cut the item out again.",
+    ],
+  },
+  {
+    version: "1.11.0", date: "2026-12-16", title: "See it first, then Edit",
+    summary: "An item opens to look at; Edit shows the form.",
+    items: [
+      "Opening an item shows its photos and details topic by topic, with only what you filled in. Tap a photo to see it large.",
+      "Edit opens the form, with the photos, Suggest from the photo, Enhance photo and Delete. Adding an item still opens the form straight away.",
     ],
   },
   {

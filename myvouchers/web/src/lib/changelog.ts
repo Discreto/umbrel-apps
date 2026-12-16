@@ -7,9 +7,17 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.3.0", date: "2026-12-16", title: "By organisation",
+    version: "1.4.0", date: "2026-12-16", title: "See it first, then Edit",
+    summary: "A voucher shows what's on it; Edit changes it.",
+    items: [
+      "The voucher page no longer has a balance field or reminder and file buttons: the balance left, reminders, photos and files and Delete are under Edit.",
+      "In Edit you can now remove photos and files already saved; nothing changes until you save.",
+    ],
+  },
+  {
+    version: "1.3.1", date: "2026-12-16", title: "By organisation",
     summary: "Group your vouchers by organisation, with the total available at each one.",
-    items: ["Group your vouchers by organisation, with the total available at each one."],
+    items: ["Group your vouchers by organisation, with the total available at each one.", "Organisations can be collapsed, one by one or all at once."],
   },
   {
     version: "1.2.0", date: "2026-12-16", title: "Photos and barcodes",

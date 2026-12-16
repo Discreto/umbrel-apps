@@ -249,6 +249,9 @@ export const PT: Record<string, string> = {
   "Free": "Livre",
   "Undo edits": "Desfazer edições",
   "Edited: the original is kept": "Editada: o original é guardado",
+  "Edit photo": "Editar fotografia",
+  "Edit video": "Editar vídeo",
+  "Crop": "Recortar",
   "Share folder": "Partilhar pasta",
   "Share folder…": "Partilhar pasta…",
   "Link to this folder": "Ligação para esta pasta",
@@ -314,4 +317,8 @@ export const PT: Record<string, string> = {
   "The app now opens on Folders. All photos and videos are one click away under Photos.": "A aplicação abre agora em Pastas. Todas as fotografias e vídeos estão a um clique em Fotos.",
   "Choose a folder's cover: in the folder, select up to 4 photos or videos and choose Use as cover. Without a choice, the cover shows the latest ones, as before.": "Escolha a capa de uma pasta: dentro da pasta, selecione até 4 fotografias ou vídeos e escolha Usar como capa. Sem escolha, a capa mostra as mais recentes, como antes.",
   "Each folder in the side panel shows a small picture from its cover.": "Cada pasta no painel lateral mostra uma pequena imagem da sua capa.",
+  "A photo or video opens to look at; Edit shows what you can change.": "Uma fotografia ou vídeo abre-se para ver; Editar mostra o que pode alterar.",
+  "Opening a photo or video shows it with its date, caption, folders and details, without fields or buttons in the way.": "Ao abrir uma fotografia ou vídeo, vê-a com a data, a legenda, as pastas e os detalhes, sem campos nem botões pelo meio.",
+  "Edit (next to the date) shows the caption, date, folders, crop and rotate, sharing and Delete. Done goes back.": "Editar (ao lado da data) mostra a legenda, a data, as pastas, recortar e rodar, a partilha e Eliminar. Concluído volta atrás.",
+  "See it first, then Edit": "Ver primeiro, depois Editar",
 };
