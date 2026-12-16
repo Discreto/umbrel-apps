@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.14.2"
+version: "1.15.0"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Gemini (Google) can describe your items in Settings → AI, with answers in a fixed form and retries when it's busy. New AQ. keys from Google AI Studio work, as do older AIza keys. Your own SearXNG can be the web search, and the same search never runs twice.
+  Suggest from the photo reads only pages about your item and fills year, maker, series, catalogue, rarity and value only when a page about your item backs them. The suggestion names the AI that wrote it, including Gemini.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
