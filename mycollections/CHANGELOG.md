@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.18.1 (2026-12-16)
+
+- Price searches: the issuer's own websites (its webshop, found among the first results) and the marketplaces with every name the results use ("vrijheid-pin OR vrijheidspin prijs").
+- Rarity is Common when the issuer's own page offers the item as campaign material or to order (campagnemateriaal, communicatiemateriaal, webshop, bestellen…).
+- Background pages: one word in common with the item is no longer enough (a page about the Statue of Liberty for "VRIJHEID"). Once the results name the product or issuer, a page must name one of them; before that, at least two of the item's words. Unrelated pages no longer take a source number.
+- Descriptions: each inscription exactly as read (a near copy such as "VRIJHEID DRAAG JE IT" is corrected), no double full stops, and countries with their article ("from the Netherlands", "dos Países Baixos", "do Brasil").
+
 ## 1.18.0 (2026-12-16)
 
 - Two search rounds:
