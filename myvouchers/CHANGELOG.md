@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0 (2026-12-16)
+
+- Vouchers and the archive can be grouped by organisation (remembered per browser), each group with its total
+  available per currency.
+
 ## 1.2.0 (2026-12-16)
 
 - Photos and PDFs per voucher (at most 10 MB each, 10 per voucher, 300 MB per person), type checked by magic bytes

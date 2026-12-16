@@ -226,4 +226,9 @@ export const PT: Record<string, string> = {
   "This code can't be drawn as a QR code. Show the code or a photo instead.": "Não é possível desenhar este código como código QR. Mostre o código ou uma fotografia.",
   "Any code can be shown as a QR code or a barcode, also one you typed, big and on white, at the till.": "Qualquer código pode ser mostrado como código QR ou código de barras, também um que tenha escrito, grande e em fundo branco, na caixa.",
   "Keep photos and PDFs with each voucher, and show any code as a QR code or barcode at the till.": "Guarde fotografias e PDF com cada vale e mostre qualquer código como código QR ou código de barras na caixa.",
+  "All": "Todos",
+  "By organisation": "Por organização",
+  "Available": "Disponível",
+  "Left": "Restante",
+  "Group your vouchers by organisation, with the total available at each one.": "Agrupe os vales por organização, com o total disponível em cada uma.",
 };

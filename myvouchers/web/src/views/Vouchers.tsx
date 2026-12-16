@@ -1,7 +1,8 @@
 /** Your vouchers (soonest expiry first) or the used and expired ones, with a search and Add a voucher. */
-import { Archive, Plus, Search, Ticket } from "lucide-react";
+import { Archive, LayoutGrid, Plus, Rows3, Search, Ticket } from "lucide-react";
 import { useEffect, useState } from "react";
-import { VoucherCard } from "@/components/voucher-bits";
+import { OrgBadge, VoucherCard } from "@/components/voucher-bits";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { VoucherForm } from "@/components/voucher-form";
 import { EmptyState, Loading, PageHeader } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -10,13 +11,33 @@ import { errorText } from "@/lib/api";
 import { plural, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
-import { listVouchers, type Voucher } from "@/lib/vouchers";
+import { listVouchers, money, valueOf, type Voucher } from "@/lib/vouchers";
+
+const GROUP_KEY = "myvouchers-group";
+const readGroup = () => { try { return localStorage.getItem(GROUP_KEY) === "organisation"; } catch { return false; } };
+
+/** Vouchers per organisation (alphabetical), with what is left on them per currency. */
+function groups(list: Voucher[]) {
+  const by = new Map<string, { name: string; website: string; items: Voucher[]; totals: Map<string, number> }>();
+  for (const v of list) {
+    const key = v.organisation.trim().toLowerCase();
+    const g = by.get(key) ?? { name: v.organisation, website: v.website, items: [] as Voucher[], totals: new Map<string, number>() };
+    g.website ||= v.website;
+    g.items.push(v);
+    const x = valueOf(v);
+    if (x !== null) g.totals.set(v.currency, (g.totals.get(v.currency) ?? 0) + x);
+    by.set(key, g);
+  }
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
 
 export default function Vouchers({ archive = false }: { archive?: boolean }) {
   const { go } = useNav();
   const [list, setList] = useState<Voucher[] | null>(null);
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
+  const [grouped, setGrouped] = useState(readGroup);
+  const setGroup = (on: boolean) => { setGrouped(on); try { localStorage.setItem(GROUP_KEY, on ? "organisation" : "list"); } catch { /* private mode */ } };
   useEffect(() => {
     const load = () => listVouchers(archive ? "archive" : "active").then(setList, (e) => { notify(errorText(e), true); setList([]); });
     void load();
@@ -29,13 +50,29 @@ export default function Vouchers({ archive = false }: { archive?: boolean }) {
   return <>
     <PageHeader title={archive ? t("Used & expired") : t("Vouchers")} description={list ? plural(list.length, "{n} voucher", "{n} vouchers") : undefined}
       action={!archive && <Button onClick={() => setAdding(true)}><Plus />{t("Add a voucher")}</Button>} />
-    {list && list.length > 6 && <div className="relative mb-4 max-w-sm"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Find a voucher…")} aria-label={t("Find a voucher…")} /></div>}
+    {list && list.length > 0 && <div className="mb-4 flex flex-wrap items-center gap-3">
+      {list.length > 6 && <div className="relative w-full max-w-sm min-w-48 flex-1"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Find a voucher…")} aria-label={t("Find a voucher…")} /></div>}
+      <ToggleGroup type="single" variant="outline" size="sm" value={grouped ? "organisation" : "list"} onValueChange={(x) => x && setGroup(x === "organisation")} aria-label={t("Show vouchers")}>
+        <ToggleGroupItem value="list" className="px-3 whitespace-nowrap"><LayoutGrid />{t("All")}</ToggleGroupItem>
+        <ToggleGroupItem value="organisation" className="px-3 whitespace-nowrap"><Rows3 />{t("By organisation")}</ToggleGroupItem>
+      </ToggleGroup>
+    </div>}
     {!list ? <Loading /> : !list.length ? (archive
       ? <EmptyState icon={Archive} title={t("Nothing here yet")}>{t("Vouchers you mark as used, and the ones that expire, move here.")}</EmptyState>
       : <EmptyState icon={Ticket} title={t("No vouchers yet")} action={<Button onClick={() => setAdding(true)}><Plus />{t("Add a voucher")}</Button>}>
         {t("Keep your gift cards and vouchers in one place, with their codes, and get a reminder before they expire.")}</EmptyState>)
       : !shown.length ? <p className="py-6 text-center text-sm text-muted-foreground">{t("No voucher matches.")}</p>
+      : grouped ? <div className="flex flex-col gap-6">{groups(shown).map((g) => <section key={g.name.toLowerCase()} className="flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          <OrgBadge name={g.name} website={g.website} />
+          <div className="min-w-0 flex-1"><h2 className="truncate font-medium" translate="no">{g.name}</h2>
+            <div className="text-sm text-muted-foreground">{plural(g.items.length, "{n} voucher", "{n} vouchers")}</div></div>
+          {g.totals.size > 0 && <div className="text-right"><div className="text-xs text-muted-foreground">{archive ? t("Left") : t("Available")}</div>
+            {[...g.totals].map(([c, x]) => <div key={c} className="privacy-sensitive text-lg font-medium whitespace-nowrap tabular-nums">{money(x, c)}</div>)}</div>}
+        </div>
+        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{g.items.map((v) => <VoucherCard key={v.id} v={v} />)}</div>
+      </section>)}</div>
       : <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{shown.map((v) => <VoucherCard key={v.id} v={v} />)}</div>}
     {adding && <VoucherForm onClose={() => setAdding(false)} onSaved={(v) => { setAdding(false); go(`voucher/${v.id}`); }} />}
   </>;
