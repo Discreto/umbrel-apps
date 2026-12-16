@@ -2,6 +2,7 @@
  * An item as you open it: its photos and the details you filled in, topic by topic, read-only. Edit opens the
  * form (item-dialog.tsx); nothing here changes the item.
  */
+import { PlaceText } from "@/lib/countries";
 import { ExternalLink, Heart, Package, Pencil } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,7 @@ export function ItemView({ item, collections, fields, onEdit, onClose }:
       { label: t("Description"), value: item.description, raw: true, wide: true },
     ]],
     [GROUPS[1]!.title, [
-      { label: t("Country or region"), value: item.country, raw: true },
+      { label: t("Country or region"), value: item.country ? <PlaceText value={item.country} /> : "", raw: true },
       { label: t("Year or period"), value: item.year, raw: true },
       { label: t("Maker or issuer"), value: item.maker, raw: true },
       { label: t("Series or edition"), value: item.series, raw: true },

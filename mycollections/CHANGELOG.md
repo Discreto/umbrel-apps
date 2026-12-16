@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.0 (2026-12-16)
+
+- "Country or region" is a searchable dropdown (the shared kit's SearchSelect): every ISO 3166-1 country and territory plus the European Union and the Canary Islands, each with the kit's flag, named in the chosen language by the browser (`Intl.DisplayNames`); then regions and former countries without a flag (England, Scotland, Wales, Northern Ireland, the Azores, Madeira, Catalonia, the Soviet Union, Yugoslavia, Czechoslovakia, East and West Germany…), in English and European Portuguese. New `web/src/lib/countries.tsx` and `components/country-field.tsx`.
+- An item keeps the English name, so it reads the same in both languages and the research understands it. Names typed before (English, Portuguese, or "USA", "UK", "Holland"…) are recognised and shown with their flag; anything else stays as typed, at the top of the list. No server or data change.
+- The flag shows next to the country in the item view, the list's Country column and the "Confirm what the AI read" panel.
+
 ## 1.12.0 (2026-12-16)
 
 - Sentence-level check of the descriptions (`server/src/ai/research/verify.ts`). Every sentence of the English and Portuguese text is checked against what the photo model saw (inscriptions, logos, marks, features, the owner's hint) and the facts verified on pages about this item. A sentence is dropped when it holds a number, a name (a capitalised word past the first) or a country that no evidence gives, or when it claims official status, a maker or issuer, a meaning or symbolism, or something on the back without a fact or photo behind it. When a part has as many sentences in both languages, a sentence dropped in English is dropped in Portuguese too. The report lists every removed sentence with its reason ("Removed from the description").

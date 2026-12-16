@@ -559,4 +559,9 @@ export const PT: Record<string, string> = {
   "Opening an item shows its photos and details topic by topic, with only what you filled in. Tap a photo to see it large.": "Ao abrir um item, vê as fotografias e os detalhes por tema, só com o que preencheu. Toque numa fotografia para a ver em grande.",
   "Edit opens the form, with the photos, Suggest from the photo, Enhance photo and Delete. Adding an item still opens the form straight away.": "Editar abre o formulário, com as fotografias, Sugerir a partir da fotografia, Melhorar fotografia e Eliminar. Adicionar um item continua a abrir logo o formulário.",
   "See it first, then Edit": "Ver primeiro, depois Editar",
+  "Choose a country or region": "Escolha um país ou região",
+  "Search countries and regions…": "Pesquisar países e regiões…",
+  "Countries with their flags": "Países com as suas bandeiras",
+  "Country or region is a list of every country, with its flag, and regions and former countries (England, the Azores, the Soviet Union…). Type to find one.": "País ou região é uma lista de todos os países, com a sua bandeira, e de regiões e países que já não existem (Inglaterra, Açores, União Soviética…). Escreva para encontrar um.",
+  "The country shows its flag in the item, the list and when you check what the AI read. Names typed before are recognised.": "O país mostra a sua bandeira no item, na lista e quando verifica o que a IA leu. Os nomes escritos antes são reconhecidos.",
 };

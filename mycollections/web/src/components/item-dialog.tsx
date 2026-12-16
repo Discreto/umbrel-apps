@@ -17,6 +17,7 @@ import { PhotoViewer } from "@/components/photo-viewer";
 import { ItemView } from "@/components/item-view";
 import { Report } from "@/components/report";
 import { Flag } from "@/components/kit/flag";
+import { CountryField } from "@/components/country-field";
 import { catalogueCode, catalogueName } from "@/lib/catalogue";
 import { CONDITION, CONDITION_HELP, GROUPS, HOW, OLD_RARITY, RARITY, RARITY_HELP, SPEC_FIELDS, specsFor, type SpecKey, centsFrom, centsText, euros, labelOf, photoUrl, safeUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
 import { currentLang, t, translateShown, useLang } from "@/lib/i18n";
@@ -221,7 +222,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
               : STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{stageText(aiWait.stage ?? "", aiWait.step)}</p>}
             {reading && <div className="flex flex-col gap-2 rounded-lg border bg-container-inset/60 p-2.5">
               <Field label={t("Category")}><Input value={reading.category} maxLength={80} onChange={(e) => setReading({ ...reading, category: e.target.value })} /></Field>
-              <Field label={t("Country or region")}><Input value={reading.country} maxLength={60} onChange={(e) => setReading({ ...reading, country: e.target.value })} placeholder={t("Unknown")} /></Field>
+              <Field label={t("Country or region")}><CountryField value={reading.country} onChange={(v) => setReading({ ...reading, country: v })} /></Field>
               <Field label={t("Inscriptions (one per line)")}><Textarea rows={3} className="min-h-0 resize-none" translate="no" value={reading.inscriptions} onChange={(e) => setReading({ ...reading, inscriptions: e.target.value })} /></Field>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" disabled={reading.sending} onClick={() => void sendReading(true)}>{reading.sending && <Loader2 className="animate-spin" />}{t("Search with this")}</Button>
@@ -240,7 +241,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
             <Field label={t("Description")} className="sm:col-span-2"><Textarea rows={4} value={f.description} onChange={(e) => set("description")(e.target.value)} maxLength={4000} /></Field>
           </Group>
           <Group title={t(GROUPS[1]!.title)}>
-            <Field label={t("Country or region")}><Input value={f.country} onChange={(e) => set("country")(e.target.value)} maxLength={60} placeholder={t("e.g. Portugal")} /></Field>
+            <Field label={t("Country or region")}><CountryField value={f.country} onChange={set("country")} /></Field>
             <Field label={t("Year or period")}><Input value={f.year} onChange={(e) => set("year")(e.target.value)} maxLength={30} placeholder={t("e.g. 1998 or c. 1990s")} /></Field>
             <Field label={t("Maker or issuer")}><Input value={f.maker} onChange={(e) => set("maker")(e.target.value)} maxLength={120} placeholder={t("e.g. Vista Alegre")} /></Field>
             <Field label={t("Series or edition")}><Input value={f.series} onChange={(e) => set("series")(e.target.value)} maxLength={120} placeholder={t("e.g. Expo 98 official")} /></Field>
