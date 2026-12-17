@@ -43,7 +43,7 @@ import { lensReady, lensSearch, NO_LENS, type Lens } from "./lens.js";
 import { euroRates, readPrice, toEuroCents, type Rates } from "./money.js";
 import { excerpt, keywords, normal, sourceTier, STOP, type Subject } from "./sources.js";
 import { IDENTIFY_SCHEMA } from "./schemas.js";
-import { countriesIn, countryOf, otherCountry } from "./countries.js";
+import { countriesIn, countryOf, hostCountry, otherCountry } from "./countries.js";
 import { checkParts, sentencesOf, type Dropped } from "./verify.js";
 
 export type { Level, Rating };
@@ -186,7 +186,10 @@ export function identified(j: Record<string, unknown> | null, hits: { title: str
   const squashed = mine.map((h) => normal(`${h.title} ${h.snippet}`).replace(/\s+/g, ""));
   const inResults = (v: string) => { const n = normal(v); return n.length >= 4 && (texts.some((t) => t.includes(` ${n} `)) || (n.replace(/\s+/g, "").length >= 8 && squashed.some((t) => t.includes(n.replace(/\s+/g, ""))))); };
   const country = itemCountry(o);
-  const names = (Array.isArray(j?.names) ? j!.names : []).map((x) => str(x, 60)).filter((x) => x && inResults(x) && !otherCountry(x, country) && !foreignScript(x, o)).slice(0, 3);
+  // a name holds a word written on the item (1.18.6): "Vrijheidspin" (vrijheid), "Vomar WK 2010 shirts" (vomar);
+  // never a generic phrase such as "Fita do evento"
+  const holdsOwn = (x: string) => { const f = normal(x).replace(/\s+/g, ""); return own.some((w) => w.length >= 4 && f.includes(w.replace(/\s+/g, ""))); };
+  const names = (Array.isArray(j?.names) ? j!.names : []).map((x) => str(x, 60)).filter((x) => x && holdsOwn(x) && inResults(x) && !otherCountry(x, country) && !foreignScript(x, o)).slice(0, 3);
   const issuer = str(j?.issuer, 100);
   return { names, issuer: issuer && inResults(issuer) && !otherCountry(issuer, country) ? issuer : "" };
 }
@@ -358,6 +361,26 @@ export function checkClaims(raw: Record<string, unknown> | null, sources: Source
  */
 /** The item's country from the form, the photo or the owner's hint, as a canonical English name, or "". */
 export const itemCountry = (o: Observation) => countryOf(o.country, o.hint ?? "");
+/**
+ * Does a text name another country than the item's (1.18.6)? A country written on the item itself is fine:
+ * a Dutch pin reading "FRANKRIJK" (a France football shirt) may be on pages that name France.
+ */
+export function elsewhere(text: string, o: Observation): boolean {
+  if (!otherCountry(text, itemCountry(o))) return false;
+  const onItem = countriesIn(o.text.filter((t) => t.clear).map((t) => t.text).join(" "));
+  return ![...countriesIn(text)].some((c) => onItem.has(c));
+}
+/**
+ * A website of another country than the item's, by its country-code domain (1.18.6): a Brazilian shop "Évora"
+ * (shopevora.com.br) for a lanyard from Évora, Portugal. Catalogues and the item's own marketplaces are fine.
+ */
+export function hostElsewhere(url: string, o: Observation): boolean {
+  const mine = itemCountry(o), hc = hostCountry(url);
+  if (!mine || !hc || hc === mine) return false;
+  const h = hostOf(url);
+  if (marketsFor(o).some((d) => h === d || h.endsWith(`.${d}`)) || /colnect|numista|lastdodo|pinpics|pintradingdb|delcampe|catawiki|todocoleccion/.test(h)) return false;
+  return !countriesIn(o.text.filter((t) => t.clear).map((t) => t.text).join(" ")).has(hc);
+}
 /** Text in another script than the item's (Cyrillic, Greek, CJK, Arabic… on an item written in Latin letters). */
 export function foreignScript(text: string, o: Observation): boolean {
   const latin = (t: string) => /\p{Script=Latin}/u.test(t);
@@ -398,7 +421,7 @@ export function aboutThisItem(src: Source, o: Observation): boolean {
   const text = ` ${normal(src.full || src.excerpt)} `;
   // a page about the same kind of thing from another country is about another item (1.10.3): "Historia del Correo de
   // Rusia" isn't a Spanish Correos pin, though both say "Correo"; checked before the image search, which finds look-alikes
-  if (otherCountry(`${src.title} ${src.full || src.excerpt}`, itemCountry(o))) return false;
+  if (elsewhere(`${src.title} ${src.full || src.excerpt}`, o) || hostElsewhere(src.url, o)) return false;
   // the item's own words, without the generic ones; only a date or a number on it identifies nothing
   const clearText = o.text.filter((t) => t.clear).map((t) => t.text);
   const shown = [...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name)];
@@ -418,7 +441,8 @@ export function aboutThisItem(src: Source, o: Observation): boolean {
   const head = `${src.title} ${(src.full || src.excerpt).slice(0, 200)}`;
   const theirs = [...head.matchAll(YEAR)].map((m) => m[1]!);
   if (mine.length && theirs.length && !theirs.some((y) => mine.includes(y))) return false;
-  const kind = !o.category || src.tier === 8 || keywords([o.category]).some((w) => text.includes(` ${stem(normal(w))}`));
+  const kindWords = [...keywords([o.category]), ...(KIND_WORDS[o.language.toLowerCase()]?.[queryKind(o.category)] ?? [])];
+  const kind = !o.category || src.tier === 8 || kindWords.some((w) => text.includes(` ${stem(normal(w))}`));
   return share >= 0.6 && kind;
 }
 
@@ -429,7 +453,7 @@ export function aboutThisItem(src: Source, o: Observation): boolean {
  */
 export function seriesPage(src: Source, o: Observation): boolean {
   const name = distinctiveWords(o.text.filter((t) => t.clear).map((t) => t.text)).filter((w) => !/\d/.test(w));
-  if (!name.length || otherCountry(`${src.title} ${src.full || src.excerpt}`, itemCountry(o))) return false;
+  if (!name.length || elsewhere(`${src.title} ${src.full || src.excerpt}`, o) || hostElsewhere(src.url, o)) return false;
   const text = ` ${normal(`${src.title} ${src.full || src.excerpt}`)} `;
   const kind = queryKind(o.category);
   if (namesProduct(src, o)) return true;
@@ -444,12 +468,23 @@ export function seriesPage(src: Source, o: Observation): boolean {
  */
 export function relevance(src: Source, o: Observation): { keep: boolean; why: string } {
   if (aboutThisItem(src, o)) return { keep: true, why: "about this item" };
-  if (otherCountry(`${src.title} ${src.full || src.excerpt}`, itemCountry(o))) return { keep: false, why: "names another country, not the item's" };
+  if (elsewhere(`${src.title} ${src.full || src.excerpt}`, o)) return { keep: false, why: "names another country, not the item's" };
+  if (hostElsewhere(src.url, o)) return { keep: false, why: "a website of another country" };
   // catalogues and marketplace listings show one item each: another item's page is never read; other unranked pages
   // (the issuer's posts, PDFs, blogs) are background like any page, below (1.18.0)
   if (src.tier === 8 || isListing(src.url)) return seriesPage(src, o) ? { keep: true, why: "same series or campaign (another year or design)" } : { keep: false, why: "a catalogue, shop or listing page about another item" };
   if (namesProduct(src, o)) return { keep: true, why: "background: names the product as the results call it" };
-  if (o.product?.issuer && ` ${normal(`${src.title} ${src.full || src.excerpt}`)} `.includes(` ${normal(o.product.issuer)} `)) return { keep: true, why: "background: names the issuer" };
+  // the issuer alone is not enough (1.18.6): a supermarket's "lowest prices" page names it too. With it, the page names
+  // another word written on the item or the kind of object ("pin", "speldje")
+  const pageText = ` ${normal(`${src.title} ${src.full || src.excerpt}`)} `;
+  if (o.product?.issuer && pageText.includes(` ${normal(o.product.issuer)} `)) {
+    const issuerWords = new Set(normal(o.product.issuer).split(" "));
+    const others = distinctiveWords(o.text.filter((t) => t.clear).map((t) => t.text)).map(normal).filter((w) => !issuerWords.has(w));
+    const kinds = [queryKind(o.category), LOCAL_KIND[o.language.toLowerCase()]?.(queryKind(o.category)) ?? "", ...(KIND_WORDS[o.language.toLowerCase()]?.[queryKind(o.category)] ?? [])].filter(Boolean).map(normal);
+    if (others.some((w) => pageText.includes(` ${w} `)) || kinds.some((k) => pageText.includes(` ${k} `) || pageText.includes(` ${k}s `)))
+      return { keep: true, why: "background: names the issuer and the item" };
+    return { keep: false, why: "names the issuer, but not this item" };
+  }
   const clearText = o.text.filter((t) => t.clear).map((t) => t.text);
   const own = distinctiveWords([...clearText, ...o.logos, ...o.subjects.filter((x) => x.basis === "observed").map((x) => x.name), o.hint ?? ""]);
   const text = ` ${normal(`${src.title} ${src.full || src.excerpt}`)} `;
@@ -493,7 +528,7 @@ export function snippetValue(hits: { url: string; title: string; snippet: string
     const text = `${h.title} ${h.snippet}`.slice(0, 600), n = ` ${normal(text)} `;
     const src: Source = { id: "", url: h.url, title: h.title, tier: 9, kind: "", excerpt: h.snippet, full: h.snippet };
     const names = namesProduct(src, o) || (own.length > 0 && own.every((w) => n.includes(` ${w} `)));
-    if (!names || otherCountry(text, itemCountry(o)) || foreignScript(h.title, o)) continue;
+    if (!names || elsewhere(text, o) || hostElsewhere(h.url, o) || foreignScript(h.title, o)) continue;
     const pk = packPrice(text);
     const m = pk ? null : text.match(PRICE_IN_TEXT)?.[0];
     const p = pk ? { currency: "EUR", amounts: [Math.round(pk.cents / pk.n)] } : m ? readPrice(m) : null;
@@ -1103,6 +1138,12 @@ const LOCAL_KIND: Record<string, (k: string) => string> = {
   portuguese: (k) => ({ pin: "pin", badge: "crachá", lanyard: "fita", keychain: "porta-chaves", magnet: "íman", stamp: "selo", coin: "moeda", postcard: "postal", medal: "medalha", "sugar packet": "pacote de açúcar" } as Record<string, string>)[k] ?? k,
   spanish: (k) => ({ pin: "pin", badge: "insignia", keychain: "llavero", magnet: "imán", stamp: "sello", coin: "moneda", postcard: "postal", medal: "medalla", "sugar packet": "sobre de azúcar" } as Record<string, string>)[k] ?? k,
 };
+/** More words for the kind of object, for pages in that language (1.18.6). */
+const KIND_WORDS: Record<string, Record<string, string[]>> = {
+  dutch: { pin: ["speldje", "speldjes", "pins"], lanyard: ["keycord", "koord"], badge: ["button", "speldje"], magnet: ["magneet"], stamp: ["postzegel"], coin: ["munt"] },
+  portuguese: { pin: ["pins", "alfinete"], lanyard: ["fita", "fitas", "porta-crachás"], badge: ["crachá"] },
+  spanish: { pin: ["pins", "insignia"], lanyard: ["cinta", "lanyard"] },
+};
 /** Collectors' and sellers' words in the item's language (1.17.0): what local collector pages and listings say. */
 const LOCAL_WORDS: Record<string, { collecting: string; price: string }> = {
   portuguese: { collecting: "colecionismo", price: "preço" },
@@ -1198,6 +1239,10 @@ export function secondQueries(o: Observation, done: Query[] = [], official: stri
   const withKind = (q: string) => (has(q, localKind) || names.some((x) => normal(x).replace(/\s+/g, "").includes(normal(localKind))) ? q : `${q} ${localKind}`);
   const markets = marketsFor(o), out: Query[] = [];
   const add = (q: Query) => { if (q.q.length >= 3 && ![...done, ...out].some((x) => normal(x.q) === normal(q.q) && (x.domains ?? []).join() === (q.domains ?? []).join())) out.push(q); };
+  // without a product name, the words on the item with the collectors' own word for the object ("FRANKRIJK Vomar speldje") (1.18.6)
+  const alt = KIND_WORDS[lang]?.[kind]?.[0] ?? "";
+  const written = o.text.filter((t) => t.clear).map((t) => t.text).join(" ").slice(0, 60);
+  if (!names.length && alt && written) add({ q: cap(`${written} ${alt}`), label: `${cap(`${written} ${alt}`)} (the words on the item, as collectors call the object)` });
   const a = cap(name ? `${withKind(name)} ${issuer}` : `${withKind(issuer)}`);
   add({ q: a, label: `${a} (the name and issuer the first results gave, anywhere on the web)` });
   if (both && both !== name) add({ q: cap(withKind(both)), label: `${cap(withKind(both))} (the names the first results gave)` });

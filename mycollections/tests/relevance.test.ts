@@ -174,7 +174,9 @@ describe("two-round search and the issuer's own pages (1.18.0): the Vrijheidspin
     expect(relevance(fb, o).keep).toBe(true);
     expect(relevance(shop, o).keep).toBe(true);
     expect(relevance(markt, o).keep).toBe(true);
-    expect(relevance(pdf, o)).toEqual({ keep: true, why: "background: names the issuer" });
+    // 1.18.6: the issuer alone is not enough; with a word on the item, it is
+    expect(relevance(pdf, o)).toEqual({ keep: false, why: "names the issuer, but not this item" });
+    expect(relevance({ ...pdf, full: `${pdf.full} De vrijheid staat centraal.`, excerpt: `${pdf.excerpt} De vrijheid staat centraal.` }, o)).toEqual({ keep: true, why: "background: names the issuer and the item" });
     expect(relevance(disney, o).keep).toBe(false);
     // the issuer's own account and webshop rank as official
     const subjects = [{ name: "Nationaal Comité 4 en 5 mei", type: "organisation" as const }];
@@ -330,5 +332,25 @@ describe("prices in search results (1.18.5)", () => {
   });
   it("finds nothing when no result names the item", () => {
     expect(snippetValue([{ url: "https://x.nl/1", title: "Oranje speldje", snippet: "€ 4,00" }], o, rates)).toBeNull();
+  });
+});
+
+describe("bad runs of 17 December (1.18.6)", () => {
+  it("never reads a supermarket's price pages for its pin, and keeps pages that name the country on the item", () => {
+    const o = { ...readObservation({ category: "enamel pin", language: "Dutch", country: "Netherlands", text: [{ text: "FRANKRIJK", clear: true }, { text: "Vomar", clear: true }] }), product: { names: [], issuer: "Vomar Voordeelmarkt" } };
+    const prices = src("S1", "https://www.vomar.nl/de-laagste-prijs", 1, "Vomar Voordeelmarkt heeft de laagste prijs van Nederland.", "De laagste prijs - Vomar");
+    expect(relevance(prices, o)).toEqual({ keep: false, why: "names the issuer, but not this item" });
+    const dodo = src("S2", "https://www.lastdodo.nl/nl/areas/1134457-vomar-wk-2010-shirts", 9, "Vomar WK 2010 shirts speldjes: Frankrijk, Brazilië, Nederland.", "Vomar WK 2010 shirts");
+    expect(relevance(dodo, o).keep).toBe(true);
+  });
+  it("never takes a generic name or a Brazilian shop for a lanyard from Évora, Portugal", () => {
+    const o = readObservation({ category: "lanyard", language: "Portuguese", country: "Portugal", text: [{ text: "sitee ÉVORA", clear: true }], logos: ["sitee"] });
+    const hits = [{ title: "Fita do evento Ifsevora sitee", snippet: "Fita do evento, sitee ÉVORA." }];
+    expect(identified({ names: ["Fita do evento"], issuer: "" }, hits, o).names).toEqual([]);
+    const br = src("S1", "https://www.shopevora.com.br/porta-objetos-impermeavel-evora-", 9, "Porta objetos impermeável Évora sitee. R$ 239,90", "Porta objetos Évora");
+    expect(relevance(br, o)).toEqual({ keep: false, why: "a website of another country" });
+    expect(snippetValue([{ url: br.url, title: br.title, snippet: br.full }], o, { date: "x", perEuro: { BRL: 6 } })).toBeNull();
+    // the item's own marketplaces and collector catalogues of other countries are fine
+    expect(relevance(src("S2", "https://www.ebay.es/itm/1", 9, "Fita sitee ÉVORA lanyard", "sitee ÉVORA lanyard"), o).keep).toBe(true);
   });
 });
