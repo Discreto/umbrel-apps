@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.20.1 (2026-12-17)
+
+- When Google Search through Gemini adds no pages, the report says why (failed with Gemini's message, no pages, or pages that couldn't be opened), and the log keeps its searches, page count and answer.
+- Price lines need the main name as a whole word: "Disney" no longer matches "Disneyland".
+
 ## 1.20.0 (2026-12-17)
 
 - Search with Google: with Gemini as the AI, Gemini searches Google itself (Google Search grounding), as in the Gemini app. The app reads the pages Google gives (each checked like any address: no private or local addresses), with the part of Gemini's answer each page supports, and checks every field and price against them as before. On by default; Settings → AI → Search with Google turns it off. Works without a web search service; when Google gives fewer than 4 pages, the app's own searches run on the search service as before.
