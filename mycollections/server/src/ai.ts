@@ -40,7 +40,7 @@ export const TEXT_MODELS = [
   { name: "llama3.2:3b", size: "about 2.0 GB", note: "Similar speed; weaker Portuguese." },
 ] as const;
 
-export interface AiSettings { provider: AiProvider; /** Gemini's model (1.14.0) */ geminiModel: string; ollamaUrl: string; ollamaModel: string; /** "" = the vision model writes too */ ollamaTextModel: string; claudeModel: (typeof CLAUDE_MODELS)[number]; keySet: boolean; keyHint: string }
+export interface AiSettings { provider: AiProvider; /** Gemini's model (1.14.0) */ geminiModel: string; ollamaUrl: string; ollamaModel: string; /** "" = the vision model writes too */ ollamaTextModel: string; claudeModel: (typeof CLAUDE_MODELS)[number]; /** 1.20.0: Gemini searches Google itself */ googleSearch: boolean; keySet: boolean; keyHint: string }
 
 export function readAi(db: DB, settingsKey: Buffer): AiSettings {
   const key = aiKey(db, settingsKey);
@@ -53,6 +53,8 @@ export function readAi(db: DB, settingsKey: Buffer): AiSettings {
     // 1.9.0: the text model by default; until it is downloaded the vision model writes (ai/chat.ts)
     ollamaTextModel: getSetting(db, "ollama_text_model")?.value ?? aiDefaults().OLLAMA_TEXT_MODEL ?? TEXT_MODELS[0].name,
     claudeModel: (CLAUDE_MODELS as readonly string[]).includes(cm ?? "") ? (cm as AiSettings["claudeModel"]) : CLAUDE_MODELS[0],
+    // 1.20.0: with Gemini, Gemini searches Google itself (Google Search grounding); on unless turned off
+    googleSearch: getSetting(db, "google_search")?.value !== "0",
     keySet: !!key, keyHint: key ? `…${key.slice(-4)}` : "",
   };
 }

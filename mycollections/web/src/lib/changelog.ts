@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.20.0", date: "2026-12-17", title: "Search with Google",
+    summary: "With Gemini, Suggest from the photo now lets Gemini search Google itself, like the Gemini app, so it finds the same listings and prices.",
+    items: [
+      "Gemini searches Google for your item, its listings and prices, and the pages it finds are read and checked by the app like any other source.",
+      "It's on by default and can be turned off in Settings → AI → Search with Google. Google gives 5,000 of these searches a month free, then bills them to your Gemini key.",
+    ],
+  },
+  {
     version: "1.19.5", date: "2026-12-17", title: "Research like an assistant",
     summary: "With Gemini or Claude, Suggest from the photo now writes its own searches and reads all the results together before filling the fields.",
     items: [

@@ -5,7 +5,7 @@ import { envKey } from "../server/src/apis.js";
 import { aiDefaults } from "../server/src/config.js";
 import { queriesFor, type Observation } from "../server/src/ai/research/pipeline.js";
 import { webSearch } from "../server/src/ai/research/search.js";
-import { addPerson, aiCalls, Client, fakeAi, fakeGemini, fakeSynth, GEMINI_TEST_KEY, TAVILY_TEST_KEY, setUp, startApp, type TestApp } from "./helpers.js";
+import { addPerson, aiCalls, Client, fakeAi, fakeGemini, fakeSynth, pageCalls, GEMINI_TEST_KEY, TAVILY_TEST_KEY, setUp, startApp, type TestApp } from "./helpers.js";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c40000000049454e44ae426082", "hex");
 const AI = { provider: "gemini", ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "qwen2.5vl:3b", claudeModel: "claude-haiku-5-5" };
@@ -25,7 +25,7 @@ async function describeNow(c: Client, photo: string) {
 describe("Gemini as the AI (1.14.0)", () => {
   let app: TestApp, client: Client, photo: string;
   beforeEach(async () => {
-    geminiRetry.baseMs = 0; fakeGemini.busy = 0; fakeGemini.retryAfter = "";
+    geminiRetry.baseMs = 0; fakeGemini.busy = 0; fakeGemini.retryAfter = ""; fakeGemini.grounded = false;
     app = await startApp(); ({ client } = await setUp(app));
     const c = (await client.post("/api/collections", { name: "Lanyards" })).data.id;
     const item = (await client.post(`/api/collections/${c}/items`, { name: "Teal" })).data.item;
@@ -41,8 +41,8 @@ describe("Gemini as the AI (1.14.0)", () => {
     aiCalls.length = 0;
     const r = await describeNow(client, photo);
     expect(r.data).toMatchObject({ status: "done", provider: "gemini", model: "gemini-3.5-flash-lite", suggestion: { category: "lanyard" } });
-    const calls = aiCalls.filter((c) => isGemini(c.url));
-    expect(calls).toHaveLength(2);                                                        // look, write
+    const calls = aiCalls.filter((c) => isGemini(c.url) && !(c.body as any).tools);
+    expect(calls).toHaveLength(2);                                                        // look, write (Google Search found nothing)
     const look = calls[0]!.body as any;
     expect(look.generationConfig).toMatchObject({ temperature: 0, responseMimeType: "application/json" });
     expect(look.generationConfig.responseSchema.properties.subjects.items.properties.basis.enum).toEqual(["observed"]);
@@ -60,7 +60,7 @@ describe("Gemini as the AI (1.14.0)", () => {
     const r = await describeNow(client, photo);
     expect(r.data.status).toBe("done");
     const calls = aiCalls.filter((c) => isGemini(c.url));
-    expect(calls).toHaveLength(4);                                                        // look, searches, read all, write
+    expect(calls).toHaveLength(5);                                                        // look, Google Search (nothing), searches, read all, write
     const searches = aiCalls.filter((x) => x.url === "https://api.tavily.com/search").map((x) => x.body as any);
     // the model's searches, cleaned: always with "RIO", never brackets or OR; no site lists
     expect(searches.map((x) => x.query)).toEqual(["Rio 2016 lanyard Acme", "RIO olympic volunteer lanyard", "Rio 2016 lanyard colnect"]);
@@ -91,13 +91,39 @@ describe("Gemini as the AI (1.14.0)", () => {
     } finally { fakeSynth.noPrices = false; }
   });
 
+  it("searches Google through Gemini (1.20.0): its pages are read and checked like any result, with no search service", async () => {
+    expect((await client.put("/api/settings/apis/gemini", { key: GEMINI_TEST_KEY })).status).toBe(200);
+    expect((await client.put("/api/settings/ai", { ...AI, geminiModel: "gemini-3.5-flash-lite" })).status).toBe(200);
+    fakeGemini.grounded = true;
+    aiCalls.length = 0;
+    const r = await describeNow(client, photo);
+    expect(r.data.status).toBe("done");
+    const grounded = aiCalls.filter((c) => isGemini(c.url) && (c.body as any).tools).map((c) => c.body as any);
+    expect(grounded).toHaveLength(1);
+    expect(grounded[0].tools).toEqual([{ google_search: {} }]);
+    expect(grounded[0].generationConfig).toMatchObject({ temperature: 0 });
+    expect(grounded[0].generationConfig.responseSchema).toBeUndefined();
+    expect(aiCalls.some((c) => (c.body as any)?.contents?.[0]?.parts?.some((p: any) => /short web searches/.test(p.text ?? "")))).toBe(false);   // 5 pages: no own searches
+    const s = r.data.suggestion;
+    expect(s.report).toContain("(Google, through Gemini)");
+    expect(s.report).not.toContain("127.0.0.1");                                         // a private address is never read or listed
+    expect(pageCalls.some((u) => u.includes("127.0.0.1"))).toBe(false);
+    // the off switch: the search service again, nothing sent to Google Search
+    expect((await client.put("/api/settings/ai/google-search", { on: false })).status).toBe(200);
+    expect((await client.get("/api/settings/ai")).data.googleSearch).toBe(false);
+    aiCalls.length = 0;
+    await describeNow(client, photo);
+    expect(aiCalls.some((c) => isGemini(c.url) && (c.body as any).tools)).toBe(false);
+    fakeGemini.grounded = false;
+  });
+
   it("waits and tries again when Gemini is rate-limited, then says so clearly when it stays busy", async () => {
     await client.put("/api/settings/apis/gemini", { key: GEMINI_TEST_KEY });
     await client.put("/api/settings/ai", AI);
     fakeGemini.busy = 2;                                                                  // two 429s, then an answer
     aiCalls.length = 0;
     expect((await describeNow(client, photo)).data.status).toBe("done");
-    expect(aiCalls.filter((c) => isGemini(c.url)).length).toBe(4);                       // 2 refused + look + write
+    expect(aiCalls.filter((c) => isGemini(c.url) && !(c.body as any).tools).length).toBe(4);   // 2 refused + look + write
     fakeGemini.busy = 99;
     const busy = await describeNow(client, photo);
     expect(busy.data.status).toBe("failed");

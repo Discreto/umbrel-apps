@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.20.0 (2026-12-17)
+
+- Search with Google: with Gemini as the AI, Gemini searches Google itself (Google Search grounding), as in the Gemini app. The app reads the pages Google gives (each checked like any address: no private or local addresses), with the part of Gemini's answer each page supports, and checks every field and price against them as before. On by default; Settings → AI → Search with Google turns it off. Works without a web search service; when Google gives fewer than 4 pages, the app's own searches run on the search service as before.
+- The report lists Google's searches, marked "(Google, through Gemini)".
+
 ## 1.19.5 (2026-12-17)
 
 - Prices from search results are read only on pages that sell or list items (marketplaces, collector catalogues, shop product pages), and only on lines that name the kind of item: no more prize money, tickets or books from news and awards pages.

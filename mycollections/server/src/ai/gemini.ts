@@ -48,13 +48,9 @@ export function waitFor(res: Response | null, attempt: number): number {
 /** Gemini's error message, tidied (no markup or control characters, never the key: Google doesn't echo it). */
 const tidy = (s: unknown) => (typeof s === "string" ? s.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) : "");
 
-/** One generateContent call. Throws a clear HttpError when the key, the model or Google fails. */
-export async function geminiChat(key: string, model: string, req: GeminiRequest, fetcher: AiFetch): Promise<string> {
+/** One generateContent call with the body given; the first candidate and the answer's text. Retries and errors as below. */
+async function generate(key: string, model: string, body: string, fetcher: AiFetch): Promise<{ text: string; cand: Record<string, unknown> | undefined }> {
   if (!GEMINI_MODEL_RE.test(model)) throw new HttpError(409, "ai_model_missing", "That isn't a Gemini model name. Pick one in Settings → AI.");
-  const body = JSON.stringify({
-    contents: [{ role: "user", parts: [...(req.images ?? []).map((p) => ({ inlineData: { mimeType: p.mime, data: p.b64 } })), { text: req.prompt }] }],
-    generationConfig: { temperature: 0, maxOutputTokens: req.maxTokens, responseMimeType: "application/json", ...(req.schema ? { responseSchema: req.schema } : {}) },
-  });
   let res: Response | null = null;
   for (let attempt = 0; attempt < GEMINI_TRIES; attempt++) {
     if (attempt) await sleep(waitFor(res, attempt - 1));
@@ -85,11 +81,57 @@ export async function geminiChat(key: string, model: string, req: GeminiRequest,
     if (res.status === 404) throw new HttpError(409, "ai_model_missing", `Gemini has no model called ${model}. Pick another in Settings → AI.`);
     throw new HttpError(502, "ai_error", msg ? `Gemini: ${msg}` : "Gemini answered with an error. Try again later.");
   }
-  const cand = Array.isArray(j.candidates) ? (j.candidates[0] as { content?: { parts?: { text?: unknown; thought?: unknown }[] }; finishReason?: unknown } | undefined) : undefined;
+  const cand = Array.isArray(j.candidates) ? (j.candidates[0] as Record<string, unknown> | undefined) : undefined;
   const blocked = (j.promptFeedback as { blockReason?: unknown } | undefined)?.blockReason;
   if (blocked || cand?.finishReason === "SAFETY" || cand?.finishReason === "PROHIBITED_CONTENT") throw new HttpError(502, "ai_refused", "Gemini declined to describe this photo.");
   // thinking models may send their thoughts as parts marked "thought": only the answer counts
-  return (cand?.content?.parts ?? []).filter((p) => p.thought !== true && typeof p.text === "string").map((p) => p.text as string).join("");
+  const parts = ((cand?.content as { parts?: { text?: unknown; thought?: unknown }[] } | undefined)?.parts ?? []);
+  return { text: parts.filter((p) => p.thought !== true && typeof p.text === "string").map((p) => p.text as string).join(""), cand };
+}
+
+/** One generateContent call. Throws a clear HttpError when the key, the model or Google fails. */
+export async function geminiChat(key: string, model: string, req: GeminiRequest, fetcher: AiFetch): Promise<string> {
+  const body = JSON.stringify({
+    contents: [{ role: "user", parts: [...(req.images ?? []).map((p) => ({ inlineData: { mimeType: p.mime, data: p.b64 } })), { text: req.prompt }] }],
+    generationConfig: { temperature: 0, maxOutputTokens: req.maxTokens, responseMimeType: "application/json", ...(req.schema ? { responseSchema: req.schema } : {}) },
+  });
+  return (await generate(key, model, body, fetcher)).text;
+}
+
+/** What Gemini found with Google Search (1.20.0): its answer, its searches, the pages it used and which text each supports. */
+export interface Grounded {
+  text: string;
+  queries: string[];
+  /** the pages Google gave, in order: Google's address for each (a redirect to the page) and its title (often the website) */
+  chunks: { uri: string; title: string }[];
+  /** parts of the answer, each with the pages (indexes into chunks) that support it */
+  supports: { text: string; chunks: number[] }[];
+}
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ").slice(0, max) : "");
+/**
+ * A search with Google Search grounding (1.20.0): Gemini searches Google itself, as in the Gemini app, and says which
+ * pages support each part of its answer. temperature 0; no JSON schema (Google doesn't take one with this tool), so the
+ * prompt asks for JSON and the caller reads it as untrusted text [L-01]. Every value from Google is capped here.
+ */
+export async function geminiGrounded(key: string, model: string, req: { prompt: string; maxTokens: number }, fetcher: AiFetch): Promise<Grounded> {
+  const body = JSON.stringify({
+    contents: [{ role: "user", parts: [{ text: req.prompt }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0, maxOutputTokens: req.maxTokens },
+  });
+  const { text, cand } = await generate(key, model, body, fetcher);
+  const g = (cand?.groundingMetadata ?? {}) as { webSearchQueries?: unknown; groundingChunks?: unknown; groundingSupports?: unknown };
+  const queries = (Array.isArray(g.webSearchQueries) ? g.webSearchQueries : []).map((q) => str(q, 200)).filter(Boolean).slice(0, 12);
+  const chunks = (Array.isArray(g.groundingChunks) ? g.groundingChunks : []).slice(0, 40).map((c) => {
+    const w = ((c ?? {}) as { web?: { uri?: unknown; title?: unknown } }).web ?? {};
+    return { uri: str(w.uri, 2000), title: str(w.title, 200) };
+  });
+  const supports = (Array.isArray(g.groundingSupports) ? g.groundingSupports : []).slice(0, 200).map((x) => {
+    const y = (x ?? {}) as { segment?: { text?: unknown }; groundingChunkIndices?: unknown };
+    const idx = (Array.isArray(y.groundingChunkIndices) ? y.groundingChunkIndices : []).filter((n): n is number => Number.isInteger(n) && n >= 0 && n < chunks.length).slice(0, 10);
+    return { text: str(y.segment?.text, 1000), chunks: idx };
+  }).filter((x) => x.text && x.chunks.length);
+  return { text, queries, chunks, supports };
 }
 
 /** Whether Google accepts the key (and knows the model): asked once when the key is saved. */
