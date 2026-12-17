@@ -7,12 +7,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.19.0", date: "2026-12-17", title: "Research like an assistant",
+    version: "1.19.1", date: "2026-12-17", title: "Research like an assistant",
     summary: "With Gemini or Claude, Suggest from the photo now writes its own searches and reads all the results together before filling the fields.",
     items: [
       "The AI writes four short searches from what your photo shows, always with the main name on the item, and searches the whole web.",
       "It reads all the results at once and fills Year, Maker, Series, Country, Rarity, Catalogue reference and Estimated value from the results that support them. Each field is still checked against those results.",
       "Results from another brand or country, museum owner notes and listing numbers are still left out, and prices in any currency are converted to euros, per item for packs.",
+      "When no price turns up, it searches marketplaces and price pages again and reads each line that names your item. Material and Colours are filled from the photo, and the specifications now fit the kind of item: lanyards get Colours and Clip / attachment instead of Hardware / backing.",
     ],
   },
   {

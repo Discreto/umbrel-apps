@@ -22,6 +22,8 @@ export interface Suggestion {
   year: string; maker: string; series: string; catalogueRef: string; catalogueUrl: string;
   rarity: string; valueLowCents: number | null; valueHighCents: number | null; valueAvgCents?: number | null; condition: string;
   inscriptions: string[];
+  /** 1.19.1: what the photo shows, for the specifications (British English) */
+  specs?: { material: string; colours: string; hardware: string; attachment: string };
   /** which websites each detail came from ("photo": a year printed on the item) */
   from: Partial<Record<"year" | "maker" | "series" | "catalogue" | "rarity" | "value", string[]>>;
   similar: { title: string; url: string }[];
@@ -42,7 +44,7 @@ export const RARITY_HELP: Record<string, string> = {
   rare: "Low production run, or a vintage item seldom seen for sale.", "very rare": "Scarce, or a limited edition that rarely comes up for sale.",
   "extremely rare": "Only a handful known: a prototype or museum-grade piece.", unknown: "Not enough production or market data to tell.",
 };
-export { SPEC_FIELDS, specsFor, type SpecKey } from "./specs";
+export { SPEC_FIELDS, specInPortuguese, specsFor, type SpecKey } from "./specs";
 export const CONDITION = [["", "—"], ["new", "New"], ["mint", "Mint"], ["very good", "Very good"], ["good", "Good"], ["fair", "Fair"], ["poor", "Poor"]] as const;
 export const RARITY = [["", "—"], ["common", "Common"], ["uncommon", "Uncommon"], ["rare", "Rare"], ["very rare", "Very rare"], ["extremely rare", "Extremely rare"], ["unknown", "Unknown"]] as const;
 /** Ratings from before the owner's scale (kept on the items that have them). */

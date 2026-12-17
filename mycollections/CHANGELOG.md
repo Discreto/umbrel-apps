@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.19.1 (2026-12-17)
+
+- Research: when the results give no price, two more searches ask for prices ("<name> <series> prijs" and the main local marketplace) and every line that names the item with a price is read, including pack prices per item.
+- Research: a collector's page or PDF is no longer dropped because the app guessed it was about another country; only the model's relevance check and the other-country host rule apply. Searches with letters from another script are dropped.
+- Material and Colours are filled from what the photo shows; new Colours and Clip / attachment specifications.
+- Specifications depend on the kind of item: lanyards show Material, Colours and Clip / attachment; pins show Material, Hardware / backing and Colours; stamps gain Colours.
+
 ## 1.19.0 (2026-12-17)
 
 - Agentic research with a cloud AI (Gemini, Claude); Ollama keeps the step-by-step research:

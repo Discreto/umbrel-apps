@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords, cleanQueries, finishText, packPrice, primaryWord, readSynthesis, snippetValue, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
+import { britishWords, cleanQueries, finishText, packPrice, priceLines, primaryWord, readSynthesis, snippetValue, specsOfPhoto, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
 import { sourceTier } from "../server/src/ai/research/sources.js";
 import { decodeEntities } from "../server/src/ai/research/entities.js";
 import { htmlToText } from "../server/src/ai/research/page.js";
@@ -387,5 +387,26 @@ describe("agentic research (1.19.0)", () => {
     expect(r.details.value).toMatchObject({ lowCents: 150, highCents: 150, perUnit: true });        // € 9,99 isn't in R1's text
     expect(r.log).toContainEqual(expect.objectContaining({ field: "price", value: "€ 9,99", kept: false }));
     expect(r.country).toBe("Nederland");
+  });
+});
+
+describe("prices line by line and specifications from the photo (1.19.1)", () => {
+  const vomar = readObservation({ category: "enamel pin", language: "Dutch", country: "Netherlands", text: [{ text: "FRANKRIJK", clear: true }, { text: "Vomar", clear: true }],
+    colours: ["blue", "white", "red"], materials: ["metal"], features: ["soft enamel", "butterfly clutch"] });
+  it("takes only the lines that name the item from a marketplace's search page", () => {
+    const page = { url: "https://www.marktplaats.nl/q/vomar+wk+2010", title: "Vomar WK 2010 - Marktplaats", snippet: "Speldjes",
+      content: "Vomar WK 2010 speldje Frankrijk € 2,50\nVomar WK 2010 speldjes complete set van 5 voor € 7,50\nOranje voetbal sjaal € 15,00\nAH koksmuts € 40,00" };
+    const v = priceLines([page], vomar, ["WK 2010 shirts"], null);
+    expect(v?.value).toMatchObject({ lowCents: 150, highCents: 250, asking: true });
+    expect(priceLines([{ ...page, url: "https://www.mercadolivre.com.br/x" }], vomar, ["WK 2010"], null)).toBeNull();     // another country's website
+    expect(priceLines([{ ...page, content: "Oranje voetbal sjaal € 15,00" }], vomar, ["WK 2010"], null)).toBeNull();
+  });
+  it("fills material, colours and backing from what the photo shows", () => {
+    expect(specsOfPhoto(vomar)).toEqual({ material: "metal, soft enamel", colours: "blue, white, red", hardware: "butterfly clutch", attachment: "" });
+    const lanyard = readObservation({ category: "lanyard", colours: ["teal", "gold"], materials: ["fabric", "metal"], features: ["gold wave pattern", "metal lobster clip"] });
+    expect(specsOfPhoto(lanyard)).toMatchObject({ material: "fabric, metal", hardware: "", attachment: "metal lobster clip" });
+  });
+  it("never searches in another script", () => {
+    expect(cleanQueries(["VOMAR vomار frankrijk lastdodo", "Vomar Frankrijk speldje"], vomar)).not.toContain("VOMAR vomار frankrijk lastdodo");
   });
 });

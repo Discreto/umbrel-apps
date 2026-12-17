@@ -620,4 +620,9 @@ export const PT: Record<string, string> = {
   "The AI writes four short searches from what your photo shows, always with the main name on the item, and searches the whole web.": "A IA escreve quatro pesquisas curtas a partir do que a fotografia mostra, sempre com o nome principal do item, e pesquisa em toda a web.",
   "It reads all the results at once and fills Year, Maker, Series, Country, Rarity, Catalogue reference and Estimated value from the results that support them. Each field is still checked against those results.": "Lê todos os resultados de uma vez e preenche Ano, Fabricante, Série, País, Raridade, Referência de catálogo e Valor estimado a partir dos resultados que os confirmam. Cada campo continua a ser verificado nesses resultados.",
   "Results from another brand or country, museum owner notes and listing numbers are still left out, and prices in any currency are converted to euros, per item for packs.": "Os resultados de outra marca ou país, as notas de museu sobre o dono e os números de anúncios continuam de fora, e os preços em qualquer moeda são convertidos em euros, por unidade nos packs.",
+  "Colours": "Cores",
+  "e.g. red, white, blue": "p. ex. vermelho, branco, azul",
+  "Clip / attachment": "Mosquetão / fixação",
+  "e.g. metal lobster clip, safety breakaway": "p. ex. mosquetão metálico, fecho de segurança",
+  "When no price turns up, it searches marketplaces and price pages again and reads each line that names your item. Material and Colours are filled from the photo, and the specifications now fit the kind of item: lanyards get Colours and Clip / attachment instead of Hardware / backing.": "Quando não aparece nenhum preço, volta a pesquisar em sites de vendas e páginas de preços e lê cada linha que refere o seu item. O Material e as Cores são preenchidos a partir da fotografia, e as especificações passam a depender do tipo de item: as fitas têm Cores e Mosquetão / fixação em vez de Fecho / verso.",
 };
