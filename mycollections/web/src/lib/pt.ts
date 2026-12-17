@@ -625,4 +625,5 @@ export const PT: Record<string, string> = {
   "Clip / attachment": "Mosquetão / fixação",
   "e.g. metal lobster clip, safety breakaway": "p. ex. mosquetão metálico, fecho de segurança",
   "When no price turns up, it searches marketplaces and price pages again and reads each line that names your item. Material and Colours are filled from the photo, and the specifications now fit the kind of item: lanyards get Colours and Clip / attachment instead of Hardware / backing.": "Quando não aparece nenhum preço, volta a pesquisar em sites de vendas e páginas de preços e lê cada linha que refere o seu item. O Material e as Cores são preenchidos a partir da fotografia, e as especificações passam a depender do tipo de item: as fitas têm Cores e Mosquetão / fixação em vez de Fecho / verso.",
+  "Promotional items are searched with the campaign they most likely belong to (for example a supermarket's World Cup pins), so their prices are easier to find.": "Os artigos promocionais são pesquisados com a campanha a que muito provavelmente pertencem (por exemplo, os pins do Mundial de um supermercado), para que os preços sejam mais fáceis de encontrar.",
 };

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.19.2 (2026-12-17)
+
+- Research: the search step also names the campaign or series the item likely belongs to (for example a supermarket's World Cup pins, "WK 2010 speldjes"), and writes at least two searches with it. When the results give no series, the price searches use that guess. The guess is only searched, never shown as a fact.
+
 ## 1.19.1 (2026-12-17)
 
 - Research: when the results give no price, two more searches ask for prices ("<name> <series> prijs" and the main local marketplace) and every line that names the item with a price is read, including pack prices per item.

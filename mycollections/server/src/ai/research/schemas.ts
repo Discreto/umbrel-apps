@@ -40,7 +40,7 @@ export const WRITE_SCHEMA = obj({ en: parts, pt: parts });
 export const IDENTIFY_SCHEMA = obj({ names: list, issuer: str });
 
 /** Agentic research (1.19.0), step 2: the model writes the searches. */
-export const QUERIES_SCHEMA = obj({ queries: list });
+export const QUERIES_SCHEMA = obj({ queries: list, series: str });
 /** Agentic research (1.19.0), step 3: every search result at once, read together. */
 const field = obj({ value: str, sources: list });
 export const SYNTH_SCHEMA = obj({

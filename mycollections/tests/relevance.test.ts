@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords, cleanQueries, finishText, packPrice, priceLines, primaryWord, readSynthesis, snippetValue, specsOfPhoto, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
+import { britishWords, cleanGuess, cleanQueries, finishText, packPrice, priceLines, primaryWord, readSynthesis, snippetValue, specsOfPhoto, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
 import { sourceTier } from "../server/src/ai/research/sources.js";
 import { decodeEntities } from "../server/src/ai/research/entities.js";
 import { htmlToText } from "../server/src/ai/research/page.js";
@@ -400,6 +400,13 @@ describe("prices line by line and specifications from the photo (1.19.1)", () =>
     expect(v?.value).toMatchObject({ lowCents: 150, highCents: 250, asking: true });
     expect(priceLines([{ ...page, url: "https://www.mercadolivre.com.br/x" }], vomar, ["WK 2010"], null)).toBeNull();     // another country's website
     expect(priceLines([{ ...page, content: "Oranje voetbal sjaal € 15,00" }], vomar, ["WK 2010"], null)).toBeNull();
+  });
+  it("keeps the model's guess at the campaign for the price searches only when it is plain words (1.19.2)", () => {
+    expect(cleanGuess("WK 2010 speldjes", vomar)).toBe("WK 2010 speldjes");
+    expect(cleanGuess("\"WK 2010\" OR EK 2012", vomar)).toBe("");
+    expect(cleanGuess("site:marktplaats.nl wk", vomar)).toBe("");
+    expect(cleanGuess(42, vomar)).toBe("");
+    expect(cleanGuess("Vomar WK 2010 voetbalshirt speldjes collectie set", vomar)).toBe("Vomar WK 2010 voetbalshirt speldjes");
   });
   it("fills material, colours and backing from what the photo shows", () => {
     expect(specsOfPhoto(vomar)).toEqual({ material: "metal, soft enamel", colours: "blue, white, red", hardware: "butterfly clutch", attachment: "" });
