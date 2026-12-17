@@ -43,7 +43,7 @@ describe("Gemini as the AI (1.14.0)", () => {
     expect(r.data).toMatchObject({ status: "done", provider: "gemini", model: "gemini-3.5-flash-lite", suggestion: { category: "lanyard" } });
     const calls = aiCalls.filter((c) => isGemini(c.url) && !(c.body as any).tools);
     expect(calls).toHaveLength(2);                                                        // look, write (Google Search found nothing)
-    expect(r.data.suggestion.report).toContain("Google Search through Gemini (Google gave no pages)");   // said, not hidden (1.20.1)
+    expect(r.data.suggestion.report).toContain("Google Search through Gemini (Gemini answered without searching Google (no grounding data; finish reason STOP))");   // said, with why (1.20.2)
     const look = calls[0]!.body as any;
     expect(look.generationConfig).toMatchObject({ temperature: 0, responseMimeType: "application/json" });
     expect(look.generationConfig.responseSchema.properties.subjects.items.properties.basis.enum).toEqual(["observed"]);
@@ -85,7 +85,7 @@ describe("Gemini as the AI (1.14.0)", () => {
       expect(r.data.status).toBe("done");
       const searches = aiCalls.filter((x) => x.url === "https://api.tavily.com/search").map((x) => (x.body as any).query as string);
       // the guess with the price word, then the plain search (main word, what the item shows, its word) on a marketplace (1.19.3)
-      expect(searches.slice(3)).toEqual(["RIO 2016 volunteers price", "RIO 2016 lanyard"]);
+      expect(searches.slice(3)).toEqual(["RIO 2016 lanyard volunteers price", "RIO 2016 lanyard"]);   // main name and type kept with the series (1.20.2)
       expect(r.data.suggestion.series).toBe("");                                          // the guess is searched, never shown
       const onMarkets = aiCalls.filter((x) => x.url === "https://api.tavily.com/search").map((x) => x.body as any).at(-1);
       expect(onMarkets.include_domains).toContain("ebay.com");                             // the marketplace search, on marketplaces only (1.19.5)

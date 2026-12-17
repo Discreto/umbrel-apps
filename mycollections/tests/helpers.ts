@@ -72,7 +72,7 @@ function answer(prompt: string, images: boolean): string {
     return JSON.stringify({ relevant: [col, shop, games], ignored: [{ id: wiki, why: "general article" }], identity: "Rio 2016 Volunteer Lanyard",
       fields: { year: { value: "2016", sources: [col] }, maker: { value: "Acme", sources: [col, shop] }, series: { value: "used by Simone Manuel", sources: [col] }, country: { value: "Brasil", sources: [games] },
         rarity: { value: "common", sources: [col] }, catalogue: { value: "#412345", sources: [col] } },
-      prices: [{ text: "€ 4,50", source: col, pack: "", sold: false }, { text: "€ 12,50", source: shop, pack: "", sold: false }, { text: "€ 99,00", source: shop, pack: "", sold: false }],
+      prices: [{ text: "€ 4,50", source: col, pack: "", sold: false, exact: true }, { text: "€ 12,50", source: shop, pack: "", sold: false, exact: true }, { text: "€ 99,00", source: shop, pack: "", sold: false, exact: true }],
       facts: [{ claim: "The Rio 2016 Games were held in Rio de Janeiro, Brazil, from 5 to 21 August 2016.", about: "subject", sources: [games], quote: "held in Rio de Janeiro" },
         { claim: "The lanyard was made on the Moon.", about: "object", sources: [col], quote: "" }] });
   }

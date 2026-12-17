@@ -106,6 +106,8 @@ export interface Grounded {
   chunks: { uri: string; title: string }[];
   /** parts of the answer, each with the pages (indexes into chunks) that support it */
   supports: { text: string; chunks: number[] }[];
+  /** why there may be no pages (1.20.2): Google's finish reason, and whether it sent grounding data at all */
+  finishReason: string; metadata: boolean;
 }
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ").slice(0, max) : "");
 /**
@@ -131,7 +133,7 @@ export async function geminiGrounded(key: string, model: string, req: { prompt: 
     const idx = (Array.isArray(y.groundingChunkIndices) ? y.groundingChunkIndices : []).filter((n): n is number => Number.isInteger(n) && n >= 0 && n < chunks.length).slice(0, 10);
     return { text: str(y.segment?.text, 1000), chunks: idx };
   }).filter((x) => x.text && x.chunks.length);
-  return { text, queries, chunks, supports };
+  return { text, queries, chunks, supports, finishReason: str(cand?.finishReason, 40), metadata: !!cand?.groundingMetadata };
 }
 
 /** Whether Google accepts the key (and knows the model): asked once when the key is saved. */
