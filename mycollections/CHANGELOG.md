@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.19.0 (2026-12-17)
+
+- Agentic research with a cloud AI (Gemini, Claude); Ollama keeps the step-by-step research:
+  1. The model writes 4 short, natural searches from what the photo shows (2–5 words, in the item's language). The app removes brackets, OR and site: from them, and adds the main inscription when one leaves it out ("sitee", "Vomar"). The app's own searches are a fallback.
+  2. Each search runs on the open web, up to 10 results each, with no site lists. Results are deduplicated by address, up to 40 in all.
+  3. The model reads all the results together in one step. It names the relevant ones, and the ones left out with why. It gives Year or period, Maker or issuer, Series or edition, Country, Rarity, Catalogue reference, the prices and up to 8 facts, each with the results that support it. Catalogue entries and listings count even as bullet or table text.
+- The app checks the model's reading, against all the results a field cites together (not one sentence):
+  - The value's words or year must be in those results.
+  - Results of another country, by name or by website, are left out.
+  - A museum's note on one object's owner is never a series.
+  - Catalogue references come only from collector databases, never a listing number.
+  - Prices are read by the app in any currency, divided per item for packs and converted to euros.
+  - Facts need most of their words and every number in the results they cite; the others are listed as unverified.
+- Searches return up to 10 results (was 8).
+
 ## 1.18.6 (2026-12-17)
 
 - Websites of another country, by their country-code domain, are no longer read or used for prices: a Brazilian shop called "Évora" (shopevora.com.br) for a lanyard from Évora, Portugal. The item's own marketplaces and collector catalogues are exempt (`hostElsewhere`).

@@ -38,3 +38,16 @@ export const WRITE_SCHEMA = obj({ en: parts, pt: parts });
 
 /** Step 2b (1.18.0): what the first results call the product, and its issuer. */
 export const IDENTIFY_SCHEMA = obj({ names: list, issuer: str });
+
+/** Agentic research (1.19.0), step 2: the model writes the searches. */
+export const QUERIES_SCHEMA = obj({ queries: list });
+/** Agentic research (1.19.0), step 3: every search result at once, read together. */
+const field = obj({ value: str, sources: list });
+export const SYNTH_SCHEMA = obj({
+  relevant: list,
+  ignored: { type: "ARRAY", items: obj({ id: str, why: str }) },
+  identity: str,
+  fields: obj({ year: field, maker: field, series: field, country: field, rarity: field, catalogue: field }),
+  prices: { type: "ARRAY", items: obj({ text: str, source: str, pack: str, sold: { type: "BOOLEAN" } }) },
+  facts: { type: "ARRAY", items: obj({ claim: str, about: { type: "STRING", enum: ["object", "subject"] }, sources: list, quote: str }) },
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords, finishText, packPrice, snippetValue, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
+import { britishWords, cleanQueries, finishText, packPrice, primaryWord, readSynthesis, snippetValue, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
 import { sourceTier } from "../server/src/ai/research/sources.js";
 import { decodeEntities } from "../server/src/ai/research/entities.js";
 import { htmlToText } from "../server/src/ai/research/page.js";
@@ -352,5 +352,40 @@ describe("bad runs of 17 December (1.18.6)", () => {
     expect(snippetValue([{ url: br.url, title: br.title, snippet: br.full }], o, { date: "x", perEuro: { BRL: 6 } })).toBeNull();
     // the item's own marketplaces and collector catalogues of other countries are fine
     expect(relevance(src("S2", "https://www.ebay.es/itm/1", 9, "Fita sitee ÉVORA lanyard", "sitee ÉVORA lanyard"), o).keep).toBe(true);
+  });
+});
+
+describe("agentic research (1.19.0)", () => {
+  const vomar = readObservation({ category: "enamel pin", language: "Dutch", country: "Netherlands", text: [{ text: "FRANKRIJK", clear: true }, { text: "Vomar", clear: true }], logos: ["Vomar"] });
+  const sitee = readObservation({ category: "lanyard", language: "Portuguese", country: "Portugal", text: [{ text: "sitee ÉVORA", clear: true }], logos: ["sitee"] });
+
+  it("keeps the main inscription in every search, short and without operators", () => {
+    expect(primaryWord(vomar)).toBe("Vomar");
+    expect(primaryWord(sitee)).toBe("sitee");
+    expect(cleanQueries(["Vomar Frankrijk pin speldje", "WK 2010 shirts", "Vomar speldje (lastdodo)", "pins OR speldjes vomar", "site:marktplaats.nl vomar", "WK pins vomar marktplaats"], vomar))
+      .toEqual(["Vomar Frankrijk pin speldje", "Vomar WK 2010 shirts", "WK pins vomar marktplaats"]);
+    expect(cleanQueries(["Évora transportes fita"], sitee)[0]).toBe("sitee Évora transportes fita");
+  });
+
+  it("reads all results together: other franchises and countries out, fields checked against what they cite, packs per item", () => {
+    const results = [
+      { id: "R1", url: "https://www.lastdodo.nl/nl/items/1134457-vomar-wk-2010-frankrijk", title: "Vomar WK 2010 shirts - Frankrijk", text: "Speldje | Vomar | 2010 | WK 2010 shirts | Frankrijk" },
+      { id: "R2", url: "https://www.marktplaats.nl/v/1", title: "Vomar WK speldjes 2010", text: "Set van 5 voor € 7,50" },
+      { id: "R3", url: "https://www.letour.fr/fr/2010", title: "Tour de France 2010", text: "Frankrijk wielrennen 2010" },
+      { id: "R4", url: "https://pinpics.com/pin/1", title: "Disney France pin", text: "Disneyland Paris pin" },
+    ];
+    const j = { relevant: ["R1", "R2", "R3"], ignored: [{ id: "R4", why: "Disney" }], identity: "Vomar WK 2010 shirts Frankrijk",
+      fields: { year: { value: "2010", sources: ["R1"] }, maker: { value: "Vomar", sources: ["R1"] }, series: { value: "WK 2010 shirts", sources: ["R1", "R2"] }, country: { value: "Nederland", sources: ["R1"] },
+        rarity: { value: "common", sources: ["R2"] }, catalogue: { value: "#1134457", sources: ["R2"] } },
+      prices: [{ text: "€ 7,50", source: "R2", pack: "5", sold: false }, { text: "€ 9,99", source: "R1", pack: "", sold: false }],
+      facts: [{ claim: "Vomar handed out pins of the 2010 World Cup shirts.", about: "object", sources: ["R1", "R2"], quote: "" }] };
+    const r = readSynthesis(j, results, vomar, null);
+    expect(r.sources.map((x) => x.url)).toEqual([results[0]!.url, results[1]!.url, results[2]!.url]);   // the Tour de France page names France, written on the pin
+    expect(r.pages.find((p) => p.url === results[3]!.url)).toMatchObject({ used: false, why: "Disney" });
+    expect(r.details).toMatchObject({ year: { value: "2010" }, maker: { value: "Vomar" }, series: { value: "WK 2010 shirts" }, rarity: { value: "common" } });
+    expect(r.details.catalogue).toBeUndefined();                                                   // a listing's number, not a catalogue's
+    expect(r.details.value).toMatchObject({ lowCents: 150, highCents: 150, perUnit: true });        // € 9,99 isn't in R1's text
+    expect(r.log).toContainEqual(expect.objectContaining({ field: "price", value: "€ 9,99", kept: false }));
+    expect(r.country).toBe("Nederland");
   });
 });

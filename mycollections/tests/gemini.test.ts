@@ -5,7 +5,7 @@ import { envKey } from "../server/src/apis.js";
 import { aiDefaults } from "../server/src/config.js";
 import { queriesFor, type Observation } from "../server/src/ai/research/pipeline.js";
 import { webSearch } from "../server/src/ai/research/search.js";
-import { addPerson, aiCalls, Client, fakeAi, fakeGemini, GEMINI_TEST_KEY, setUp, startApp, type TestApp } from "./helpers.js";
+import { addPerson, aiCalls, Client, fakeAi, fakeGemini, GEMINI_TEST_KEY, TAVILY_TEST_KEY, setUp, startApp, type TestApp } from "./helpers.js";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c40000000049454e44ae426082", "hex");
 const AI = { provider: "gemini", ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "qwen2.5vl:3b", claudeModel: "claude-haiku-5-5" };
@@ -50,6 +50,27 @@ describe("Gemini as the AI (1.14.0)", () => {
     expect((calls[1]!.body as any).generationConfig.responseSchema.properties.pt.type).toBe("OBJECT");
     for (const c of calls) { expect(c.url).not.toContain("AIza"); expect(c.headers?.["x-goog-api-key"]).toBe(GEMINI_TEST_KEY); }
     expect(JSON.stringify(r.data)).not.toContain(GEMINI_TEST_KEY);
+  });
+
+  it("researches as an agent (1.19.0): the model writes clean searches, reads every result at once, and the app checks each field", async () => {
+    expect((await client.put("/api/settings/apis/gemini", { key: GEMINI_TEST_KEY })).status).toBe(200);
+    expect((await client.put("/api/settings/ai", { ...AI, geminiModel: "gemini-3.5-flash-lite" })).status).toBe(200);
+    expect((await client.put("/api/settings/apis/tavily", { key: TAVILY_TEST_KEY })).status).toBe(200);
+    aiCalls.length = 0;
+    const r = await describeNow(client, photo);
+    expect(r.data.status).toBe("done");
+    const calls = aiCalls.filter((c) => isGemini(c.url));
+    expect(calls).toHaveLength(4);                                                        // look, searches, read all, write
+    const searches = aiCalls.filter((x) => x.url === "https://api.tavily.com/search").map((x) => x.body as any);
+    // the model's searches, cleaned: always with "RIO", never brackets or OR; no site lists
+    expect(searches.map((x) => x.query)).toEqual(["Rio 2016 lanyard Acme", "RIO olympic volunteer lanyard", "Rio 2016 lanyard colnect"]);
+    expect(searches.every((x) => !x.include_domains && x.max_results === 10)).toBe(true);
+    const s = r.data.suggestion;
+    expect(s).toMatchObject({ year: "2016", maker: "Acme", series: "", rarity: "common", catalogueRef: "Colnect 412345", country: "Brazil" });
+    expect(s.valueLowCents).toBe(450);                                                    // € 99 is far from the others
+    expect(s.report).toContain("The Rio 2016 Games were held in Rio de Janeiro");
+    expect(s.report).toContain("The lanyard was made on the Moon.");                      // listed as unverified, never in a field
+    expect(s.report).not.toContain("Simone Manuel [");
   });
 
   it("waits and tries again when Gemini is rate-limited, then says so clearly when it stays busy", async () => {
