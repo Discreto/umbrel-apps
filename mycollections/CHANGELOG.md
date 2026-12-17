@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.19.3 (2026-12-17)
+
+- Research: the campaign guess is used in up to two searches, and there is always one plain search with the main word, the other text on the item and the item's word, with no guessed year (e.g. "Vomar FRANKRIJK speldje").
+- Research: catalogue and listing snippets written as "key: value" fields, tables or checklists support fields and prices like sentences do; a listing's price on its own field line ("Prijs: € 2,50") is read with the line that names the item.
+- Research: a price for a set or lot whose count isn't given is kept and shown under other prices, marked "a set or lot", not counted as one item's price; a price in a currency with no rate is shown with its currency.
+- Research: the price searches always include the plain search on the main local marketplace, so an empty series never skips them.
+
 ## 1.19.2 (2026-12-17)
 
 - Research: the search step also names the campaign or series the item likely belongs to (for example a supermarket's World Cup pins, "WK 2010 speldjes"), and writes at least two searches with it. When the results give no series, the price searches use that guess. The guess is only searched, never shown as a fact.

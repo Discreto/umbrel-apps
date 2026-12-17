@@ -58,4 +58,8 @@ describe("the AI report in Portuguese (1.5.2)", async () => {
     expect(reportLinePt(`- **Object provenance: UNVERIFIED** – ${two}`, (s) => (s === two ? "Frase inteira." : null))).toBe("- **Proveniência do objeto: NÃO VERIFICADA** – Frase inteira.");
     expect(reportLinePt("A lanyard with 'The Last Ship' written repeatedly.")).toBe("A lanyard with 'The Last Ship' written repeatedly.");   // the model's words
   });
+  it("translates set and currency notes on other prices (1.19.3)", () => {
+    expect(reportLinePt("**Other prices seen (not counted in the value):** € 12,00 (a set or lot) [S1]; ¥500 (in JPY, no rate to euros) [S2]"))
+      .toBe("**Outros preços encontrados (não contam para o valor):** € 12,00 (um conjunto ou lote) [S1]; ¥500 (em JPY, sem taxa para euros) [S2]");
+  });
 });
