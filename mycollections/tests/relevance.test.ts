@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords, canonicalUrl, isShopPage, centuriesIn, cleanGuess, cleanQueries, plainQuery, finishText, packPrice, priceLines, primaryWord, readSynthesis, snippetValue, specsOfPhoto, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
+import { britishWords, canonicalUrl, fitWords, isShopPage, centuriesIn, cleanGuess, cleanQueries, plainQuery, finishText, packPrice, priceLines, primaryWord, readSynthesis, snippetValue, specsOfPhoto, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
 import { sourceTier } from "../server/src/ai/research/sources.js";
 import { decodeEntities, repairText } from "../server/src/ai/research/entities.js";
 import { sentencesOf, unsupported } from "../server/src/ai/research/verify.js";
@@ -378,7 +378,7 @@ describe("agentic research (1.19.0)", () => {
     const j = { relevant: ["R1", "R2", "R3"], ignored: [{ id: "R4", why: "Disney" }], identity: "Vomar WK 2010 shirts Frankrijk",
       fields: { year: { value: "2010", sources: ["R1"] }, maker: { value: "Vomar", sources: ["R1"] }, series: { value: "WK 2010 shirts", sources: ["R1", "R2"] }, country: { value: "Nederland", sources: ["R1"] },
         rarity: { value: "common", sources: ["R2"] }, catalogue: { value: "#1134457", sources: ["R2"] } },
-      prices: [{ text: "€ 7,50", source: "R2", pack: "5", sold: false }, { text: "€ 9,99", source: "R1", pack: "", sold: false }],
+      prices: [{ text: "€ 7,50", source: "R2", pack: "5", sold: false, exact: true }, { text: "€ 9,99", source: "R1", pack: "", sold: false, exact: true }],
       facts: [{ claim: "Vomar handed out pins of the 2010 World Cup shirts.", about: "object", sources: ["R1", "R2"], quote: "" }] };
     const r = readSynthesis(j, results, vomar, null);
     expect(r.sources.map((x) => x.url)).toEqual([results[0]!.url, results[1]!.url, results[2]!.url]);   // the Tour de France page names France, written on the pin
@@ -398,7 +398,7 @@ describe("prices line by line and specifications from the photo (1.19.1)", () =>
     const page = { url: "https://www.marktplaats.nl/q/vomar+wk+2010", title: "Vomar WK 2010 - Marktplaats", snippet: "Speldjes",
       content: "Vomar WK 2010 speldje Frankrijk € 2,50\nVomar WK 2010 speldjes complete set van 5 voor € 7,50\nOranje voetbal sjaal € 15,00\nAH koksmuts € 40,00" };
     const v = priceLines([page], vomar, ["WK 2010 shirts"], null);
-    expect(v?.value).toMatchObject({ lowCents: 150, highCents: 250, asking: true });
+    expect(v?.value).toMatchObject({ lowCents: 250, highCents: 250, asking: true });   // the set of 5 doesn't name this pin's country (1.20.2)
     expect(priceLines([{ ...page, url: "https://www.mercadolivre.com.br/x" }], vomar, ["WK 2010"], null)).toBeNull();     // another country's website
     expect(priceLines([{ ...page, content: "Oranje voetbal sjaal € 15,00" }], vomar, ["WK 2010"], null)).toBeNull();
   });
@@ -428,7 +428,7 @@ describe("prices line by line and specifications from the photo (1.19.1)", () =>
       text: "Serie: Vomar WK 2010 | Jaar: 2010 | Uitgever: Vomar | Waarde: € 2,50 | Complete serie: € 12,00" }];
     const j = { relevant: ["R1"], ignored: [], identity: "Vomar WK 2010 speldje Frankrijk",
       fields: { year: { value: "2010", sources: ["R1"] }, maker: { value: "Vomar", sources: ["R1"] }, series: { value: "Vomar WK 2010", sources: ["R1"] } },
-      prices: [{ text: "€ 2,50", source: "R1", pack: "", sold: false }, { text: "€ 12,00", source: "R1", pack: "set", sold: false }, { text: "$5", source: "R1", pack: "", sold: false }], facts: [] };
+      prices: [{ text: "€ 2,50", source: "R1", pack: "", sold: false, exact: true }, { text: "€ 12,00", source: "R1", pack: "set", sold: false, exact: true }, { text: "$5", source: "R1", pack: "", sold: false, exact: true }], facts: [] };
     const syn = readSynthesis(j, results, vomar, null);
     expect(syn.details).toMatchObject({ year: { value: "2010" }, maker: { value: "Vomar" }, series: { value: "Vomar WK 2010" } });
     expect(syn.details.value).toMatchObject({ lowCents: 250, highCents: 250 });               // the set price isn't one pin's price
@@ -499,17 +499,20 @@ describe("targeted fixes: names, languages, prices, sources and write-up (1.19.4
     expect(pir.details.value).toBeUndefined();
     expect(pir.prices[0]?.text).toBe("6,50 € (another year: 1988)");
   });
-  it("uses listings of the same series as a marked ballpark only when no price is for this item (1.19.5)", () => {
-    const results = [
-      { id: "R1", url: "https://www.olx.pt/d/anuncio/pin-pirilampo-magico-2013-ID1.html", title: "Pin Pirilampo Mágico 2013 monstro", text: "2,50 €" },
-      { id: "R2", url: "https://pt.wikipedia.org/wiki/Pirilampo_Mágico", title: "Pirilampo Mágico – Wikipédia", text: "Em 2013 o pin custava 2 € nas ruas" },
-    ];
+  it("counts only prices of this exact item: similar items are shown apart, never averaged in, even with no other price (1.20.2)", () => {
+    const results = [{ id: "R1", url: "https://www.olx.pt/d/anuncio/pin-pirilampo-magico-2013-ID1.html", title: "Pin Pirilampo Mágico 2013 monstro", text: "2,50 €" }];
     const pir13 = readObservation({ category: "button / tin pin", language: "Portuguese", country: "Portugal", text: [{ text: "Pirilampo mágico", clear: true }, { text: "2013", clear: true }] });
-    const j = { relevant: ["R1", "R2"], ignored: [], identity: "", fields: {}, facts: [],
-      prices: [{ text: "2,50 €", source: "R1", pack: "", sold: false, exact: false }, { text: "2 €", source: "R2", pack: "", sold: false, exact: false }] };
-    const syn = readSynthesis(j, results, pir13, null);
-    expect(syn.details.value).toMatchObject({ lowCents: 250, highCents: 250, series: true, asking: true });   // the listing, not the encyclopaedia
-    expect(syn.prices.map((p) => p.text)).toContain("2 € (a similar item)");
+    const syn = readSynthesis({ relevant: ["R1"], ignored: [], identity: "", fields: {}, facts: [], prices: [{ text: "2,50 €", source: "R1", pack: "", sold: false, exact: false }] }, results, pir13, null);
+    expect(syn.details.value).toBeUndefined();
+    expect(syn.prices.map((p) => p.text)).toEqual(["2,50 € (a similar item)"]);
+    const noFlag = readSynthesis({ relevant: ["R1"], ignored: [], identity: "", fields: {}, facts: [], prices: [{ text: "2,50 €", source: "R1", pack: "", sold: false }] }, results, pir13, null);
+    expect(noFlag.details.value).toBeUndefined();                                        // not marked exact: not counted
+  });
+  it("never takes a mixed set's line as the item's price (1.20.2)", () => {
+    const beauty = readObservation({ category: "enamel pin", language: "English", text: [{ text: "Beauty and the Beast", clear: true }, { text: "Disney", clear: true }], logos: ["Disney"] });
+    const page = { url: "https://www.mercari.com/search/?keyword=disney+beauty+beast+pin", title: "Disney pins | Mercari", snippet: "",
+      content: "Disney Beauty and the Beast Pin Set 4/4 $85.00\nDisney Beauty and the Beast display frame pin $40.00\nDisney Beauty and the Beast Belle pin € 12,00\nDisney Mickey pin € 5,00" };
+    expect(priceLines([page], beauty, [""], null)?.value).toMatchObject({ lowCents: 1200, highCents: 1200 });
   });
   it("reads price lines only on pages that sell or list items, and only when they name the kind of item (1.19.5)", () => {
     const amadora34 = readObservation({ category: "lanyard", language: "Portuguese", country: "Portugal", text: [{ text: "AMADORA BD", clear: true }, { text: "34º FESTIVAL INTERNACIONAL DE BANDA DESENHADA", clear: true }] });
@@ -546,5 +549,11 @@ describe("targeted fixes: names, languages, prices, sources and write-up (1.19.4
     const page = { url: "https://www.ebay.co.uk/shop/disney-castle-pin", title: "Disney castle pin | eBay", snippet: "", content: "Disneyland 70th Anniversary Vault Collection Pin Set € 30,00" };
     expect(priceLines([page], disney, [""], null)).toBeNull();
     expect(priceLines([{ ...page, content: "Disney Collection pin Belle € 12,00" }], disney, [""], null)?.value).toMatchObject({ lowCents: 1200 });
+  });
+  it("keeps searches to 7 words, dropping joining words only when too long, and writes web addresses whole (1.20.2)", () => {
+    expect(fitWords("Disney Beauty and the Beast pin")).toBe("Disney Beauty and the Beast pin");
+    expect(fitWords("Disney Beauty and the Beast enamel pin 2021 ebay")).toBe("Disney Beauty Beast enamel pin 2021 ebay");
+    expect(fitWords("AMADORA BD 35ª edição fita de festival preço")).toBe("AMADORA BD 35ª edição fita festival preço");
+    expect(finishText("Listed on mercari. com, disneystore. com and olx. pt. It is blue.", [], "en")).toBe("Listed on mercari.com, disneystore.com and olx.pt. It is blue.");
   });
 });

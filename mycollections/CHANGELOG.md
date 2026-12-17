@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.20.2 (2026-12-17)
+
+- Google Search through Gemini: when it gives no pages, the trace and report say why (Gemini didn't use the tool, Google searched but gave no pages, or Gemini's error message).
+- Prices: only prices the model marks as this exact item count; similar items, mixed sets ("Pin Set 4/4", display frames, lots) and other editions are shown apart. Price lines must name the item's own subject or text and its type.
+- Photo step: looks at every photo and backing card twice and gives every legible line in full, franchise and edition names included.
+- Searches: up to 7 words; joining words are dropped only when a search is too long; price searches always keep the main name, subject and type with the series.
+- Write-up: web addresses written with a space before the ending ("mercari. com") are joined.
+
 ## 1.20.1 (2026-12-17)
 
 - When Google Search through Gemini adds no pages, the report says why (failed with Gemini's message, no pages, or pages that couldn't be opened), and the log keeps its searches, page count and answer.

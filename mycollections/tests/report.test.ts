@@ -69,4 +69,8 @@ describe("the AI report in Portuguese (1.5.2)", async () => {
   it("translates Google's searches through Gemini (1.20.0)", () => {
     expect(reportLinePt("**Searched for:** “Rio 2016 lanyard (Google, through Gemini) – 3 results”")).toBe("**Pesquisas feitas:** “Rio 2016 lanyard (Google, através do Gemini) – 3 resultados”");
   });
+  it("translates why Google Search added nothing (1.20.2)", () => {
+    expect(reportLinePt("**Searched for:** “Google Search through Gemini (Gemini answered without searching Google (no grounding data; finish reason STOP)) – 0 results”"))
+      .toBe("**Pesquisas feitas:** “Pesquisa Google através do Gemini (o Gemini respondeu sem pesquisar no Google (sem dados da pesquisa; motivo de fim STOP)) – 0 resultados”");
+  });
 });
