@@ -1340,7 +1340,7 @@ export function cleanQueries(raw: unknown, o: Observation): string[] {
   const out: string[] = [];
   for (const x of Array.isArray(raw) ? raw : []) {
     let q = str(x, 120).replace(/["“”]/g, "").replace(/\s+/g, " ").trim();
-    if (!q || /[()[\]]|\bOR\b|\bAND\b|site:|https?:/i.test(q)) continue;
+    if (!q || /[()[\]]|\bOR\b|\bAND\b|site:|https?:/i.test(q) || foreignScript(q, o)) continue;
     q = q.split(" ").slice(0, 6).join(" ");
     if (main && !` ${normal(q)} `.includes(` ${normal(main)} `)) q = `${main} ${q}`.split(" ").slice(0, 6).join(" ");
     if (q.split(" ").length >= 2 && !out.some((y) => normal(y) === normal(q))) out.push(q);
@@ -1381,7 +1381,9 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
   const relevant: AgentResult[] = [];
   for (const r of results) {
     const t = `${r.title} ${r.text}`;
-    const why = !said.has(r.id) ? (ignored.get(r.id) || "not about this item") : elsewhere(t, o) ? "names another country, not the item's" : hostElsewhere(r.url, o) ? "a website of another country" : foreignScript(r.title, o) ? "in another script" : "";
+    // the model reads whole lists (a collector's PDF of every country's shirt pin) for what they are; the app keeps
+    // out what is plainly elsewhere: another country's website, another script, a page naming only other countries (1.19.1)
+    const why = !said.has(r.id) ? (ignored.get(r.id) || "not about this item") : hostElsewhere(r.url, o) ? "a website of another country" : foreignScript(r.title, o) ? "in another script" : "";
     if (!why) relevant.push(r);
     pages.push({ url: r.url, tier: sourceTier(r.url, o.subjects).tier, about: !why, used: !why, why: why || "relevant" });
   }
@@ -1474,6 +1476,55 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
   const id0 = str(j?.identity, 160);
   const identity = id0 && namesItem(id0, o) && !elsewhere(id0, o) && !foreignScript(id0, o) ? id0 : "";
   return { sources, details, claims, identity, prices: other, pages, log, country };
+}
+/**
+ * The specifications the photo shows (1.19.1): material and finish, colours, a pin's backing, a lanyard's clip.
+ * From the photo model's own lists only (what is visible), never from a web page.
+ */
+export function specsOfPhoto(o: Observation): { material: string; colours: string; hardware: string; attachment: string } {
+  const join = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))].join(", ").slice(0, 80);
+  const finish = o.features.filter((f) => /\b(enamel|epoxy|glitter|gilt|gold[- ]tone|silver[- ]tone|plated|printed|woven|embroidered|sublimat\w*|screen[- ]printed|matte|glossy)\b/i.test(f));
+  return {
+    material: join([...o.materials, ...finish]),
+    colours: join(o.colours),
+    hardware: join(o.features.filter((f) => /\b(clutch|butterfly|pin back|post|brooch|safety pin|magnet\w*|rubber back)\b/i.test(f))),
+    attachment: join(o.features.filter((f) => /\b(clip|lobster|hook|carabiner|buckle|breakaway|swivel|key ?ring|split ring|badge holder|j-hook)\b/i.test(f))),
+  };
+}
+/**
+ * Prices line by line (1.19.1): in every result's title, snippet and page text, the lines that name the item's main
+ * word and its series or product ("Vomar WK 2010 speldje Frankrijk € 2,50"), on a website of the item's country or
+ * its marketplaces, each line's first price (per item for a pack), in euros. A marketplace's search page lists many
+ * items: only its lines that name this one count.
+ */
+export function priceLines(hits: { url: string; title: string; snippet: string; content: string }[], o: Observation, names: string[], rates: Rates | null): { value: Value; from: { url: string; title: string; text: string }[] } | null {
+  const main = normal(primaryWord(o));
+  if (!main) return null;
+  // the series' or product's own words, short ones and years too ("WK", "2010"): the line holds the main word as well
+  const nameWords = [...new Set(names.flatMap((x) => normal(x).split(" ")).filter((w) => w !== main && w.length >= 2 && !STOP.has(w)))];
+  const own = distinctiveWords(o.text.filter((t) => t.clear).map((t) => t.text)).map(normal).filter((w) => w !== main);
+  const all: Price[] = [], from: { url: string; title: string; text: string }[] = [];
+  for (const h of hits.slice(0, 80)) {
+    if (hostElsewhere(h.url, o) || foreignScript(h.title, o)) continue;
+    const lines = [`${h.title} ${h.snippet}`, ...h.content.slice(0, 30_000).split(/\n|\s{3,}|\s[|•]\s/)].map((x) => x.trim()).filter((x) => x.length >= 6 && x.length <= 400);
+    let n = 0;
+    for (const line of lines) {
+      if (n >= 3) break;
+      const t = ` ${normal(line)} `;
+      if (!t.includes(` ${main} `) && !t.replace(/\s+/g, "").includes(main)) continue;
+      // with the main word, a word of the series or product, or another word written on the item
+      if (![...nameWords, ...own].some((w) => t.includes(` ${w} `))) continue;
+      if (elsewhere(line, o)) continue;
+      const pk = packPrice(line), m = pk ? null : line.match(PRICE_IN_TEXT)?.[0];
+      const p = pk ? { currency: "EUR", amounts: [Math.round(pk.cents / pk.n)] } : m ? readPrice(m) : null;
+      const c = p?.amounts[0] !== undefined ? toEuroCents(p.amounts[0], p.currency, rates) : null;
+      if (!p || c === null || c <= 0 || c > 1_000_000) continue;
+      all.push({ cents: c, id: h.url, sold: false, currency: p.currency, text: (pk?.text ?? m ?? "").slice(0, 40) });
+      from.push({ url: h.url, title: h.title, text: line.slice(0, 160) }); n++;
+    }
+  }
+  const v = valueOf(all, rates);
+  return v ? { value: { ...v.value, asking: true }, from: from.filter((x) => v.used.some((u) => u.id === x.url)) } : null;
 }
 /** A photo for the vision model: upright, at most VISION_SIDE px, as JPEG; the stored photo as it is if it can't be read here. */
 export async function forVision(p: { bytes: Buffer; mime: string }, side = VISION_SIDE): Promise<{ mime: string; bytes: Buffer }> {
@@ -1589,6 +1640,31 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       trace.pages = syn.pages; trace.fields = syn.log;
       checked = { identity: syn.identity, claims: syn.claims, disagreements: [] };
       found = { details: syn.details, prices: syn.prices, disagreements: [], similar: sources.filter((x) => x.tier === 8 || isListing(x.url)).slice(0, 5).map((x) => ({ title: x.title || hostOf(x.url), url: x.url })), log: syn.log };
+      // no price among the results: two more searches for it, with the item's main word and its series or name, then
+      // the prices on the lines that name it, in every result and page text (1.19.1)
+      if (!found.details.value) {
+        const name = syn.details.series?.value || syn.identity || "";
+        const main = primaryWord(o);
+        const base = [...new Set(`${main} ${name}`.split(/\s+/).filter(Boolean).map((w) => w))].filter((w, i, a) => a.findIndex((x) => normal(x) === normal(w)) === i).slice(0, 5).join(" ");
+        const price = LOCAL_WORDS[o.language.toLowerCase()]?.price ?? "price";
+        const market = (marketsFor(o)[0] ?? "ebay.com").split(".")[0]!;
+        for (const q of [`${base} ${price}`, `${base} ${market}`].filter((q) => !queries.some((x) => normal(x.q) === normal(q)))) {
+          let res: Awaited<ReturnType<typeof webSearch>> = [];
+          try { res = await webSearch(db, settingsKey, q, AGENT_RESULTS, io.ai, { deep: true }); } catch { /* the value stays Unknown */ }
+          for (const r of res) if (!hits.has(r.url)) hits.set(r.url, { ...r, order: n++, item: true });
+          queries.push({ q, label: `${q} (for prices)` }); counts.push(res.length);
+        }
+        const pv = priceLines([...hits.entries()].map(([url, h]) => ({ url, ...h })), o, [name, syn.identity], rates);
+        if (pv) {
+          const ids: string[] = [];
+          for (const x of pv.from) {
+            let src = sources.find((y) => y.url === x.url);
+            if (!src) { src = { id: `S${sources.length + 1}`, url: x.url, title: x.title, ...sourceTier(x.url, o.subjects), excerpt: x.text, full: x.text }; sources.push(src); }
+            ids.push(src.id); trace.fields.push({ field: "price", value: x.text.slice(0, 80), source: src.id, kept: true, why: "a line that names this item, with its price" });
+          }
+          found.details.value = { ...pv.value, sources: [...new Set(ids)], snippets: true };
+        } else trace.fields.push({ field: "price", value: "", source: "", kept: false, why: "no line in the results names this item with a price" });
+      }
       if (!o.country && !trace.countryNote && syn.country) { o.country = countryNameOf(syn.country); countryInferred = true; }
       else if (!o.country && !trace.countryNote) { const c = inferCountry(o, sources); if (c) { o.country = c.country; countryInferred = true; } }
     }
@@ -1753,6 +1829,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     catalogueRef: (d.catalogue?.value ?? "").slice(0, 80), catalogueUrl: d.catalogue?.url ?? "",
     rarity: rarity ?? "", valueLowCents: d.value?.lowCents ?? null, valueHighCents: d.value?.highCents ?? null, valueAvgCents: d.value?.avgCents ?? null, condition: o.condition,
     inscriptions: o.text.filter((t) => t.clear).map((t) => t.text).slice(0, 8),
+    specs: specsOfPhoto(o),
     from: { year: verifiedYear ? host(verifiedYear.sources) : printed.length ? ["photo"] : [], maker: host(d.maker?.sources), series: series.known && !d.series ? ["collection"] : host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
     similar: found.similar,
     report: reportOf(o, research, checked.identity, { dropped: checkedText.dropped, countryNote: trace.countryNote, countryInferred }),

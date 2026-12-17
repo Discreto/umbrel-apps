@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { aiCalls, Client, setUp, startApp, type TestApp, TAVILY_TEST_KEY } from "./helpers.js";
 import { catalogueFromUrl } from "../server/src/ai/research/pipeline.js";
 import { catalogueCode, catalogueName } from "../web/src/lib/catalogue.js";
-import { specsFor } from "../web/src/lib/specs.js";
+import { specInPortuguese, specsFor } from "../web/src/lib/specs.js";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c40000000049454e44ae426082", "hex");
 
@@ -67,13 +67,16 @@ describe("catalogue codes from a page's address (1.8.0)", () => {
 
 describe("specifications by kind of collection (1.8.0)", () => {
   it("knows pins, lanyards, stamps and coins in English, Portuguese and Dutch", () => {
-    expect(specsFor("Pins")).toEqual(["material", "hardware"]);
-    expect(specsFor("Crachás")).toEqual(["material", "hardware"]);
-    expect(specsFor("Lanyards")).toEqual(["material", "hardware"]);
-    expect(specsFor("Selos de Portugal")).toEqual(["denomination", "status", "perforation"]);
+    // 1.19.1: colours for pins, lanyards and stamps; a lanyard has a clip, not a pin's backing
+    expect(specsFor("Pins")).toEqual(["material", "hardware", "colours"]);
+    expect(specsFor("Crachás")).toEqual(["material", "hardware", "colours"]);
+    expect(specsFor("Lanyards")).toEqual(["material", "colours", "attachment"]);
+    expect(specsFor("Fitas")).toEqual(["material", "colours", "attachment"]);
+    expect(specsFor("Selos de Portugal")).toEqual(["denomination", "status", "perforation", "colours"]);
     expect(specsFor("Munten")).toEqual(["denomination", "metal", "mintMark"]);
     expect(specsFor("Moedas")).toEqual(["denomination", "metal", "mintMark"]);
     expect(specsFor("Pinturas")).toEqual([]);                                              // not "pin"
-    expect(specsFor("Souvenirs", "enamel pin")).toEqual(["material", "hardware"]);       // from the category
+    expect(specsFor("Souvenirs", "enamel pin")).toEqual(["material", "hardware", "colours"]);   // from the category
+    expect(specInPortuguese("red, white, Navy, hard enamel, Acme")).toBe("vermelho, branco, azul-marinho, esmalte duro, Acme");
   });
 });

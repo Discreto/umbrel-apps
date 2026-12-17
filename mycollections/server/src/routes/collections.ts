@@ -33,7 +33,7 @@ export const webAddress = (s: string) => { if (/[\s<>"']/.test(s)) return false;
 const plain = (max: number) => z.string().trim().max(max).refine((s) => ![...s].some((c) => (c < " " && c !== "\n") || c === "<" || c === ">"), "Use plain text.");
 export const HOW = ["", "bought", "gift", "traded", "found", "made", "event", "other"] as const;
 /** An item's specifications (1.8.0): which ones a form shows depends on the kind of collection (web: specsFor). */
-export const SPEC_KEYS = ["material", "hardware", "denomination", "status", "perforation", "metal", "mintMark"] as const;
+export const SPEC_KEYS = ["material", "hardware", "denomination", "status", "perforation", "metal", "mintMark", "colours", "attachment"] as const;
 export const CONDITION = ["", "new", "mint", "very good", "good", "fair", "poor"] as const;
 /** How hard an item is to find, from everywhere to one of a kind. */
 export const RARITY = ["", "common", "uncommon", "rare", "very rare", "extremely rare", "unknown", "scarce", "unique"] as const;

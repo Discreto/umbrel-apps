@@ -19,7 +19,7 @@ import { Report } from "@/components/report";
 import { Flag } from "@/components/kit/flag";
 import { CountryField } from "@/components/country-field";
 import { catalogueCode, catalogueName } from "@/lib/catalogue";
-import { CONDITION, CONDITION_HELP, GROUPS, HOW, OLD_RARITY, RARITY, RARITY_HELP, SPEC_FIELDS, specsFor, type SpecKey, centsFrom, centsText, euros, labelOf, photoUrl, safeUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
+import { CONDITION, CONDITION_HELP, GROUPS, HOW, OLD_RARITY, RARITY, RARITY_HELP, SPEC_FIELDS, specInPortuguese, specsFor, type SpecKey, centsFrom, centsText, euros, labelOf, photoUrl, safeUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
 import { currentLang, t, translateShown, useLang } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 
@@ -302,6 +302,10 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
             year: x.year.trim() || s.year, maker: x.maker.trim() || s.maker, series: x.series.trim() || s.series,
             catalogueRef: x.catalogueRef.trim() || s.catalogueRef, catalogueUrl: x.catalogueUrl.trim() || (safeUrl(s.catalogueUrl) ? s.catalogueUrl : ""),
             notes: written && !x.notes.includes(written) ? [x.notes.trim(), written].filter(Boolean).join("\n").slice(0, 2000) : x.notes }));
+          // the specifications this kind of item has (1.19.1), from the photo, only where empty, in the form's language
+          const kinds = specsFor(collections.find((c) => c.id === f.collectionId)?.name ?? "", f.category || s.category);
+          const fromPhoto: Partial<Record<SpecKey, string>> = { material: s.specs?.material, colours: s.specs?.colours, hardware: s.specs?.hardware, attachment: s.specs?.attachment };
+          setSpecs((x) => { const y = { ...x }; for (const k of kinds) { const v = fromPhoto[k]?.trim(); if (v && !y[k]?.trim()) y[k] = (lang === "pt-PT" ? specInPortuguese(v) : v).slice(0, 80); } return y; });
           if (s.report) setAiReport(s.report);
           setSuggestion(null);
           notify(t("Filled in: check the details, then Save."));
@@ -330,6 +334,7 @@ const LEVELS: Record<string, [string, string]> = {
 /** What the AI found: the key facts, three confidence ratings, both descriptions and the whole report; "Use it" fills the form (nothing is saved until Save). */
 function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by: string; onUse: () => void; onAgain: () => void; onClose: () => void }) {
   const lang = useLang();
+  const sp = (v: string | undefined) => (v ? (lang === "pt-PT" ? specInPortuguese(v) : v) : "");
   // what was found, topic by topic, each with the websites it came from
   const from = (k: keyof Suggestion["from"]) => { const h = s.from?.[k] ?? []; return h.length ? (h[0] === "photo" ? t("printed on the item") : h[0] === "collection" ? t("as in this collection") : h.join(", ")) : ""; };
   const value = s.valueLowCents !== null && s.valueHighCents !== null ? (s.valueLowCents === s.valueHighCents ? euros(s.valueLowCents)
@@ -337,7 +342,7 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
   // after a web search, a detail no page about this item gives is "Unknown", never a guess (1.9.0)
   const unknown = s.research?.searched ? <span className="text-muted-foreground">{t("Unknown")}</span> : "";
   const groups: [string, [string, ReactNode, string, boolean][]][] = [
-    [GROUPS[0]!.title, [[t("Category"), s.category, "", true]]],
+    [GROUPS[0]!.title, [[t("Category"), s.category, "", true], [t("Material / finish"), sp(s.specs?.material), s.specs?.material ? t("shown on the item") : "", false], [t("Colours"), sp(s.specs?.colours), s.specs?.colours ? t("shown on the item") : "", false]]],
     [GROUPS[1]!.title, [[t("Year or period"), s.year || unknown, from("year"), true], [t("Maker or issuer"), s.maker || unknown, from("maker"), true], [t("Series or edition"), s.series || unknown, from("series"), true],
       [t("Catalogue reference"), !s.catalogueRef ? unknown : (safeUrl(s.catalogueUrl) ? <a href={safeUrl(s.catalogueUrl)!} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline underline-offset-2">{s.catalogueRef}</a> : s.catalogueRef), from("catalogue"), true],
       [t("Country"), s.country, s.country ? t("shown on the item") : "", true], [t("Place"), s.place, s.place ? t("shown on the item") : "", true]]],

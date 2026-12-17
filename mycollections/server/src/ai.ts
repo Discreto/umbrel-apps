@@ -120,6 +120,8 @@ export interface Suggestion {
   condition: string;
   /** the clearly legible text on the item, as written (kept in the item's notes when used) */
   inscriptions: string[];
+  /** 1.19.1: what the photo shows, for the specifications (British English; the form translates them) */
+  specs?: { material: string; colours: string; hardware: string; attachment: string };
   /** which websites each detail came from ("photo" for a year printed on the item) */
   from: Record<"year" | "maker" | "series" | "catalogue" | "rarity" | "value", string[]>;
   /** pages about this same item in collector catalogues, shops and listings */
