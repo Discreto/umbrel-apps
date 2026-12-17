@@ -8,7 +8,7 @@
  * instructions [L-02].
  */
 import dns from "node:dns";
-import { decodeEntities } from "./entities.js";
+import { decodeEntities, repairText } from "./entities.js";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
@@ -96,7 +96,7 @@ export function htmlToText(html: string): string {
     .replace(/<\/?(p|div|br|li|h[1-6]|tr|td|th|section|article|blockquote|dd|dt)\b[^>]*>/gi, "\n")
     .replace(/<[^>]*>/g, " ");
   // entities after the tags are gone (entities.ts), so an encoded "<" is text, never a tag
-  return decodeEntities(stripped)
+  return repairText(decodeEntities(stripped))
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
     .replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim().slice(0, 60_000);
 }

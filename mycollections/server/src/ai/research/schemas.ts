@@ -48,6 +48,6 @@ export const SYNTH_SCHEMA = obj({
   ignored: { type: "ARRAY", items: obj({ id: str, why: str }) },
   identity: str,
   fields: obj({ year: field, maker: field, series: field, country: field, rarity: field, catalogue: field }),
-  prices: { type: "ARRAY", items: obj({ text: str, source: str, pack: str, sold: { type: "BOOLEAN" } }) },
+  prices: { type: "ARRAY", items: obj({ text: str, source: str, pack: str, sold: { type: "BOOLEAN" }, exact: { type: "BOOLEAN" } }) },
   facts: { type: "ARRAY", items: obj({ claim: str, about: { type: "STRING", enum: ["object", "subject"] }, sources: list, quote: str }) },
 });

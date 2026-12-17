@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.19.4 (2026-12-17)
+
+- Research: the item's main name is its own name, never a generic word ("LAST SHIP", not "MUSICAL"; "AMADORA", not "Internacional"); a short inscription such as "Pirilampo Mágico" is used whole.
+- Research: searches use the item's word in the item's language only (no Dutch "speldjes" on a Portuguese pin), and the plain search keeps printed years and edition numbers ("Pirilampo Mágico 2008 pins", "AMADORA 35º Banda Desenhada fita").
+- Prices: a listing counts only when it names the item; a listing for another year's edition, or one the model marks as a similar item (new `exact` key), is shown apart under other prices, never averaged into Estimated value. Price lines need the item's name, not only the kind of thing.
+- Sources: one result per page (same address in another form or the same title), no encyclopaedia mirrors (grokipedia, wikiwand…), and text read in the wrong encoding is repaired ("MÃ¡gico" → "Mágico").
+- Series is not taken from sellers' listing titles alone when the item doesn't show it; a year such as "Siglo XX" is kept when the results give the same century in any language or numerals.
+- Write-up: no space inside web addresses ("ebay.com", not "ebay. com"); a sentence quoting text the item doesn't clearly show is dropped; the photo step copies only letters it can read in stylised lettering; more UK spellings (theatres, catalogues).
+
 ## 1.19.3 (2026-12-17)
 
 - Research: the campaign guess is used in up to two searches, and there is always one plain search with the main word, the other text on the item and the item's word, with no guessed year (e.g. "Vomar FRANKRIJK speldje").

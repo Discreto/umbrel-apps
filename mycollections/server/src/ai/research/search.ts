@@ -20,7 +20,7 @@ import { apiKey, saveApiKey, type ApiId } from "../../apis.js";
 import { HttpError } from "../../security/http.js";
 import type { AiFetch } from "../../ai.js";
 import { cached } from "./cache.js";
-import { decodeEntities } from "./entities.js";
+import { decodeEntities, repairText } from "./entities.js";
 import { aiDefaults } from "../../config.js";
 import { checkServiceUrl } from "../../ai.js";
 
@@ -69,7 +69,7 @@ export const searchReady = (db: DB, settingsKey: Buffer) => { const s = readSear
 export type { Keyed as KeyedSearchProvider };
 
 // entities decoded first (1.16.0): "M&aacute;gico" is "Mágico" in titles, snippets and page text
-const text = (v: unknown, max: number) => (typeof v === "string" ? decodeEntities(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ").slice(0, max) : "");
+const text = (v: unknown, max: number) => (typeof v === "string" ? repairText(decodeEntities(v)).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ").slice(0, max) : "");
 const httpUrl = (v: unknown): string => {
   if (typeof v !== "string" || v.length > 500) return "";
   try { const u = new URL(v); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password ? u.href : ""; } catch { return ""; }
