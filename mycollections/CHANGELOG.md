@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.19.5 (2026-12-17)
+
+- Prices from search results are read only on pages that sell or list items (marketplaces, collector catalogues, shop product pages), and only on lines that name the kind of item: no more prize money, tickets or books from news and awards pages.
+- When no price is for this exact item, listings of the same series that name the item and its kind give a marked ballpark ("listings of the same series or campaign") instead of no value at all.
+- The marketplace price search runs on the item's marketplaces only (e.g. olx.pt, ebay.com), not the open web.
+- A short acronym in capitals counts as part of the item's name ("AMADORA BD").
+
 ## 1.19.4 (2026-12-17)
 
 - Research: the item's main name is its own name, never a generic word ("LAST SHIP", not "MUSICAL"; "AMADORA", not "Internacional"); a short inscription such as "Pirilampo Mágico" is used whole.

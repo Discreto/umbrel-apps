@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords, canonicalUrl, centuriesIn, cleanGuess, cleanQueries, plainQuery, finishText, packPrice, priceLines, primaryWord, readSynthesis, snippetValue, specsOfPhoto, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
+import { britishWords, canonicalUrl, isShopPage, centuriesIn, cleanGuess, cleanQueries, plainQuery, finishText, packPrice, priceLines, primaryWord, readSynthesis, snippetValue, specsOfPhoto, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
 import { sourceTier } from "../server/src/ai/research/sources.js";
 import { decodeEntities, repairText } from "../server/src/ai/research/entities.js";
 import { sentencesOf, unsupported } from "../server/src/ai/research/verify.js";
@@ -456,6 +456,7 @@ describe("targeted fixes: names, languages, prices, sources and write-up (1.19.4
     expect(primaryWord(amadora)).toBe("AMADORA");
     expect(primaryWord(pirilampo)).toBe("Pirilampo Mágico");
     expect(primaryWord(correos)).toBe("CORREOS");
+    expect(primaryWord(readObservation({ category: "lanyard", language: "Portuguese", text: [{ text: "AMADORA BD", clear: true }, { text: "34º FESTIVAL INTERNACIONAL DE BANDA DESENHADA", clear: true }] }))).toBe("AMADORA BD");
   });
   it("keeps printed years and edition numbers in the plain search, in the item's language", () => {
     expect(plainQuery(pirilampo)).toBe("Pirilampo Mágico 2008 pins");
@@ -487,7 +488,7 @@ describe("targeted fixes: names, languages, prices, sources and write-up (1.19.4
       prices: [{ text: "5,00 €", source: "R1", pack: "", sold: false, exact: true }, { text: "3,00 €", source: "R2", pack: "", sold: false, exact: false }, { text: "9,00 €", source: "R3", pack: "", sold: false, exact: true }], facts: [] };
     const syn = readSynthesis(j, results, correos, null);
     expect(syn.details.value).toMatchObject({ lowCents: 500, highCents: 500 });
-    expect(syn.prices.map((p) => p.text)).toContain("3,00 € (a similar item)");
+    expect(syn.prices.map((p) => p.text)).toContain("3,00 € (a similar item)");          // not counted: a price for this item exists
     expect(syn.log.find((l) => l.value === "9,00 €")?.why).toBe("the listing doesn't name this item");
     expect(syn.details.year?.value).toBe("Siglo XX");                                    // "20th century" in the result
     expect(syn.details.series).toBeUndefined();                                          // only a seller's title
@@ -497,6 +498,30 @@ describe("targeted fixes: names, languages, prices, sources and write-up (1.19.4
       [{ id: "R1", url: "https://www.olx.pt/d/anuncio/x", title: "Pirilampo Mágico 1988 pin", text: "6,50 €" }], pirilampo, null);
     expect(pir.details.value).toBeUndefined();
     expect(pir.prices[0]?.text).toBe("6,50 € (another year: 1988)");
+  });
+  it("uses listings of the same series as a marked ballpark only when no price is for this item (1.19.5)", () => {
+    const results = [
+      { id: "R1", url: "https://www.olx.pt/d/anuncio/pin-pirilampo-magico-2013-ID1.html", title: "Pin Pirilampo Mágico 2013 monstro", text: "2,50 €" },
+      { id: "R2", url: "https://pt.wikipedia.org/wiki/Pirilampo_Mágico", title: "Pirilampo Mágico – Wikipédia", text: "Em 2013 o pin custava 2 € nas ruas" },
+    ];
+    const pir13 = readObservation({ category: "button / tin pin", language: "Portuguese", country: "Portugal", text: [{ text: "Pirilampo mágico", clear: true }, { text: "2013", clear: true }] });
+    const j = { relevant: ["R1", "R2"], ignored: [], identity: "", fields: {}, facts: [],
+      prices: [{ text: "2,50 €", source: "R1", pack: "", sold: false, exact: false }, { text: "2 €", source: "R2", pack: "", sold: false, exact: false }] };
+    const syn = readSynthesis(j, results, pir13, null);
+    expect(syn.details.value).toMatchObject({ lowCents: 250, highCents: 250, series: true, asking: true });   // the listing, not the encyclopaedia
+    expect(syn.prices.map((p) => p.text)).toContain("2 € (a similar item)");
+  });
+  it("reads price lines only on pages that sell or list items, and only when they name the kind of item (1.19.5)", () => {
+    const amadora34 = readObservation({ category: "lanyard", language: "Portuguese", country: "Portugal", text: [{ text: "AMADORA BD", clear: true }, { text: "34º FESTIVAL INTERNACIONAL DE BANDA DESENHADA", clear: true }] });
+    const news = { url: "https://www.cm-amadora.pt/pt/8754-vencedores.html", title: "Vencedores dos Prémios de Banda Desenhada da Amadora", snippet: "",
+      content: "Em 2023, o Amadora BD reafirma o seu compromisso, com um prémio de 5000 €" };
+    expect(priceLines([news], amadora34, ["34º Amadora BD"], null)).toBeNull();
+    const books = { url: "https://www.olx.pt/d/anuncio/livros-ID2.html", title: "32 Livros de Banda Desenhada Amadora BD", snippet: "", content: "32 Livros de Banda Desenhada Amadora BD 35€" };
+    expect(priceLines([books], amadora34, ["34º Amadora BD"], null)).toBeNull();
+    const fita = { url: "https://www.olx.pt/d/anuncio/fita-amadora-bd-ID3.html", title: "Fita Amadora BD 34º festival", snippet: "", content: "Fita porta-crachás Amadora BD 34º 4,00 €" };
+    expect(priceLines([fita], amadora34, ["34º Amadora BD"], null)?.value).toMatchObject({ lowCents: 400 });
+    expect(isShopPage("https://bilheteira.fnac.pt/Evento-534063/34-AMADORA-BD")).toBe(false);
+    expect(isShopPage("https://comprasolidaria.pt/produto/pin-pirilampo-magico-2026_6067.html")).toBe(true);
   });
   it("reads centuries in any language or numerals", () => {
     expect(centuriesIn("Siglo XX")).toEqual([20]);

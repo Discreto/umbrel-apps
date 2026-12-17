@@ -1330,6 +1330,22 @@ export function centuriesIn(text: string): number[] {
   for (const m of text.matchAll(/\b([IVXLC]{1,6}|\d{1,2})\.\s*Jahrhundert\b/gi)) out.add(/\d/.test(m[1]!) ? Number(m[1]) : roman(m[1]!));
   return [...out].filter((n) => n >= 1 && n <= 21);
 }
+/** A page that sells or lists items (1.19.5): a marketplace, a collector catalogue, or a shop's product page. Never news, an encyclopaedia, a ticket office or an awards page. */
+export function isShopPage(url: string, title = ""): boolean {
+  const host = hostOf(url);
+  if (isListingHost(host) || isCatalogueSite(url)) return true;
+  if (/wikipedia|wikimedia|fandom|youtube|facebook|instagram|bilheteira|ticket|bol\.pt/i.test(host)) return false;
+  const path = decodeURIComponent(url).toLowerCase();
+  return /\/(produto|produtos|product|products|producto|productos|produit|produkt|prodotto|artikel|item|items|itm|shop|loja|tienda|winkel|boutique|store|p)\/|[?&](product|produto|item)_?id=|\/(comprar|kopen|buy|acheter)\b/.test(path)
+    || /\b(loja|shop|webshop|tienda|winkel|boutique|store|à venda|for sale|te koop|en venta|kopen|comprar)\b/i.test(title);
+}
+/** The kind of item (lanyard, fita, pin, speldje…) is named, in any language the app knows (1.19.5). */
+function holdsKind(text: string, o: Observation): boolean {
+  const kind = queryKind(o.category);
+  const words = new Set([kind, `${kind}s`, ...Object.values(KIND_WORDS).flatMap((k) => k[kind] ?? []), ...Object.values(LOCAL_KIND).map((f) => f(kind)), ...keywords([o.category]).filter((w) => !GENERIC.has(w) || KINDS.includes(w))].map(normal).filter(Boolean));
+  const t = ` ${normal(text)} `;
+  return [...words].some((w) => t.includes(` ${w} `) || t.includes(` ${w}s `));
+}
 /** Copies of encyclopaedias and AI-written mirrors: never a source (1.19.4). */
 const MIRROR_HOST = /(^|\.)(grokipedia\.com|wikiwand\.com|wikizero\.com|wiki2\.org|justapedia\.org|alchetron\.com|dbpedia\.org|everybodywiki\.com|wikimili\.com|infogalactic\.com)$/i;
 /** One address for the same page: no scheme, "www." or "m.", query, fragment or trailing slash; Wikipedia's ?curid= kept. */
@@ -1357,7 +1373,8 @@ export function primaryWord(o: Observation): string {
   const inLogo = words.find((w) => o.logos.some((l) => ` ${normal(l)} `.includes(` ${normal(w)} `)));
   if (inLogo) return inLogo;
   const isPlace = (w: string) => o.subjects.some((x) => x.type === "place" && normal(x.name) === normal(w));
-  const isName = (w: string) => w.length >= 2 && /\p{L}/u.test(w) && !NOT_NAME.has(normal(w)) && distinctiveWords([w]).length > 0 && !countriesIn(w).size;
+  // a short acronym in capitals counts as a name word ("BD" in "AMADORA BD", 1.19.5)
+  const isName = (w: string) => w.length >= 2 && /\p{L}/u.test(w) && !NOT_NAME.has(normal(w)) && (distinctiveWords([w]).length > 0 || /^\p{Lu}{2,4}$/u.test(w)) && !countriesIn(w).size;
   const nameWords = (t: string) => t.split(/[^\p{L}\p{N}&'-]+/u).filter(Boolean);
   // a short inscription: its name words, without years or numbers
   const short = clear.map((t) => nameWords(t).filter((w) => /\p{L}/u.test(w))).filter((ws) => ws.length >= 1 && ws.length <= 2 && ws.every(isName) && ws.join("").length >= 3);
@@ -1563,7 +1580,7 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     log.push({ field: k, value: value.slice(0, 80), source: S.join(", "), kept: true, why: "the relevant results, together" });
   }
   // guardrail 3: prices read by the app, in any currency, per item for packs, in euros
-  const euros: Price[] = [], other: { text: string; source: string }[] = [];
+  const euros: Price[] = [], alike: Price[] = [], other: { text: string; source: string }[] = [];
   const mainName = normal(primaryWord(o));
   const itemYears = new Set(o.text.filter((t) => t.clear).flatMap((t) => [...t.text.matchAll(/\b(1[6-9]\d{2}|20\d{2})\b/g)].map((m) => m[1]!)));
   for (const x of (Array.isArray(j?.prices) ? j!.prices : []).slice(0, 20)) {
@@ -1579,10 +1596,16 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     }
     const otherYear = itemYears.size ? [...`${r.title} ${r.text.slice(0, 300)}`.matchAll(/\b(1[6-9]\d{2}|20\d{2})\b/g)].map((m) => m[1]!).filter((y) => !itemYears.has(y)) : [];
     const sameYear = itemYears.size && [...itemYears].some((y) => gives(`${r.title} ${r.text.slice(0, 300)}`, y));
-    if (p.exact === false || (otherYear.length && !sameYear)) {
-      const why = p.exact === false ? "a similar item, not this one" : `another year (${otherYear[0]})`;
-      other.push({ text: `${text} (${p.exact === false ? "a similar item" : `another year: ${otherYear[0]}`})`, source: sid.get(id)! });
-      log.push({ field: "price", value: text, source: sid.get(id)!, kept: false, why: `${why}: shown apart, not counted` }); continue;
+    if (otherYear.length && !sameYear) {
+      other.push({ text: `${text} (another year: ${otherYear[0]})`, source: sid.get(id)! });
+      log.push({ field: "price", value: text, source: sid.get(id)!, kept: false, why: `another year (${otherYear[0]}): shown apart, not counted` }); continue;
+    }
+    // the model's "a similar item": a fallback for the value only when no price is for this item (1.19.5), and only
+    // from a listing or shop page that names the item and its kind (never a generic "Musical Lanyard")
+    const similar = p.exact === false;
+    if (similar && !(isShopPage(r.url, r.title) && holdsKind(head, o))) {
+      other.push({ text: `${text} (a similar item)`, source: sid.get(id)! });
+      log.push({ field: "price", value: text, source: sid.get(id)!, kept: false, why: "a similar item, not this one: shown apart, not counted" }); continue;
     }
     const amount = text.match(/\d[\d.,\u00a0 ]*/)?.[0]?.trim() ?? "";
     const rp = amount && gives(t, amount.replace(/[.,]\d{1,2}$/, "")) ? readPrice(text) : null;
@@ -1599,14 +1622,21 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
       continue;
     }
     if (cents.every((c) => c !== null)) {
-      for (const c of cents) euros.push({ cents: Math.round(c! / pack), id: sid.get(id)!, sold: p.sold === true, currency: rp.currency, text });
+      for (const c of cents) (similar ? alike : euros).push({ cents: Math.round(c! / pack), id: sid.get(id)!, sold: p.sold === true, currency: rp.currency, text });
+      if (similar) { log.push({ field: "price", value: text, source: sid.get(id)!, kept: false, why: "a similar listing of the same series: counted only when no price is for this item" }); continue; }
       log.push({ field: "price", value: text, source: sid.get(id)!, kept: true, why: pack > 1 ? `per item: ${pack} in the pack` : rp.currency === "EUR" ? "in euros" : `converted from ${rp.currency}` });
     } else {
       other.push({ text: `${text} (in ${rp.currency}, no rate to euros)`, source: sid.get(id)! });
       log.push({ field: "price", value: text, source: sid.get(id)!, kept: false, why: `in ${rp.currency}: no rate to convert it, shown` });
     }
   }
-  const v = valueOf(euros, rates);
+  // no price for this item: a ballpark from listings of the same series that name it and its kind, marked as such
+  const v0 = valueOf(euros, rates), va = !v0 && alike.length ? valueOf(alike, rates) : null;
+  const v = v0 ?? (va ? { ...va, value: { ...va.value, series: true, asking: true } } : null);
+  for (const a of alike) {
+    if (va?.used.includes(a)) { const l = log.find((x) => x.field === "price" && x.value === a.text && x.source === a.id && !x.kept); if (l) { l.kept = true; l.why = "a listing of the same series (no price for this exact item)"; } }
+    else other.push({ text: `${a.text} (a similar item)`, source: a.id });
+  }
   if (v) { details.value = v.value; if (euros.some((e) => /\d/.test(e.text) && v.used.includes(e) && log.some((l) => l.field === "price" && l.value === e.text && l.why.startsWith("per item")))) details.value.perUnit = true; }
   // facts: cited relevant results that hold most of the fact's words, together
   const claims: Claim[] = [];
@@ -1660,6 +1690,9 @@ export function priceLines(hits: { url: string; title: string; snippet: string; 
   const all: Price[] = [], from: { url: string; title: string; text: string }[] = [];
   for (const h of hits.slice(0, 80)) {
     if (hostElsewhere(h.url, o) || foreignScript(h.title, o)) continue;
+    // prices only from pages that sell or list items (1.19.5): never a news story's prize money, a ticket or a book
+    if (!isShopPage(h.url, h.title)) continue;
+    const titleKind = holdsKind(`${h.title} ${decodeURIComponent(h.url).replace(/[-_/]/g, " ")}`, o);
     const lines = [`${h.title} ${h.snippet}`, ...h.content.slice(0, 30_000).split(/\n|\s{3,}|\s[|•]\s/)].map((x) => x.trim()).filter((x) => x.length >= 6 && x.length <= 400);
     let n = 0;
     for (const line of lines) {
@@ -1669,6 +1702,8 @@ export function priceLines(hits: { url: string; title: string; snippet: string; 
       // with the main word, a word of the series or product, or another word written on the item
       if (!multiword && ![...nameWords, ...own].some((w) => t.includes(` ${w} `))) continue;
       if (elsewhere(line, o)) continue;
+      // the line, or the listing it is on, names the kind of item: "fita", "lanyard", "speldje" (1.19.5)
+      if (!holdsKind(line, o) && !(titleKind && line === lines[0])) continue;
       // another year than the one printed on the item: another edition (1.19.4)
       if (itemYears.size && [...line.matchAll(/\b(1[6-9]\d{2}|20\d{2})\b/g)].some((m) => !itemYears.has(m[1]!)) && ![...itemYears].some((y) => line.includes(y))) continue;
       // a listing's fields ("Vomar WK speldje Frankrijk" then "Prijs: € 2,50"): the price may be on one of the next two lines
@@ -1826,9 +1861,12 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
         const market = (marketsFor(o)[0] ?? "ebay.com").split(".")[0]!;
         for (const q of [...new Set([`${base} ${price}`, `${plain} ${market}`])].filter((q) => !queries.some((x) => normal(x.q) === normal(q)))) {
           let res: Awaited<ReturnType<typeof webSearch>> = [];
-          try { res = await webSearch(db, settingsKey, q, AGENT_RESULTS, io.ai, { deep: true }); } catch { /* the value stays Unknown */ }
+          // the marketplace search on the item's marketplaces only (1.19.5): an open web search returns news and encyclopaedias
+          const onMarkets = q.endsWith(` ${market}`);
+          const qq = onMarkets ? q.slice(0, -market.length - 1) : q;
+          try { res = await webSearch(db, settingsKey, qq, AGENT_RESULTS, io.ai, { deep: true, ...(onMarkets ? { domains: marketsFor(o) } : {}) }); } catch { /* the value stays Unknown */ }
           for (const r of res) if (!hits.has(r.url)) hits.set(r.url, { ...r, order: n++, item: true });
-          queries.push({ q, label: `${q} (for prices)` }); counts.push(res.length);
+          queries.push({ q: qq, label: onMarkets ? `${qq} (marketplaces, for prices: ${marketsFor(o).slice(0, 3).join(", ")})` : `${q} (for prices)` }); counts.push(res.length);
         }
         const pv = priceLines([...hits.entries()].map(([url, h]) => ({ url, ...h })), o, [name, syn.identity, plain], rates);
         if (pv) {
