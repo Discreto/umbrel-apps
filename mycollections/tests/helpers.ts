@@ -64,8 +64,9 @@ function answer(prompt: string, images: boolean): string {
   ], item: { ...none, year: "2015", maker: "Acme", price: "€ 12,50" } });
   if (page === "Rio 2016 Volunteer Lanyard - Colnect") return JSON.stringify({ same_item: true, claims: [], item: { ...none, year: "2016", maker: "Acme", series: "Rio 2016 volunteers", price: "€ 4,50", sold: true, rarity: "legendary" } });
   // agentic research (1.19.0): the searches, then every result read together
-  if (prompt.includes("short web searches")) return JSON.stringify({ queries: ["Rio 2016 lanyard Acme", "lanyard (site:ebay.com) OR pins", "olympic volunteer lanyard", "Rio 2016 lanyard colnect"] });
+  if (prompt.includes("short web searches")) return JSON.stringify({ queries: ["Rio 2016 lanyard Acme", "lanyard (site:ebay.com) OR pins", "olympic volunteer lanyard", "Rio 2016 lanyard colnect"], series: "Rio 2016 volunteers" });
   if (prompt.includes("Read ALL the web search results")) {
+    if (fakeSynth.noPrices) return JSON.stringify({ relevant: [], ignored: [], identity: "", fields: {}, prices: [], facts: [] });
     const r = (title: string) => prompt.match(new RegExp(`\\[(R\\d+)\\] ${title.replace(/[()]/g, ".")} \\(`))?.[1] ?? "R0";
     const col = r("Rio 2016 Volunteer Lanyard - Colnect"), shop = r("Rio lanyard for sale"), games = r("Rio 2016"), wiki = r("2016 Summer Olympics");
     return JSON.stringify({ relevant: [col, shop, games], ignored: [{ id: wiki, why: "general article" }], identity: "Rio 2016 Volunteer Lanyard",
@@ -80,6 +81,8 @@ function answer(prompt: string, images: boolean): string {
     en: { what: "A teal <b>Rio 2016</b> lanyard by Acme.", represents: "The Games ran from 5 to 21 August 2016. It was made in 1999. See www.evil.example for more.", details: "It has a gold wave pattern." } });
   return "{}";
 }
+/** The agentic reading finds nothing (to test the price searches that follow, 1.19.2). */
+export const fakeSynth = { noPrices: false };
 /** "slow-model" answers only when the test opens the gate (a model busy behind other apps' requests). */
 export const slowGate = { open: () => {}, wait: Promise.resolve() };
 export const closeSlowGate = () => { slowGate.wait = new Promise<void>((ok) => { slowGate.open = ok; }); };

@@ -5,7 +5,7 @@ import { envKey } from "../server/src/apis.js";
 import { aiDefaults } from "../server/src/config.js";
 import { queriesFor, type Observation } from "../server/src/ai/research/pipeline.js";
 import { webSearch } from "../server/src/ai/research/search.js";
-import { addPerson, aiCalls, Client, fakeAi, fakeGemini, GEMINI_TEST_KEY, TAVILY_TEST_KEY, setUp, startApp, type TestApp } from "./helpers.js";
+import { addPerson, aiCalls, Client, fakeAi, fakeGemini, fakeSynth, GEMINI_TEST_KEY, TAVILY_TEST_KEY, setUp, startApp, type TestApp } from "./helpers.js";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c40000000049454e44ae426082", "hex");
 const AI = { provider: "gemini", ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "qwen2.5vl:3b", claudeModel: "claude-haiku-5-5" };
@@ -71,6 +71,21 @@ describe("Gemini as the AI (1.14.0)", () => {
     expect(s.report).toContain("The Rio 2016 Games were held in Rio de Janeiro");
     expect(s.report).toContain("The lanyard was made on the Moon.");                      // listed as unverified, never in a field
     expect(s.report).not.toContain("Simone Manuel [");
+  });
+
+  it("searches for prices with the model's guess at the series when the results give no price (1.19.2)", async () => {
+    expect((await client.put("/api/settings/apis/gemini", { key: GEMINI_TEST_KEY })).status).toBe(200);
+    expect((await client.put("/api/settings/ai", { ...AI, geminiModel: "gemini-3.5-flash-lite" })).status).toBe(200);
+    expect((await client.put("/api/settings/apis/tavily", { key: TAVILY_TEST_KEY })).status).toBe(200);
+    fakeSynth.noPrices = true;
+    try {
+      aiCalls.length = 0;
+      const r = await describeNow(client, photo);
+      expect(r.data.status).toBe("done");
+      const searches = aiCalls.filter((x) => x.url === "https://api.tavily.com/search").map((x) => (x.body as any).query as string);
+      expect(searches.slice(3)).toEqual(["RIO 2016 volunteers price", "RIO 2016 volunteers ebay"]);
+      expect(r.data.suggestion.series).toBe("");                                          // the guess is searched, never shown
+    } finally { fakeSynth.noPrices = false; }
   });
 
   it("waits and tries again when Gemini is rate-limited, then says so clearly when it stays busy", async () => {
