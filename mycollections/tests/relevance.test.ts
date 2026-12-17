@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords, cleanGuess, cleanQueries, finishText, packPrice, priceLines, primaryWord, readSynthesis, snippetValue, specsOfPhoto, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
+import { britishWords, cleanGuess, cleanQueries, plainQuery, finishText, packPrice, priceLines, primaryWord, readSynthesis, snippetValue, specsOfPhoto, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
 import { sourceTier } from "../server/src/ai/research/sources.js";
 import { decodeEntities } from "../server/src/ai/research/entities.js";
 import { htmlToText } from "../server/src/ai/research/page.js";
@@ -407,6 +407,32 @@ describe("prices line by line and specifications from the photo (1.19.1)", () =>
     expect(cleanGuess("site:marktplaats.nl wk", vomar)).toBe("");
     expect(cleanGuess(42, vomar)).toBe("");
     expect(cleanGuess("Vomar WK 2010 voetbalshirt speldjes collectie set", vomar)).toBe("Vomar WK 2010 voetbalshirt speldjes");
+  });
+  it("keeps one plain search without a guessed year, and campaign words in the others (1.19.3)", () => {
+    expect(plainQuery(vomar)).toBe("Vomar FRANKRIJK speldje");
+    const qs = cleanQueries(["vomar wk 2010 speldjes", "vomar wk 2010 speldje frankrijk", "vomar ek 2012 pins", "vomar 2010 pin"], vomar);
+    expect(qs[0]).toBe("Vomar FRANKRIJK speldje");                                     // added first, the last one dropped
+    expect(qs).toHaveLength(4);
+    const kept = cleanQueries(["vomar frankrijk speldje", "vomar wk 2010 speldjes"], vomar);
+    expect(kept).toEqual(["vomar frankrijk speldje", "vomar wk 2010 speldjes"]);          // the model's own plain search is enough
+  });
+  it("reads a listing's price from its own field line, never from another item's line or after the title (1.19.3)", () => {
+    const page = { url: "https://www.marktplaats.nl/q/vomar", title: "Vomar - Marktplaats", snippet: "",
+      content: "Vomar speldje Frankrijk\nPrijs: € 2,50\nVomar speldje Duitsland\nOranje sjaal € 15,00" };
+    expect(priceLines([page], vomar, [""], null)?.value).toMatchObject({ lowCents: 250, highCents: 250 });
+    expect(priceLines([{ ...page, content: "Vomar speldje Frankrijk\nOranje sjaal € 15,00" }], vomar, [""], null)).toBeNull();
+  });
+  it("accepts fields and prices from a catalogue's key: value snippet, and keeps a set price without a count apart (1.19.3)", () => {
+    const results = [{ id: "R1", url: "https://www.lastdodo.nl/nl/items/1234-vomar-wk-2010-frankrijk", title: "Vomar WK 2010 speldje Frankrijk - LastDodo",
+      text: "Serie: Vomar WK 2010 | Jaar: 2010 | Uitgever: Vomar | Waarde: € 2,50 | Complete serie: € 12,00" }];
+    const j = { relevant: ["R1"], ignored: [], identity: "Vomar WK 2010 speldje Frankrijk",
+      fields: { year: { value: "2010", sources: ["R1"] }, maker: { value: "Vomar", sources: ["R1"] }, series: { value: "Vomar WK 2010", sources: ["R1"] } },
+      prices: [{ text: "€ 2,50", source: "R1", pack: "", sold: false }, { text: "€ 12,00", source: "R1", pack: "set", sold: false }, { text: "$5", source: "R1", pack: "", sold: false }], facts: [] };
+    const syn = readSynthesis(j, results, vomar, null);
+    expect(syn.details).toMatchObject({ year: { value: "2010" }, maker: { value: "Vomar" }, series: { value: "Vomar WK 2010" } });
+    expect(syn.details.value).toMatchObject({ lowCents: 250, highCents: 250 });               // the set price isn't one pin's price
+    expect(syn.prices.map((p) => p.text)).toContain("€ 12,00 (a set or lot)");
+    expect(syn.log.some((l) => l.field === "price" && l.value === "$5" && !l.kept)).toBe(true);  // not in the result
   });
   it("fills material, colours and backing from what the photo shows", () => {
     expect(specsOfPhoto(vomar)).toEqual({ material: "metal, soft enamel", colours: "blue, white, red", hardware: "butterfly clutch", attachment: "" });
