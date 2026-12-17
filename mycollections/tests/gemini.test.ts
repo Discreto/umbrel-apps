@@ -84,8 +84,10 @@ describe("Gemini as the AI (1.14.0)", () => {
       expect(r.data.status).toBe("done");
       const searches = aiCalls.filter((x) => x.url === "https://api.tavily.com/search").map((x) => (x.body as any).query as string);
       // the guess with the price word, then the plain search (main word, what the item shows, its word) on a marketplace (1.19.3)
-      expect(searches.slice(3)).toEqual(["RIO 2016 volunteers price", "RIO 2016 lanyard ebay"]);
+      expect(searches.slice(3)).toEqual(["RIO 2016 volunteers price", "RIO 2016 lanyard"]);
       expect(r.data.suggestion.series).toBe("");                                          // the guess is searched, never shown
+      const onMarkets = aiCalls.filter((x) => x.url === "https://api.tavily.com/search").map((x) => x.body as any).at(-1);
+      expect(onMarkets.include_domains).toContain("ebay.com");                             // the marketplace search, on marketplaces only (1.19.5)
     } finally { fakeSynth.noPrices = false; }
   });
 
