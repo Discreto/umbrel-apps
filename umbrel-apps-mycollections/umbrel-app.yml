@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.19.4"
+version: "1.19.5"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Searches use your item's own name and the years and edition numbers printed on it, in its language. Prices only count from listings that name your item; other years and similar items are shown apart, duplicate and copied sources are left out, and web addresses are written correctly.
+  Prices are read only from shops, marketplaces and catalogues, never from news or award pages. When no listing is for your exact item, listings of the same series give a marked ballpark.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
