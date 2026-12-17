@@ -8,7 +8,7 @@ import { ollamaRoute } from "./queue.js";
 import type { DB } from "../db.js";
 import { apiKey } from "../apis.js";
 import { HttpError } from "../security/http.js";
-import { geminiChat, type Schema } from "./gemini.js";
+import { geminiChat, geminiGrounded, type Grounded, type Schema } from "./gemini.js";
 
 const ANTHROPIC = "https://api.anthropic.com";
 
@@ -38,6 +38,18 @@ const tidy = (s: string) => s.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/
 const anthropicKey = (db: DB, settingsKey: Buffer) => apiKey(db, settingsKey, "anthropic");
 
 /** The model's text answer. Throws a clear HttpError when the AI isn't set up, can't be reached or fails. */
+/**
+ * Google Search through Gemini (1.20.0): null unless the AI is Gemini, "Search with Google" is on and a key is saved.
+ * Errors are thrown as clear HttpErrors; the caller falls back to the web search service.
+ */
+export async function groundedSearch(db: DB, settingsKey: Buffer, prompt: string, fetcher: AiFetch): Promise<Grounded | null> {
+  const s = readAi(db, settingsKey);
+  if (s.provider !== "gemini" || !s.googleSearch) return null;
+  const key = apiKey(db, settingsKey, "gemini");
+  if (!key) return null;
+  return geminiGrounded(key, s.geminiModel, { prompt, maxTokens: 3000 }, fetcher);
+}
+
 export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetcher: AiFetch): Promise<{ text: string; model: string; provider: "ollama" | "anthropic" | "gemini" }> {
   const s = readAi(db, settingsKey);
   const images = req.images ?? [];

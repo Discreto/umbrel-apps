@@ -69,6 +69,14 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["confirm_reading"] });
     res.json({ confirmReading: b.on });
   });
+  /** "Search with Google" (1.20.0): with Gemini, Gemini searches Google itself; on by default. It decides where search words go. */
+  r.put("/settings/ai/google-search", requireAdmin(getDb), (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ on: z.boolean() }).strict(), req.body);
+    setSetting(db, "google_search", b.on ? "1" : "0");
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["google_search"] });
+    res.json({ googleSearch: b.on });
+  });
   // ---- web search for the research behind "Suggest from the photo" (the key stays on the server)
   r.get("/settings/search", (_req, res) => {
     res.json(readSearch(getDb(), settingsKey));

@@ -73,6 +73,22 @@ function getOnce(u: URL): Promise<{ status: number; location?: string; type: str
   });
 }
 
+/** Google's address for a page found with Google Search grounding (1.20.0): a redirect on this one host. */
+const GROUNDING_HOST = "vertexaisearch.cloud.google.com";
+/**
+ * The page behind a grounding address: one request to Google's redirect host (never followed further here), its
+ * Location checked like any page address [A01-4]. Any other address is returned as it is, when it may be fetched.
+ */
+export async function groundedTarget(raw: string): Promise<string | null> {
+  const u = fetchableUrl(raw);
+  if (!u) return null;
+  if (u.hostname !== GROUNDING_HOST) return u.href;
+  try {
+    const r = await getOnce(u);
+    return r.location ? fetchableUrl(new URL(r.location, u).href)?.href ?? null : null;
+  } catch { return null; }
+}
+
 /** The page's readable text, or null when it can't or mustn't be read. Never throws. */
 export const fetchPage: PageFetch = async (raw) => {
   let u = fetchableUrl(raw);

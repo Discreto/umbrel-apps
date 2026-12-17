@@ -94,7 +94,7 @@ export const SERPAPI_TEST_KEY = "a".repeat(64);
 export const VISION_TEST_KEY = `AIza${"t".repeat(35)}`;
 /** Gemini (1.14.0): the test key works; any other is "API key not valid". `busy` 429s come before an answer. */
 export const GEMINI_TEST_KEY = `AIza${"g".repeat(35)}`;
-export const fakeGemini = { busy: 0, retryAfter: "" as string };
+export const fakeGemini = { busy: 0, retryAfter: "" as string, /** Google Search grounding (1.20.0): the pages it gives, or none */ grounded: false };
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
   const body = init?.body instanceof FormData ? {} : JSON.parse(String(init?.body ?? "{}"));
@@ -161,6 +161,22 @@ export const fakeAi: typeof fetch = async (input, init) => {
     if (JSON.stringify(body.generationConfig?.responseSchema ?? {}).includes('""')) return new Response(JSON.stringify({ error: { code: 400, message: "enum cannot be empty", status: "INVALID_ARGUMENT" } }), { status: 400 });
     if (fakeGemini.busy > 0) { fakeGemini.busy--; return new Response(JSON.stringify({ error: { code: 429, message: "Resource exhausted", status: "RESOURCE_EXHAUSTED" } }), { status: 429, headers: fakeGemini.retryAfter ? { "retry-after": fakeGemini.retryAfter } : {} }); }
     const parts = body.contents[0].parts as { text?: string; inlineData?: unknown }[];
+    // Google Search grounding (1.20.0): Google's redirect addresses, one direct address, and the parts each supports
+    if (Array.isArray(body.tools) && body.tools.some((t: Record<string, unknown>) => "google_search" in t)) {
+      if (!fakeGemini.grounded) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "I found nothing." }] }, finishReason: "STOP" }] }), { status: 200 });
+      const pages = [
+        { uri: "https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard", title: "colnect.com" },
+        { uri: "https://www.olx.pt/d/anuncio/fita-rio-2016-ID9.html", title: "olx.pt" },
+        { uri: "https://www.ebay.com/itm/555", title: "ebay.com" },
+        { uri: "http://127.0.0.1/admin", title: "a private address" },
+        { uri: "https://www.olympics.com/en/olympic-games/rio-2016", title: "olympics.com" },
+      ];
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "The Rio 2016 Volunteer Lanyard by Acme costs € 4,50 on OLX." }] }, finishReason: "STOP",
+        groundingMetadata: { webSearchQueries: ["Rio 2016 lanyard", "fita Rio 2016 olx"], groundingChunks: pages.map((p) => ({ web: p })),
+          groundingSupports: [{ segment: { text: "Rio 2016 Volunteer Lanyard by Acme, catalogue 412345." }, groundingChunkIndices: [0] },
+            { segment: { text: "Fita Rio 2016 volunteer lanyard Acme € 4,50 on OLX." }, groundingChunkIndices: [1, 99] },
+            { segment: { text: "Rio 2016 lanyard Acme $6.00" }, groundingChunkIndices: [2] }, { segment: { text: "The Games were in Rio." }, groundingChunkIndices: [4] }] } }] }), { status: 200 });
+    }
     const text = answer(parts.find((x) => typeof x.text === "string")?.text ?? "", parts.some((x) => x.inlineData));
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "thinking…", thought: true }, { text }] }, finishReason: "STOP" }] }), { status: 200 });
   }

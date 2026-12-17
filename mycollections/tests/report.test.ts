@@ -66,4 +66,7 @@ describe("the AI report in Portuguese (1.5.2)", async () => {
     expect(reportLinePt("**Other prices seen (not counted in the value):** 3,00 € (a similar item) [S2]; 6,50 € (another year: 1988) [S4]"))
       .toBe("**Outros preços encontrados (não contam para o valor):** 3,00 € (um artigo semelhante) [S2]; 6,50 € (outro ano: 1988) [S4]");
   });
+  it("translates Google's searches through Gemini (1.20.0)", () => {
+    expect(reportLinePt("**Searched for:** “Rio 2016 lanyard (Google, through Gemini) – 3 results”")).toBe("**Pesquisas feitas:** “Rio 2016 lanyard (Google, através do Gemini) – 3 resultados”");
+  });
 });

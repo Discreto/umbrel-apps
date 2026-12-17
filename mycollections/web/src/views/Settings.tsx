@@ -63,7 +63,7 @@ function AdminSettings(shared: ComponentProps<typeof SettingsPage>) {
     apis={<ApiSettings apis={apis} setApis={setApis} uses={uses} onChange={() => { void reload(); setTick((n) => n + 1); }} />} />;
 }
 
-interface Ai { provider: "ollama" | "anthropic" | "gemini"; geminiModel: string; geminiModels: string[]; queue?: boolean; confirmReading?: boolean; ollamaUrl: string; ollamaModel: string; ollamaTextModel: string; claudeModel: string; keySet: boolean; keyHint: string;
+interface Ai { provider: "ollama" | "anthropic" | "gemini"; geminiModel: string; geminiModels: string[]; queue?: boolean; confirmReading?: boolean; googleSearch?: boolean; ollamaUrl: string; ollamaModel: string; ollamaTextModel: string; claudeModel: string; keySet: boolean; keyHint: string;
   visionModels: { name: string; size: string; note: string }[]; textModels: { name: string; size: string; note: string }[]; claudeModels: string[]; pulls: { model: string; status: string; percent: number | null; error: string }[] }
 type AiChoice = Pick<Ai, "provider" | "ollamaUrl" | "ollamaModel" | "ollamaTextModel" | "claudeModel" | "geminiModel">;
 interface Search { provider: SearchProvider; ready: Exclude<SearchProvider, "none">[] }
@@ -107,6 +107,10 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
   const saveConfirm = async (on: boolean) => {
     if (!!ai.confirmReading === on) return;
     try { await api("PUT", "/api/settings/ai/confirm-reading", { on }); await load(); notify("Saved"); } catch (e) { notify(errorText(e), true); }
+  };
+  const saveGoogle = async (on: boolean) => {
+    if (!!ai.googleSearch === on) return;
+    try { await api("PUT", "/api/settings/ai/google-search", { on }); await load(); notify("Saved"); } catch (e) { notify(errorText(e), true); }
   };
   const pull = async (model: string) => { try { await api("POST", "/api/settings/ai/pull", { model }); notify("Downloading the model into Ollama"); await load(); } catch (e) { notify(errorText(e), true); } };
 
@@ -191,6 +195,12 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
       <Field label="Model" className="max-w-md" hint={apis?.gemini?.keySet ? t("Gemini key saved ({x}) in Connections → APIs.", { x: apis.gemini.keyHint }) : "Add your Gemini key in Connections → APIs."}>
         <select className="h-9 rounded-md border bg-transparent px-3 text-sm" disabled={busy} value={f.geminiModel} onChange={(e) => void save({ geminiModel: e.target.value })}>
           {[...new Set([...ai.geminiModels, f.geminiModel])].map((m) => <option key={m} value={m} translate="no">{m}</option>)}</select></Field>
+      <div className="text-sm font-medium">Search with Google</div>
+      <div className="segmented self-start" role="group" aria-label="Search with Google">
+        <button type="button" aria-pressed={!ai.googleSearch} onClick={() => void saveGoogle(false)}>Off</button>
+        <button type="button" aria-pressed={!!ai.googleSearch} onClick={() => void saveGoogle(true)}>On</button>
+      </div>
+      <p className="text-sm text-muted-foreground">When on, Gemini searches Google itself, as in the Gemini app, and the app reads and checks the pages it finds. Google gives 5,000 of these searches a month free, then bills them to your Gemini key. Off uses the web search below.</p>
     </div> : <div className={row}>
       <Field label="Model" className="max-w-md" hint={apis?.anthropic?.keySet ? `Anthropic key saved (${apis.anthropic.keyHint}) in Connections → APIs.` : "Add your Anthropic key in Connections → APIs."}>
         <select className="h-9 rounded-md border bg-transparent px-3 text-sm" disabled={busy} value={f.claudeModel} onChange={(e) => void save({ claudeModel: e.target.value })}>{ai.claudeModels.map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>
