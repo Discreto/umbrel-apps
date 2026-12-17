@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.18.6"
+version: "1.19.0"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Suggest from the photo no longer reads shops from another country that share a name with your item, or a brand's pages that don't mention the item.
+  With Gemini or Claude, Suggest from the photo now writes its own searches and reads all the results together before filling the fields, still checking each field against those results.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
