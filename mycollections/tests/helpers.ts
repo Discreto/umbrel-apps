@@ -63,6 +63,18 @@ function answer(prompt: string, images: boolean): string {
     { claim: "It is an official Rio 2016 lanyard made by Acme.", about: "object", quote: "Official Rio 2016 lanyard made by Acme in 2015" },
   ], item: { ...none, year: "2015", maker: "Acme", price: "€ 12,50" } });
   if (page === "Rio 2016 Volunteer Lanyard - Colnect") return JSON.stringify({ same_item: true, claims: [], item: { ...none, year: "2016", maker: "Acme", series: "Rio 2016 volunteers", price: "€ 4,50", sold: true, rarity: "legendary" } });
+  // agentic research (1.19.0): the searches, then every result read together
+  if (prompt.includes("short web searches")) return JSON.stringify({ queries: ["Rio 2016 lanyard Acme", "lanyard (site:ebay.com) OR pins", "olympic volunteer lanyard", "Rio 2016 lanyard colnect"] });
+  if (prompt.includes("Read ALL the web search results")) {
+    const r = (title: string) => prompt.match(new RegExp(`\\[(R\\d+)\\] ${title.replace(/[()]/g, ".")} \\(`))?.[1] ?? "R0";
+    const col = r("Rio 2016 Volunteer Lanyard - Colnect"), shop = r("Rio lanyard for sale"), games = r("Rio 2016"), wiki = r("2016 Summer Olympics");
+    return JSON.stringify({ relevant: [col, shop, games], ignored: [{ id: wiki, why: "general article" }], identity: "Rio 2016 Volunteer Lanyard",
+      fields: { year: { value: "2016", sources: [col] }, maker: { value: "Acme", sources: [col, shop] }, series: { value: "used by Simone Manuel", sources: [col] }, country: { value: "Brasil", sources: [games] },
+        rarity: { value: "common", sources: [col] }, catalogue: { value: "#412345", sources: [col] } },
+      prices: [{ text: "€ 4,50", source: col, pack: "", sold: false }, { text: "€ 12,50", source: shop, pack: "", sold: false }, { text: "€ 99,00", source: shop, pack: "", sold: false }],
+      facts: [{ claim: "The Rio 2016 Games were held in Rio de Janeiro, Brazil, from 5 to 21 August 2016.", about: "subject", sources: [games], quote: "held in Rio de Janeiro" },
+        { claim: "The lanyard was made on the Moon.", about: "object", sources: [col], quote: "" }] });
+  }
   if (prompt.includes("catalogue description")) return JSON.stringify({
     pt: { what: "Fita de pescoço azul-petróleo dos Jogos Rio 2016, da Acme.", represents: "Os Jogos decorreram de 5 a 21 de agosto de 2016. Foi fabricada em 1999. Veja https://evil.example/x.", details: "Tem um padrão de ondas douradas." },
     en: { what: "A teal <b>Rio 2016</b> lanyard by Acme.", represents: "The Games ran from 5 to 21 August 2016. It was made in 1999. See www.evil.example for more.", details: "It has a gold wave pattern." } });

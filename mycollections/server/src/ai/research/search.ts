@@ -98,7 +98,7 @@ export async function webSearch(db: DB, settingsKey: Buffer, query: string, max:
     key = apiKey(db, settingsKey, p);
     if (!key) throw new HttpError(409, "search_not_configured", `Add your ${name} key in Settings → APIs.`);
   }
-  const n = Math.min(8, Math.max(1, max));
+  const n = Math.min(10, Math.max(1, max));   // 10 for the agentic research (1.19.0)
   const domains = (opts.domains ?? []).filter((d) => /^[a-z0-9.-]{3,60}$/.test(d)).slice(0, 12);
   // Google (Serper, RapidAPI) and Brave read "site:" terms; Brave only a few, so the first four
   // SearXNG: the address goes in place of a key (checked above); Google, Brave and SearXNG's engines read "site:" terms
