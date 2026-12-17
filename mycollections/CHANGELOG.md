@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.18.6 (2026-12-17)
+
+- Websites of another country, by their country-code domain, are no longer read or used for prices: a Brazilian shop called "Évora" (shopevora.com.br) for a lanyard from Évora, Portugal. The item's own marketplaces and collector catalogues are exempt (`hostElsewhere`).
+- A country written on the item no longer rejects pages: a Dutch Vomar pin reading "FRANKRIJK" may be on pages that name France (`elsewhere`).
+- Pages that name only the issuer are no longer read: a supermarket's "lowest prices" page for a Vomar pin. The page must also name another word on the item, or the object ("pin", "speldje").
+- The names taken from the first results must hold a word written on the item, never a generic phrase such as "Fita do evento".
+- With no product name, round 2 searches the words on the item with the collectors' own word for the object ("FRANKRIJK Vomar speldje").
+- Dutch, Portuguese and Spanish words for the object (speldje, keycord, fita…) count as the object on pages.
+
 ## 1.18.5 (2026-12-16)
 
 - Estimated value from search results: when no page read gives a price, the titles and snippets of the search results that name the item (its product name, or every word written on it) and no other country give one. Each result counts its first price (a pack price per item), in any common currency, converted to euros. These are asking prices, marked "(prices in search results)", and each result is listed as a source.

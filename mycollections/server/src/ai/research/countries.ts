@@ -68,3 +68,13 @@ export function otherCountry(text: string, mine: string): boolean {
   const named = countriesIn(text);
   return named.size > 0 && !named.has(mine);
 }
+
+/** The country of a website's country-code domain (1.18.6): "shopevora.com.br" → brazil; "" for .com, .org, .eu… */
+const TLD: Record<string, string> = { pt: "portugal", es: "spain", fr: "france", de: "germany", nl: "netherlands", be: "belgium", it: "italy", uk: "united kingdom", ie: "ireland",
+  us: "united states", ca: "canada", br: "brazil", mx: "mexico", ar: "argentina", ru: "russia", ua: "ukraine", pl: "poland", cz: "czechia", at: "austria", ch: "switzerland",
+  se: "sweden", no: "norway", dk: "denmark", fi: "finland", gr: "greece", tr: "turkey", jp: "japan", cn: "china", kr: "south korea", in: "india", au: "australia", za: "south africa",
+  ao: "angola", mz: "mozambique", cv: "cape verde" };
+export function hostCountry(url: string): string {
+  let h = ""; try { h = new URL(url).hostname.toLowerCase(); } catch { return ""; }
+  return TLD[h.split(".").at(-1) ?? ""] ?? "";
+}
