@@ -541,4 +541,10 @@ describe("targeted fixes: names, languages, prices, sources and write-up (1.19.4
     expect(unsupported("A red lanyard with the word 'AMADORA' in black.", ev, "en")).toBe("");
     expect(unsupported("The owner's lanyard is red.", ev, "en")).toBe("");
   });
+  it("never takes the main name inside a longer word (Disney is not Disneyland, 1.20.1)", () => {
+    const disney = readObservation({ category: "enamel pin", language: "English", text: [{ text: "Disney", clear: true }, { text: "Collection", clear: true }], logos: ["Disney"] });
+    const page = { url: "https://www.ebay.co.uk/shop/disney-castle-pin", title: "Disney castle pin | eBay", snippet: "", content: "Disneyland 70th Anniversary Vault Collection Pin Set € 30,00" };
+    expect(priceLines([page], disney, [""], null)).toBeNull();
+    expect(priceLines([{ ...page, content: "Disney Collection pin Belle € 12,00" }], disney, [""], null)?.value).toMatchObject({ lowCents: 1200 });
+  });
 });

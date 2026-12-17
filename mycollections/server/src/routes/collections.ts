@@ -608,7 +608,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
         // pages and fields on lines of their own (1.18.5): one long line was cut short in the log
         logInfo("research_pages", { itemId: i.id, requestId: where.requestId, pages: trace.pages.map((p) => ({ ...p, url: p.url.slice(0, 120) })) });
         logInfo("research_fields", { itemId: i.id, requestId: where.requestId, fields: trace.fields });
-        logInfo("research_trace", { itemId: i.id, requestId: where.requestId, reading: trace.reading, country: trace.country, countryNote: trace.countryNote, queries: trace.queries,
+        logInfo("research_trace", { itemId: i.id, requestId: where.requestId, reading: trace.reading, country: trace.country, countryNote: trace.countryNote, queries: trace.queries, grounded: trace.grounded,
           chosen: trace.name, chosenFrom: trace.nameFrom, lensUsed: trace.lensUsed, lensInPrompt: trace.lensInPrompt, keptSentences: trace.kept, droppedSentences: trace.dropped.map((d) => `${d.lang}: ${d.why} | ${d.sentence}`) });
         logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length, sources: out.suggestion.research?.sources ?? 0, imageSearch: out.suggestion.research?.imageSearch ?? "off" });
       }, (e) => {

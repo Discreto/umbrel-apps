@@ -43,6 +43,7 @@ describe("Gemini as the AI (1.14.0)", () => {
     expect(r.data).toMatchObject({ status: "done", provider: "gemini", model: "gemini-3.5-flash-lite", suggestion: { category: "lanyard" } });
     const calls = aiCalls.filter((c) => isGemini(c.url) && !(c.body as any).tools);
     expect(calls).toHaveLength(2);                                                        // look, write (Google Search found nothing)
+    expect(r.data.suggestion.report).toContain("Google Search through Gemini (Google gave no pages)");   // said, not hidden (1.20.1)
     const look = calls[0]!.body as any;
     expect(look.generationConfig).toMatchObject({ temperature: 0, responseMimeType: "application/json" });
     expect(look.generationConfig.responseSchema.properties.subjects.items.properties.basis.enum).toEqual(["observed"]);

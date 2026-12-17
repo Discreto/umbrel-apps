@@ -634,4 +634,5 @@ export const PT: Record<string, string> = {
   "With Gemini, Suggest from the photo now lets Gemini search Google itself, like the Gemini app, so it finds the same listings and prices.": "Com o Gemini, Sugerir a partir da fotografia deixa agora o Gemini pesquisar no próprio Google, como na app Gemini, para encontrar os mesmos anúncios e preços.",
   "Gemini searches Google for your item, its listings and prices, and the pages it finds are read and checked by the app like any other source.": "O Gemini pesquisa no Google o seu item, os anúncios e os preços, e as páginas que encontra são lidas e verificadas pela app como qualquer outra fonte.",
   "It's on by default and can be turned off in Settings → AI → Search with Google. Google gives 5,000 of these searches a month free, then bills them to your Gemini key.": "Está ligada por omissão e pode ser desligada em Definições → IA → Pesquisar com o Google. O Google oferece 5000 destas pesquisas por mês; depois cobra-as na sua chave Gemini.",
+  "When Google Search adds nothing, the report now says why.": "Quando a Pesquisa Google não acrescenta nada, o relatório diz agora porquê.",
 };

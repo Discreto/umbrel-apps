@@ -1080,7 +1080,7 @@ export interface Trace {
   reading: { category: string; country: string; language: string; inscriptions: string[]; logos: string[]; confirmed: boolean };
   country: string; countryNote: string; queries: string[];
   /** Google Search through Gemini (1.20.0): its searches and how many pages it gave, or why it failed */
-  grounded?: { queries: string[]; pages: number; error?: string };
+  grounded?: { queries: string[]; pages: number; read?: number; error?: string; answer?: string };
   /** every page found, whether it was read and why (1.15.0) */
   pages: { url: string; tier: number; about: boolean; used: boolean; why: string }[];
   /** each candidate detail (year, maker…), kept for the top fields or not, and why (1.15.0) */
@@ -1708,7 +1708,9 @@ export function priceLines(hits: { url: string; title: string; snippet: string; 
     for (const line of lines) {
       if (n >= 3) break;
       const t = ` ${normal(line)} `;
-      if (!t.includes(` ${main} `) && !t.replace(/\s+/g, "").includes(main)) continue;
+      // the main name as a whole word; written together only for a name of two or more words ("PirilampoMágico"),
+      // never inside a longer word ("Disney" is not "Disneyland", 1.20.1)
+      if (!t.includes(` ${main} `) && !(main.includes(" ") && t.includes(` ${main.replace(/\s+/g, "")} `))) continue;
       // with the main word, a word of the series or product, or another word written on the item
       if (!multiword && ![...nameWords, ...own].some((w) => t.includes(` ${w} `))) continue;
       if (elsewhere(line, o)) continue;
@@ -1834,8 +1836,16 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
           googled++;
         }
         counts.push(...g.queries.map((_, i) => (i === 0 ? googled : 0)));
-      }
+        trace.grounded.read = googled;
+        // what Gemini answered when Google gave no page (1.20.1): in the log, to see why
+        if (!g.chunks.length) trace.grounded.answer = g.text.slice(0, 300);
+      } else if (googleOn) trace.grounded = { queries: [], pages: 0, error: "not run" };
     } catch (e) { trace.grounded = { queries: [], pages: 0, error: e instanceof HttpError ? e.publicMessage : "Google Search through Gemini failed." }; }
+    // say in the report when Google gave nothing usable (1.20.1), so a thin run isn't a mystery
+    if (googleOn && trace.grounded && !googled) {
+      const why = trace.grounded.error ? `failed: ${trace.grounded.error}` : trace.grounded.pages ? "its pages couldn't be opened" : "Google gave no pages";
+      queries.push({ q: "Google Search through Gemini", label: `Google Search through Gemini (${why})` }); counts.push(0);
+    }
     // the model's own searches, on the search service, when Google gave too little and a service is set up
     if (googled < 4 && searchReady(db, settingsKey)) try {
       const qa = await chat(db, settingsKey, { prompt: QUERIES(o), maxTokens: 300, ticket: io.ticket, text: true, schema: QUERIES_SCHEMA }, io.ai);
