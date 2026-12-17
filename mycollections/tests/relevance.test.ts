@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { quantityOf, readDetails, readObservation, relevance, reportOf, rateVisual, seriesPage, type Source } from "../server/src/ai/research/pipeline.js";
-import { britishWords, cleanGuess, cleanQueries, plainQuery, finishText, packPrice, priceLines, primaryWord, readSynthesis, snippetValue, specsOfPhoto, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
+import { britishWords, canonicalUrl, centuriesIn, cleanGuess, cleanQueries, plainQuery, finishText, packPrice, priceLines, primaryWord, readSynthesis, snippetValue, specsOfPhoto, identified, inferCountry, queriesFor, queryKind, secondQueries, siteOf } from "../server/src/ai/research/pipeline.js";
 import { sourceTier } from "../server/src/ai/research/sources.js";
-import { decodeEntities } from "../server/src/ai/research/entities.js";
+import { decodeEntities, repairText } from "../server/src/ai/research/entities.js";
+import { sentencesOf, unsupported } from "../server/src/ai/research/verify.js";
 import { htmlToText } from "../server/src/ai/research/page.js";
 import { cleanDescription } from "../server/src/ai.js";
 
@@ -441,5 +442,78 @@ describe("prices line by line and specifications from the photo (1.19.1)", () =>
   });
   it("never searches in another script", () => {
     expect(cleanQueries(["VOMAR vomار frankrijk lastdodo", "Vomar Frankrijk speldje"], vomar)).not.toContain("VOMAR vomار frankrijk lastdodo");
+  });
+});
+
+describe("targeted fixes: names, languages, prices, sources and write-up (1.19.4)", () => {
+  const lastShip = readObservation({ category: "lanyard", language: "English", text: [{ text: "THE LAST SHIP THE MUSICAL BY STING", clear: true }] });
+  const amadora = readObservation({ category: "lanyard", language: "Portuguese", country: "Portugal", text: [{ text: "AMADORA", clear: true }, { text: "35° Festival Internacional de Banda Desenhada", clear: true }] });
+  const pirilampo = readObservation({ category: "lapel pin", language: "Portuguese", country: "Portugal", text: [{ text: "Pirilampo Mágico 2008", clear: true }] });
+  const correos = readObservation({ category: "metal lapel pin", language: "Spanish", country: "Spain", text: [{ text: "CORREOS", clear: true }], logos: [] });
+
+  it("takes the item's own name, never a generic word such as MUSICAL or Internacional", () => {
+    expect(primaryWord(lastShip)).toBe("LAST SHIP");
+    expect(primaryWord(amadora)).toBe("AMADORA");
+    expect(primaryWord(pirilampo)).toBe("Pirilampo Mágico");
+    expect(primaryWord(correos)).toBe("CORREOS");
+  });
+  it("keeps printed years and edition numbers in the plain search, in the item's language", () => {
+    expect(plainQuery(pirilampo)).toBe("Pirilampo Mágico 2008 pins");
+    expect(plainQuery(amadora)).toBe("AMADORA 35º Banda Desenhada fita");
+    expect(plainQuery(lastShip)).toBe("LAST SHIP STING lanyard");
+  });
+  it("never uses another language's word for the item", () => {
+    const qs = cleanQueries(["Pirilampo Portugal speldjes", "Pirilampo Mágico 2008 pins", "pirilampo mágico keycord"], pirilampo);
+    expect(qs).toContain("Pirilampo Mágico Portugal pins");
+    expect(qs.join(" ")).not.toMatch(/speldjes|keycord/i);
+    expect(cleanQueries(["AMADORA festival fita", "AMADORA BD fita olx"], amadora)[0]).toBe("AMADORA 35º Banda Desenhada fita");   // the edition number kept
+  });
+  it("takes a listing's price only when it names this item, and not another year's edition", () => {
+    const page = (title: string, content = "") => ({ url: `https://www.ebay.co.uk/itm/${title.length}`, title, snippet: "", content });
+    expect(priceLines([page("Music Note Lanyard £8.00"), page("Outsiders Inspired Lanyard £6.00")], lastShip, [""], null)).toBeNull();
+    expect(priceLines([page("The Last Ship lanyard Sting € 12,00")], lastShip, [""], null)?.value).toMatchObject({ lowCents: 1200 });
+    const olx = (title: string) => ({ url: `https://www.olx.pt/d/anuncio/${title.length}`, title, snippet: "", content: "" });
+    expect(priceLines([olx("Pin Pirilampo Mágico 1988 3,00 €")], pirilampo, [""], null)).toBeNull();
+    expect(priceLines([olx("Pin Pirilampo Mágico 2008 2,50 €")], pirilampo, [""], null)?.value).toMatchObject({ lowCents: 250 });
+  });
+  it("keeps similar items and other years apart, and never counts a listing that doesn't name the item", () => {
+    const results = [
+      { id: "R1", url: "https://www.todocoleccion.net/pin-servicio-filatelico-correos~x1", title: "PIN SERVICIO FILATELICO CORREOS-ESPAÑA", text: "Pin Correos 5,00 €. Siglo XX" },
+      { id: "R2", url: "https://it.todocoleccion.net/pin-redondo-metal-correos~x2", title: "PIN REDONDO METAL CORREOS TELEGRAFOS", text: "3,00 €. 20th century" },
+      { id: "R3", url: "https://www.etsy.com/listing/3", title: "Mail pin", text: "Post horn pin 9,00 €" },
+    ];
+    const j = { relevant: ["R1", "R2", "R3"], ignored: [], identity: "",
+      fields: { year: { value: "Siglo XX", sources: ["R2"] }, series: { value: "Servicio Filatélico", sources: ["R1"] } },
+      prices: [{ text: "5,00 €", source: "R1", pack: "", sold: false, exact: true }, { text: "3,00 €", source: "R2", pack: "", sold: false, exact: false }, { text: "9,00 €", source: "R3", pack: "", sold: false, exact: true }], facts: [] };
+    const syn = readSynthesis(j, results, correos, null);
+    expect(syn.details.value).toMatchObject({ lowCents: 500, highCents: 500 });
+    expect(syn.prices.map((p) => p.text)).toContain("3,00 € (a similar item)");
+    expect(syn.log.find((l) => l.value === "9,00 €")?.why).toBe("the listing doesn't name this item");
+    expect(syn.details.year?.value).toBe("Siglo XX");                                    // "20th century" in the result
+    expect(syn.details.series).toBeUndefined();                                          // only a seller's title
+    expect(syn.log.find((l) => l.field === "series")?.why).toMatch(/only sellers' listing titles/);
+    const pir = readSynthesis({ relevant: ["R1"], ignored: [], identity: "", fields: {}, facts: [],
+      prices: [{ text: "6,50 €", source: "R1", pack: "", sold: false, exact: true }] },
+      [{ id: "R1", url: "https://www.olx.pt/d/anuncio/x", title: "Pirilampo Mágico 1988 pin", text: "6,50 €" }], pirilampo, null);
+    expect(pir.details.value).toBeUndefined();
+    expect(pir.prices[0]?.text).toBe("6,50 € (another year: 1988)");
+  });
+  it("reads centuries in any language or numerals", () => {
+    expect(centuriesIn("Siglo XX")).toEqual([20]);
+    expect(centuriesIn("from the 20th century and século XIX, XVIIIe siècle")).toEqual([20, 19, 18]);
+  });
+  it("gives one address per page and repairs text read in the wrong encoding", () => {
+    expect(canonicalUrl("https://en.m.wikipedia.org/wiki/Pirilampo_M%C3%A1gico/")).toBe(canonicalUrl("https://en.wikipedia.org/wiki/Pirilampo_Mágico"));
+    expect(canonicalUrl("https://en.wikipedia.org/?curid=79499648")).not.toBe(canonicalUrl("https://en.wikipedia.org/?curid=1"));
+    expect(repairText("Pirilampo MÃ¡gico â€“ pins")).toBe("Pirilampo Mágico – pins");
+    expect(repairText("Pirilampo Mágico € 2,50")).toBe("Pirilampo Mágico € 2,50");          // good text stays as it is
+    expect(repairText("Mgico \ufffd")).toBe("Mgico ");
+  });
+  it("never writes a space inside a web address, and never quotes text the item doesn't clearly show", () => {
+    expect(sentencesOf("Sold on ebay.com and olx.pt. It costs €3.50 today! Also todocoleccion.net.")).toEqual(["Sold on ebay.com and olx.pt.", "It costs €3.50 today!", "Also todocoleccion.net."]);
+    const ev = { seen: "AMADORA FIMFA pt", objectFacts: [], subjectFacts: [], backSeen: false, country: "portugal", quotable: "AMADORA | 35° Festival Internacional de Banda Desenhada" };
+    expect(unsupported("A red lanyard with the text 'FIMFA pt' in black.", ev, "en")).toMatch(/FIMFA pt/);
+    expect(unsupported("A red lanyard with the word 'AMADORA' in black.", ev, "en")).toBe("");
+    expect(unsupported("The owner's lanyard is red.", ev, "en")).toBe("");
   });
 });

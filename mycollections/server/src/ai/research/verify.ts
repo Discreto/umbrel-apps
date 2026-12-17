@@ -28,6 +28,8 @@ export interface Evidence {
   backSeen: boolean;
   /** the item's country, canonical ("spain"), or "" */
   country: string;
+  /** the text read clearly on the item, the owner's hint and the facts: what a quotation may quote (1.19.4) */
+  quotable?: string;
 }
 export interface Dropped { sentence: string; lang: "en" | "pt"; why: string }
 
@@ -86,9 +88,12 @@ export function namesIn(sentence: string): string[] {
   return out;
 }
 
-/** The sentences of a text, as written (a full stop inside a quotation or a number doesn't end one). */
+/**
+ * The sentences of a text, as written: a full stop with no space after it ("ebay.com", "olx.pt", "3.5") is inside a
+ * sentence, never the end of one, so it is never rejoined as "ebay. com" (1.19.4).
+ */
 export function sentencesOf(text: string): string[] {
-  return (text.replace(/\s+/g, " ").match(/[^.!?]+(?:[.!?]+["”’»]?|$)/g) ?? []).map((s) => s.trim()).filter(Boolean);
+  return (text.replace(/\s+/g, " ").match(/(?:[^.!?]|[.!?](?=[^\s.!?"”’»]))+(?:[.!?]+["”’»]?|$)/g) ?? []).map((s) => s.trim()).filter(Boolean);
 }
 
 /** The names in a sentence that neither the photo nor a fact gives. */
@@ -102,6 +107,12 @@ export function unsupported(sentence: string, ev: Evidence, lang: "en" | "pt"): 
   const digits = normal([ev.seen, ...facts].join(" ")).replace(/(\d)\s(?=\d{3}\b)/g, "$1");
   const n = numbers(sentence).find((x) => !digits.split(/\D+/).includes(x));
   if (n) return `It gives ${n}, which no fact holds.`;
+  // a quotation of text the item doesn't clearly show ("including 'FIMFA pt'"): read into stylised lettering (1.19.4)
+  if (ev.quotable !== undefined) {
+    const have = ` ${normal(ev.quotable)} `;
+    const q = [...sentence.matchAll(/(?:^|[\s(])['‘“"«]([^'’”"»]{2,60})['’”"»](?![\p{L}])/gu)].map((m) => m[1]!).find((x) => normal(x) && !have.includes(` ${normal(x)} `));
+    if (q) return `It quotes “${q}”, which isn't read clearly on the item.`;
+  }
   const known = countriesIn([ev.seen, ...facts].join(" "));
   if (ev.country) known.add(ev.country);
   const country = [...countriesIn(sentence)].find((c) => !known.has(c));

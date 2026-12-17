@@ -150,10 +150,10 @@ Answer with one JSON object with these keys:
 "category": what kind of object it is, as precisely as the photo shows (e.g. enamel pin, metal lapel pin, button / tin pin, epoxy dome pin, sublimated lanyard, woven jacquard lanyard, tubular / cord lanyard, definitive stamp, commemorative stamp, circulation coin, commemorative coin, sugar packet, keychain);
 "name": a short catalogue name built only from what is visible (at most 8 words);
 "summary": one sentence describing what is physically there;
-"text": every inscription, copied exactly letter by letter, as [{"text": "...", "clear": true}] (clear false when only partly legible);
+"text": every inscription, copied exactly letter by letter, as [{"text": "...", "clear": true}] (clear false when only partly legible). Stylised, decorative, overlapping or very small lettering: copy only the letters you can actually read, with clear false when unsure; never turn it into an acronym, website or name you know but can't read on the item;
 "logos": logos, emblems and trademarks seen (names only if written or unmistakable);
 "colours": main colours; "materials": likely materials (fabric, metal, enamel, paper, plastic…);
-"features": patterns, symbols, design characteristics, attachments (clips, hooks, pin backs) and distinctive details;
+"features": patterns, symbols, design characteristics, attachments (clips, hooks, pin backs) and distinctive details (never text: text goes only in "text");
 "dates": every date or year printed on the item, exactly as written;
 "marks": maker's marks, brand or licence lines, copyright notices and small print (e.g. "© 2015", "Made in Portugal", "Official licensed product"), copied exactly;
 "numbers": edition, serial, batch or catalogue numbers printed on it;
@@ -972,7 +972,7 @@ const UK: [RegExp, string][] = [[/\bcolor/g, "colour"], [/\bColor/g, "Colour"], 
   [/\bsoccer balls\b/g, "footballs"], [/\bsoccer ball\b/g, "football"], [/\bSoccer ball\b/g, "Football"], [/\bsoccer\b/g, "football"], [/\bSoccer\b/g, "Football"], [/\borganization/g, "organisation"], [/\bOrganization/g, "Organisation"], [/\brecognized\b/g, "recognised"], [/\baluminum\b/g, "aluminium"], [/\bfavorite/g, "favourite"], [/\bjewelry\b/g, "jewellery"], [/\bJewelry\b/g, "Jewellery"], [/\bhonor/g, "honour"], [/\bHonor/g, "Honour"], [/\bcatalog\b/g, "catalogue"]];
 /** -ize words written the British way (1.18.2): stylized → stylised, organization → organisation (only these stems: "size", "prize" stay) */
 const IZE = /\b([Ss]tyl|[Oo]rgan|[Rr]eal|[Rr]ecogn|[Cc]haracter|[Ss]ymbol|[Ee]mphas|[Mm]emorial|[Ss]pecial|[Ss]tandard|[Pp]opular|[Pp]ersonal|[Mm]inim|[Mm]axim|[Cc]ategor|[Vv]isual|[Mm]odern|[Aa]uthor|[Cc]apital|[Cc]ommercial|[Ii]mmortal|[Ii]deal|[Ss]ummar|[Ff]inal|[Gg]lobal|[Ll]ocal|[Cc]ustom|[Ff]amiliar|[Cc]ritic|[Aa]polog|[Uu]til|[Cc]olon|[Hh]armon|[Ss]ympath|[Ii]ronical)iz(e|ed|es|ing|ation|ations|er|ers)\b/g;
-const UK_MORE: [RegExp, string][] = [[/\banalyz(e|ed|es|ing)\b/g, "analys$1"], [/\blabeled\b/g, "labelled"], [/\btheater\b/g, "theatre"], [/\bTheater\b/g, "Theatre"], [/\bdefense\b/g, "defence"], [/\bfavor\b/g, "favour"], [/\bneighbor/g, "neighbour"], [/\bmold(s|ed)?\b/g, "mould$1"], [/\bjewelery\b/g, "jewellery"], [/\bmeter(s?)\b/g, "metre$1"]];
+const UK_MORE: [RegExp, string][] = [[/\banalyz(e|ed|es|ing)\b/g, "analys$1"], [/\blabeled\b/g, "labelled"], [/\btheater(s?)\b/g, "theatre$1"], [/\bTheater(s?)\b/g, "Theatre$1"], [/\bcatalogs\b/g, "catalogues"], [/\bcatalog(ed|ing)\b/g, "catalogu$1"], [/\bCatalog(s?)\b/g, "Catalogue$1"], [/\bmulticolored\b/g, "multicoloured"], [/\bdefense\b/g, "defence"], [/\bfavor\b/g, "favour"], [/\bneighbor/g, "neighbour"], [/\bmold(s|ed)?\b/g, "mould$1"], [/\bjewelery\b/g, "jewellery"], [/\bmeter(s?)\b/g, "metre$1"]];
 export const britishWords = (t: string) => UK_MORE.reduce((x, [re, to]) => x.replace(re, to), UK.reduce((x, [re, to]) => x.replace(re, to), t)).replace(IZE, "$1is$2");
 
 /** The three parts of one language as one text (a paragraph each); a model that wrote one text instead is taken as it is. */
@@ -1318,13 +1318,63 @@ export function pickSources<T extends { url: string; title: string; snippet: str
 const countryNameOf = (v: string) => { const c = countryOf(v); return c ? c.replace(/\b\p{L}/gu, (m) => m.toUpperCase()) : v; };
 export const AGENT_RESULTS = 10, AGENT_QUERIES = 4, AGENT_MAX_RESULTS = 40;
 
-/** The item's main inscription word: its brand or acronym when one is written ("sitee", "Vomar"), else its longest word. */
+const ROMAN: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100 };
+const roman = (r: string) => { let n = 0; const u = r.toUpperCase(); for (let i = 0; i < u.length; i++) { const v = ROMAN[u[i]!]!, nx = ROMAN[u[i + 1]!] ?? 0; n += v < nx ? -v : v; } return n; };
+/** The centuries a text names, in English, Portuguese, Spanish, French, Italian, Dutch or German, in figures or Roman numerals (1.19.4). */
+export function centuriesIn(text: string): number[] {
+  const out = new Set<number>();
+  for (const m of text.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)[ -]century\b/gi)) out.add(Number(m[1]));
+  for (const m of text.matchAll(/\b(?:s[ée]culo|siglo|secolo)\s+([IVXLC]{1,6}|\d{1,2})\b/gi)) out.add(/\d/.test(m[1]!) ? Number(m[1]) : roman(m[1]!));
+  for (const m of text.matchAll(/\b([IVXLC]{1,6}|\d{1,2})(?:e|ème|eme)\s+si[eè]cle\b/gi)) out.add(/\d/.test(m[1]!) ? Number(m[1]) : roman(m[1]!));
+  for (const m of text.matchAll(/\b(\d{1,2})(?:e|de)\s+eeuw\b/gi)) out.add(Number(m[1]));
+  for (const m of text.matchAll(/\b([IVXLC]{1,6}|\d{1,2})\.\s*Jahrhundert\b/gi)) out.add(/\d/.test(m[1]!) ? Number(m[1]) : roman(m[1]!));
+  return [...out].filter((n) => n >= 1 && n <= 21);
+}
+/** Copies of encyclopaedias and AI-written mirrors: never a source (1.19.4). */
+const MIRROR_HOST = /(^|\.)(grokipedia\.com|wikiwand\.com|wikizero\.com|wiki2\.org|justapedia\.org|alchetron\.com|dbpedia\.org|everybodywiki\.com|wikimili\.com|infogalactic\.com)$/i;
+/** One address for the same page: no scheme, "www." or "m.", query, fragment or trailing slash; Wikipedia's ?curid= kept. */
+export function canonicalUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase().replace(/^(www|m|mobile)\./, "").replace(/\.m\.wikipedia\.org$/, ".wikipedia.org");
+    const keep = u.searchParams.get("curid") ? `?curid=${u.searchParams.get("curid")}` : "";
+    return `${host}${decodeURIComponent(u.pathname).replace(/\/+$/, "")}${keep}`.toLowerCase();
+  } catch { return url; }
+}
+/** Words that are never an item's own name, for its main name (1.19.4): kinds of event or thing, and short joining words. */
+const NOT_NAME = new Set(("musical festival internacional international internationale nacional national mundial world cup games jogos juegos " +
+  "theatre theater teatro show tour merchandise merch edicao edicion edition editie club clube " +
+  "the by and of de da do dos das del la el le les des van het een und e y et").split(" "));
+/**
+ * The item's main name (1.19.4): its brand or acronym in a logo; else a short inscription of one or two words that
+ * isn't a country ("sitee", "Vomar", "CORREOS", "Pirilampo Mágico" from "Pirilampo Mágico 2008"); else the first two
+ * or three name words in a row in a longer one ("LAST SHIP" from "THE LAST SHIP THE MUSICAL BY STING"), never a
+ * generic word such as MUSICAL or Internacional; else its longest word.
+ */
 export function primaryWord(o: Observation): string {
   const clear = o.text.filter((t) => t.clear).map((t) => t.text);
   const words = clear.flatMap((t) => t.split(/[^\p{L}\p{N}&'-]+/u)).filter((w) => w.length >= 3 && distinctiveWords([w]).length);
   const inLogo = words.find((w) => o.logos.some((l) => ` ${normal(l)} `.includes(` ${normal(w)} `)));
   if (inLogo) return inLogo;
-  const notPlace = words.filter((w) => !countriesIn(w).size && !o.subjects.some((x) => x.type === "place" && normal(x.name) === normal(w)));
+  const isPlace = (w: string) => o.subjects.some((x) => x.type === "place" && normal(x.name) === normal(w));
+  const isName = (w: string) => w.length >= 2 && /\p{L}/u.test(w) && !NOT_NAME.has(normal(w)) && distinctiveWords([w]).length > 0 && !countriesIn(w).size;
+  const nameWords = (t: string) => t.split(/[^\p{L}\p{N}&'-]+/u).filter(Boolean);
+  // a short inscription: its name words, without years or numbers
+  const short = clear.map((t) => nameWords(t).filter((w) => /\p{L}/u.test(w))).filter((ws) => ws.length >= 1 && ws.length <= 2 && ws.every(isName) && ws.join("").length >= 3);
+  const own = short.find((ws) => !ws.some(isPlace));
+  if (own) return own.join(" ");
+  const place = short[0];
+  // the first run of two or three name words in a longer inscription
+  for (const t of clear) {
+    const ws = nameWords(t);
+    for (let i = 0; i < ws.length; i++) {
+      let j = i;
+      while (j < ws.length && j - i < 3 && isName(ws[j]!) && !/^\d+$/.test(ws[j]!)) j++;
+      if (j - i >= 2) return ws.slice(i, j).join(" ");
+    }
+  }
+  if (place) return place.join(" ");
+  const notPlace = words.filter((w) => !countriesIn(w).size && !isPlace(w) && !NOT_NAME.has(normal(w)));
   return [...(notPlace.length ? notPlace : words)].sort((a, b) => b.length - a.length)[0] ?? "";
 }
 
@@ -1341,20 +1391,36 @@ function itemWord(o: Observation): string {
   return KIND_WORDS[lang]?.[kind]?.[0] ?? LOCAL_KIND[lang]?.(kind) ?? kind;
 }
 /**
- * The plain search (1.19.3): the main word, the other text on the item (or what it shows) and the item's word, with
- * no guessed year or campaign: "Vomar FRANKRIJK speldje".
+ * The plain search (1.19.3): the main name, the other text on the item (or what it shows) and the item's word, with
+ * no guessed year or campaign: "Vomar FRANKRIJK speldje". Edition numbers and years printed on the item are kept
+ * (1.19.4): "Pirilampo Mágico 2008 pins", "AMADORA 35º Banda Desenhada fita".
  */
 export function plainQuery(o: Observation): string {
   const main = primaryWord(o);
   if (!main) return "";
-  const other = o.text.filter((t) => t.clear).flatMap((t) => t.text.split(/\s+/)).filter((w) => normal(w) && normal(w) !== normal(main) && distinctiveWords([w]).length && !YEAR_ONLY.test(w));
+  const mainWords = new Set(normal(main).split(" "));
+  const printed = (w: string) => YEAR_ONLY.test(w) || ORDINAL.test(w);
+  const other = o.text.filter((t) => t.clear).flatMap((t) => t.text.split(/\s+/)).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}º°ª]+$/gu, "").replace(/°/g, "º"))
+    .filter((w) => w && !mainWords.has(normal(w)) && (printed(w) || (distinctiveWords([w]).length > 0 && !NOT_NAME.has(normal(w)))));
   const subject = other.length ? [] : o.subjects.filter((x) => x.type !== "organisation" && normal(x.name) !== normal(main)).map((x) => x.name);
-  const words = [main, ...new Set([...other, ...subject].slice(0, 2)), itemWord(o)].join(" ").split(/\s+/).filter(Boolean);
-  return words.filter((w, i) => words.findIndex((x) => normal(x) === normal(w)) === i).slice(0, 5).join(" ");
+  const words = [main, ...new Set([...other, ...subject].slice(0, 3)), itemWord(o)].join(" ").split(/\s+/).filter(Boolean);
+  return words.filter((w, i) => words.findIndex((x) => normal(x) === normal(w)) === i).slice(0, 6).join(" ");
 }
 /** A listing's price field on its own line: "Prijs: € 2,50", "Vraagprijs € 3", "€ 2,50". */
 const PRICE_FIELD = /^(?:(?:vraag)?prijs|price|asking price|preço|precio|prix|preis|prezzo|valor|value|bod|bid)?\s*:?\s*(?:€|EUR|US\$|R\$|£|\$)\s?\d|^\d{1,5}(?:[.,]\d{2})?\s?(?:€|EUR|euros?)\b/iu;
+/** An edition number as printed: "35º", "35ª", "35°", "35th", "XXV" is left out (too many false hits). */
+const ORDINAL = /^\d{1,3}(?:º|ª|°|st|nd|rd|th|e|ème|er)$/i;
 const YEAR_ONLY = /^(1[6-9]\d{2}|20\d{2})$/;
+
+/** A collector's word for the kind of item from another language than the item's ("speldjes" for a Portuguese pin). */
+function otherLanguageWord(w: string, o: Observation): boolean {
+  const n = normal(w), lang = o.language.toLowerCase();
+  const own = new Set([...Object.values(KIND_WORDS[lang] ?? {}).flat(), ...KINDS, ...KINDS.map((k) => `${k}s`)].map(normal));
+  if (LOCAL_KIND[lang]) for (const k of KINDS) own.add(normal(LOCAL_KIND[lang]!(k)));
+  if (own.has(n)) return false;
+  return Object.entries(KIND_WORDS).some(([l, kinds]) => l !== lang && Object.values(kinds).flat().some((x) => normal(x) === n))
+    || Object.entries(LOCAL_KIND).some(([l, f]) => l !== lang && KINDS.some((k) => normal(f(k)) === n && normal(k) !== n));
+}
 
 /** The model's guess at the series, for the price searches only: 2 to 5 plain words, no operators, no other script. */
 export function cleanGuess(raw: unknown, o: Observation): string {
@@ -1370,15 +1436,25 @@ export function cleanQueries(raw: unknown, o: Observation): string[] {
   for (const x of Array.isArray(raw) ? raw : []) {
     let q = str(x, 120).replace(/["“”]/g, "").replace(/\s+/g, " ").trim();
     if (!q || /[()[\]]|\bOR\b|\bAND\b|site:|https?:/i.test(q) || foreignScript(q, o)) continue;
+    // the item's word in the item's language, never another language's ("speldjes" on a Portuguese pin, 1.19.4)
+    q = q.split(" ").map((w) => (otherLanguageWord(w, o) ? itemWord(o) : w)).filter((w, i, a) => a.findIndex((x) => normal(x) === normal(w)) === i).join(" ");
     q = q.split(" ").slice(0, 6).join(" ");
-    if (main && !` ${normal(q)} `.includes(` ${normal(main)} `)) q = `${main} ${q}`.split(" ").slice(0, 6).join(" ");
+    if (main && !` ${normal(q)} `.includes(` ${normal(main)} `)) {
+      const mw = new Set(normal(main).split(" "));
+      q = `${main} ${q.split(" ").filter((w) => !mw.has(normal(w))).join(" ")}`.trim().split(" ").slice(0, 7).join(" ");
+    }
     if (q.split(" ").length >= 2 && !out.some((y) => normal(y) === normal(q))) out.push(q);
   }
   if (out.length < 2) for (const q of queriesFor(o)) { const t = q.q.replace(/["“”]/g, "").trim(); if (t && !out.some((y) => normal(y) === normal(t))) out.push(t); }
-  // at least one plain search, without a guessed year (1.19.3): first, in place of the last when there are four
+  // at least one plain search, without a guessed year (1.19.3), with the years and edition numbers printed on the item
+  // (1.19.4): first, in place of the last when there are four
   const plain = plainQuery(o);
-  const own = normal(plain).split(" ").filter((w) => w !== normal(main));
-  const hasPlain = out.some((q) => !/\b(1[6-9]\d{2}|20\d{2})\b/.test(q) && own.some((w) => ` ${normal(q)} `.includes(` ${w} `)));
+  const mainWords = new Set(normal(main).split(" "));
+  const own = normal(plain).split(" ").filter((w) => !mainWords.has(w));
+  const printedYears = new Set(o.text.filter((t) => t.clear).flatMap((t) => [...t.text.matchAll(/\b(1[6-9]\d{2}|20\d{2})\b/g)].map((m) => m[1]!)));
+  const printedNums = normal(plain).split(" ").filter((w) => /^\d/.test(w));
+  const guessedYear = (q: string) => [...q.matchAll(/\b(1[6-9]\d{2}|20\d{2})\b/g)].some((m) => !printedYears.has(m[1]!));
+  const hasPlain = out.some((q) => !guessedYear(q) && own.some((w) => ` ${normal(q)} `.includes(` ${w} `)) && printedNums.every((n) => ` ${normal(q)} `.includes(` ${n} `)));
   if (plain && !hasPlain && plain.split(" ").length >= 2) { out.unshift(plain); if (out.length > AGENT_QUERIES) out.splice(AGENT_QUERIES); }
   return out.slice(0, AGENT_QUERIES);
 }
@@ -1395,7 +1471,7 @@ Give:
 "ignored": results left out, each with a short reason: another brand, franchise, event or country than the item's (e.g. a Tour de France cycling post or a Disney pin for a Dutch supermarket pin);
 "identity": the item's name as the relevant results call it, or "";
 "fields": for each of year (a year or a period such as "c. 2010" or "2018–2026"), maker (maker or issuer), series (series, edition or campaign), country, rarity (one of: common, uncommon, rare, very rare, extremely rare; "common" when it was sold or handed out widely, in multi-packs or national campaigns), catalogue (a collector catalogue's number, e.g. "LastDodo 1134457" or "Colnect 412345"): {"value": "...", "sources": ["R1", ...]}, the value the relevant results support together, with every result that supports it; "" with [] only when no relevant result supports it. Never a person who owned or used one object ("used by …") as a series; never an auction or listing number (e.g. "#1826346606") as a catalogue number;
-"prices": every price of this item, its series or a lot of them in the relevant results, as written with its currency ("€ 7,50", "$19.95", "R$ 75", "£4"), with its result id, "pack" (how many items the price is for, e.g. "5"; "set" for a set or lot whose count isn't stated; "" for one) and "sold" (true only for a sold price). A price in a listing's fields, a table or a checklist ("Prijs: € 2,50", "set of 32 – $15") counts like one in a sentence;
+"prices": every price of this item, its series or a lot of them in the relevant results, as written with its currency ("€ 7,50", "$19.95", "R$ 75", "£4"), with its result id, "pack" (how many items the price is for, e.g. "5"; "set" for a set or lot whose count isn't stated; "" for one), "sold" (true only for a sold price) and "exact" (true only when the listing is this same item: its name, year and design or shape; false for another year, another design or a generic item of the same kind, e.g. a "Music Note Lanyard" for a The Last Ship lanyard). A price in a listing's fields, a table or a checklist ("Prijs: € 2,50", "set of 32 – $15") counts like one in a sentence;
 "facts": up to 8 facts the relevant results state about the item ("object") or about what it represents ("subject"): its campaign, event, issuer, history; each with its result ids and a short quote from one of them.
 Catalogue entries, listings and checklists often give fields as "key: value" or in a list rather than in sentences: they support a field or fact just as well.
 You may use what you know to recognise names, but give only what the results support.
@@ -1445,6 +1521,15 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     if (!ids.length) { no("no relevant result supports it"); continue; }
     if (k === "year") {
       const ys = [...value.matchAll(YEAR)].map((m) => m[1]!);
+      // a century in any language or numerals ("Siglo XX" = "20th century" = "século XX", 1.19.4): kept when the results
+      // give the same century, in any form, or a year in it
+      const c = centuriesIn(value);
+      if (!ys.length && c.length) {
+        const t = textOf(ids), inText = new Set([...centuriesIn(t), ...[...t.matchAll(YEAR)].map((m) => Math.floor((Number(m[1]) - 1) / 100) + 1)]);
+        if (!c.every((x) => inText.has(x))) { no("the results don't hold that century"); continue; }
+        details.year = { value, sources: S };
+        log.push({ field: k, value: value.slice(0, 80), source: S.join(", "), kept: true, why: "the relevant results, together" }); continue;
+      }
       if (!ys.length || !ys.every((y) => gives(textOf(ids), y))) { no("the results don't hold that year"); continue; }
       details.year = { value, sources: S };
     } else if (k === "rarity") {
@@ -1459,6 +1544,9 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
       // guardrail 2: a museum's note on one object's owner
       if (OWNER_NOTE.test(value)) { no("who owned or used this one object, not a series"); continue; }
       if (!held(value, ids)) { no("the results don't hold those words"); continue; }
+      // only sellers' listing titles name it, and the item doesn't show it: a seller's wording, not a series (1.19.4)
+      const onItem = normal(value).split(" ").filter((w) => w.length >= 3 && !STOP.has(w)).some((w) => ` ${normal(o.text.filter((t) => t.clear).map((t) => t.text).join(" "))} `.includes(` ${w} `) && !` ${normal(primaryWord(o))} `.includes(` ${w} `));
+      if (ids.every((id) => isListing(byId.get(id)!.url)) && !onItem) { no("only sellers' listing titles name it, and the item doesn't show it"); continue; }
       details.series = { value, sources: S };
     } else if (k === "catalogue") {
       // guardrail 2: a listing or auction number is never a catalogue reference
@@ -1476,11 +1564,26 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
   }
   // guardrail 3: prices read by the app, in any currency, per item for packs, in euros
   const euros: Price[] = [], other: { text: string; source: string }[] = [];
+  const mainName = normal(primaryWord(o));
+  const itemYears = new Set(o.text.filter((t) => t.clear).flatMap((t) => [...t.text.matchAll(/\b(1[6-9]\d{2}|20\d{2})\b/g)].map((m) => m[1]!)));
   for (const x of (Array.isArray(j?.prices) ? j!.prices : []).slice(0, 20)) {
     const p = (x ?? {}) as Record<string, unknown>;
     const text = str(p.text, 40), id = str(p.source, 8).toUpperCase();
     if (!text || !sid.has(id)) continue;
     const t = textOf([id]);
+    // the listing names this item (1.19.4): its main name, and no other year than the one printed on it; else a
+    // comparable, shown apart, never averaged into the value
+    const r = byId.get(id)!, head = ` ${normal(`${r.title} ${r.text.slice(0, 300)} ${decodeURIComponent(r.url).replace(/[-_/]/g, " ")}`)} `;
+    if (mainName && !head.includes(` ${mainName} `) && !head.replace(/\s+/g, "").includes(mainName.replace(/\s+/g, ""))) {
+      log.push({ field: "price", value: text, source: sid.get(id)!, kept: false, why: "the listing doesn't name this item" }); continue;
+    }
+    const otherYear = itemYears.size ? [...`${r.title} ${r.text.slice(0, 300)}`.matchAll(/\b(1[6-9]\d{2}|20\d{2})\b/g)].map((m) => m[1]!).filter((y) => !itemYears.has(y)) : [];
+    const sameYear = itemYears.size && [...itemYears].some((y) => gives(`${r.title} ${r.text.slice(0, 300)}`, y));
+    if (p.exact === false || (otherYear.length && !sameYear)) {
+      const why = p.exact === false ? "a similar item, not this one" : `another year (${otherYear[0]})`;
+      other.push({ text: `${text} (${p.exact === false ? "a similar item" : `another year: ${otherYear[0]}`})`, source: sid.get(id)! });
+      log.push({ field: "price", value: text, source: sid.get(id)!, kept: false, why: `${why}: shown apart, not counted` }); continue;
+    }
     const amount = text.match(/\d[\d.,\u00a0 ]*/)?.[0]?.trim() ?? "";
     const rp = amount && gives(t, amount.replace(/[.,]\d{1,2}$/, "")) ? readPrice(text) : null;
     if (!rp) { log.push({ field: "price", value: text, source: sid.get(id)!, kept: false, why: "not a price the result holds" }); continue; }
@@ -1547,8 +1650,13 @@ export function priceLines(hits: { url: string; title: string; snippet: string; 
   const main = normal(primaryWord(o));
   if (!main) return null;
   // the series' or product's own words, short ones and years too ("WK", "2010"): the line holds the main word as well
-  const nameWords = [...new Set(names.flatMap((x) => normal(x).split(" ")).filter((w) => w !== main && w.length >= 2 && !STOP.has(w)))];
-  const own = distinctiveWords(o.text.filter((t) => t.clear).map((t) => t.text)).map(normal).filter((w) => w !== main);
+  // never only the kind of thing ("lanyard", "speldje"): that names every item of the kind (1.19.4)
+  const kindWords = new Set([...KINDS, ...KINDS.map((k) => `${k}s`), ...Object.values(KIND_WORDS).flatMap((k) => Object.values(k).flat())].map(normal));
+  const mainSet = new Set(main.split(" "));
+  const nameWords = [...new Set(names.flatMap((x) => normal(x).split(" ")).filter((w) => !mainSet.has(w) && w.length >= 2 && !STOP.has(w) && !kindWords.has(w) && !GENERIC.has(w) && !NOT_NAME.has(w)))];
+  const multiword = main.includes(" ");
+  const itemYears = new Set(o.text.filter((t) => t.clear).flatMap((t) => [...t.text.matchAll(/\b(1[6-9]\d{2}|20\d{2})\b/g)].map((m) => m[1]!)));
+  const own = distinctiveWords(o.text.filter((t) => t.clear).map((t) => t.text)).map(normal).filter((w) => !mainSet.has(w) && !NOT_NAME.has(w));
   const all: Price[] = [], from: { url: string; title: string; text: string }[] = [];
   for (const h of hits.slice(0, 80)) {
     if (hostElsewhere(h.url, o) || foreignScript(h.title, o)) continue;
@@ -1559,8 +1667,10 @@ export function priceLines(hits: { url: string; title: string; snippet: string; 
       const t = ` ${normal(line)} `;
       if (!t.includes(` ${main} `) && !t.replace(/\s+/g, "").includes(main)) continue;
       // with the main word, a word of the series or product, or another word written on the item
-      if (![...nameWords, ...own].some((w) => t.includes(` ${w} `))) continue;
+      if (!multiword && ![...nameWords, ...own].some((w) => t.includes(` ${w} `))) continue;
       if (elsewhere(line, o)) continue;
+      // another year than the one printed on the item: another edition (1.19.4)
+      if (itemYears.size && [...line.matchAll(/\b(1[6-9]\d{2}|20\d{2})\b/g)].some((m) => !itemYears.has(m[1]!)) && ![...itemYears].some((y) => line.includes(y))) continue;
       // a listing's fields ("Vomar WK speldje Frankrijk" then "Prijs: € 2,50"): the price may be on one of the next two lines
       // (a field line: "Prijs: € 2,50", "Price: $4", "€ 2,50" alone, never another item's line); not after the title
       const at = lines.indexOf(line);
@@ -1677,7 +1787,16 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     addLensPages();
     if (!ownerCountry && o.country) { const note = countryConflict(o, [...hits.values()].map((h) => `${h.title} ${h.snippet}`)); if (note) { trace.countryNote = note; o.country = ""; } }
     const words = keywords([clearText, ...o.logos, ...o.subjects.map((s) => s.name), o.category]);
-    const results: AgentResult[] = [...hits.entries()].slice(0, AGENT_MAX_RESULTS).map(([url, h], i) => {
+    // one result per page (the same address in another form, or the same title twice) and no copies of encyclopaedias (1.19.4)
+    const seenPage = new Set<string>();
+    const unique = [...hits.entries()].filter(([url, h]) => {
+      if (MIRROR_HOST.test(hostOf(url))) return false;
+      const keys = [canonicalUrl(url), h.title.trim().length >= 12 ? `t:${normal(h.title)}` : ""].filter(Boolean);
+      if (keys.some((k) => seenPage.has(k))) return false;
+      keys.forEach((k) => seenPage.add(k));
+      return true;
+    });
+    const results: AgentResult[] = unique.slice(0, AGENT_MAX_RESULTS).map(([url, h], i) => {
       const more = h.content ? excerpt(h.content, words, 700) : "";
       return { id: `R${i + 1}`, url, title: h.title.slice(0, 160), text: [h.snippet.slice(0, 500), more && !h.snippet.includes(more.slice(0, 40)) ? more : ""].filter(Boolean).join(" … ") };
     });
@@ -1857,7 +1976,8 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   if (!collectorFacts.length) { partsEn.collector = ""; partsPt.collector = ""; }
   if (!objectFacts.length && subjectFacts.length <= 1) for (const p of [partsEn, partsPt]) p.represents = sentencesOf(p.represents ?? "").slice(0, 1).join(" ");
   const backSeen = photos.length >= 2 && /\b(back|reverse|rear|backstamp|verso|reverso)\b/i.test([o.summary, ...o.features, ...o.marks].join(" "));
-  const checkedText = checkParts(partsEn, partsPt, { seen, objectFacts: [...objectFacts, ...collectorFacts], subjectFacts, backSeen, country: itemCountry(o) });
+  const checkedText = checkParts(partsEn, partsPt, { seen, objectFacts: [...objectFacts, ...collectorFacts], subjectFacts, backSeen, country: itemCountry(o),
+    quotable: [...o.text.filter((t) => t.clear).map((t) => t.text), ...o.logos, o.hint, ...objectFacts, ...collectorFacts, ...subjectFacts].join(" | ") });
   const inscriptions = o.text.filter((t) => t.clear).map((t) => t.text);
   const pt = finishText(portugalWords(joinParts(checkedText.pt, allowed)), inscriptions, "pt"), en = finishText(britishWords(joinParts(checkedText.en, allowed)), inscriptions, "en");
   // the name: the research's identification when a page about this item backs it, otherwise what's visible

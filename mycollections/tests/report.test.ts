@@ -62,4 +62,8 @@ describe("the AI report in Portuguese (1.5.2)", async () => {
     expect(reportLinePt("**Other prices seen (not counted in the value):** € 12,00 (a set or lot) [S1]; ¥500 (in JPY, no rate to euros) [S2]"))
       .toBe("**Outros preços encontrados (não contam para o valor):** € 12,00 (um conjunto ou lote) [S1]; ¥500 (em JPY, sem taxa para euros) [S2]");
   });
+  it("translates similar-item and other-year notes (1.19.4)", () => {
+    expect(reportLinePt("**Other prices seen (not counted in the value):** 3,00 € (a similar item) [S2]; 6,50 € (another year: 1988) [S4]"))
+      .toBe("**Outros preços encontrados (não contam para o valor):** 3,00 € (um artigo semelhante) [S2]; 6,50 € (outro ano: 1988) [S4]");
+  });
 });
