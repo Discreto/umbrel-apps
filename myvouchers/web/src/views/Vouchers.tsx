@@ -1,5 +1,5 @@
 /** Your vouchers (soonest expiry first) or the used and expired ones, with a search and Add a voucher. */
-import { Archive, ChevronDown, ChevronsDownUp, ChevronsUpDown, LayoutGrid, Plus, Rows3, Search, Ticket } from "lucide-react";
+import { Archive, ArrowDownAZ, CalendarClock, ChevronDown, ChevronsDownUp, ChevronsUpDown, History, LayoutGrid, Plus, Rows3, Search, Ticket } from "lucide-react";
 import { useEffect, useState } from "react";
 import { OrgBadge, VoucherCard } from "@/components/voucher-bits";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -17,10 +17,16 @@ import { listVouchers, money, valueOf, type Voucher } from "@/lib/vouchers";
 const GROUP_KEY = "myvouchers-group";
 const FOLDED_KEY = "myvouchers-folded";
 const readFolded = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]") as string[]); } catch { return new Set(); } };
+const ORDER_KEY = "myvouchers-group-order";
 const readGroup = () => { try { return localStorage.getItem(GROUP_KEY) === "organisation"; } catch { return false; } };
+type GroupOrder = "name" | "expiry";
+const readOrder = (): GroupOrder => { try { return localStorage.getItem(ORDER_KEY) === "expiry" ? "expiry" : "name"; } catch { return "name"; } };
 
-/** Vouchers per organisation (alphabetical), with what is left on them per currency. */
-function groups(list: Voucher[]) {
+/** Vouchers per organisation, with what is left on them per currency. "name" puts the organisations in alphabetical
+ *  order; "expiry" keeps the list's own order, so the organisation with the voucher that expires first comes first
+ *  (vouchers without a date last), and in the archive the most recently used or expired. Inside a group the vouchers
+ *  keep the list's order too. */
+function groups(list: Voucher[], order: GroupOrder) {
   const by = new Map<string, { name: string; website: string; items: Voucher[]; totals: Map<string, number> }>();
   for (const v of list) {
     const key = v.organisation.trim().toLowerCase();
@@ -31,7 +37,8 @@ function groups(list: Voucher[]) {
     if (x !== null) g.totals.set(v.currency, (g.totals.get(v.currency) ?? 0) + x);
     by.set(key, g);
   }
-  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  const all = [...by.values()]; // a Map keeps the order in which each organisation first appears
+  return order === "expiry" ? all : all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
 export default function Vouchers({ archive = false }: { archive?: boolean }) {
@@ -40,11 +47,13 @@ export default function Vouchers({ archive = false }: { archive?: boolean }) {
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const [grouped, setGrouped] = useState(readGroup);
+  const [order, setOrder] = useState(readOrder);
   // organisations folded shut (by lower-case name), remembered in this browser
   const [folded, setFolded] = useState(readFolded);
   const saveFolded = (next: Set<string>) => { setFolded(next); try { localStorage.setItem(FOLDED_KEY, JSON.stringify([...next].slice(0, 500))); } catch { /* private mode */ } };
   const fold = (key: string) => { const next = new Set(folded); if (next.has(key)) next.delete(key); else next.add(key); saveFolded(next); };
   const setGroup = (on: boolean) => { setGrouped(on); try { localStorage.setItem(GROUP_KEY, on ? "organisation" : "list"); } catch { /* private mode */ } };
+  const saveOrder = (o: GroupOrder) => { setOrder(o); try { localStorage.setItem(ORDER_KEY, o); } catch { /* private mode */ } };
   useEffect(() => {
     const load = () => listVouchers(archive ? "archive" : "active").then(setList, (e) => { notify(errorText(e), true); setList([]); });
     void load();
@@ -64,6 +73,10 @@ export default function Vouchers({ archive = false }: { archive?: boolean }) {
         <ToggleGroupItem value="list" className="px-3 whitespace-nowrap"><LayoutGrid />{t("All")}</ToggleGroupItem>
         <ToggleGroupItem value="organisation" className="px-3 whitespace-nowrap"><Rows3 />{t("By organisation")}</ToggleGroupItem>
       </ToggleGroup>
+      {grouped && <ToggleGroup type="single" variant="outline" size="sm" value={order} onValueChange={(x) => x && saveOrder(x as GroupOrder)} aria-label={t("Order organisations")}>
+        <ToggleGroupItem value="name" className="px-3 whitespace-nowrap"><ArrowDownAZ />{t("A–Z")}</ToggleGroupItem>
+        <ToggleGroupItem value="expiry" className="px-3 whitespace-nowrap">{archive ? <History /> : <CalendarClock />}{t(archive ? "Most recent" : "Expiry date")}</ToggleGroupItem>
+      </ToggleGroup>}
     </div>}
     {!list ? <Loading /> : !list.length ? (archive
       ? <EmptyState icon={Archive} title={t("Nothing here yet")}>{t("Vouchers you mark as used, and the ones that expire, move here.")}</EmptyState>
@@ -71,7 +84,7 @@ export default function Vouchers({ archive = false }: { archive?: boolean }) {
         {t("Keep your gift cards and vouchers in one place, with their codes, and get a reminder before they expire.")}</EmptyState>)
       : !shown.length ? <p className="py-6 text-center text-sm text-muted-foreground">{t("No voucher matches.")}</p>
       : grouped ? (() => {
-        const all = groups(shown);
+        const all = groups(shown, order);
         const allFolded = all.every((g) => folded.has(g.name.toLowerCase()));
         return <div className="flex flex-col gap-4">
           {all.length > 1 && <div className="-mt-2 flex justify-end">
