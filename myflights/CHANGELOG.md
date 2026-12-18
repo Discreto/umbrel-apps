@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.3 (2026-12-18)
+
+- A departure or arrival time that moved is green when it's earlier than planned and red when it's later (it was amber either way).
+
 ## 1.9.2 (2026-12-18)
 
 - The flight page's notifications button is green when notifications are on and grey when they're off, so it's clear at a glance.

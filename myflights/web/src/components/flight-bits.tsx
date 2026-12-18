@@ -12,12 +12,14 @@ export function StatusPill({ f, className }: { f: Flight; className?: string }) 
   return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", TONE[s.tone], className)}>{s.label}</span>;
 }
 
-/** Big time (struck-through schedule when it moved), airport code, city with flag. */
+/** Big time (struck-through schedule when it moved: green when earlier, red when later), airport code, city with flag. */
 export function Side({ p, align = "left", big = false }: { p: Place; align?: "left" | "right"; big?: boolean }) {
   const moved = p.scheduled && when(p) && Math.abs(when(p)! - p.scheduled) >= 60_000;
+  // earlier than planned is good news (green), later is bad (red)
+  const early = moved && when(p)! < p.scheduled!;
   return <div className={cn("flex min-w-0 flex-col", align === "right" && "items-end text-right")}>
     <div className={cn("flex items-baseline gap-1.5 tabular-nums", align === "right" && "flex-row-reverse")}>
-      <span className={cn("font-medium", big ? "text-3xl" : "text-xl", moved && "text-amber-700 dark:text-amber-400")}>{clock(when(p), p.offset)}</span>
+      <span className={cn("font-medium", big ? "text-3xl" : "text-xl", moved && (early ? "text-positive" : "text-negative"))}>{clock(when(p), p.offset)}</span>
       {moved && <span className="text-xs text-muted-foreground line-through">{clock(p.scheduled, p.offset)}</span>}
     </div>
     <div className={cn("font-medium", big ? "text-lg" : "text-sm")} translate="no">{p.iata || "—"}</div>
