@@ -7,13 +7,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.20.2", date: "2026-12-17", title: "Search with Google",
+    version: "1.20.3", date: "2026-12-18", title: "Search with Google",
     summary: "With Gemini, Suggest from the photo now lets Gemini search Google itself, like the Gemini app, so it finds the same listings and prices.",
     items: [
       "Gemini searches Google for your item, its listings and prices, and the pages it finds are read and checked by the app like any other source.",
       "It's on by default and can be turned off in Settings → AI → Search with Google. Google gives 5,000 of these searches a month free, then bills them to your Gemini key.",
       "When Google Search adds nothing, the report now says why.",
       "Only prices of your exact item count towards Estimated value; similar items, mixed sets and other editions are listed apart.",
+      "A promotional item from a local shop (such as a Vomar pin showing \"MEXICO\") is now searched as that shop's country's item, in its language and on its marketplaces; the country shown on it is listed as the motif.",
+      "When Google's search quota runs out, Search with Google pauses for a while and your items are researched with the other web search straight away.",
+      "Catalogue reference is filled only with one item's own reference, never a count such as \"32 items\".",
     ],
   },
   {

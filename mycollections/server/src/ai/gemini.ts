@@ -48,8 +48,37 @@ export function waitFor(res: Response | null, attempt: number): number {
 /** Gemini's error message, tidied (no markup or control characters, never the key: Google doesn't echo it). */
 const tidy = (s: unknown) => (typeof s === "string" ? s.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) : "");
 
+/**
+ * Gemini's 429 (1.20.3), with what Google says about it: how long to wait (RetryInfo, else Retry-After) and which quota
+ * ran out (QuotaFailure: its id and metric, e.g. "GenerateRequestsPerDayPerProjectPerModel"). No key or user data in it.
+ */
+export class GeminiRateLimit extends HttpError {
+  constructor(public retryAfterS: number, public quota: string, public daily: boolean) {
+    super(503, "ai_busy", "Gemini asks to slow down (rate limit or daily quota). Try again in a minute.");
+  }
+}
+/** "37s", "1.5s" → seconds (0 when unreadable). */
+const seconds = (v: unknown) => { const m = typeof v === "string" ? v.match(/^(\d+(?:\.\d+)?)s$/) : null; return m ? Math.ceil(Number(m[1])) : 0; };
+export function rateLimitOf(res: Response, j: Record<string, unknown>): GeminiRateLimit {
+  const details = (((j.error ?? {}) as { details?: unknown }).details);
+  let retry = 0; const quotas: string[] = [];
+  for (const d of Array.isArray(details) ? details.slice(0, 10) : []) {
+    const x = (d ?? {}) as { retryDelay?: unknown; violations?: unknown };
+    retry = Math.max(retry, seconds(x.retryDelay));
+    for (const v of Array.isArray(x.violations) ? x.violations.slice(0, 5) : []) {
+      const w = (v ?? {}) as { quotaId?: unknown; quotaMetric?: unknown };
+      const q = tidy(w.quotaId) || tidy(w.quotaMetric);
+      if (q) quotas.push(q.slice(0, 120));
+    }
+  }
+  const ra = Number(res.headers.get("retry-after") ?? "");
+  if (!retry && Number.isFinite(ra) && ra > 0) retry = Math.ceil(ra);
+  const quota = [...new Set(quotas)].join(", ");
+  return new GeminiRateLimit(Math.min(retry, 86_400), quota, /per\s*day|perday|daily/i.test(quota));
+}
+
 /** One generateContent call with the body given; the first candidate and the answer's text. Retries and errors as below. */
-async function generate(key: string, model: string, body: string, fetcher: AiFetch): Promise<{ text: string; cand: Record<string, unknown> | undefined }> {
+async function generate(key: string, model: string, body: string, fetcher: AiFetch, retry429 = true): Promise<{ text: string; cand: Record<string, unknown> | undefined }> {
   if (!GEMINI_MODEL_RE.test(model)) throw new HttpError(409, "ai_model_missing", "That isn't a Gemini model name. Pick one in Settings → AI.");
   let res: Response | null = null;
   for (let attempt = 0; attempt < GEMINI_TRIES; attempt++) {
@@ -65,6 +94,8 @@ async function generate(key: string, model: string, body: string, fetcher: AiFet
       if ((e as Error).name === "TimeoutError") throw new HttpError(504, "ai_timeout", "Gemini took too long. Try again.");
       throw new HttpError(503, "ai_unreachable", "Gemini could not be reached. Check the network and try again.");
     }
+    // a 429 on a call that isn't retried (grounding, 1.20.3) stops here: the caller pauses it
+    if (res.status === 429 && !retry429) break;
     if (res.status === 429 || res.status === 500 || res.status === 503) { if (attempt < GEMINI_TRIES - 1) continue; break; }
     break;
   }
@@ -75,7 +106,7 @@ async function generate(key: string, model: string, body: string, fetcher: AiFet
   if (!res.ok) {
     const err = (j.error ?? {}) as { message?: unknown; status?: unknown };
     const msg = tidy(err.message), status = typeof err.status === "string" ? err.status : "";
-    if (res.status === 429) throw new HttpError(503, "ai_busy", "Gemini asks to slow down (rate limit or daily quota). Try again in a minute.");
+    if (res.status === 429) throw rateLimitOf(res, j);
     // a wrong key comes back as 400 "API key not valid"; a key without access as 403
     if (res.status === 401 || res.status === 403 || (res.status === 400 && (msg.toLowerCase().includes("api key") || status === "UNAUTHENTICATED"))) throw new HttpError(502, "ai_key_rejected", "Google refused the Gemini API key. Check it in Connections → APIs.");
     if (res.status === 404) throw new HttpError(409, "ai_model_missing", `Gemini has no model called ${model}. Pick another in Settings → AI.`);
@@ -121,7 +152,8 @@ export async function geminiGrounded(key: string, model: string, req: { prompt: 
     tools: [{ google_search: {} }],
     generationConfig: { temperature: 0, maxOutputTokens: req.maxTokens },
   });
-  const { text, cand } = await generate(key, model, body, fetcher);
+  // no retry on 429 (1.20.3): a 429 here is a quota for the Google Search tool, and waiting a minute per item doesn't bring it back
+  const { text, cand } = await generate(key, model, body, fetcher, false);
   const g = (cand?.groundingMetadata ?? {}) as { webSearchQueries?: unknown; groundingChunks?: unknown; groundingSupports?: unknown };
   const queries = (Array.isArray(g.webSearchQueries) ? g.webSearchQueries : []).map((q) => str(q, 200)).filter(Boolean).slice(0, 12);
   const chunks = (Array.isArray(g.groundingChunks) ? g.groundingChunks : []).slice(0, 40).map((c) => {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.20.3 (2026-12-18)
+
+- Issuer's country, not the motif's: a promotional item from a known local issuer (Vomar, Albert Heijn, Jumbo, Continente, Pingo Doce…) is searched as that country's item, in its language and on its marketplaces. A national team or country shown on it ("MEXICO", "WK shirts") becomes the motif, listed apart in the report, and pages naming it are fine. The issuer's websites (marktplaats.nl, lastdodo.nl) are never dropped as "another country". The owner's own country, when it isn't the motif, still wins.
+- Photo step: national-team names, flags, crests and foreign words on a promotional item never override a local issuer's country or language; "MEXICO" alone isn't a language.
+- Google Search through Gemini: a 429 (rate limit or quota) is no longer retried; the log line `grounding_rate_limited` gives Google's quota id and retry time, and the step pauses for at least 5 minutes (an hour when a daily quota ran out), so the next items go straight to the app's own searches. The report says "paused until HH:MM UTC".
+- Catalogue reference: a count ("LastDodo 32 items") or a number from an area or list page is never a catalogue reference; only one item's own reference is kept.
+
 ## 1.20.2 (2026-12-17)
 
 - Google Search through Gemini: when it gives no pages, the trace and report say why (Gemini didn't use the tool, Google searched but gave no pages, or Gemini's error message).

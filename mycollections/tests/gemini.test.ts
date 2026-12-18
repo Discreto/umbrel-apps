@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { geminiRetry, waitFor, GEMINI_TRIES, type Schema } from "../server/src/ai/gemini.js";
+import { groundedPaused, resetGroundPause } from "../server/src/ai/chat.js";
 import { LOOK_SCHEMA, READ_SCHEMA, WRITE_SCHEMA } from "../server/src/ai/research/schemas.js";
 import { envKey } from "../server/src/apis.js";
 import { aiDefaults } from "../server/src/config.js";
@@ -25,7 +26,7 @@ async function describeNow(c: Client, photo: string) {
 describe("Gemini as the AI (1.14.0)", () => {
   let app: TestApp, client: Client, photo: string;
   beforeEach(async () => {
-    geminiRetry.baseMs = 0; fakeGemini.busy = 0; fakeGemini.retryAfter = ""; fakeGemini.grounded = false;
+    geminiRetry.baseMs = 0; fakeGemini.busy = 0; fakeGemini.retryAfter = ""; fakeGemini.grounded = false; fakeGemini.groundQuota = false; resetGroundPause();
     app = await startApp(); ({ client } = await setUp(app));
     const c = (await client.post("/api/collections", { name: "Lanyards" })).data.id;
     const item = (await client.post(`/api/collections/${c}/items`, { name: "Teal" })).data.item;
@@ -116,6 +117,34 @@ describe("Gemini as the AI (1.14.0)", () => {
     await describeNow(client, photo);
     expect(aiCalls.some((c) => isGemini(c.url) && (c.body as any).tools)).toBe(false);
     fakeGemini.grounded = false;
+  });
+
+  it("pauses Google Search through Gemini after a 429 (1.20.3): logged with the quota, not retried, later items go straight to the search service", async () => {
+    expect((await client.put("/api/settings/apis/gemini", { key: GEMINI_TEST_KEY })).status).toBe(200);
+    expect((await client.put("/api/settings/ai", { ...AI, geminiModel: "gemini-3.5-flash-lite" })).status).toBe(200);
+    expect((await client.put("/api/settings/apis/tavily", { key: TAVILY_TEST_KEY })).status).toBe(200);
+    fakeGemini.groundQuota = true;
+    const out: string[] = []; const write = process.stdout.write.bind(process.stdout);
+    (process.stdout as any).write = (c: string) => { out.push(String(c)); return true; };
+    aiCalls.length = 0;
+    let r;
+    try { r = await describeNow(client, photo); } finally { (process.stdout as any).write = write; }
+    expect(r.data.status).toBe("done");
+    expect(aiCalls.filter((c) => isGemini(c.url) && (c.body as any).tools)).toHaveLength(1);   // one try, no waiting on a dead quota
+    expect(aiCalls.some((c) => c.url === "https://api.tavily.com/search")).toBe(true);           // the search service ran
+    expect(r.data.suggestion.report).toMatch(/Google Search through Gemini \(paused until \d\d:\d\d UTC after a daily quota ran out\)/);
+    const line = out.find((l) => l.includes('"grounding_rate_limited"'))!;
+    expect(JSON.parse(line)).toMatchObject({ quota: "SearchGroundingRequestsPerDayPerProjectPerModel", daily: true, retryAfterSeconds: 37, pausedSeconds: 3600 });
+    expect(line).not.toContain(GEMINI_TEST_KEY);
+    const trace = JSON.parse(out.find((l) => l.includes('"research_trace"'))!);
+    expect(trace.grounded).toMatchObject({ paused: true, quota: "SearchGroundingRequestsPerDayPerProjectPerModel", retryAfterS: 37 });
+    // the next item: Google isn't asked again while paused
+    aiCalls.length = 0;
+    const again = await describeNow(client, photo);
+    expect(again.data.status).toBe("done");
+    expect(aiCalls.some((c) => isGemini(c.url) && (c.body as any).tools)).toBe(false);
+    expect(again.data.suggestion.report).toContain("Google Search through Gemini (paused until");
+    expect(groundedPaused()).not.toBeNull();
   });
 
   it("waits and tries again when Gemini is rate-limited, then says so clearly when it stays busy", async () => {
