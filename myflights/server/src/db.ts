@@ -185,6 +185,13 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
     version: 8,
     sql: `ALTER TABLE flights ADD COLUMN email_import_id TEXT;`,
   },
+  {
+    // 1.8.0-1.9.0: a flight from an e-mail that AeroDataBox couldn't confirm was added with notifications off and
+    // kept them off once edited into a checked flight. Upcoming ones get them back (the note says where they came from).
+    version: 9,
+    sql: `UPDATE flights SET notify = 1 WHERE notify = 0 AND source = 'api' AND sched_dep > CAST(strftime('%s', 'now') AS INTEGER) * 1000
+      AND (note LIKE 'From your e-mail. AeroDataBox doesn''t know%' OR note LIKE 'Do seu e-mail. A AeroDataBox não conhece%');`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

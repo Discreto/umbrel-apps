@@ -7,11 +7,12 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.9.0", date: "2026-12-16", title: "Source e-mails",
+    version: "1.9.1", date: "2026-12-18", title: "Source e-mails",
     summary: "The e-mail a flight came from, kept on your Umbrel.",
     items: [
       "Source e-mail: a flight added from an e-mail shows that e-mail's text, its attachments (PDFs open as PDFs) and the original to download.",
       "Forward an e-mail again to link it to flights that are already in MyFlights.",
+      "A flight from an e-mail gets notifications once it's confirmed.",
     ],
   },
   {

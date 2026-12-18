@@ -122,6 +122,15 @@ describe("editing a flight", () => {
     const r = await client.put(`/api/flights/${id}/details`, { number: "KL1693", date: "2030-06-01", from: "LIS", to: "OPO", departs: "06:10", arrives: "07:05" });
     expect(r.status).toBe(200);
     expect([r.data.flight.date, r.data.flight.source, r.data.flight.dep.iata, r.data.flight.arr.iata]).toEqual(["2030-06-01", "api", "LIS", "OPO"]);
+    // one from an e-mail, unconfirmed (notifications off): once AeroDataBox confirms it, notifications are on
+    app.db.prepare("UPDATE flights SET needs_confirm = 1, notify = 0, source = 'manual' WHERE id = ?").run(id);
+    const again = await client.put(`/api/flights/${id}/details`, { number: "KL1693", date: "2030-06-01", from: "LIS", to: "OPO", departs: "06:10", arrives: "07:05" });
+    expect([again.data.flight.notify, again.data.flight.needsConfirm]).toEqual([true, false]);
+    // and "Details are right" on an upcoming one does the same; a person's own choice still wins
+    app.db.prepare("UPDATE flights SET needs_confirm = 1, notify = 0 WHERE id = ?").run(id);
+    expect((await client.req("PATCH", `/api/flights/${id}`, { json: { confirmed: true } })).data.flight.notify).toBe(true);
+    app.db.prepare("UPDATE flights SET needs_confirm = 1, notify = 0 WHERE id = ?").run(id);
+    expect((await client.req("PATCH", `/api/flights/${id}`, { json: { confirmed: true, notify: false } })).data.flight.notify).toBe(false);
     expect(flightCalls.some((c) => c.includes("/flights/number/KL1693/2030-06-01"))).toBe(true);
   });
 
