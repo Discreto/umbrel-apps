@@ -92,7 +92,8 @@ export default function FlightView({ id }: { id: string }) {
       description={<span translate="no">{[f.airline, dayAt(f.dep.scheduled, f.dep.offset, true), f.aircraft].filter(Boolean).join(" · ")}</span>}
       action={<div className="flex flex-wrap gap-2 sm:justify-end">
         <Button variant="outline" asChild><a href={googleEventUrl(f)} target="_blank" rel="noopener noreferrer"><CalendarPlus />{t("Add to Google Calendar")}</a></Button>
-        <Button variant="outline" onClick={() => void patch({ notify: !f.notify })} title={f.notify ? t("Notifications on") : t("Notifications off")}>{f.notify ? <Bell /> : <BellOff />}{f.notify ? t("Notifications on") : t("Notifications off")}</Button>
+        <Button variant="outline" aria-pressed={f.notify} onClick={() => void patch({ notify: !f.notify })} title={f.notify ? t("Notifications on") : t("Notifications off")}
+          className={f.notify ? "border-positive/40 bg-positive/10 text-positive hover:bg-positive/15 hover:text-positive" : "text-muted-foreground"}>{f.notify ? <Bell /> : <BellOff />}{f.notify ? t("Notifications on") : t("Notifications off")}</Button>
         {f.source !== "manual" && <Button variant="outline" disabled={busy} onClick={() => void refresh()}>{busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}{t("Check now")}</Button>}
       </div>} />
     <ErrorText msg={error || f.lastError} />
