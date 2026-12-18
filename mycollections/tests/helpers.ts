@@ -94,7 +94,7 @@ export const SERPAPI_TEST_KEY = "a".repeat(64);
 export const VISION_TEST_KEY = `AIza${"t".repeat(35)}`;
 /** Gemini (1.14.0): the test key works; any other is "API key not valid". `busy` 429s come before an answer. */
 export const GEMINI_TEST_KEY = `AIza${"g".repeat(35)}`;
-export const fakeGemini = { busy: 0, retryAfter: "" as string, /** Google Search grounding (1.20.0): the pages it gives, or none */ grounded: false };
+export const fakeGemini = { busy: 0, retryAfter: "" as string, /** Google Search grounding (1.20.0): the pages it gives, or none */ grounded: false, /** 1.20.3: the Google Search tool answers 429 with Google's quota details */ groundQuota: false };
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
   const body = init?.body instanceof FormData ? {} : JSON.parse(String(init?.body ?? "{}"));
@@ -163,6 +163,9 @@ export const fakeAi: typeof fetch = async (input, init) => {
     const parts = body.contents[0].parts as { text?: string; inlineData?: unknown }[];
     // Google Search grounding (1.20.0): Google's redirect addresses, one direct address, and the parts each supports
     if (Array.isArray(body.tools) && body.tools.some((t: Record<string, unknown>) => "google_search" in t)) {
+      if (fakeGemini.groundQuota) return new Response(JSON.stringify({ error: { code: 429, message: "Resource exhausted", status: "RESOURCE_EXHAUSTED", details: [
+        { "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaMetric: "generativelanguage.googleapis.com/search_grounding_requests", quotaId: "SearchGroundingRequestsPerDayPerProjectPerModel" }] },
+        { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "37s" }] } }), { status: 429 });
       if (!fakeGemini.grounded) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "I found nothing." }] }, finishReason: "STOP" }] }), { status: 200 });
       const pages = [
         { uri: "https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard", title: "colnect.com" },

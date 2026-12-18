@@ -8,7 +8,8 @@ import { ollamaRoute } from "./queue.js";
 import type { DB } from "../db.js";
 import { apiKey } from "../apis.js";
 import { HttpError } from "../security/http.js";
-import { geminiChat, geminiGrounded, type Grounded, type Schema } from "./gemini.js";
+import { GeminiRateLimit, geminiChat, geminiGrounded, type Grounded, type Schema } from "./gemini.js";
+import { logInfo } from "../security/log.js";
 
 const ANTHROPIC = "https://api.anthropic.com";
 
@@ -42,12 +43,37 @@ const anthropicKey = (db: DB, settingsKey: Buffer) => apiKey(db, settingsKey, "a
  * Google Search through Gemini (1.20.0): null unless the AI is Gemini, "Search with Google" is on and a key is saved.
  * Errors are thrown as clear HttpErrors; the caller falls back to the web search service.
  */
+/**
+ * After a 429 on Google Search through Gemini (1.20.3), the step is paused for this many seconds at least, or as long
+ * as Google asks; an hour when a daily quota ran out. Kept in memory: a restart clears it.
+ */
+export const GROUND_COOLDOWN = { minS: 300, dailyS: 3600 };
+const groundPause = { until: 0, why: "" };
+/** Clears the pause (tests). */
+export const resetGroundPause = () => { groundPause.until = 0; groundPause.why = ""; };
+/** The pause on Google Search through Gemini after a 429, or null when it may run. */
+export function groundedPaused(now = Date.now()): { until: number; why: string } | null {
+  return groundPause.until > now ? { ...groundPause } : null;
+}
 export async function groundedSearch(db: DB, settingsKey: Buffer, prompt: string, fetcher: AiFetch): Promise<Grounded | null> {
   const s = readAi(db, settingsKey);
   if (s.provider !== "gemini" || !s.googleSearch) return null;
   const key = apiKey(db, settingsKey, "gemini");
   if (!key) return null;
-  return geminiGrounded(key, s.geminiModel, { prompt, maxTokens: 3000 }, fetcher);
+  const paused = groundedPaused();
+  if (paused) throw new HttpError(503, "ground_paused", `paused until ${new Date(paused.until).toISOString().slice(11, 16)} UTC after ${paused.why}`);
+  try {
+    return await geminiGrounded(key, s.geminiModel, { prompt, maxTokens: 3000 }, fetcher);
+  } catch (e) {
+    if (e instanceof GeminiRateLimit) {
+      const wait = Math.max(GROUND_COOLDOWN.minS, e.retryAfterS, e.daily ? GROUND_COOLDOWN.dailyS : 0);
+      groundPause.until = Date.now() + wait * 1000;
+      groundPause.why = e.daily ? "a daily quota ran out" : "a rate limit";
+      // what Google said about the quota, so the owner can see which one (no key, no user data) [A09-2]
+      logInfo("grounding_rate_limited", { model: s.geminiModel, quota: e.quota || "not given", daily: e.daily, retryAfterSeconds: e.retryAfterS || null, pausedSeconds: wait });
+    }
+    throw e;
+  }
 }
 
 export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetcher: AiFetch): Promise<{ text: string; model: string; provider: "ollama" | "anthropic" | "gemini" }> {
