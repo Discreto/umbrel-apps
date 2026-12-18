@@ -10,18 +10,20 @@ import { api, errorText } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { EmailSource } from "@/components/email-source";
 import { useNav } from "@/lib/router";
+import { KIND, type Kind } from "@/lib/trips";
 import { t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
 
 interface Imported { id: string; number: string; date: string; from: string; to: string }
-interface Import { id: string; receivedAt: number; subject: string; status: string; via: string; hasSource: boolean; flights: Imported[] }
+interface ImportedBooking { id: string; kind: Kind; title: string; date: string }
+interface Import { id: string; receivedAt: number; subject: string; status: string; via: string; hasSource: boolean; flights: Imported[]; bookings?: ImportedBooking[] }
 interface Status { enabled: boolean; address: string | null; ai: boolean; senders: string[]; imports: Import[] }
 
 const RESULT: Record<string, string> = {
   reading: "Reading…",
   added: "Added",
-  already_added: "Already in MyFlights",
-  none_found: "No flights found",
+  already_added: "Already in MyTrips",
+  none_found: "No flights or bookings found",
   not_confirmed: "Not confirmed at AeroDataBox",
   no_key: "No AeroDataBox key",
   failed: "Couldn't be read",
@@ -53,7 +55,7 @@ export function EmailImportSettings() {
   const copy = async () => { try { await navigator.clipboard.writeText(s.address ?? ""); notify(t("Copied")); } catch { notify(t("Select the address and copy it"), true); } };
 
   return <Section title={<><Mail className="size-4" />Import from e-mail</>} contentClassName="flex flex-col gap-4"
-    description="Forward a booking confirmation and MyFlights adds its flights for you, then sends you a notification. Only e-mails from the addresses you list here are accepted, and their flights go to your account.">
+    description="Forward a booking confirmation (flight, hotel, car, train…) and MyTrips adds it for you, then sends you a notification. Only e-mails from the addresses you list here are accepted, and what's in them goes to your account.">
     {!s.enabled ? <Notice tone="info">{t("E-mail import isn't set up on this server yet.")}</Notice> : <>
       {s.address && <Field label="Forward to">
         <div className="flex flex-wrap gap-2">
@@ -83,7 +85,9 @@ export function EmailImportSettings() {
             <TableCell className="max-w-64 truncate" title={i.subject}>{i.hasSource
               ? <button type="button" className="max-w-full truncate text-left underline underline-offset-2" onClick={() => setOpen(i.id)}>{i.subject || t("(no subject)")}</button>
               : i.subject || "—"}</TableCell>
-            <TableCell>{i.flights.length ? <span className="flex flex-wrap gap-x-3 gap-y-1">{i.flights.map((f) => <button key={f.id} type="button" className="whitespace-nowrap underline underline-offset-2" onClick={() => go(`flight/${f.id}`)} translate="no">{f.number} {f.from}→{f.to}</button>)}</span>
+            <TableCell>{i.flights.length || i.bookings?.length ? <span className="flex flex-wrap gap-x-3 gap-y-1">
+              {i.flights.map((f) => <button key={f.id} type="button" className="whitespace-nowrap underline underline-offset-2" onClick={() => go(`flight/${f.id}`)} translate="no">{f.number} {f.from}→{f.to}</button>)}
+              {(i.bookings ?? []).map((b) => { const I = KIND[b.kind]?.icon; return <button key={b.id} type="button" className="flex max-w-48 items-center gap-1 underline underline-offset-2" onClick={() => go(`booking/${b.id}`)} translate="no">{I && <I className="size-3.5 shrink-0" />}<span className="truncate">{b.title}</span></button>; })}</span>
               : <span className="text-muted-foreground">{t(RESULT[i.status] ?? i.status)}</span>}</TableCell>
           </TableRow>)}</TableBody>
         </Table>

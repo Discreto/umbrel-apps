@@ -25,8 +25,14 @@ export default function Flights({ past = false }: { past?: boolean }) {
   }, [past]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <>
-    <PageHeader title={past ? t("Past flights") : t("Flights")} description={list ? plural(list.length, "{n} flight", "{n} flights") : undefined}
-      action={!past && <Button onClick={() => setAdding(true)}><Plus />{t("Add a flight")}</Button>} />
+    <PageHeader title={t("Flights")} description={list ? plural(list.length, "{n} flight", "{n} flights") : undefined}
+      action={<>
+        <div className="segmented" role="group" aria-label={t("Flights")}>
+          <button type="button" aria-pressed={!past} onClick={() => go("flights")}>{t("Upcoming")}</button>
+          <button type="button" aria-pressed={past} onClick={() => go("past")}>{t("Past")}</button>
+        </div>
+        {!past && <Button onClick={() => setAdding(true)}><Plus />{t("Add a flight")}</Button>}
+      </>} />
     {!past && keySet === false && <Notice tone="info" className="mb-4" title={t("Get delays and gate changes automatically")}
       action={<Button size="sm" variant="outline" onClick={() => go("settings")}>{t("Open Settings")}</Button>}>
       {t("Add your free RapidAPI key for AeroDataBox in Settings → Flight data. Then flights are looked up by number and checked for changes.")}</Notice>}

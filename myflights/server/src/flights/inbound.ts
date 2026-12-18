@@ -32,7 +32,9 @@ import { newId } from "../security/crypto.js";
 import { HttpError } from "../security/http.js";
 import { logError, logSecurityEvent } from "../security/log.js";
 import { countCall, readKey, readSettings } from "../settings.js";
-import { aiFlights, defaultAiFetch, EARLIEST_DATE, type Pair, type AiConfig, type AiFetch } from "./ai.js";
+import { aiFlights, defaultAiFetch, EARLIEST_DATE, type BookingGuess, type Pair, type AiConfig, type AiFetch } from "./ai.js";
+import { localToUtc, validZone } from "../trips/bookings.js";
+import { placeInTrips } from "../trips/group.js";
 import { lookupAirport, lookupFlight, zoneOffset, type FlightFetch, type FlightInfo } from "./aerodatabox.js";
 import { findDates, findFlightsScored, pdfText, SURE_SCORE } from "./extract.js";
 import { sendNote, type NotifyFetch } from "./notify.js";
@@ -304,7 +306,8 @@ export async function receive(db: DB, raw: Buffer, envelopeFrom: string, ctxBase
       .run(id, userId, Date.now(), hash, (mail.subject ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200));
     // the newest 50 per person, and any whose flights are still there (their source e-mail)
     db.prepare(`DELETE FROM email_imports WHERE user_id = ? AND id NOT IN (SELECT id FROM email_imports WHERE user_id = ? ORDER BY received_at DESC, rowid DESC LIMIT 50)
-      AND id NOT IN (SELECT email_import_id FROM flights WHERE owner_id = ? AND email_import_id IS NOT NULL)`).run(userId, userId, userId);
+      AND id NOT IN (SELECT email_import_id FROM flights WHERE owner_id = ? AND email_import_id IS NOT NULL)
+      AND id NOT IN (SELECT email_import_id FROM bookings WHERE owner_id = ? AND email_import_id IS NOT NULL)`).run(userId, userId, userId, userId);
   });
   sweepSources(db, dataDir);
   logSecurityEvent(db, "email_received", { ...ctxBase, userId }, { importId: id });
@@ -312,16 +315,21 @@ export async function receive(db: DB, raw: Buffer, envelopeFrom: string, ctxBase
 }
 
 export type ImportStatus = "reading" | "added" | "already_added" | "none_found" | "not_confirmed" | "no_key" | "failed";
-export interface ImportResult { status: ImportStatus; via: "rules" | "ai" | ""; added: { id: string; number: string; date: string; from: string; to: string; confirm?: boolean }[] }
+export interface AddedBooking { id: string; kind: string; title: string; date: string; confirm?: boolean }
+export interface ImportResult { status: ImportStatus; via: "rules" | "ai" | ""; added: { id: string; number: string; date: string; from: string; to: string; confirm?: boolean }[]; bookings?: AddedBooking[] }
 
 /** Reads the flights in the e-mail and adds them; records the result and tells the person (ntfy). Never throws. */
 export async function processEmail(db: DB, deps: InboundDeps, r: Received, mail: Email, today = deps.today?.() ?? new Date()): Promise<ImportResult> {
   let result: ImportResult = { status: "failed", via: "", added: [] };
   try { result = await importFlights(db, deps, r.userId, mail, today, r.importId); }
   catch (e) { logError("email_import_failed", e, { importId: r.importId }); }
-  db.prepare("UPDATE email_imports SET status = ?, via = ?, flights = ? WHERE id = ?").run(result.status, result.via, JSON.stringify(result.added.map(({ id, number, date, from, to }) => ({ id, number, date, from, to }))), r.importId);
-  logSecurityEvent(db, "email_import", { ip: "system", requestId: "email", userId: r.userId }, { importId: r.importId, status: result.status, via: result.via, flights: result.added.length });
-  if (result.added.length) deps.onAdded?.(r.userId);
+  db.prepare("UPDATE email_imports SET status = ?, via = ?, flights = ?, bookings = ? WHERE id = ?").run(result.status, result.via, JSON.stringify(result.added.map(({ id, number, date, from, to }) => ({ id, number, date, from, to }))),
+    JSON.stringify((result.bookings ?? []).map(({ id, kind, title, date }) => ({ id, kind, title, date }))), r.importId);
+  logSecurityEvent(db, "email_import", { ip: "system", requestId: "email", userId: r.userId }, { importId: r.importId, status: result.status, via: result.via, flights: result.added.length, bookings: result.bookings?.length ?? 0 });
+  if (result.added.length || result.bookings?.length) {
+    try { placeInTrips(db, r.userId); } catch (e) { logError("trip_placing_failed", e); }
+    deps.onAdded?.(r.userId);
+  }
   await sendNote(db, deps.settingsKey, r.userId, importNote(result, mail.subject ?? "", readSettings(db, r.userId).lang), deps.notifyFetch).catch(() => false);
   return result;
 }
@@ -338,16 +346,20 @@ async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Em
   let pairs: Pair[] = scored.filter((f) => f.score >= SURE_SCORE).map(({ number, date }) => ({ number, date }));
   // sure pairs (and the AI's) are added even when AeroDataBox can't confirm them, marked "confirm details"
   let sure = true;
+  let guesses: BookingGuess[] = [];
   if (!pairs.length) {
     const ai = await aiFlights(deps.ai, text, deps.aiFetch ?? defaultAiFetch, today, since);
+    guesses = ai?.bookings ?? [];
     if (ai?.flights.length) { pairs = ai.flights; via = "ai"; }
     // no AI, or it found nothing: the rules' less sure pairs, which still need AeroDataBox and an airport named in the e-mail
     else if (!ai) { pairs = scored.map(({ number, date }) => ({ number, date })); sure = false; }
   }
+  // hotels, cars, trains… the AI found (no key needed for those)
+  const bookings = addBookings(db, userId, guesses, text, since, importId);
   pairs = pairs.slice(0, MAX_FLIGHTS_PER_EMAIL);
-  if (!pairs.length) return { status: "none_found", via: "", added: [] };
+  if (!pairs.length) return bookings.added.length ? { status: "added", via: "ai", added: [], bookings: bookings.added } : { status: bookings.already ? "already_added" : "none_found", via: "", added: [] };
   const key = readKey(db, deps.settingsKey);
-  if (!key) return { status: "no_key", via, added: [] };
+  if (!key) return { status: bookings.added.length ? "added" : "no_key", via, added: [], bookings: bookings.added };
 
   const added: ImportResult["added"] = [];
   let already = 0;
@@ -382,8 +394,60 @@ async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Em
     logSecurityEvent(db, "flight_added", { ip: "system", requestId: "email", userId }, { flightId: id, source: "email" });
     added.push({ id, number: leg.number, date: p.date, from: leg.dep.airport.iata, to: leg.arr.airport.iata });
   }
-  if (added.length) return { status: "added", via, added };
-  return { status: already ? "already_added" : "not_confirmed", via, added };
+  if (added.length || bookings.added.length) return { status: "added", via, added, bookings: bookings.added };
+  return { status: already || bookings.already ? "already_added" : "not_confirmed", via, added };
+}
+
+/** Time zones of countries that have one, for a booking the AI gave a country but no (known) time zone. */
+const COUNTRY_ZONES: Record<string, string> = {
+  PT: "Europe/Lisbon", ES: "Europe/Madrid", FR: "Europe/Paris", NL: "Europe/Amsterdam", BE: "Europe/Brussels", LU: "Europe/Luxembourg", DE: "Europe/Berlin",
+  AT: "Europe/Vienna", CH: "Europe/Zurich", IT: "Europe/Rome", GB: "Europe/London", IE: "Europe/Dublin", DK: "Europe/Copenhagen", NO: "Europe/Oslo",
+  SE: "Europe/Stockholm", FI: "Europe/Helsinki", PL: "Europe/Warsaw", CZ: "Europe/Prague", SK: "Europe/Bratislava", HU: "Europe/Budapest", GR: "Europe/Athens",
+  HR: "Europe/Zagreb", SI: "Europe/Ljubljana", RO: "Europe/Bucharest", BG: "Europe/Sofia", MT: "Europe/Malta", CY: "Asia/Nicosia", IS: "Atlantic/Reykjavik",
+  EE: "Europe/Tallinn", LV: "Europe/Riga", LT: "Europe/Vilnius", MA: "Africa/Casablanca", TR: "Europe/Istanbul", JP: "Asia/Tokyo", TH: "Asia/Bangkok",
+  SG: "Asia/Singapore", AE: "Asia/Dubai", IL: "Asia/Jerusalem", ZA: "Africa/Johannesburg", CV: "Atlantic/Cape_Verde", AO: "Africa/Luanda", MZ: "Africa/Maputo",
+};
+/** Usual times when an e-mail gives only the date. */
+const DEFAULT_TIMES: Partial<Record<BookingGuess["kind"], [string, string]>> = { hotel: ["15:00", "11:00"], car: ["10:00", "10:00"], restaurant: ["20:00", "22:00"] };
+
+/**
+ * Adds the bookings the AI found, as the person's own (source "email"). Each must be named in the e-mail itself (its
+ * name, or its confirmation code), so the model can't add something that isn't there. One whose date isn't written in
+ * the e-mail, or whose time or time zone had to be guessed, is marked "Confirm details". A booking already there (same
+ * kind, date and code or name) isn't added again.
+ */
+function addBookings(db: DB, userId: string, guesses: BookingGuess[], text: string, since: Date, importId: string): { added: AddedBooking[]; already: number } {
+  const added: AddedBooking[] = [];
+  let already = 0;
+  const folded = fold(text);
+  const dates = new Set(findDates(text, since).map((d) => d.value));
+  for (const g of guesses) {
+    const named = (g.name.length >= 3 && folded.includes(fold(g.name))) || (g.ref.length >= 4 && text.includes(g.ref));
+    if (!named) continue;
+    if ((db.prepare("SELECT COUNT(*) AS n FROM bookings WHERE owner_id = ?").get(userId) as { n: number }).n >= 2000) break;
+    const dayStart = Date.parse(`${g.startDate}T00:00:00Z`);
+    const dup = db.prepare("SELECT 1 FROM bookings WHERE owner_id = ? AND kind = ? AND start_at BETWEEN ? AND ? AND ((ref <> '' AND ref = ?) OR title = ?)")
+      .get(userId, g.kind, dayStart - 86400e3, dayStart + 2 * 86400e3, g.ref, g.name);
+    if (dup) { already++; db.prepare("UPDATE bookings SET email_import_id = ? WHERE owner_id = ? AND kind = ? AND title = ? AND email_import_id IS NULL").run(importId, userId, g.kind, g.name); continue; }
+    let guessed = !dates.has(g.startDate) || !g.startTime;
+    let tz = g.timezone && validZone(g.timezone) ? g.timezone : COUNTRY_ZONES[g.country];
+    if (!tz) { tz = "UTC"; guessed = true; }
+    const [t0, t1] = DEFAULT_TIMES[g.kind] ?? ["12:00", "12:00"];
+    const start = localToUtc(g.startDate, g.startTime ?? t0, tz);
+    if (start === null) continue;
+    let end = g.endDate ? localToUtc(g.endDate, g.endTime ?? t1, tz) : null;
+    if (end !== null && end < start) end = null;
+    const moving = g.kind === "train" || g.kind === "bus" || g.kind === "ferry" || g.kind === "car";
+    const id = newId(), now = Date.now();
+    db.prepare(`INSERT INTO bookings (id, owner_id, kind, title, provider, ref, start_at, start_tz, start_place, start_address, start_city, start_country,
+        end_at, end_tz, end_place, end_address, end_city, end_country, details, note, notify, source, needs_confirm, email_import_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, '', '', 1, 'email', ?, ?, ?, ?)`)
+      .run(id, userId, g.kind, g.name, g.provider, g.ref, start, tz, moving ? g.from : "", g.address, g.city, g.country,
+        end, end !== null ? tz : null, moving ? g.to : "", end !== null && !moving ? g.country : "", guessed ? 1 : 0, importId, now, now);
+    logSecurityEvent(db, "booking_added", { ip: "system", requestId: "email", userId }, { bookingId: id, kind: g.kind, source: "email" });
+    added.push({ id, kind: g.kind, title: g.name, date: g.startDate, ...(guessed ? { confirm: true } : {}) });
+  }
+  return { added, already };
 }
 
 /** Words of three capitals that aren't airports in booking e-mails. */
@@ -462,25 +526,32 @@ const shortDate = (iso: string, lang: "en" | "pt") => new Date(`${iso}T12:00:00Z
 /** The ntfy message about an import, in the person's language. */
 export function importNote(r: ImportResult, subject: string, lang: "en" | "pt") {
   const s = subject.replace(/\s+/g, " ").trim().slice(0, 80) || (lang === "pt" ? "(sem assunto)" : "(no subject)");
-  const list = r.added.map((f) => `${f.number} ${f.from || "?"} → ${f.to || "?"}, ${shortDate(f.date, lang)}${f.confirm ? (lang === "pt" ? " (confirme os dados)" : " (confirm details)") : ""}`).join("\n");
+  const confirm = lang === "pt" ? " (confirme os dados)" : " (confirm details)";
+  const list = [
+    ...r.added.map((f) => `${f.number} ${f.from || "?"} → ${f.to || "?"}, ${shortDate(f.date, lang)}${f.confirm ? confirm : ""}`),
+    ...(r.bookings ?? []).map((b) => `${b.title}, ${shortDate(b.date, lang)}${b.confirm ? confirm : ""}`),
+  ].join("\n");
   const en: Record<ImportStatus, string> = {
     added: `Added from your e-mail "${s}":\n${list}`,
-    already_added: `The flights in "${s}" are already in MyFlights.`,
-    none_found: `No flights found in "${s}". Add them in MyFlights by number instead.`,
-    not_confirmed: `"${s}" mentions flights, but none could be confirmed at AeroDataBox. Add them in MyFlights by number instead.`,
-    no_key: `Flights found in "${s}", but MyFlights has no AeroDataBox key yet (Settings → Connections → APIs).`,
-    failed: `"${s}" couldn't be read. Add the flights in MyFlights by number instead.`,
+    already_added: `What's in "${s}" is already in MyTrips.`,
+    none_found: `No flights or bookings found in "${s}". Add them in MyTrips instead.`,
+    not_confirmed: `"${s}" mentions flights, but none could be confirmed at AeroDataBox. Add them in MyTrips by number instead.`,
+    no_key: `Flights found in "${s}", but MyTrips has no AeroDataBox key yet (Settings → Connections → APIs).`,
+    failed: `"${s}" couldn't be read. Add the flights in MyTrips by number instead.`,
     reading: "",
   };
   const pt: Record<ImportStatus, string> = {
     added: `Adicionado a partir do seu e-mail "${s}":\n${list}`,
-    already_added: `Os voos de "${s}" já estão no MyFlights.`,
-    none_found: `Não foram encontrados voos em "${s}". Adicione-os no MyFlights pelo número.`,
-    not_confirmed: `"${s}" fala de voos, mas nenhum foi confirmado na AeroDataBox. Adicione-os no MyFlights pelo número.`,
-    no_key: `Foram encontrados voos em "${s}", mas o MyFlights ainda não tem a chave da AeroDataBox (Definições → Ligações → APIs).`,
-    failed: `Não foi possível ler "${s}". Adicione os voos no MyFlights pelo número.`,
+    already_added: `O que está em "${s}" já está no MyTrips.`,
+    none_found: `Não foram encontrados voos nem reservas em "${s}". Adicione-os no MyTrips.`,
+    not_confirmed: `"${s}" fala de voos, mas nenhum foi confirmado na AeroDataBox. Adicione-os no MyTrips pelo número.`,
+    no_key: `Foram encontrados voos em "${s}", mas o MyTrips ainda não tem a chave da AeroDataBox (Definições → Ligações → APIs).`,
+    failed: `Não foi possível ler "${s}". Adicione os voos no MyTrips pelo número.`,
     reading: "",
   };
-  const title = r.added.length ? (lang === "pt" ? `${r.added.length === 1 ? "Voo adicionado" : `${r.added.length} voos adicionados`}` : `${r.added.length === 1 ? "Flight added" : `${r.added.length} flights added`}`) : (lang === "pt" ? "E-mail lido" : "E-mail read");
-  return { title, message: (lang === "pt" ? pt : en)[r.status], tags: [r.added.length ? "airplane" : "envelope"], priority: 3 as const };
+  const nb = r.bookings?.length ?? 0, nf = r.added.length;
+  const title = nf && !nb ? (lang === "pt" ? `${nf === 1 ? "Voo adicionado" : `${nf} voos adicionados`}` : `${nf === 1 ? "Flight added" : `${nf} flights added`}`)
+    : nf + nb ? (lang === "pt" ? `${nf + nb === 1 ? "Reserva adicionada" : `${nf + nb} reservas adicionadas`}` : `${nf + nb === 1 ? "Booking added" : `${nf + nb} bookings added`}`)
+    : (lang === "pt" ? "E-mail lido" : "E-mail read");
+  return { title, message: (lang === "pt" ? pt : en)[r.status], tags: [nf ? "airplane" : nb ? "luggage" : "envelope"], priority: 3 as const };
 }

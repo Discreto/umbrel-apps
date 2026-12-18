@@ -10,6 +10,7 @@ import { logError, logSecurityEvent } from "../security/log.js";
 import { countCall, readKey, readSettings } from "../settings.js";
 import { lookupFlight, type FlightFetch, type FlightInfo } from "./aerodatabox.js";
 import { sendNote, type NotifyFetch } from "./notify.js";
+import { bookingReminders } from "../trips/reminders.js";
 import { addEvents, columns, saveColumns, depTime, diff, isOver, noteFor, type Change, type FlightRow } from "./store.js";
 
 const H = 3600e3;
@@ -87,6 +88,7 @@ export async function refreshDue(db: DB, deps: Deps, now = Date.now()): Promise<
   let checked = 0, changes = 0;
   try {
     await reminders(db, deps, now);
+    await bookingReminders(db, deps.settingsKey, now, deps.notifyFetch);
     if (!readSettings(db).keySet) return { checked, changes, errors };
     const due = (db.prepare("SELECT * FROM flights WHERE source != 'manual' ORDER BY sched_dep").all() as unknown as FlightRow[])
       .filter((f) => { const n = nextCheck(f, now); return n !== null && n <= now; }).slice(0, 30);

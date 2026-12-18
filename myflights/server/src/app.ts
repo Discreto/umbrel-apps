@@ -7,6 +7,7 @@ import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions 
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
 import { flightsRouter } from "./routes/flights.js";
+import { tripsRouter } from "./routes/trips.js";
 import { statsRouter } from "./routes/stats.js";
 import { tilesRouter, type TileFetch } from "./routes/tiles.js";
 import type { FlightFetch } from "./flights/aerodatabox.js";
@@ -78,12 +79,13 @@ export function createApp(opts: AppOptions): Express {
   const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts), settingsKey: opts.settingsKey };
   app.use("/api/auth", authRouter(getDb, people));
   app.use("/api/admin", usersRouter(getDb, people));
-  // a flight added, changed or deleted: bring that person's Google Calendar up to date at once
-  app.use(["/api/flights", "/api/data/delete-all"], (req, res, next) => {
+  // a flight or booking added, changed or deleted: bring that person's Google Calendar up to date at once
+  app.use(["/api/flights", "/api/bookings", "/api/trips", "/api/data/delete-all"], (req, res, next) => {
     if (req.method !== "GET") res.on("finish", () => { if (res.statusCode < 400 && res.locals.userId) google.kick(res.locals.userId as string); });
     next();
   });
   app.use("/api", flightsRouter(getDb, opts.settingsKey, opts.flightFetch, opts.notifyFetch));
+  app.use("/api", tripsRouter(getDb));
   app.use("/api", statsRouter(getDb));
   app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.notifyFetch));
   app.use("/api", calendarRouter(getDb, opts.settingsKey));

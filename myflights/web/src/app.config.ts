@@ -3,16 +3,18 @@
 import iconUrl from "./assets/icon.svg";
 
 export const APP = {
-  /** Prefix for this app's browser storage keys (theme, sidebar, seen release). */
+  /** Prefix for this app's browser storage keys (theme, sidebar, seen release). Kept from MyFlights, so the
+   *  language, theme and seen release stay after the rename. */
   id: "myflights",
   /** Used in file names the app offers for download. */
-  slug: "myflights",
-  name: "MyFlights",
+  slug: "mytrips",
+  name: "MyTrips",
   icon: iconUrl,
   /** Shown under the sign-in card. */
-  footnote: "Your flights stay on your Umbrel.",
+  footnote: "Your trips stay on your Umbrel.",
   /** Under "Create your account" at first run. */
-  setupNote: "This account protects your flights, even when someone reaches the app without your Umbrel login.",
-  /** The app's folder in Umbrel's Files app (Apps → this → data), for the owner password reset. */
+  setupNote: "This account protects your trips, even when someone reaches the app without your Umbrel login.",
+  /** The app's folder in Umbrel's Files app (Apps → this → data), for the owner password reset. The Umbrel app id
+   *  stays umbrel-apps-myflights so the update keeps everyone's data. */
   dataFolder: "umbrel-apps-myflights",
 };

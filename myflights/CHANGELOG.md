@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.0 (2026-12-18)
+
+MyFlights is now **MyTrips** (the Umbrel app id, image name and data folder stay `myflights`, so this installs as an update and keeps everything).
+
+- Trips: each flight and booking belongs to a trip, shown day by day on its own screen (Trips is the new first screen, with Planned and Past). New flights and bookings join a trip by date and place: things within 2 days of each other go together, a trip away from home (the city you fly from and to most) lasts until a flight lands back home, up to 30 days between bookings, and a flight leaving home again starts a new trip. The flights that are already there are grouped on the first start (migration 10 adds the tables; trips/group.ts places them). Rename a trip, move a flight or booking to another trip or a new one, delete a trip with everything in it.
+- Bookings that aren't flights: hotel, car rental, train, bus, ferry, restaurant, activity and other, with a start and optional end, each in its own IANA time zone, place, address, city and country, confirmation code, details, provider and notes (`/api/bookings`).
+- Reminders: the day before each booking's start (and a car's return), with the "reminder the day before" setting, once each.
+- Calendar address and Google Calendar: bookings are events too (hotels and car rentals as free time); confirmation codes, details and notes stay out, as for flights.
+- E-mail import: the local AI also lists hotels, car rentals, trains, buses, ferries, restaurants and activities. Each is kept only when the e-mail names it (its name or code), checked as plain text, and marked "Confirm details" when its date isn't written in the e-mail or its time or time zone had to be guessed.
+- Export includes trips and bookings; Delete everything removes them.
+- New icon (a suitcase), name and texts in English and Portuguese.
+
 ## 1.9.3 (2026-12-18)
 
 - A departure or arrival time that moved is green when it's earlier than planned and red when it's later (it was amber either way).

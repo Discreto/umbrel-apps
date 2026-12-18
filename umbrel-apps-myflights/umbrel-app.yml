@@ -3,33 +3,35 @@ id: umbrel-apps-myflights
 storage:
   dataRoot: data
 category: files
-name: MyFlights
+name: MyTrips
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
 version: "1.9.3"
-tagline: Your flights, with delays and gate changes on your phone
+tagline: Your trips, with delays and reminders on your phone
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
 
 
-  Keep your flights in one place and hear about changes before the airport tells you.
+  MyTrips (formerly MyFlights) keeps every booking of a trip together: flights, hotels, car rentals, trains, buses, ferries, restaurants and activities, day by day.
+
+  - Bookings close in time and place become one trip automatically; rename a trip or move a booking to another
 
   - Add a flight by its number and date (AeroDataBox, with your own free RapidAPI key), from a booking PDF, boarding pass or e-mail text, or by hand
 
-  - Forward booking e-mails and the flights are added for you (Cloudflare Email Routing; the local AI reads what the rules can't)
+  - Forward booking e-mails and the flights, hotels, cars and trains in them are added for you (Cloudflare Email Routing; the local AI reads what the rules can't)
 
-  - Times at each airport, terminal, gate, check-in desks and baggage belt, checked automatically and more often as departure nears
+  - Flights are checked automatically, with terminal, gate, check-in desks and baggage belt, more often as departure nears
 
-  - Notifications with ntfy (ntfy.sh or the ntfy app on your Umbrel): delays, cancellations, diversions, gate changes and a reminder the day before
+  - Notifications with ntfy (ntfy.sh or the ntfy app on your Umbrel): delays, cancellations, gate changes, and a reminder the day before each flight, check-in, pick-up or departure
 
-  - The route on a map, with the estimated position while in the air
+  - Everything in your calendar: a private calendar address or Google Calendar sync
 
-  - Statistics of all your flights, past and upcoming: distance, time flying, countries, every route on one map, punctuality and records
+  - Statistics of all your flights: distance, time flying, countries, every route on one map, punctuality and records
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
   Early times are green, late times red.
 
-developer: MyFlights
+developer: MyTrips
 website: https://github.com/Discreto/umbrel-apps
 dependencies: []
 repo: https://github.com/Discreto/umbrel-apps
@@ -42,5 +44,5 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 
-submitter: MyFlights
+submitter: MyTrips
 submission: https://github.com/Discreto/umbrel-apps
