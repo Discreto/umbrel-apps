@@ -44,8 +44,9 @@ export function emailSettingsRouter(getDb: () => DB, opts: { enabled: boolean; a
   const status = (db: DB, userId: string) => ({
     enabled: opts.enabled, address: opts.address, ai: opts.ai,
     senders: (db.prepare("SELECT address FROM email_senders WHERE user_id = ? ORDER BY created_at").all(userId) as { address: string }[]).map((s) => s.address),
-    imports: (db.prepare("SELECT id, received_at, subject, status, flights, via FROM email_imports WHERE user_id = ? ORDER BY received_at DESC, rowid DESC LIMIT 20").all(userId) as { id: string; received_at: number; subject: string; status: string; flights: string; via: string }[])
-      .map((i) => ({ id: i.id, receivedAt: i.received_at, subject: i.subject, status: i.status, via: i.via, hasSource: hasSource(opts.dataDir, i.id), flights: JSON.parse(i.flights) as { id: string; number: string; date: string; from: string; to: string }[] })),
+    imports: (db.prepare("SELECT id, received_at, subject, status, flights, bookings, via FROM email_imports WHERE user_id = ? ORDER BY received_at DESC, rowid DESC LIMIT 20").all(userId) as { id: string; received_at: number; subject: string; status: string; flights: string; bookings: string; via: string }[])
+      .map((i) => ({ id: i.id, receivedAt: i.received_at, subject: i.subject, status: i.status, via: i.via, hasSource: hasSource(opts.dataDir, i.id), flights: JSON.parse(i.flights) as { id: string; number: string; date: string; from: string; to: string }[],
+        bookings: JSON.parse(i.bookings) as { id: string; kind: string; title: string; date: string }[] })),
   });
 
   r.get("/email-import", (_req, res) => { res.json(status(getDb(), me(res))); });
@@ -57,7 +58,7 @@ export function emailSettingsRouter(getDb: () => DB, opts: { enabled: boolean; a
     if (!address) throw new HttpError(400, "bad_request", "Enter an e-mail address like name@example.com.");
     const owner = db.prepare("SELECT user_id FROM email_senders WHERE address = ?").get(address) as { user_id: string } | undefined;
     if (owner?.user_id === me(res)) { res.json(status(db, me(res))); return; }
-    if (owner) throw new HttpError(409, "sender_taken", "Someone else in MyFlights already uses this address.");
+    if (owner) throw new HttpError(409, "sender_taken", "Someone else in MyTrips already uses this address.");
     if ((db.prepare("SELECT COUNT(*) AS n FROM email_senders WHERE user_id = ?").get(me(res)) as { n: number }).n >= MAX_SENDERS) throw new HttpError(409, "too_many", `You can list up to ${MAX_SENDERS} addresses.`);
     db.prepare("INSERT INTO email_senders (address, user_id, created_at) VALUES (?, ?, ?)").run(address, me(res), Date.now());
     logSecurityEvent(db, "email_sender_added", ctx(req, res));

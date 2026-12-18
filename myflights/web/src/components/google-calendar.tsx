@@ -1,5 +1,5 @@
 /** Settings → General → Google Calendar: each person signs in with Google once and picks a calendar (also one shared
- *  with them); MyFlights writes their flights there and updates them within a minute of a change. An admin sets up
+ *  with them); MyTrips writes their flights there and updates them within a minute of a change. An admin sets up
  *  the Google client once (with the steps shown here). */
 import { CalendarCheck, Copy, LogOut, RefreshCw } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -43,10 +43,10 @@ export function GoogleCalendarSettings() {
 
   return <Section title={<><CalendarCheck className="size-4" />Google Calendar</>} contentClassName="flex flex-col gap-4"
     description="Your flights go straight into a Google calendar you choose, also one shared with you, and change there within a minute of changing here. Seat, booking reference and notes stay here.">
-    {!s.setUp ? (isAdmin ? <ClientSetup s={s} onSaved={setS} /> : <p className="text-sm text-muted-foreground">{t("An admin has to connect MyFlights to Google first.")}</p>)
+    {!s.setUp ? (isAdmin ? <ClientSetup s={s} onSaved={setS} /> : <p className="text-sm text-muted-foreground">{t("An admin has to connect MyTrips to Google first.")}</p>)
     : !s.connected ? <div className="flex flex-col gap-3">
       <div><Button disabled={busy} onClick={() => void connect()}><CalendarCheck />{t("Connect Google")}</Button></div>
-      <p className="text-xs text-muted-foreground">{t("Google may say it hasn't verified this app: it's your own MyFlights, so choose Advanced → Go to MyFlights.")}</p>
+      <p className="text-xs text-muted-foreground">{t("Google may say it hasn't verified this app: it's your own MyTrips, so choose Advanced → Go to MyTrips.")}</p>
     </div>
     : <div className="flex flex-col gap-3">
       <p className="text-sm">{t("Connected as {x}.", { x: s.email || "Google" })} {s.lastSyncAt ? t("Last updated {x}.", { x: fmtDate(s.lastSyncAt) }) : ""}</p>
@@ -84,9 +84,9 @@ function ClientSetup({ s, onSaved, onCancel }: { s: Status; onSaved: (s: Status)
   return <form className="flex flex-col gap-4" onSubmit={save}>
     <div className="text-sm font-medium">{t("Set up once (admin)")}</div>
     <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm text-muted-foreground">
-      <li>{t("Open console.cloud.google.com and make a project, e.g. MyFlights.")}</li>
+      <li>{t("Open console.cloud.google.com and make a project, e.g. MyTrips.")}</li>
       <li>{t("APIs & Services → Library: turn on the Google Calendar API.")}</li>
-      <li>{t("Google Auth Platform → Branding: app name MyFlights and your e-mail. Audience: External, then Publish app (In production). In Testing, Google signs you out every 7 days.")}</li>
+      <li>{t("Google Auth Platform → Branding: app name MyTrips and your e-mail. Audience: External, then Publish app (In production). In Testing, Google signs you out every 7 days.")}</li>
       <li>{t("Data access → Add or remove scopes: calendar.events and calendar.calendarlist.readonly.")}</li>
       <li>{t("Clients → Create client → Web application. Under Authorised redirect URIs, add the address below. Then paste the Client ID and Client secret here.")}</li>
     </ol>

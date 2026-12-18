@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { EditFlight } from "@/components/edit-flight";
 import { EmailSource } from "@/components/email-source";
 import { Side, StatusPill } from "@/components/flight-bits";
+import { MoveToTrip } from "@/components/trip-bits";
 import { ConfirmButton, ErrorText, Field, FormGrid, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
 import { Flag } from "@/components/kit/flag";
 import { RouteMap } from "@/components/route-map";
@@ -18,6 +19,7 @@ import { fmtDate } from "@/lib/format";
 import { locale, regionName, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
+import { tripName, type Trip } from "@/lib/trips";
 
 function eventText(e: FlightEvent, f: Flight): string {
   const d = e.detail;
@@ -75,7 +77,8 @@ export default function FlightView({ id }: { id: string }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [editing, setEditing] = useState(false), [source, setSource] = useState(false);
   const show = (x: Flight) => { setF(x); setNotes({ seat: x.seat, bookingRef: x.bookingRef, note: x.note }); };
   useEffect(() => { api<{ flight: Flight }>("GET", `/api/flights/${encodeURIComponent(id)}`).then((r) => show(r.flight), () => go("flights")); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useCrumbs(f ? [...(f.over ? [{ label: t("Past flights"), onClick: () => go("past") }] : []), { label: <span translate="no">{f.number}</span> }] : undefined, [f?.id, f?.over]);
+  const [trip, setTrip] = useState<Trip | undefined>();
+  useCrumbs(f ? [...(trip ? [{ label: <span translate={trip.name ? undefined : "no"}>{tripName(trip)}</span>, onClick: () => go(`trip/${trip.id}`) }] : f.over ? [{ label: t("Past flights"), onClick: () => go("past") }] : []), { label: <span translate="no">{f.number}</span> }] : undefined, [f?.id, f?.over, trip?.id, trip?.name]);
   if (!f) return <Loading />;
 
   const refresh = async () => {
@@ -136,10 +139,12 @@ export default function FlightView({ id }: { id: string }) {
               {f.sourceEmail && <Button variant="outline" onClick={() => setSource(true)}><Mail />{t("Source e-mail")}</Button>}
             </div>
             <ConfirmButton confirmText={t("Delete this flight?")} onConfirm={async () => {
-              try { await api("DELETE", `/api/flights/${encodeURIComponent(f.id)}`); notify(t("Flight deleted")); flightsChanged(); go(f.over ? "past" : "flights"); } catch (e) { notify(errorText(e), true); }
+              try { await api("DELETE", `/api/flights/${encodeURIComponent(f.id)}`); notify(t("Flight deleted")); flightsChanged(); go(trip ? `trip/${trip.id}` : f.over ? "past" : "flights"); } catch (e) { notify(errorText(e), true); }
             }}><Trash2 />{t("Delete flight")}</ConfirmButton>
           </div>
         </Section>
+        <MoveToTrip type="flights" id={f.id} tripId={f.tripId} onTrip={setTrip}
+          onMoved={() => void api<{ flight: Flight }>("GET", `/api/flights/${encodeURIComponent(f.id)}`).then((r) => show(r.flight))} />
       </div>
     </div>
     {source && f.sourceEmail && <EmailSource id={f.sourceEmail} onClose={() => setSource(false)} />}

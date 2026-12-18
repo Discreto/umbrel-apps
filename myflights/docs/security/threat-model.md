@@ -1,4 +1,4 @@
-# MyFlights threat model
+# MyTrips (formerly MyFlights) threat model
 
 MyFlights holds your flights (numbers, dates, airports, times, seat, booking reference, notes), your RapidAPI
 key and your ntfy settings.
@@ -132,3 +132,30 @@ key and your ntfy settings.
 - No new entry point. Confirming a flight (owner-scoped PUT details / PATCH `confirmed: true`) may set the person's
   own flight's `notify` to 1; an explicit `notify` in the same request wins. Migration 9 is a single idempotent
   UPDATE on upcoming checked flights whose fixed e-mail note marks them as imported unconfirmed.
+
+## Trips and bookings (2.0.0, MyTrips)
+
+- **Entry points:** `GET /api/trips`, `GET|PATCH|DELETE /api/trips/:id`, `POST /api/bookings`,
+  `GET|PUT|PATCH|DELETE /api/bookings/:id`, `PUT /api/{flights|bookings}/:id/trip`; `tripId` on `POST /api/flights`
+  and `/api/flights/manual`. All behind the session and CSRF middleware; nothing new is public or whitelisted.
+- **Trust boundaries:** the browser (every field); the local AI's answer for booking e-mails (untrusted, like the
+  e-mail itself).
+- **Data:** booking names, places, addresses, confirmation codes, details and notes; the trip a flight or booking is in.
+- **Abuse cases and mitigations:**
+  - Reading, changing or moving into someone else's trip or booking (IDOR): every query carries `owner_id`; a trip
+    id sent with a new or moved item is checked the same way; unknown and others' ids are both 404 [A01-2].
+    Tests: `tests/trips.test.ts` (no session 401, other person 404, cross-site 403).
+  - Markup or control characters in a name reaching the screen or the calendar feed: plain-text schemas (no `<`, `>`
+    or control characters, length limits), React escaping, iCalendar escaping in `ics.ts` [A05-3, A05-4].
+  - Bad dates and time zones: dates must round-trip, times are HH:MM, time zones must be a known IANA name or UTC
+    (checked with `Intl`, never used in a path or query) [A05-4].
+  - Filling the disk: at most 2000 bookings per person, 500 trips listed, 2000 calendar events [A06-3].
+  - The AI inventing or injecting a booking: its answer is only read as typed fields (known kinds, real dates in
+    range, plain text, at most 6); a booking is added only when its name or code appears in the e-mail itself, and is
+    marked "Confirm details" when its date isn't in the e-mail or its time or time zone had to be guessed [L-01, L-02].
+  - Leaking codes through calendars: the feed and Google events leave out confirmation codes, details and notes, as
+    for flights.
+  - Losing data on update: migration 10 only adds tables and a nullable column; the start-up grouping only fills in
+    `trip_id` where it is empty and is idempotent [U-11]. The Umbrel app id, data folder, key label and storage
+    prefix stay `myflights`.
+- **Logged:** `booking_added`, `booking_edited`, `delete` (booking, trip) with ids and kinds only [A09-1, A09-2].

@@ -18,10 +18,11 @@ const today = () => new Date().toISOString().slice(0, 10);
 /** This device's UTC offset on a date, in minutes (a sensible default for flights added by hand). */
 const localOffset = (date: string) => -new Date(`${date || today()}T12:00:00`).getTimezoneOffset();
 
-export function AddFlight({ onClose, keySet }: { onClose: () => void; keySet: boolean }) {
+/** tripId: add it to that trip (from a trip's page); without, the flight finds its trip by date and place. */
+export function AddFlight({ onClose, keySet, tripId, date }: { onClose: () => void; keySet: boolean; tripId?: string; date?: string }) {
   const { go } = useNav();
   const [tab, setTab] = useState<Tab>(keySet ? "number" : "manual");
-  const [f, setF] = useState({ number: "", date: today(), seat: "", bookingRef: "" });
+  const [f, setF] = useState({ number: "", date: date || today(), seat: "", bookingRef: "" });
   const [legs, setLegs] = useState<Leg[] | null>(null);
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
   const done = (flight: Flight) => { notify(t("Flight added")); flightsChanged(); onClose(); go(`flight/${flight.id}`); };
@@ -36,7 +37,7 @@ export function AddFlight({ onClose, keySet }: { onClose: () => void; keySet: bo
   };
   const add = async (leg: Leg) => {
     setError(""); setBusy(`add-${leg.index}`);
-    try { done((await api<{ flight: Flight }>("POST", "/api/flights", { number: f.number, date: f.date, from: leg.from.iata || undefined, seat: f.seat.trim(), bookingRef: f.bookingRef.trim() })).flight); }
+    try { done((await api<{ flight: Flight }>("POST", "/api/flights", { number: f.number, date: f.date, from: leg.from.iata || undefined, seat: f.seat.trim(), bookingRef: f.bookingRef.trim(), ...(tripId ? { tripId } : {}) })).flight); }
     catch (e) { setError(errorText(e)); setBusy(""); }
   };
 
@@ -76,7 +77,7 @@ export function AddFlight({ onClose, keySet }: { onClose: () => void; keySet: bo
     </>}
 
     {tab === "document" && <FromDocument keySet={keySet} onPick={(n, d) => { setF({ ...f, number: n, date: d ?? f.date }); setTab("number"); if (d && keySet) void lookup(n, d); }} />}
-    {tab === "manual" && <ByHand onDone={done} />}
+    {tab === "manual" && <ByHand onDone={done} tripId={tripId} date={date} />}
     <ErrorText msg={error} />
   </FormPanel>;
 }
@@ -115,8 +116,8 @@ function FromDocument({ keySet, onPick }: { keySet: boolean; onPick: (number: st
   </div>;
 }
 
-function ByHand({ onDone }: { onDone: (f: Flight) => void }) {
-  const [f, setF] = useState({ number: "", date: today(), from: "", to: "", departs: "", arrives: "", nextDay: false, airline: "", seat: "", depOffset: "", arrOffset: "" });
+function ByHand({ onDone, tripId, date }: { onDone: (f: Flight) => void; tripId?: string; date?: string }) {
+  const [f, setF] = useState({ number: "", date: date || today(), from: "", to: "", departs: "", arrives: "", nextDay: false, airline: "", seat: "", depOffset: "", arrOffset: "" });
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const offset = (v: string) => (v.trim() === "" ? localOffset(f.date) : Math.round(Number(v.replace(",", ".")) * 60));
@@ -124,7 +125,7 @@ function ByHand({ onDone }: { onDone: (f: Flight) => void }) {
     setBusy(true); setError("");
     try {
       const r = await api<{ flight: Flight }>("POST", "/api/flights/manual", { number: f.number, date: f.date, from: f.from.trim(), to: f.to.trim(), departs: f.departs, arrives: f.arrives,
-        arrivesNextDay: f.nextDay, depOffset: offset(f.depOffset), arrOffset: offset(f.arrOffset), airline: f.airline.trim(), seat: f.seat.trim() });
+        arrivesNextDay: f.nextDay, depOffset: offset(f.depOffset), arrOffset: offset(f.arrOffset), airline: f.airline.trim(), seat: f.seat.trim(), ...(tripId ? { tripId } : {}) });
       onDone(r.flight);
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };

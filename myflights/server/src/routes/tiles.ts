@@ -47,7 +47,7 @@ export function tilesRouter(dataDir: string, fetcher: TileFetch = defaultTileFet
       if (!p) {
         p = (async () => {
           const out = await fetcher(`${TILE_HOST}/${z}/${x}/${y}.png`, {
-            headers: { "User-Agent": "MyFlights/1 (self-hosted Umbrel app; https://github.com/Discreto/umbrel-apps)", Accept: "image/png" },
+            headers: { "User-Agent": "MyTrips/2 (self-hosted Umbrel app; https://github.com/Discreto/umbrel-apps)", Accept: "image/png" },
             redirect: "error", signal: AbortSignal.timeout(10_000),
           });
           if (out.status !== 200 || out.body.length < 8 || !out.body.subarray(0, 8).equals(PNG)) throw new HttpError(502, "tile_failed", "The map couldn't be loaded.");

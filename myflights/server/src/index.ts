@@ -6,6 +6,7 @@ import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
 import { scheduleRefresh } from "./flights/refresh.js";
+import { placeAllInTrips } from "./trips/group.js";
 import { GoogleSync, scheduleGoogleSync } from "./flights/google.js";
 import { aiConfig } from "./flights/ai.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
@@ -44,6 +45,8 @@ async function boot(attempt = 1): Promise<void> {
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
     const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
+    // flights and bookings without a trip (all flights, after the update to 2.0.0) are put into trips
+    placeAllInTrips(db);
     const googleSync = new GoogleSync(() => db, encryption);
     handler = createApp({
       db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR, googleSync,
@@ -82,7 +85,7 @@ function degradedHandler(message: string): http.RequestListener {
       res.end(JSON.stringify({ ok: false, error: "degraded", message }));
     } else {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
-      res.end(`<!doctype html><meta charset="utf-8"><title>MyFlights</title><body style="font-family:sans-serif;max-width:40rem;margin:4rem auto"><h1>MyFlights is not ready</h1><p>${escapeHtml(message)}</p><p>This page refreshes when you reload it.</p></body>`);
+      res.end(`<!doctype html><meta charset="utf-8"><title>MyTrips</title><body style="font-family:sans-serif;max-width:40rem;margin:4rem auto"><h1>MyTrips is not ready</h1><p>${escapeHtml(message)}</p><p>This page refreshes when you reload it.</p></body>`);
     }
   };
 }

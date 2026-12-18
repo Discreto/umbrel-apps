@@ -41,7 +41,7 @@ export function CalendarSettings() {
   return <Section title={<><CalendarDays className="size-4" />Calendar address</>} contentClassName="flex flex-col gap-4"
     description="A private address any calendar app can subscribe to (Apple Calendar, Outlook, or Google for someone who doesn't use your calendars). Calendars read it again every few hours. Seat, booking reference and notes stay here.">
     {!reachable && <Notice tone="warn" title={t("Google needs to reach this app from the internet")}>
-      {t("Set a public https address under Public address (your Cloudflare tunnel) and switch off “Require Umbrel login” for MyFlights in Umbrel. The app's own sign-in keeps everything else private.")}</Notice>}
+      {t("Set a public https address under Public address (your Cloudflare tunnel) and switch off “Require Umbrel login” for MyTrips in Umbrel. The app's own sign-in keeps everything else private.")}</Notice>}
 
     {feed.on ? <div className="flex flex-col gap-3">
       <p className="text-sm">{t("Calendar address on, made {x}.", { x: fmtDate(feed.createdAt!) })} {feed.lastUsedAt ? t("Last read by a calendar {x}.", { x: fmtDate(feed.lastUsedAt) }) : t("Not read by a calendar yet.")}</p>

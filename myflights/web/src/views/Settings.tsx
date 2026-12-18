@@ -91,7 +91,7 @@ function useFlightSettings() {
     } catch (e) { notify(errorText(e), true); } finally { setBusy(false); }
   };
   const test = async () => { try { await api("POST", "/api/settings/ntfy/test"); notify(t("Test notification sent")); } catch (e) { notify(errorText(e), true); } };
-  const randomTopic = () => setF({ ...f, ntfyTopic: `myflights-${crypto.getRandomValues(new Uint32Array(2)).reduce((a, n) => a + n.toString(36), "")}` });
+  const randomTopic = () => setF({ ...f, ntfyTopic: `mytrips-${crypto.getRandomValues(new Uint32Array(2)).reduce((a, n) => a + n.toString(36), "")}` });
   return { s, f, setF, busy, load, save, test, randomTopic };
 }
 type FlightState = ReturnType<typeof useFlightSettings> & { s: FS };
@@ -113,7 +113,7 @@ function FlightNotifications({ fs: { s, f, setF, busy, save, test, randomTopic }
     <FormGrid className="lg:grid-cols-2">
       <Field label="ntfy server" hint="https://ntfy.sh, or your own (e.g. the ntfy app on Umbrel)"><Input value={f.ntfyServer} onChange={(e) => setF({ ...f, ntfyServer: e.target.value })} spellCheck={false} /></Field>
       <Field label="Topic" hint={<button type="button" className="underline underline-offset-2" onClick={randomTopic}>{t("Make a random topic")}</button>}>
-        <Input value={f.ntfyTopic} onChange={(e) => setF({ ...f, ntfyTopic: e.target.value })} spellCheck={false} maxLength={64} placeholder="myflights-…" translate="no" /></Field>
+        <Input value={f.ntfyTopic} onChange={(e) => setF({ ...f, ntfyTopic: e.target.value })} spellCheck={false} maxLength={64} placeholder="mytrips-…" translate="no" /></Field>
       <Field label={s.ntfyTokenSet ? `${t("Access token (optional)")} (${t("saved")})` : t("Access token (optional)")} hint="Only for protected topics on your own server (tk_…).">
         <Input type="password" value={f.ntfyToken} onChange={(e) => setF({ ...f, ntfyToken: e.target.value })} placeholder={s.ntfyTokenSet ? t("Leave empty to keep it") : "tk_…"} autoComplete="off" /></Field>
       <Field label="Tell me about delays from (minutes)" hint="Between 5 and 240"><Input inputMode="numeric" value={f.delayMinutes} onChange={(e) => setF({ ...f, delayMinutes: e.target.value })} maxLength={3} /></Field>
@@ -135,7 +135,7 @@ const CATALOG: ApiDef[] = [
     how: "Subscribe to AeroDataBox's free Basic plan on rapidapi.com, then copy your X-RapidAPI-Key." },
 ];
 
-/** The kit's APIs menu with MyFlights' one API. */
+/** The kit's APIs menu with MyTrips' one API. */
 function ApiSettings({ onChange }: { onChange: () => void }) {
   const [apis, setApis] = useState<Record<string, { keySet: boolean; keyHint: string }> | null>(null);
   useEffect(() => { api<{ apis: Record<string, { keySet: boolean; keyHint: string }> }>("GET", "/api/settings/apis").then((r) => setApis(r.apis), () => {}); }, []);
@@ -145,7 +145,7 @@ function ApiSettings({ onChange }: { onChange: () => void }) {
     catch (e) { throw new Error(errorText(e)); }
   };
   return <ApiMenu catalog={CATALOG} status={apis} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
-    description="The outside services MyFlights can use. Keys are stored encrypted on your Umbrel and never shown again." />;
+    description="The outside services MyTrips can use. Keys are stored encrypted on your Umbrel and never shown again." />;
 }
 
 function SecuritySettings() {
@@ -223,7 +223,7 @@ function YourData() {
   const [confirm, setConfirm] = useState("");
   return <Section title={<><HardDrive className="size-4" />Your data</>} contentClassName="flex flex-col gap-4"
     description="Export gives you all flights and their changes as one JSON file. They are stored in a SQLite database in the app’s data folder on your Umbrel, included in Umbrel backups.">
-    <div><Button onClick={() => void download("/api/export/all", "myflights-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
+    <div><Button onClick={() => void download("/api/export/all", "mytrips-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {
       e.preventDefault();
       try { await api("POST", "/api/data/delete-all", { confirm }); setConfirm(""); notify("All flights were deleted"); } catch (err) { notify(errorText(err), true); }

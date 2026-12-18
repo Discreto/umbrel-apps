@@ -100,7 +100,7 @@ export function googleRouter(getDb: () => DB, settingsKey: Buffer, sync: GoogleS
     let cals;
     try { cals = await sync.calendars(me(res)); } catch { throw new HttpError(502, "google_failed", "Couldn't reach Google. Try again in a minute."); }
     const cal = cals.find((c) => c.id === b.calendarId);
-    if (!cal) throw new HttpError(400, "bad_request", "MyFlights can't write to that calendar.");
+    if (!cal) throw new HttpError(400, "bad_request", "MyTrips can't write to that calendar.");
     sync.setCalendar(db, me(res), cal.id, cal.name);
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["google_calendar"] });
     res.json(status(db, res));

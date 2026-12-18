@@ -1,6 +1,21 @@
-# MyFlights
+# MyTrips (formerly MyFlights)
 
-Your flights on your own Umbrel, with delays, cancellations and gate changes sent to your phone.
+Your trips on your own Umbrel: flights, hotels, car rentals, trains, buses, ferries, restaurants and activities
+grouped into trips, with flight delays, cancellations and gate changes and a reminder before each booking sent to
+your phone.
+
+- **Trips**: every flight and booking is in a trip, shown day by day. New ones join a trip by date and place (things
+  within 2 days of each other; while away from home, until a flight lands back home, up to 30 days between bookings;
+  a flight leaving home again starts a new trip). Rename a trip, move a booking to another trip, delete a trip.
+- **Bookings that aren't flights**: hotel, car rental, train, bus, ferry, restaurant, activity, other: start and
+  optional end in their own time zone, place, address, confirmation code, details and notes; a reminder the day
+  before (and before a car's return); in the calendar address and Google Calendar; read from forwarded e-mails by
+  the local AI.
+
+The Umbrel app id (`umbrel-apps-myflights`), image (`ghcr.io/discreto/myflights`), data folder and this folder keep
+the old name, so 2.0.0 installs as an update of MyFlights and keeps everything.
+
+Flights:
 
 - **Add a flight** by number and date: it is looked up at **AeroDataBox** (through RapidAPI, with your own
   key from its free Basic plan, entered in Settings → Flight data). Or read flights from a **booking PDF or
@@ -36,4 +51,4 @@ airlines' own reservation systems, and the services that read them are paid or f
 Paste the booking e-mail or upload its PDF instead; the flights in it are found and looked up.
 
 Install, development and release work like MyParcels (`../myparcels/README.md`), with `myflights` as the
-name and port 3969 on Umbrel.
+name (image and Umbrel app id) and port 3969 on Umbrel.

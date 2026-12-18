@@ -1,7 +1,7 @@
-/** Hash navigation: #flights, #past, #stats, #flight/<id>, #settings, #whatsnew. */
+/** Hash navigation: #trips, #past-trips, #trip/<id>, #booking/<id>, #flights, #past, #stats, #flight/<id>, #settings, #whatsnew. */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-export type View = "flights" | "past" | "stats" | "flight" | "settings" | "whatsnew";
+export type View = "trips" | "past-trips" | "trip" | "booking" | "flights" | "past" | "stats" | "flight" | "settings" | "whatsnew";
 interface Route { view: View; id: string }
 interface Nav extends Route { go: (path: string) => void; nonce: number }
 
@@ -11,9 +11,9 @@ export const useNav = () => useContext(Ctx)!;
 export function parse(hash: string): Route {
   const [a = "", b = ""] = hash.replace(/^#\/?/, "").split("/");
   const id = /^[A-Za-z0-9_-]{1,64}$/.test(b) ? b : "";
-  if (a === "flight" && id) return { view: "flight", id };
-  if (a === "past" || a === "stats" || a === "settings" || a === "whatsnew") return { view: a, id: "" };
-  return { view: "flights", id: "" };
+  if ((a === "flight" || a === "trip" || a === "booking") && id) return { view: a, id };
+  if (a === "flights" || a === "past" || a === "past-trips" || a === "stats" || a === "settings" || a === "whatsnew") return { view: a, id: "" };
+  return { view: "trips", id: "" };
 }
 
 export function Router({ children }: { children: ReactNode }) {

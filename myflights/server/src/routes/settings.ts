@@ -69,7 +69,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
   r.post("/settings/ntfy/test", rateLimit("ntfy-test", 10, 10 * 60_000), async (_req, res) => {
     const db = getDb();
     const pt = readSettings(db, res.locals.userId).lang === "pt";
-    await sendNote(db, settingsKey, res.locals.userId, { title: "MyFlights", message: pt ? "As notificações funcionam. Vai recebê-las aqui quando um voo mudar." : "Notifications work. You'll get them here when a flight changes.", tags: ["airplane"] }, notifyFetch, true);
+    await sendNote(db, settingsKey, res.locals.userId, { title: "MyTrips", message: pt ? "As notificações funcionam. Vai recebê-las aqui quando um voo mudar e antes de cada reserva." : "Notifications work. You'll get them here when a flight changes and before each booking.", tags: ["airplane"] }, notifyFetch, true);
     res.json({ ok: true });
   });
 
@@ -104,17 +104,23 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
       exportedAt: new Date().toISOString(),
       flights: db.prepare("SELECT * FROM flights WHERE owner_id = ? ORDER BY sched_dep").all(res.locals.userId),
       events: db.prepare("SELECT e.flight_id, e.at, e.kind, e.detail FROM flight_events e JOIN flights f ON f.id = e.flight_id WHERE f.owner_id = ? ORDER BY e.at").all(res.locals.userId),
+      trips: db.prepare("SELECT id, name, note, created_at, updated_at FROM trips WHERE owner_id = ? ORDER BY created_at").all(res.locals.userId),
+      bookings: db.prepare("SELECT * FROM bookings WHERE owner_id = ? ORDER BY start_at").all(res.locals.userId),
     };
     logSecurityEvent(db, "export", ctx(req, res), { what: "all" });
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader("Content-Disposition", 'attachment; filename="myflights-export.json"');
+    res.setHeader("Content-Disposition", 'attachment; filename="mytrips-export.json"');
     res.send(JSON.stringify(data, null, 2));
   });
 
   r.post("/data/delete-all", requireRecentAuth, (req, res) => {
     const db = getDb();
     parseBody(z.object({ confirm: z.literal("DELETE") }).strict(), req.body);
-    tx(db, () => { db.prepare("DELETE FROM flights WHERE owner_id = ?").run(res.locals.userId); });
+    tx(db, () => {
+      db.prepare("DELETE FROM flights WHERE owner_id = ?").run(res.locals.userId);
+      db.prepare("DELETE FROM bookings WHERE owner_id = ?").run(res.locals.userId);
+      db.prepare("DELETE FROM trips WHERE owner_id = ?").run(res.locals.userId);
+    });
     logSecurityEvent(db, "delete_all", ctx(req, res));
     res.json({ ok: true });
   });

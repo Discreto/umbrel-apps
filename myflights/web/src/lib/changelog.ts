@@ -7,11 +7,21 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.0.0", date: "2026-12-18", title: "MyFlights is now MyTrips",
+    summary: "Hotels, car rentals, trains and more, grouped with your flights into trips.",
+    items: [
+      "Trips: everything you booked for a trip on one screen, day by day. Bookings close in time and place become one trip by themselves, and the flights you already had are grouped into trips too. Rename a trip or move a booking to another one.",
+      "New kinds of booking: hotel, car rental, train, bus, ferry, restaurant and activity, with times in their own time zone, the address, the confirmation code and your notes.",
+      "A reminder the day before each check-in, car pick-up and return, train, bus or ferry, table and activity, through the same notifications as your flights.",
+      "Forward a hotel, car or train confirmation and the local AI on your Umbrel adds it for you. Your calendar address and Google Calendar show your bookings too.",
+    ],
+  },
+  {
     version: "1.9.3", date: "2026-12-18", title: "Source e-mails",
     summary: "The e-mail a flight came from, kept on your Umbrel.",
     items: [
       "Source e-mail: a flight added from an e-mail shows that e-mail's text, its attachments (PDFs open as PDFs) and the original to download.",
-      "Forward an e-mail again to link it to flights that are already in MyFlights.",
+      "Forward an e-mail again to link it to flights that are already in MyTrips.",
       "A flight from an e-mail gets notifications once it's confirmed.",
     ],
   },
@@ -38,7 +48,7 @@ export const RELEASES: Release[] = [
     version: "1.5.4", date: "2026-12-12", title: "Flights from your e-mail",
     summary: "Forward a booking confirmation and its flights are added for you.",
     items: [
-      "Import from e-mail: forward a booking confirmation to the address in Settings → General → Import from e-mail and MyFlights adds its flights, checks them at AeroDataBox and sends you a notification. Google Calendar follows as usual.",
+      "Import from e-mail: forward a booking confirmation to the address in Settings → General → Import from e-mail and MyTrips adds its flights, checks them at AeroDataBox and sends you a notification. Google Calendar follows as usual.",
       "Only e-mails from the addresses you list there are accepted, and each person's flights go to their own account. When the usual rules can't tell the flights apart, the local AI on your Umbrel reads the e-mail; nothing leaves your Umbrel.",
       "Past flights count too: forward old bookings to build up the history of your trips.",
     ],
@@ -48,7 +58,7 @@ export const RELEASES: Release[] = [
     summary: "Your flights straight into a Google calendar you choose, updated within a minute.",
     items: [
       "Google Calendar sync: sign in with Google once in Settings → General → Google Calendar and pick a calendar, also one shared with you. Your flights go straight into it and change there within a minute of changing here: delays, gates, cancellations, new and deleted flights. Seat, booking reference and notes stay in the app.",
-      "An admin sets MyFlights up with Google once; the steps are on the same screen. The calendar address (now called Calendar address) stays for other calendar apps.",
+      "An admin sets MyTrips up with Google once; the steps are on the same screen. The calendar address (now called Calendar address) stays for other calendar apps.",
     ],
   },
   {
@@ -108,7 +118,7 @@ export const RELEASES: Release[] = [
     version: "0.2.2", date: "2026-12-02", title: "A real map",
     summary: "Your route on OpenStreetMap.",
     items: [
-      "The route is drawn on a real map (OpenStreetMap), with the estimated position while in the air. Your Umbrel fetches and keeps the map pieces, so your browser only talks to MyFlights.",
+      "The route is drawn on a real map (OpenStreetMap), with the estimated position while in the air. Your Umbrel fetches and keeps the map pieces, so your browser only talks to MyTrips.",
     ],
   },
   {

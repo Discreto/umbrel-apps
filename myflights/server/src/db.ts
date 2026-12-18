@@ -192,6 +192,51 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
     sql: `UPDATE flights SET notify = 1 WHERE notify = 0 AND source = 'api' AND sched_dep > CAST(strftime('%s', 'now') AS INTEGER) * 1000
       AND (note LIKE 'From your e-mail. AeroDataBox doesn''t know%' OR note LIKE 'Do seu e-mail. A AeroDataBox não conhece%');`,
   },
+  {
+    // 2.0.0 (MyTrips): trips, and bookings that aren't flights (hotel, car, train…). Each flight and booking belongs
+    // to one trip of its owner; trips/group.ts puts the flights that are already there into trips on the next start.
+    version: 10,
+    sql: `
+      CREATE TABLE trips (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX trips_owner ON trips(owner_id);
+      ALTER TABLE flights ADD COLUMN trip_id TEXT REFERENCES trips(id) ON DELETE SET NULL;
+      CREATE INDEX flights_trip ON flights(trip_id);
+      CREATE TABLE bookings (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        trip_id TEXT REFERENCES trips(id) ON DELETE SET NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('hotel', 'car', 'train', 'bus', 'ferry', 'restaurant', 'activity', 'other')),
+        title TEXT NOT NULL,
+        provider TEXT NOT NULL DEFAULT '',
+        ref TEXT NOT NULL DEFAULT '',
+        start_at INTEGER NOT NULL,
+        start_tz TEXT NOT NULL,
+        start_place TEXT NOT NULL DEFAULT '', start_address TEXT NOT NULL DEFAULT '', start_city TEXT NOT NULL DEFAULT '', start_country TEXT NOT NULL DEFAULT '',
+        end_at INTEGER,
+        end_tz TEXT,
+        end_place TEXT NOT NULL DEFAULT '', end_address TEXT NOT NULL DEFAULT '', end_city TEXT NOT NULL DEFAULT '', end_country TEXT NOT NULL DEFAULT '',
+        details TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        notify INTEGER NOT NULL DEFAULT 1,
+        reminded INTEGER NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT 'manual',
+        needs_confirm INTEGER NOT NULL DEFAULT 0,
+        email_import_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX bookings_owner ON bookings(owner_id, start_at);
+      CREATE INDEX bookings_trip ON bookings(trip_id);
+      ALTER TABLE email_imports ADD COLUMN bookings TEXT NOT NULL DEFAULT '[]';
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

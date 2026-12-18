@@ -1,4 +1,4 @@
-/** MyFlights on the client: types, API calls, and times shown in each airport's own time. */
+/** MyTrips on the client (flights): types, API calls, and times shown in each airport's own time. */
 import { api } from "./api";
 import { dayShort, monthShort, t } from "./i18n";
 
@@ -6,7 +6,7 @@ export interface Place { iata: string; name: string; city: string; country: stri
 export interface FlightEvent { at: number; kind: string; detail: Record<string, unknown> }
 export interface Flight {
   id: string; number: string; date: string; airline: string; airlineIata: string; status: string; dep: Place; arr: Place;
-  aircraft: string; distanceKm: number | null; seat: string; bookingRef: string; note: string; notify: boolean; source: "api" | "manual"; needsConfirm: boolean; sourceEmail: string | null;
+  aircraft: string; distanceKm: number | null; seat: string; bookingRef: string; note: string; notify: boolean; source: "api" | "manual"; needsConfirm: boolean; sourceEmail: string | null; tripId: string | null;
   delay: number | null; over: boolean; lastError: string; checkedAt: number | null; nextCheck: number | null; events?: FlightEvent[];
 }
 export interface Leg { index: number; number: string; airline: string; status: string; from: { iata: string; name: string; city: string; country: string }; to: { iata: string; name: string; city: string; country: string }; departs: number | null; depOffset: number | null; arrives: number | null; arrOffset: number | null }

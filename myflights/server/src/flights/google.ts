@@ -19,7 +19,8 @@ import { HttpError } from "../security/http.js";
 import { logError } from "../security/log.js";
 import { readPublicAddress } from "../security/public-address.js";
 import { readSettings } from "../settings.js";
-import { flightEvent, nextDay, type FlightEvent } from "./ics.js";
+import { bookingEvent, flightEvent, nextDay, type FlightEvent } from "./ics.js";
+import type { BookingRow } from "../trips/bookings.js";
 import type { FlightRow } from "./store.js";
 
 export const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -51,7 +52,7 @@ interface Pending { userId: string; verifier: string; redirect: string; expires:
 const pending = new Map<string, Pending>();
 export function startSignIn(db: DB, key: Buffer, userId: string, now = Date.now()): { url: string; state: string } {
   const client = readClient(db, key);
-  if (!client) throw new HttpError(409, "google_not_set_up", "An admin has to connect MyFlights to Google first (Settings → General → Google Calendar).");
+  if (!client) throw new HttpError(409, "google_not_set_up", "An admin has to connect MyTrips to Google first (Settings → General → Google Calendar).");
   const redirect = redirectUri(db);
   if (!redirect) throw new HttpError(409, "public_address_missing", "Google needs the app's public https address: set it under Settings → Connections → Public address.");
   for (const [k, v] of pending) if (v.expires < now) pending.delete(k);
@@ -199,10 +200,12 @@ export class GoogleSync {
       const { lang } = readSettings(db, userId);
       const appUrl = readPublicAddress(db).url;
       const flights = db.prepare("SELECT * FROM flights WHERE owner_id = ? ORDER BY COALESCE(sched_dep, 0) DESC LIMIT 2000").all(userId) as unknown as FlightRow[];
+      const bookings = db.prepare("SELECT * FROM bookings WHERE owner_id = ? ORDER BY start_at DESC LIMIT 2000").all(userId) as unknown as BookingRow[];
+      const events = [...flights.map((f) => flightEvent(f, lang, appUrl)), ...bookings.map((b) => bookingEvent(b, lang, appUrl))];
       const known = new Map((db.prepare("SELECT flight_id, event_id, hash FROM google_events WHERE user_id = ?").all(userId) as { flight_id: string; event_id: string; hash: string }[]).map((r) => [r.flight_id, r]));
-      for (const f of flights) {
-        const e = flightEvent(f, lang, appUrl);
+      for (const e of events) {
         if (!e) continue;
+        const f = { id: e.id };
         const body = googleEvent(e, appUrl), hash = crypto.createHash("sha256").update(JSON.stringify(body)).digest("hex");
         const k = known.get(f.id);
         known.delete(f.id);
@@ -211,7 +214,7 @@ export class GoogleSync {
         let r = await this.api(userId, "PUT", `${cal}/${id}`, { ...body, id });
         if (r.status === 404) r = await this.api(userId, "POST", cal, { ...body, id });
         if (r.status === 409) r = await this.api(userId, "PUT", `${cal}/${id}`, { ...body, id });
-        if (r.status !== 200) throw new GoogleError(r.status, r.status === 403 || r.status === 404 ? "MyFlights can't write to that calendar any more. Pick another one." : `Google refused an event (${r.status}).`);
+        if (r.status !== 200) throw new GoogleError(r.status, r.status === 403 || r.status === 404 ? "MyTrips can't write to that calendar any more. Pick another one." : `Google refused an event (${r.status}).`);
         db.prepare("INSERT INTO google_events (user_id, flight_id, calendar_id, event_id, hash) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, flight_id) DO UPDATE SET calendar_id = excluded.calendar_id, event_id = excluded.event_id, hash = excluded.hash")
           .run(userId, f.id, acc.calendar_id, id, hash);
         written++;
@@ -226,7 +229,7 @@ export class GoogleSync {
       db.prepare("UPDATE google_accounts SET last_sync_at = ?, last_error = '' WHERE user_id = ?").run(Date.now(), userId);
       return { written, removed };
     } catch (e) {
-      const msg = e instanceof GoogleError ? e.message : "Couldn't reach Google. MyFlights tries again in a minute.";
+      const msg = e instanceof GoogleError ? e.message : "Couldn't reach Google. MyTrips tries again in a minute.";
       if (!(e instanceof GoogleError)) logError("google_sync_failed", e);
       try { db.prepare("UPDATE google_accounts SET last_error = ? WHERE user_id = ?").run(msg.slice(0, 200), userId); } catch { /* db closed */ }
       return null;
@@ -245,9 +248,9 @@ export function googleEvent(e: FlightEvent, appUrl: string) {
   return {
     summary: e.summary, location: e.location, description: e.description,
     ...(e.start ? { start: when(e.start), end: when(e.end ?? e.start) } : { start: { date: e.date }, end: { date: nextDay(e.date!) } }),
-    status: "confirmed", transparency: "opaque",
+    status: "confirmed", transparency: e.free ? "transparent" : "opaque",
     extendedProperties: { private: { myflights: e.id } },
-    ...(appUrl ? { source: { title: "MyFlights", url: `${appUrl}/#flight/${e.id}` } } : {}),
+    ...(appUrl ? { source: { title: "MyTrips", url: `${appUrl}/#${e.path}` } } : {}),
   };
 }
 

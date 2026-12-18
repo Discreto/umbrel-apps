@@ -23,6 +23,7 @@ import { rateLimit } from "../security/ratelimit.js";
 import { readSettings } from "../settings.js";
 import { flightsCalendar } from "../flights/ics.js";
 import type { FlightRow } from "../flights/store.js";
+import type { BookingRow } from "../trips/bookings.js";
 
 export const FEED_PATH = "/api/public/calendar.ics";
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -80,8 +81,9 @@ export function calendarRouter(getDb: () => DB, settingsKey: Buffer): Router {
     const flights = db.prepare("SELECT * FROM flights WHERE owner_id = ? ORDER BY COALESCE(sched_dep, 0) DESC LIMIT 2000").all(feed.user_id) as unknown as FlightRow[];
     const { lang } = readSettings(db, feed.user_id);
     res.setHeader("Content-Type", "text/calendar; charset=utf-8");
-    res.setHeader("Content-Disposition", 'inline; filename="myflights.ics"');
-    res.send(flightsCalendar(flights, lang, now, readPublicAddress(db).url));
+    res.setHeader("Content-Disposition", 'inline; filename="mytrips.ics"');
+    const bookings = db.prepare("SELECT * FROM bookings WHERE owner_id = ? ORDER BY start_at DESC LIMIT 2000").all(feed.user_id) as unknown as BookingRow[];
+    res.send(flightsCalendar(flights, lang, now, readPublicAddress(db).url, bookings));
   });
 
   return r;
