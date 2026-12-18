@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.2 (2026-12-18)
+
+- The flight page's notifications button is green when notifications are on and grey when they're off, so it's clear at a glance.
+
 ## 1.9.1 (2026-12-18)
 
 - Notifications for flights from e-mails: a flight AeroDataBox couldn't confirm is added with notifications off (its times may be guesses), but they stayed off after it was confirmed, so no reminder or changes were sent. Confirming it (Edit flight, when AeroDataBox then knows it, or "Details are right" on an upcoming flight) now turns them on, and upcoming flights that were confirmed before get them back (migration 9). Turning them off yourself still wins.
