@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.1 (2026-12-18)
+
+- Notifications for flights from e-mails: a flight AeroDataBox couldn't confirm is added with notifications off (its times may be guesses), but they stayed off after it was confirmed, so no reminder or changes were sent. Confirming it (Edit flight, when AeroDataBox then knows it, or "Details are right" on an upcoming flight) now turns them on, and upcoming flights that were confirmed before get them back (migration 9). Turning them off yourself still wins.
+
 ## 1.9.0 (2026-12-16)
 
 - Forwarded e-mails are kept on your Umbrel, so the source is at hand when a flight needs correcting. A flight from an e-mail has "Source e-mail" on its page (Settings → Import from e-mail: click the subject): the e-mail's text, its attachments to open or save (PDFs as PDFs) and the original (.eml) to open in any mail app. An e-mail is kept as long as a flight added from it exists (otherwise among your last 50). Forwarding an e-mail again links it to flights that are already there. E-mails received before 1.9.0 weren't kept.

@@ -122,7 +122,10 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
     const f = load(db, res, idParam(req, "id"));
     const b = parseBody(z.object({ seat: plain(10).optional(), bookingRef: plain(20).optional(), note: plain(1000).optional(), notify: z.boolean().optional(), confirmed: z.literal(true).optional() }).strict(), req.body);
     db.prepare("UPDATE flights SET seat = ?, booking_ref = ?, note = ?, notify = ?, needs_confirm = ?, updated_at = ? WHERE id = ?")
-      .run(b.seat ?? f.seat, b.bookingRef ?? f.booking_ref, b.note ?? f.note, b.notify === undefined ? f.notify : b.notify ? 1 : 0, b.confirmed ? 0 : f.needs_confirm, Date.now(), f.id);
+      .run(b.seat ?? f.seat, b.bookingRef ?? f.booking_ref, b.note ?? f.note,
+        // a flight from an e-mail was added without notifications until confirmed; confirming an upcoming one turns them on
+        b.notify !== undefined ? (b.notify ? 1 : 0) : b.confirmed && f.needs_confirm && (f.sched_dep ?? 0) > Date.now() ? 1 : f.notify,
+        b.confirmed ? 0 : f.needs_confirm, Date.now(), f.id);
     res.json({ flight: full(db, load(db, res, f.id)) });
   });
 
@@ -152,7 +155,7 @@ export function flightsRouter(getDb: () => DB, settingsKey: Buffer, fetcher?: Fl
       if (leg) {
         const now = Date.now();
         tx(db, () => {
-          db.prepare("UPDATE flights SET number = ?, flight_date = ?, source = 'api', needs_confirm = 0, last_error = '', checked_at = NULL WHERE id = ? AND owner_id = ?").run(leg.number, b.date, f.id, me(res));
+          db.prepare("UPDATE flights SET number = ?, flight_date = ?, source = 'api', notify = CASE WHEN needs_confirm = 1 THEN 1 ELSE notify END, needs_confirm = 0, last_error = '', checked_at = NULL WHERE id = ? AND owner_id = ?").run(leg.number, b.date, f.id, me(res));
           saveColumns(db, f.id, columns(leg), now);
           db.prepare("DELETE FROM flight_events WHERE flight_id = ?").run(f.id);
         });

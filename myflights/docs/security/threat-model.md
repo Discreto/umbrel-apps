@@ -126,3 +126,9 @@ key and your ntfy settings.
   run in the app's origin. Parsing reuses postal-mime with the same limits as the import.
 - Tests: owner reads text and downloads (headers checked), another person 404, no session 401, bad ids 404,
   file mode 0600. No new dependency; migration 8 adds `flights.email_import_id`.
+
+## Notifications after confirming (1.9.1)
+
+- No new entry point. Confirming a flight (owner-scoped PUT details / PATCH `confirmed: true`) may set the person's
+  own flight's `notify` to 1; an explicit `notify` in the same request wins. Migration 9 is a single idempotent
+  UPDATE on upcoming checked flights whose fixed e-mail note marks them as imported unconfirmed.

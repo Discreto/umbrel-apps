@@ -48,6 +48,7 @@ export const PT: Record<string, string> = {
   "Flight added": "Voo adicionado",
   "Edit flight": "Editar voo",
   "Source e-mail": "E-mail de origem",
+  "A flight from an e-mail gets notifications once it's confirmed.": "Um voo de um e-mail passa a ter notificações quando é confirmado.",
   "Source e-mails": "E-mails de origem",
   "The e-mail a flight came from, kept on your Umbrel.": "O e-mail de onde veio um voo, guardado no seu Umbrel.",
   "Source e-mail: a flight added from an e-mail shows that e-mail's text, its attachments (PDFs open as PDFs) and the original to download.": "E-mail de origem: um voo adicionado a partir de um e-mail mostra o texto desse e-mail, os anexos (os PDF abrem como PDF) e o original para transferir.",
