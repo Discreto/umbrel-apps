@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.20.8"
+version: "1.20.9"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Scan fixes: Google's status kept out of the searches; company, finance, press and category pages never taken for the item; listings on other countries' shops count when they name it; prices need the item's own words; printed brands stay as logos with their origin shown apart; one spelling for the country.
+  Enhance photo is now in Edit photo, for any photo; Fix the cut-out lets you paint parts of the item back (Keep), remove leftover background (Remove), or make faint edges solid (Keep more).
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
