@@ -18,7 +18,7 @@ export interface CollectionInfo { id: string; name: string; description: string;
 export interface Rating { level: string; why: string; parts?: { k: string; v?: Record<string, string | number> }[] }
 /** What the AI suggests for an item; nothing is kept until you use it. */
 export interface Suggestion {
-  name: string; category: string; country: string; place: string; descriptionEn: string; descriptionPt: string;
+  name: string; category: string; country: string; place: string;
   year: string; maker: string; series: string; catalogueRef: string; catalogueUrl: string;
   rarity: string; valueLowCents: number | null; valueHighCents: number | null; valueAvgCents?: number | null; condition: string;
   inscriptions: string[];
@@ -30,7 +30,7 @@ export interface Suggestion {
   /** the whole report (markdown as plain text) */
   report: string;
   /** the research's three confidence ratings (high, medium, low, unverified) with their reasons */
-  research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number };
+  research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number; geminiLeft?: { day: number; month: number; capDay: number; capMonth: number } };
 }
 export const HOW = [["", "—"], ["bought", "Bought"], ["gift", "Gift"], ["traded", "Traded"], ["found", "Found"], ["made", "Made"], ["event", "Event / giveaway"], ["other", "Other"]] as const;
 /** What each condition and rarity means, shown under the choice (1.8.0). */

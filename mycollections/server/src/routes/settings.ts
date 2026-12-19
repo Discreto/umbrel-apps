@@ -17,6 +17,7 @@ import { ollamaRoute } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
 import { checkLensKey, checkSerpKey } from "../ai/research/lens.js";
 import { checkGeminiKey, GEMINI_MODEL_RE, GEMINI_MODELS } from "../ai/gemini.js";
+import { capsSchema, readUsage, saveCaps } from "../ai/usage.js";
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
   const r = Router();
@@ -36,7 +37,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const ai = readAi(getDb(), settingsKey);
     // whether Ollama calls go through the shared AI Queue app (ai/queue.ts)
     const queue = ai.provider === "ollama" && (await ollamaRoute(ai.ollamaUrl, DEFAULT_OLLAMA_URL, { model: ai.ollamaModel }, aiFetch ?? longFetch)).queued;
-    res.json({ ...ai, queue, confirmReading: getSetting(getDb(), "confirm_reading")?.value === "1", visionModels: VISION_MODELS, textModels: TEXT_MODELS, claudeModels: CLAUDE_MODELS, geminiModels: GEMINI_MODELS, pulls: pullStatus() });
+    res.json({ ...ai, queue, confirmReading: getSetting(getDb(), "confirm_reading")?.value === "1", visionModels: VISION_MODELS, textModels: TEXT_MODELS, claudeModels: CLAUDE_MODELS, geminiModels: GEMINI_MODELS, pulls: pullStatus(), geminiUsage: readUsage(getDb()) });
   });
   r.get("/settings/ai/models", async (_req, res) => {
     const list = await ollamaModels(getDb(), settingsKey, aiFetch);
@@ -76,6 +77,14 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     setSetting(db, "google_search", b.on ? "1" : "0");
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["google_search"] });
     res.json({ googleSearch: b.on });
+  });
+  /** The caps on Google searches through Gemini (1.20.6), counted on this Umbrel: past one, Google isn't asked until it resets. */
+  r.put("/settings/ai/gemini-caps", requireAdmin(getDb), (req, res) => {
+    const db = getDb();
+    const b = parseBody(capsSchema, req.body);
+    saveCaps(db, b);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["gemini_caps"] });
+    res.json({ geminiUsage: readUsage(db) });
   });
   // ---- web search for the research behind "Suggest from the photo" (the key stays on the server)
   r.get("/settings/search", (_req, res) => {

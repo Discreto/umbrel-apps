@@ -1,5 +1,5 @@
 /**
- * The JSON shapes of the three AI steps (1.14.0). Gemini keeps its answer to them (structured output), so a fast
+ * The JSON shapes of the AI steps (1.14.0; no WRITE step since 1.20.6). Gemini keeps its answer to them (structured output), so a fast
  * model can't wander into prose or invent keys; Ollama and Claude get the same shape from the prompt. Every value is
  * still untrusted and read key by key (pipeline.ts) [L-01]. "" or an empty list is always allowed: the prompts ask
  * for "" whenever something can't be seen or isn't stated, never a guess. Gemini refuses "" as an enum value, so
@@ -32,9 +32,6 @@ export const READ_SCHEMA = obj({
   context: obj({ issuer: str, quantity: str, price: str, pack: str, series: str, period: str, distribution: str }),
 });
 
-/** Step 5, the description in both languages (WRITE). */
-const parts = obj({ what: str, represents: str, details: str, collector: str });
-export const WRITE_SCHEMA = obj({ en: parts, pt: parts });
 
 /** Step 2b (1.18.0): what the first results call the product, and its issuer. */
 export const IDENTIFY_SCHEMA = obj({ names: list, issuer: str });

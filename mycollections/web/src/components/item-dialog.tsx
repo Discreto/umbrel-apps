@@ -16,11 +16,11 @@ import { PhotoEnhancer } from "@/components/photo-enhancer";
 import { PhotoViewer } from "@/components/photo-viewer";
 import { ItemView } from "@/components/item-view";
 import { Report } from "@/components/report";
-import { Flag } from "@/components/kit/flag";
 import { CountryField } from "@/components/country-field";
 import { catalogueCode, catalogueName } from "@/lib/catalogue";
 import { CONDITION, CONDITION_HELP, GROUPS, HOW, OLD_RARITY, RARITY, RARITY_HELP, SPEC_FIELDS, specInPortuguese, specsFor, type SpecKey, centsFrom, centsText, euros, labelOf, photoUrl, safeUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
 import { currentLang, t, translateShown, useLang } from "@/lib/i18n";
+import { num } from "@/lib/format";
 import { notify } from "@/lib/toast";
 
 /** What the research is doing now (research/pipeline.ts on the server). */
@@ -349,7 +349,8 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
   const ratings: [string, Rating][] = r ? [[t("Visual identification"), r.visual], [t("Historical verification"), r.historical], ...(r.provenance.level === "unverified" ? [] : [[t("Object provenance"), r.provenance] as [string, Rating]])] : [];
   return <div className="flex flex-col gap-3 rounded-lg bg-gradient-to-br from-violet-500/10 to-blue-500/10 p-4 text-sm ring-1 ring-violet-500/20">
     <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0"><p className="font-medium" translate="no">{s.name || t("Not identified")}</p><p className="text-xs text-muted-foreground">{by} · {r?.searched ? t("{n} sources, {m} facts verified", { n: r.sources, m: r.verified }) : t("Not checked on the web")}</p></div>
+      <div className="min-w-0"><p className="font-medium" translate="no">{s.name || t("Not identified")}</p><p className="text-xs text-muted-foreground">{by} · {r?.searched ? t("{n} sources, {m} facts verified", { n: r.sources, m: r.verified }) : t("Not checked on the web")}</p>
+        {r?.geminiLeft && <p className="text-xs text-muted-foreground">{t("Google searches left: {d} of {cd} today, {m} of {cm} this month (counted here)", { d: num(r.geminiLeft.day), cd: num(r.geminiLeft.capDay), m: num(r.geminiLeft.month), cm: num(r.geminiLeft.capMonth) })}</p>}</div>
       <Button size="icon" variant="ghost" className="size-7 shrink-0" onClick={onClose} title={t("Close")} aria-label={t("Close")}><X /></Button>
     </div>
     {shown.length > 0 && <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
@@ -364,10 +365,6 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
         <span className="text-xs whitespace-nowrap text-muted-foreground">{label}</span>
         <span className={`self-start rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${cls}`}>{t(word)}</span>
         <p className="text-xs leading-snug">{x.parts ? x.parts.map((p) => t(p.k, p.v)).join(" ") : x.why}</p></div>; })}</div>}
-    {(s.descriptionEn || s.descriptionPt) && <div className="grid gap-3 md:grid-cols-2" translate="no">
-      {s.descriptionPt && <div><p className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Flag code="PT" name="Portugal" size="sm" />Português</p><p className="whitespace-pre-wrap">{s.descriptionPt}</p></div>}
-      {s.descriptionEn && <div><p className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Flag code="GB" name="United Kingdom" size="sm" />English</p><p className="whitespace-pre-wrap">{s.descriptionEn}</p></div>}
-    </div>}
     {s.similar?.length > 0 && <div className="flex flex-col gap-1 text-xs"><p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{t("Similar items found")}</p>
       <ul className="flex flex-col gap-0.5" translate="no">{s.similar.map((x) => { const href = safeUrl(x.url); return href && <li key={href} className="truncate">
         <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline underline-offset-2">{x.title}</a><span className="ml-1.5 text-muted-foreground">· {new URL(href).hostname.replace(/^www\./, "")}</span></li>; })}</ul></div>}

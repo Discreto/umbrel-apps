@@ -112,7 +112,7 @@ export type Level = "high" | "medium" | "low" | "unverified";
 /** A confidence level, its reason in English (for the report) and as fixed texts with values (the page translates those). */
 export interface Rating { level: Level; why: string; parts: { k: string; v?: Record<string, string | number> }[] }
 export interface Suggestion {
-  name: string; category: string; descriptionEn: string; descriptionPt: string;
+  name: string; category: string;
   /** the country only when the item shows it; a place shown on it (a city, a venue) */
   country: string; place: string;
   /** where it comes from (1.5.0), each from pages about this item (year: or "c. 2016" from a year printed on it) */
@@ -131,7 +131,8 @@ export interface Suggestion {
   /** the whole report (markdown, plain text only), shown in the item and kept with it when used */
   report: string;
   /** the research's three confidence ratings and what it found (research/pipeline.ts) */
-  research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number; /** "off", "failed" or "N pages" (no content) */ imageSearch?: string };
+  research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number; /** "off", "failed" or "N pages" (no content) */ imageSearch?: string;
+    /** 1.20.6: with Gemini, the Google searches left today and this month (counted here, against the owner's caps) */ geminiLeft?: { day: number; month: number; capDay: number; capMonth: number } };
 }
 
 /**
