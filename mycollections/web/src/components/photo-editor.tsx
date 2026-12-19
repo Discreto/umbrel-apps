@@ -4,7 +4,7 @@
  * made here from the untouched original; Save sends only *what* to do, and the Umbrel makes the photo from the
  * original (photos/edit.ts), so editing again never loses quality and "Undo edits" brings the original back.
  */
-import { Crop, Loader2, RotateCcw, RotateCw, Undo2 } from "lucide-react";
+import { Crop, Loader2, RotateCcw, RotateCw, Undo2, Wand2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -36,7 +36,8 @@ function turned(img: HTMLImageElement, deg: number, maxPixels = 2_000_000) {
   return c;
 }
 
-export function PhotoEditor({ photoId, onClose, onSaved }: { photoId: string; onClose: () => void; onSaved: (newId: string, photos: string[]) => void }) {
+/** `onEnhance` (1.20.9): "Enhance photo" lives here, with the other changes to one photo; `enhanceOff` says why it can't run now. */
+export function PhotoEditor({ photoId, onClose, onSaved, onEnhance, enhanceOff }: { photoId: string; onClose: () => void; onSaved: (newId: string, photos: string[]) => void; onEnhance?: () => void; enhanceOff?: string }) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [edited, setEdited] = useState(false);
   const [rotate, setRotate] = useState<Turn>(0);
@@ -143,6 +144,7 @@ export function PhotoEditor({ photoId, onClose, onSaved }: { photoId: string; on
         <Button variant="outline" size="sm" onClick={() => turn(90)} disabled={!img}><RotateCw />{t("Right")}</Button>
         <div className="segmented" role="group" aria-label={t("Shape")}>{RATIOS.map(([l, v]) => <button key={l} type="button" aria-pressed={ratio === v} onClick={() => pickRatio(v)}>{t(l)}</button>)}</div>
         <Button variant="ghost" size="sm" onClick={reset} disabled={!img}>{t("Reset")}</Button>
+        {onEnhance && <Button variant="outline" size="sm" className="ml-auto" disabled={busy !== "" || !!enhanceOff} title={enhanceOff || t("Cut the item out and set it on a new background, as a copy next to this photo.")} onClick={onEnhance}><Wand2 />{t("Enhance photo")}</Button>}
       </div>
       <div className="grid gap-x-5 gap-y-2 sm:grid-cols-3">
         {LEVELS.map(([k, label]) => <label key={k} className="flex flex-col gap-1 text-sm">

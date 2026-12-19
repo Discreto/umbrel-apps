@@ -1,6 +1,6 @@
 /** Open an item (read-only, item-view.tsx), then Edit; or add one: photos (the first is the cover), the details,
  *  and "Suggest from the photo" by the AI. */
-import { Check, ChevronLeft, ChevronRight, Crop, ExternalLink, ImagePlus, Loader2, Sparkles, Star, Trash2, TriangleAlert, Wand2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Crop, ExternalLink, ImagePlus, Loader2, Sparkles, Star, Trash2, TriangleAlert, X } from "lucide-react";
 import { AiCountdown } from "@/components/kit/ai-countdown";
 import { useRef, useState, type ReactNode } from "react";
 import { ConfirmButton, ErrorText, Field, FormGrid } from "@/components/kit/blocks";
@@ -153,7 +153,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
     // shown where you look (a toast over the window) as well as next to the Suggest button
     catch (e) { setAiError(errorText(e)); notify(errorText(e), true); } finally { setBusy(""); setAiWait(null); setReading(null); }
   };
-  /** "Enhance photo" (1.10.0): opens the enhancer for the cover photo; the result is added right after it. */
+  /** "Enhance photo" (1.10.0): opened from Edit photo since 1.20.9, for that photo; the result is added right after it. */
   const [enhancing, setEnhancing] = useState("");
   /** A new order for the photos (the first is the cover): shown at once, put back if the server refuses it. */
   const reorder = async (order: string[]) => {
@@ -210,8 +210,6 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
           {photos.length > 1 && <p className="text-xs text-muted-foreground">{t("Drag a photo, or use its arrows, to change the order. The first is the cover.")}</p>}
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => void addPhotos(e.target.files)} />
           <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
-          <Button variant="outline" disabled={!photos.length || busy !== "" || photos.length >= 12} onClick={() => setEnhancing(photos[0] ?? "")} title={photos.length >= 12 ? t("An item has at most 12 photos. Remove one first.") : undefined}>
-            <Wand2 />{t("Enhance photo")}</Button>
           {busy === "ai" && aiWait && <>{aiWait.stage === "queued" && (aiWait.ahead ?? 0) > 0
               ? <p className="text-xs text-muted-foreground">{aiWait.ahead === 1 ? t("Waiting in line: 1 photo is ahead of yours.") : t("Waiting in line: {n} photos are ahead of yours.", { n: aiWait.ahead ?? 0 })}</p>
               : aiWait.shared && aiWait.shared.ahead > 0
@@ -311,7 +309,8 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
         <Button size="sm" variant="ghost" className="mt-2 text-muted-foreground" onClick={() => setAiReport("")}>{t("Remove the report")}</Button>
       </details>}
       {enhancing && <PhotoEnhancer photoId={enhancing} onClose={() => setEnhancing("")} onSaved={(list) => { setPhotos(list); onSaved(); }} />}
-      {editing && <PhotoEditor photoId={editing} onClose={() => setEditing("")} onSaved={(_id, list) => { setPhotos(list); onSaved(); }} />}
+      {editing && <PhotoEditor photoId={editing} onClose={() => setEditing("")} onSaved={(_id, list) => { setPhotos(list); onSaved(); }}
+        onEnhance={() => { setEnhancing(editing); setEditing(""); }} enhanceOff={photos.length >= 12 ? t("An item has at most 12 photos. Remove one first.") : ""} />}
       {viewing !== null && <PhotoViewer photos={photos} start={viewing} title={f.name || t("Photos")} onClose={() => setViewing(null)} />}
       <DialogFooter className="flex-row flex-wrap items-center gap-2 sm:justify-between">
         <span>{id && <ConfirmButton confirmText={t("Delete this item?")} onConfirm={async () => { try { await api("DELETE", `/api/items/${encodeURIComponent(id)}`); notify(t("Item deleted")); onSaved(); onClose(); } catch (e) { setError(errorText(e)); } }}><Trash2 />{t("Delete")}</ConfirmButton>}</span>

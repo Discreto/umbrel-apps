@@ -42,6 +42,54 @@ export const adjustSchema = z.object({
 export type Adjust = z.infer<typeof adjustSchema>;
 export const NO_ADJUST: Adjust = { brightness: 0, contrast: 0, sharpness: 0 };
 
+/**
+ * The owner's touch-up on the cut-out (1.20.9), when the model took away part of the item (or left some background):
+ * "Keep more" (0–100) makes the pixels the model was unsure of solid, and brush strokes keep or remove areas by hand.
+ * Points are fractions (0–1) of the whole photo, the brush's radius a fraction of its longer side; strokes apply in
+ * order, so a later one paints over an earlier one. Capped so a request stays small and quick on a Raspberry Pi
+ * [A05-4, A06-3].
+ */
+const point = z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]);
+export const touchSchema = z.object({
+  keepMore: z.number().int().min(0).max(100).default(0),
+  strokes: z.array(z.object({ mode: z.enum(["keep", "remove"]), r: z.number().min(0.002).max(0.1), pts: z.array(point).min(1).max(600) }).strict()).max(60).default([]),
+}).strict().refine((t) => t.strokes.reduce((n, x) => n + x.pts.length, 0) <= 3000, { message: "Too many brush points." });
+export type Touch = z.infer<typeof touchSchema>;
+export const NO_TOUCH: Touch = { keepMore: 0, strokes: [] };
+export const touched = (t: Touch | undefined): t is Touch => !!t && (t.keepMore > 0 || t.strokes.length > 0);
+
+/** The strokes of one kind as a white-on-black SVG at the photo's size; numbers only (validated), so no markup can get in. */
+function strokesSvg(strokes: Touch["strokes"], w: number, h: number): Buffer {
+  const long = Math.max(w, h);
+  const lines = strokes.map((x) => {
+    const pts = x.pts.map(([px, py]) => `${(px * w).toFixed(1)},${(py * h).toFixed(1)}`);
+    if (pts.length === 1) pts.push(pts[0]!);
+    return `<polyline points="${pts.join(" ")}" fill="none" stroke="#fff" stroke-width="${(x.r * 2 * long).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }).join("");
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="#000"/>${lines}</svg>`);
+}
+
+/** The cut-out with the owner's touch-up applied: a new alpha channel, and the item's outline measured again. */
+export async function touchUp(cut: Cutout, t: Touch): Promise<Cutout> {
+  if (!touched(t)) return cut;
+  const { width: w, height: h } = cut;
+  const rgba = Buffer.from(cut.rgba);
+  // keep more: alpha × (1 + keepMore / 20), so at 100 anything the model gave a sixth of a chance is solid
+  if (t.keepMore > 0) { const g = 1 + t.keepMore / 20; for (let i = 3; i < rgba.length; i += 4) rgba[i] = Math.min(255, Math.round(rgba[i]! * g)); }
+  // strokes in order, grouped by runs of the same kind (one SVG render per run)
+  const runs: Touch["strokes"][] = [];
+  for (const x of t.strokes) { const last = runs.at(-1); if (last && last[0]!.mode === x.mode) last.push(x); else runs.push([x]); }
+  for (const run of runs) {
+    const layer = await sharp(strokesSvg(run, w, h), { density: 72 }).resize(w, h, { fit: "fill" }).extractChannel(0).raw().toBuffer();
+    const keep = run[0]!.mode === "keep";
+    for (let i = 0; i < w * h; i++) { const v = layer[i]!; if (v) rgba[i * 4 + 3] = keep ? Math.max(rgba[i * 4 + 3]!, v) : Math.min(rgba[i * 4 + 3]!, 255 - v); }
+  }
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rgba[(y * w + x) * 4 + 3]! >= 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) throw new CutoutError("Nothing of the item is left. Undo a stroke, or use Keep.");
+  return { ...cut, rgba, box: { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 } };
+}
+
 /** A light item gets a dark background, a dark one a light background, anything between soft grey (the owner's rule). */
 export function autoBackground(luminance: number): string {
   if (luminance > 175) return SWATCHES.darkslate;
@@ -124,13 +172,15 @@ export async function cutOut(input: Buffer): Promise<Cutout> {
 export class CutoutError extends Error {}
 
 /** The cut-out item on its background: a JPEG on a colour, or a PNG when transparent; at most `side` pixels. */
-export async function onBackground(cut: Cutout, bg: Background, side = MAX_SIDE, adj: Adjust = NO_ADJUST, crop = false): Promise<{ bytes: Buffer; mime: "image/jpeg" | "image/png"; colour: string | null }> {
+export async function onBackground(cut: Cutout, bg: Background, side = MAX_SIDE, adj: Adjust = NO_ADJUST, crop = false): Promise<{ bytes: Buffer; mime: "image/jpeg" | "image/png"; colour: string | null; /** 1.20.9: the part of the photo shown, as fractions of it (for the touch-up brush) */ frame: { x: number; y: number; w: number; h: number } }> {
   // the background is picked from the item as cut out (its light before the owner's touch), so it doesn't jump
   const colour = colourOf(bg, cut.luminance);
   let frame = { rgba: cut.rgba, width: cut.width, height: cut.height };
+  let shown = { x: 0, y: 0, w: 1, h: 1 };
   if (crop) {
     // cropped to the outline, then an even margin (9 % of the longer side) of nothing
     const b = cut.box, pad = Math.round(Math.max(b.width, b.height) * PAD);
+    shown = { x: (b.left - pad) / cut.width, y: (b.top - pad) / cut.height, w: (b.width + 2 * pad) / cut.width, h: (b.height + 2 * pad) / cut.height };
     const { data, info } = await sharp(cut.rgba, { raw: { width: cut.width, height: cut.height, channels: 4 } }).extract(b)
       .extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } }).raw().toBuffer({ resolveWithObject: true });
     frame = { rgba: data, width: info.width, height: info.height };
@@ -143,7 +193,7 @@ export async function onBackground(cut: Cutout, bg: Background, side = MAX_SIDE,
   }
   img = img.resize(side, side, { fit: "inside", withoutEnlargement: true });
   if (adj.sharpness) img = img.sharpen({ sigma: 0.5 + adj.sharpness / 50, m1: 1, m2: 2 });
-  if (!colour) return { bytes: await img.png({ compressionLevel: 8 }).toBuffer(), mime: "image/png", colour };
+  if (!colour) return { bytes: await img.png({ compressionLevel: 8 }).toBuffer(), mime: "image/png", colour, frame: shown };
   img = img.flatten({ background: colour });
-  return { bytes: await img.jpeg({ quality: 90, mozjpeg: true }).toBuffer(), mime: "image/jpeg", colour };
+  return { bytes: await img.jpeg({ quality: 90, mozjpeg: true }).toBuffer(), mime: "image/jpeg", colour, frame: shown };
 }

@@ -4,12 +4,14 @@
  * any colour, or transparent (PNG) can be chosen instead, and "No cut-out" keeps the photo's own background.
  * The photo keeps its own size and framing (1.20.4); "Crop to the item" zooms in on the item as before.
  * The preview is made on the Umbrel; Apply adds the result next to the original, which stays as it was.
+ * "Fix the cut-out" (1.20.9): when the model took away part of the item, a brush keeps it (or removes leftover
+ * background), and "Keep more" makes the parts the model was unsure of solid. Opened from Edit photo since 1.20.9.
  */
-import { Loader2, Wand2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Brush, Eraser, Loader2, Undo2, Wand2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, request } from "@/lib/api";
 import { photoUrl } from "@/lib/collections";
 import { t } from "@/lib/i18n";
 import { notify } from "@/lib/toast";
@@ -20,6 +22,11 @@ const SWATCHES: [string, string, string][] = [
   ["darkslate", "Dark slate", "#1E293B"], ["matteblack", "Matte black", "#0F172A"],
 ];
 const CHECKER = "repeating-conic-gradient(#cbd5e1 0% 25%, #f8fafc 0% 50%) 50% / 16px 16px";
+type Stroke = { mode: "keep" | "remove"; r: number; pts: [number, number][] };
+type Frame = { x: number; y: number; w: number; h: number };
+const WHOLE: Frame = { x: 0, y: 0, w: 1, h: 1 };
+const MAX_POINTS = 3000;
+const r4 = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 10000) / 10000;
 const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : t("Something went wrong."));
 
 export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; onClose: () => void; onSaved: (photos: string[]) => void }) {
@@ -33,6 +40,15 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
   const [adj, setAdj] = useState({ brightness: 0, contrast: 0, sharpness: 0 }), [shown, setShown] = useState(adj);
   useEffect(() => { const k = setTimeout(() => setShown(adj), 250); return () => clearTimeout(k); }, [adj]);
   const touched = adj.brightness !== 0 || adj.contrast !== 0 || adj.sharpness !== 0;
+  // fix the cut-out (1.20.9): strokes in the whole photo's terms (0–1), so they stay put when "Crop to the item" changes the view
+  const [tool, setTool] = useState<"" | "keep" | "remove">(""), [size, setSize] = useState(0.02);
+  const [strokes, setStrokes] = useState<Stroke[]>([]), [drawing, setDrawing] = useState<Stroke | null>(null);
+  const [keepMore, setKeepMore] = useState(0), [shownKeep, setShownKeep] = useState(0);
+  useEffect(() => { const k = setTimeout(() => setShownKeep(keepMore), 250); return () => clearTimeout(k); }, [keepMore]);
+  const [frame, setFrame] = useState<Frame>(WHOLE), [natural, setNatural] = useState({ w: 1, h: 1 });
+  const imgRef = useRef<HTMLImageElement>(null);
+  const fixed = keepMore > 0 || strokes.length > 0;
+  const points = strokes.reduce((n, x) => n + x.pts.length, 0);
 
   // the preview, made on the Umbrel: the first one cuts the item out (a few seconds), then only the background changes
   useEffect(() => {
@@ -43,12 +59,14 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
     void (async () => {
       try {
         for (let i = 0; i < 20; i++) {
-          const r = await fetch(`${photoUrl(photoId)}/enhance-preview?${new URLSearchParams({ bg, brightness: String(shown.brightness), contrast: String(shown.contrast), sharpness: String(shown.sharpness), crop: crop ? "1" : "0" })}`, { credentials: "same-origin" });
+          const r = await request("POST", `${photoUrl(photoId)}/enhance-preview`, { bg, ...shown, crop, touch: { keepMore: shownKeep, strokes } });
           if (r.status === 429) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }   // another photo is being cut out
-          if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { error?: { message?: string } }; throw new Error(j.error?.message ?? t("This photo couldn't be enhanced.")); }
+          if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { message?: string }; throw new Error(j.message ? t(j.message) : t("This photo couldn't be enhanced.")); }
           const blob = await r.blob();
           if (!live) return;
           if (bg === "auto") setAuto(r.headers.get("X-Background") ?? "");
+          const f = (r.headers.get("X-Frame") ?? "").split(",").map(Number);
+          setFrame(f.length === 4 && f.every((v) => Number.isFinite(v)) && f[2]! > 0 && f[3]! > 0 ? { x: f[0]!, y: f[1]!, w: f[2]!, h: f[3]! } : WHOLE);
           url = URL.createObjectURL(blob);
           setPreview(url);
           return;
@@ -57,17 +75,44 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
       } catch (e) { if (live) setError(errorText(e)); } finally { if (live) setLoading(false); }
     })();
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [photoId, bg, shown, crop]);
+  }, [photoId, bg, shown, crop, shownKeep, strokes]);
 
   const apply = async () => {
     setBusy(true);
     try {
-      const r = await api<{ photos: string[] }>("POST", `${photoUrl(photoId)}/enhance`, { background: bg, crop, ...(bg !== "off" && touched ? { adjust: adj } : {}) });
+      const r = await api<{ photos: string[] }>("POST", `${photoUrl(photoId)}/enhance`, { background: bg, crop, ...(bg !== "off" && touched ? { adjust: adj } : {}), ...(bg !== "off" && fixed ? { touch: { keepMore, strokes } } : {}) });
       onSaved(r.photos);
       notify(t("Enhanced copy added next to the original. Make it the cover with the star if you prefer it."));
       onClose();
     } catch (e) { notify(errorText(e), true); } finally { setBusy(false); }
   };
+
+  // the brush: a point on the preview, in the whole photo's terms; its radius as a fraction of the photo's longer side
+  const aspect = (natural.w / natural.h) * (frame.h / frame.w);                 // the whole photo's width / height
+  const longPerW = Math.max(1, 1 / aspect);
+  const at = (e: React.PointerEvent): [number, number] | null => {
+    const b = imgRef.current?.getBoundingClientRect();
+    if (!b || !b.width || !b.height) return null;
+    return [r4(frame.x + ((e.clientX - b.left) / b.width) * frame.w), r4(frame.y + ((e.clientY - b.top) / b.height) * frame.h)];
+  };
+  const down = (e: React.PointerEvent) => {
+    if (!tool || busy || points >= MAX_POINTS || strokes.length >= 60) return;
+    const p = at(e); if (!p) return;
+    e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setDrawing({ mode: tool, r: size, pts: [p] });
+  };
+  const move = (e: React.PointerEvent) => {
+    if (!drawing) return;
+    const p = at(e), last = drawing.pts.at(-1)!;
+    // a point every third of the brush's radius: smooth enough, and the request stays small
+    if (!p || Math.hypot((p[0] - last[0]) * aspect, p[1] - last[1]) < (drawing.r * longPerW * aspect) / 3 || points + drawing.pts.length >= MAX_POINTS || drawing.pts.length >= 600) return;
+    setDrawing({ ...drawing, pts: [...drawing.pts, p] });
+  };
+  const up = () => { if (drawing) setStrokes((x) => [...x, drawing]); setDrawing(null); };
+  const view = (p: [number, number]) => `${((p[0] - frame.x) / frame.w).toFixed(4)},${((p[1] - frame.y) / frame.h).toFixed(4)}`;
+  const shownWidth = imgRef.current?.getBoundingClientRect().width ?? 0;
+  const strokeLine = (x: Stroke, k: number) => <polyline key={k} points={(x.pts.length === 1 ? [x.pts[0]!, x.pts[0]!] : x.pts).map(view).join(" ")} fill="none" vectorEffect="non-scaling-stroke"
+    stroke={x.mode === "keep" ? "rgb(34 197 94 / 0.45)" : "rgb(239 68 68 / 0.45)"} strokeWidth={Math.max(2, (x.r * 2 * longPerW * shownWidth) / frame.w)} strokeLinecap="round" strokeLinejoin="round" />;
 
   const swatch = (key: string, label: string, colour: string, style?: React.CSSProperties) =>
     <button key={key} type="button" aria-pressed={bg === key} onClick={() => setBg(key)} disabled={busy}
@@ -79,7 +124,13 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
       <DialogHeader><DialogTitle className="flex items-center gap-2"><Wand2 className="size-4" />{t("Enhance photo")}</DialogTitle>
         <DialogDescription>{t("The item is cut out on your Umbrel and set on a new background. Your original stays as it is.")}</DialogDescription></DialogHeader>
       <div className="relative flex h-[min(56vh,520px)] shrink-0 items-center justify-center overflow-hidden rounded-lg border" style={{ background: bg === "transparent" ? CHECKER : "var(--muted)" }}>
-        {preview && !error && <img src={preview} alt="" className={`max-h-full max-w-full object-contain transition-opacity ${loading ? "opacity-40" : ""}`} />}
+        {preview && !error && <div className="relative">
+          <img ref={imgRef} src={preview} alt="" draggable={false} onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth || 1, h: e.currentTarget.naturalHeight || 1 })}
+            className={`block max-h-[min(56vh,520px)] max-w-full select-none transition-opacity ${loading ? "opacity-40" : ""} ${tool && bg !== "off" ? "cursor-crosshair touch-none" : ""}`}
+            onPointerDown={bg !== "off" ? down : undefined} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+          {tool && bg !== "off" && <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden>
+            {[...strokes, ...(drawing ? [drawing] : [])].map(strokeLine)}</svg>}
+        </div>}
         {loading && <span className="absolute flex items-center gap-2 rounded-md bg-background/90 px-3 py-1.5 text-sm shadow-sm"><Loader2 className="size-4 animate-spin" />{t("Cutting out the item…")}</span>}
         {error && <p className="max-w-sm px-4 text-center text-sm text-destructive">{error}</p>}
       </div>
@@ -101,12 +152,35 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
             onChange={(e) => setAdj((x) => ({ ...x, [k]: Number(e.target.value) }))} onDoubleClick={() => setAdj((x) => ({ ...x, [k]: 0 }))} />
         </label>)}
       </div>}
+      {bg !== "off" && <div className="flex flex-col gap-2 rounded-lg border p-3">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-medium whitespace-nowrap">{t("Fix the cut-out")}</span>
+          <span className="ml-auto flex gap-1">
+            <Button variant="ghost" size="sm" disabled={busy || !strokes.length} onClick={() => setStrokes((x) => x.slice(0, -1))} title={t("Undo stroke")} aria-label={t("Undo stroke")}><Undo2 /><span className="hidden sm:inline">{t("Undo stroke")}</span></Button>
+            <Button variant="ghost" size="sm" disabled={busy || !fixed} onClick={() => { setStrokes([]); setKeepMore(0); }}>{t("Clear")}</Button>
+          </span>
+        </div>
+        <div className="segmented flex w-full flex-nowrap sm:w-fit" role="group" aria-label={t("Brush")}>
+          <button type="button" className="flex-1 whitespace-nowrap" aria-pressed={tool === ""} onClick={() => setTool("")}>{t("No brush")}</button>
+          <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={tool === "keep"} onClick={() => setTool("keep")} disabled={!!error}><Brush className="size-3.5" />{t("Keep")}</button>
+          <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={tool === "remove"} onClick={() => setTool("remove")} disabled={!!error}><Eraser className="size-3.5" />{t("Remove")}</button>
+        </div>
+        <p className="text-xs text-muted-foreground">{t("Paint with Keep over parts of the item the cut-out took away, or with Remove over background it left.")}</p>
+        <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm"><span className="whitespace-nowrap">{t("Brush size")}</span>
+            <input type="range" min={0.005} max={0.06} step={0.001} value={size} disabled={busy} className="w-full accent-primary" onChange={(e) => setSize(Number(e.target.value))} /></label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="flex justify-between gap-2"><span className="whitespace-nowrap">{t("Keep more")}</span><span className="text-muted-foreground tabular-nums">{keepMore}</span></span>
+            <input type="range" min={0} max={100} step={1} value={keepMore} disabled={busy || !!error} className="w-full accent-primary"
+              onChange={(e) => setKeepMore(Number(e.target.value))} onDoubleClick={() => setKeepMore(0)} /></label>
+        </div>
+      </div>}
       {bg === "off" && <p className="text-sm text-muted-foreground">{t(crop ? "Straightens, crops and evens out the light, keeping the photo's own background." : "Straightens and evens out the light, keeping the photo's own background and size.")}</p>}
       <label className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-sm">
         <span className="flex items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={crop} disabled={busy} onChange={(e) => setCrop(e.target.checked)} className="size-4 accent-primary" />
         {t("Crop to the item")}</span><span className="text-muted-foreground">{t("(zooms in; off keeps the photo's size)")}</span></label>
       <DialogFooter className="flex-row flex-wrap items-center gap-2 sm:justify-between">
-        <Button variant="ghost" disabled={busy || (bg === "auto" && !touched && !crop)} onClick={() => { setBg("auto"); setCrop(false); setAdj({ brightness: 0, contrast: 0, sharpness: 0 }); }}>{t("Reset")}</Button>
+        <Button variant="ghost" disabled={busy || (bg === "auto" && !touched && !crop && !fixed)} onClick={() => { setBg("auto"); setCrop(false); setAdj({ brightness: 0, contrast: 0, sharpness: 0 }); setStrokes([]); setKeepMore(0); setTool(""); }}>{t("Reset")}</Button>
         <span className="ml-auto flex gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>{t("Cancel")}</Button>
           <Button disabled={busy || (bg !== "off" && (loading || !!error))} onClick={() => void apply()}>{busy && <Loader2 className="animate-spin" />}{t("Apply")}</Button></span>
       </DialogFooter>
