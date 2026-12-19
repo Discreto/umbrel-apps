@@ -321,4 +321,13 @@ export const PT: Record<string, string> = {
   "Opening a photo or video shows it with its date, caption, folders and details, without fields or buttons in the way.": "Ao abrir uma fotografia ou vídeo, vê-a com a data, a legenda, as pastas e os detalhes, sem campos nem botões pelo meio.",
   "Edit (next to the date) shows the caption, date, folders, crop and rotate, sharing and Delete. Done goes back.": "Editar (ao lado da data) mostra a legenda, a data, as pastas, recortar e rodar, a partilha e Eliminar. Concluído volta atrás.",
   "See it first, then Edit": "Ver primeiro, depois Editar",
+  "The people you tick see everything in this folder and its subfolders under Shared, including what you add later. With Can add, they can also upload photos and videos into it; they can never change or delete yours.": "As pessoas que assinalar veem tudo o que está nesta pasta e nas subpastas em Partilhadas, incluindo o que adicionar mais tarde. Com Pode adicionar, também podem carregar fotografias e vídeos para ela; nunca podem alterar nem apagar os seus.",
+  "Can add": "Pode adicionar",
+  "Added by {x}": "Adicionado por {x}",
+  "Upload photos and videos into it, or wait for others to add some.": "Carregue fotografias e vídeos para ela, ou espere que outros adicionem.",
+  "Family can add to shared folders, and an app on your phone": "A família pode adicionar às pastas partilhadas, e uma app no telemóvel",
+  "Let the people you share a folder with add their own photos, and install MyGallery on Android.": "Deixe as pessoas com quem partilha uma pasta adicionar as suas fotografias, e instale o MyGallery no Android.",
+  "When you share a folder, tick Can add next to someone: they can upload photos and videos into it from Shared. What they add stays theirs; they can never change or delete yours.": "Ao partilhar uma pasta, assinale Pode adicionar ao lado de alguém: essa pessoa pode carregar fotografias e vídeos para ela a partir de Partilhadas. O que adiciona continua a ser seu; nunca pode alterar nem apagar o que é seu.",
+  "In your folder you see what others added, with their name below it. You can take it out of the folder, but only they can edit or delete it.": "Na sua pasta vê o que outros adicionaram, com o nome por baixo. Pode retirá-lo da pasta, mas só quem o adicionou o pode editar ou apagar.",
+  "Install MyGallery on an Android phone: open it in Chrome and choose Install app (or Add to home screen). It opens full screen with its own icon.": "Instale o MyGallery num telemóvel Android: abra-o no Chrome e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
 };

@@ -1,6 +1,7 @@
 /** Photos others shared with you, and the links you made (with how often they were opened, and stop / remove). */
-import { ArrowLeft, Ban, Folder as FolderIcon, Images, Link2, Lock, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowLeft, Ban, Folder as FolderIcon, ImagePlus, Images, Link2, Loader2, Lock, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Progress } from "@/components/ui/progress";
 import { ConfirmButton, EmptyState, Loading, PageHeader } from "@/components/kit/blocks";
 import { FolderCard } from "@/components/folder-bits";
 import { Button } from "@/components/ui/button";
@@ -8,9 +9,9 @@ import { PhotoGrid, Viewer } from "@/components/photo-bits";
 import { PhotoDetails } from "@/components/photo-details";
 import { api, errorText } from "@/lib/api";
 import { dateText, plural, t } from "@/lib/i18n";
-import { fileUrl, listPhotos, type Link, type Photo } from "@/lib/photos";
+import { IMAGE_TYPES, VIDEO_TYPES, fileUrl, listPhotos, uploadPhoto, uploadVideo, type Link, type Photo } from "@/lib/photos";
 
-interface SharedFolder { id: string; name: string; owner: string; count: number; covers: string[] }
+interface SharedFolder { id: string; name: string; owner: string; count: number; covers: string[]; canAdd: boolean }
 import { notify } from "@/lib/toast";
 
 const day = (ms: number) => dateText(new Date(ms).toISOString().slice(0, 10));
@@ -37,22 +38,49 @@ function WithMe() {
     return listPhotos({ scope: "shared", folder: inFolder?.id }).then((r) => setPhotos(r.photos), (e) => { notify(errorText(e), true); setPhotos([]); });
   };
   useEffect(() => { setPhotos(null); void load(); }, [inFolder?.id]);
+  // a folder shared with "Can add": upload into it (what you add stays yours)
+  const file = useRef<HTMLInputElement>(null);
+  const [upload, setUpload] = useState<{ done: number; total: number; part: number } | null>(null);
+  const addFiles = async (files: FileList | null) => {
+    if (!inFolder) return;
+    const list = [...(files ?? [])].filter((f) => IMAGE_TYPES.has(f.type) || VIDEO_TYPES.has(f.type));
+    if (file.current) file.current.value = "";
+    if (!list.length) { if (files?.length) notify(t("Only photos (JPEG, PNG, WebP) and videos (MP4, MOV, WebM) can be added."), true); return; }
+    let failed = 0;
+    setUpload({ done: 0, total: list.length, part: 0 });
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i]!;
+      try {
+        if (VIDEO_TYPES.has(f.type)) await uploadVideo(f, inFolder.id, (x) => setUpload((u) => (u ? { ...u, part: x } : u)));
+        else await uploadPhoto(f, inFolder.id);
+      } catch { failed++; }
+      setUpload({ done: i + 1, total: list.length, part: 0 });
+    }
+    setUpload(null);
+    notify(failed ? t("{n} added, {f} could not be added", { n: list.length - failed, f: failed }) : t("{n} added", { n: list.length }), failed > 0);
+    void load();
+  };
   if (!photos) return <Loading />;
   if (!photos.length && !folders.length && !inFolder) return <EmptyState icon={Images} title={t("Nothing shared with you yet")}>{t("When someone on this app shares photos or folders with you, they show here.")}</EmptyState>;
   return <div className="flex flex-col gap-5">
     {inFolder ? <div className="flex min-w-0 items-center gap-2">
-      <Button variant="ghost" size="sm" onClick={() => setInFolder(null)}><ArrowLeft />{t("Shared with me")}</Button>
+      <Button variant="ghost" size="sm" className="shrink-0" aria-label={t("Shared with me")} onClick={() => setInFolder(null)}><ArrowLeft /><span className="hidden sm:inline">{t("Shared with me")}</span></Button>
       <FolderIcon className="size-4 shrink-0 text-muted-foreground" /><span className="truncate font-medium" translate="no">{inFolder.name}</span>
       <span className="shrink-0 text-sm text-muted-foreground">· <span translate="no">{inFolder.owner}</span></span>
+      {inFolder.canAdd && <Button className="ml-auto shrink-0" disabled={!!upload} onClick={() => file.current?.click()}>{upload ? <Loader2 className="animate-spin" /> : <ImagePlus />}{t("Upload")}</Button>}
+      <input ref={file} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple className="hidden" onChange={(e) => void addFiles(e.target.files)} />
     </div> : folders.length > 0 && <section className="flex flex-col gap-2">
       <h2 className="text-sm font-medium text-muted-foreground">{t("Folders")}</h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {folders.map((f) => <FolderCard key={f.id} f={{ ...f, subfolders: 0 }} note={f.owner} onOpen={() => setInFolder(f)} />)}</div>
     </section>}
+    {upload && <div className="flex flex-col gap-1.5 rounded-lg border bg-card p-3">
+      <div className="text-sm">{t("Uploading {n} of {m}…", { n: Math.min(upload.done + 1, upload.total), m: upload.total })}</div>
+      <Progress value={((upload.done + upload.part) / upload.total) * 100} /></div>}
     {!inFolder && folders.length > 0 && photos.length > 0 && <h2 className="-mb-3 text-sm font-medium text-muted-foreground">{t("All shared photos")}</h2>}
     {photos.length ? <PhotoGrid photos={photos} src={(p) => fileUrl(p.id, p.hasThumb ? "thumb" : "full", p.rev)} onOpen={setOpen}
       label={(p) => <span className="truncate" translate="no" title={p.owner}>{p.owner}</span>} />
-      : <EmptyState icon={Images} title={t("This folder is empty")}>{t("Photos added to it later show here.")}</EmptyState>}
+      : <EmptyState icon={Images} title={t("This folder is empty")}>{inFolder?.canAdd ? t("Upload photos and videos into it, or wait for others to add some.") : t("Photos added to it later show here.")}</EmptyState>}
     {open !== null && <Viewer photos={photos} start={open} src={(p) => fileUrl(p.id, "full", p.rev)} downloadHref={(p) => `${fileUrl(p.id, "full", p.rev)}&download=1`} onClose={() => setOpen(null)}>
       {(p) => <PhotoDetails key={p.id} photo={p} onChanged={() => void load()} onDeleted={() => setOpen(null)} />}
     </Viewer>}
