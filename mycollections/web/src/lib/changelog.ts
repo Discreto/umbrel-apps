@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.20.7", date: "2026-12-19", title: "Search with Google",
+    version: "1.20.8", date: "2026-12-19", title: "Search with Google",
     summary: "With Gemini, Suggest from the photo now lets Gemini search Google itself, like the Gemini app, so it finds the same listings and prices.",
     items: [
       "Gemini searches Google for your item, its listings and prices, and the pages it finds are read and checked by the app like any other source.",
@@ -23,6 +23,12 @@ export const RELEASES: Release[] = [
       "Fewer wrong guesses: no inscriptions read from a mascot, no franchise named from a look-alike, no campaign founding year as the item's year, and no generic series.",
       "Sources show the page's own title, and accented letters on Portuguese pages are kept.",
       "New Albums view in a collection: one album per maker or issuer, inside it one album per series plus \"Not in a series\", and inside those the items. Handy for sugar packets and other series.",
+      "Why Google Search through Gemini gave no page is now on its own line in the report, never among the searches.",
+      "A page counts as used only when a kept field, price or fact comes from it. Company, finance, press-release, category and social-media pages are never taken for the item; a company's page may only confirm the maker.",
+      "An item listing on another country's eBay or shop counts when it names the item, like the same shop's other mirrors.",
+      "A price counts only when its listing shows the item's own words, not the brand alone (a Segafredo packet of another blend is a similar item).",
+      "A brand printed on the item stays among the logos on every scan, and the report shows where the brand comes from (Havana Club: Cuba) apart from the item's country.",
+      "The country is kept in one spelling (Brasil → Brazil) and shown in Portuguese in the Portuguese report; the photo's own reading stays in the log.",
     ],
   },
   {

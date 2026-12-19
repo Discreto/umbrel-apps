@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.20.8 (2026-12-19)
+
+Targeted fixes from the scan logs of 19 December (Atos Rio 2016, Delta Cafés lanyard, Havana Club lanyard, Café Tofa and Segafredo Zanetti sugar packets). Temperature 0, the JSON schemas, the exact/pack/sold price fields and the Gemini usage counters are unchanged.
+
+- Why Google Search through Gemini gave no page is now on its own line in the report, never among the searches.
+- A page counts as used only when a kept field, price or fact comes from it. Company, finance, press-release, category and social-media pages are never taken for the item; a company's page may only confirm the maker.
+- An item listing on another country's eBay or shop counts when it names the item, like the same shop's other mirrors.
+- A price counts only when its listing shows the item's own words, not the brand alone (a Segafredo packet of another blend is a similar item).
+- A brand printed on the item stays among the logos on every scan, and the report shows where the brand comes from (Havana Club: Cuba) apart from the item's country.
+- The country is kept in one spelling (Brasil → Brazil) and shown in Portuguese in the Portuguese report; the photo's own reading stays in the log.
+
 ## 1.20.7 (2026-12-19)
 
 - Albums view: a third view in a collection groups items as albums, first by maker or issuer (with a "No maker or issuer" album), then by series (with a "Not in a series" album), then the items. A breadcrumb goes back up; a collection with one maker opens straight on its series. Web UI only, no server or data changes.

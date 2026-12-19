@@ -43,3 +43,26 @@ export function issuerOf(shown: string[]): Issuer | null {
   }
   return null;
 }
+
+/**
+ * Where a brand comes from (1.20.8): Havana Club is Cuban, Segafredo Zanetti Italian. Shown in the report as the
+ * brand's origin, never as the item's country (a Havana Club lanyard is handed out in Portugal or Germany). A fixed
+ * list, matched as whole words on what the item shows; no web content decides what counts.
+ */
+const BRANDS: [string[], string][] = [
+  [["Havana Club"], "Cuba"], [["Bacardi", "Bacardí"], "Bermuda"], [["Segafredo", "Segafredo Zanetti"], "Italy"], [["Lavazza"], "Italy"], [["Illy"], "Italy"],
+  [["Delta Cafés", "Delta Cafes", "Delta Café"], "Portugal"], [["Nicola"], "Portugal"], [["Buondi"], "Portugal"], [["Sical"], "Portugal"], [["Tofa", "Cafés Tofa"], "Portugal"],
+  [["Super Bock"], "Portugal"], [["Sagres"], "Portugal"], [["Nestlé", "Nestle"], "Switzerland"], [["Nescafé", "Nescafe"], "Switzerland"],
+  [["Heineken"], "Netherlands"], [["Amstel"], "Netherlands"], [["Douwe Egberts"], "Netherlands"], [["Erdinger"], "Germany"], [["Jägermeister", "Jagermeister"], "Germany"],
+  [["Atos"], "France"], [["Ricard"], "France"], [["Coca-Cola", "Coca Cola"], "United States"], [["Pepsi"], "United States"], [["Jack Daniel's", "Jack Daniels"], "United States"],
+  [["Guinness"], "Ireland"], [["Estrella Damm"], "Spain"], [["Mahou"], "Spain"], [["Marcilla"], "Spain"], [["Saimaza"], "Spain"],
+];
+export interface Brand { name: string; country: string }
+/** The brand the item shows (in its text or logos), with the country it comes from, or null. */
+export function brandOf(shown: string[]): Brand | null {
+  const text = shown.join(" \n ");
+  for (const [names, country] of BRANDS) for (const n of names) {
+    if (capitalised(n, text) || capitalised(n.toUpperCase(), text)) return { name: names[0]!, country };
+  }
+  return null;
+}
