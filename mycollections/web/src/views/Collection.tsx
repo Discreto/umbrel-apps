@@ -1,19 +1,19 @@
 /** One collection: its items as photo cards or a list (or the wishlist part), search, order, and add / edit. */
 import { PlaceText } from "@/lib/countries";
-import { ChevronDown, Columns3, Heart, Layers, LayoutGrid, List, Package, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Album, ChevronDown, ChevronRight, Columns3, Heart, Layers, LayoutGrid, List, Package, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { ColumnsDialog } from "@/components/columns-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmButton, EmptyState, Loading, PageHeader } from "@/components/kit/blocks";
-import { PhotoGrid } from "@/components/collection-bits";
+import { AlbumCard, AlbumGrid, PhotoGrid } from "@/components/collection-bits";
 import { ItemDialog } from "@/components/item-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
-import { BUILTIN_COLUMNS, CONDITION, GROUPS, HOW, NOWRAP_COLUMNS, NUMERIC_COLUMNS, OLD_RARITY, RARITY, collectionsChanged, euros, groupItems, groupOf, groupedColumns, labelOf, listCollections, photoUrl, seriesGroups, type SeriesGroup, type Collection, type CollectionInfo, type Item } from "@/lib/collections";
+import { BUILTIN_COLUMNS, CONDITION, GROUPS, HOW, NOWRAP_COLUMNS, NUMERIC_COLUMNS, OLD_RARITY, RARITY, collectionsChanged, euros, groupItems, groupOf, groupedColumns, labelOf, listCollections, makerAlbums, photoUrl, seriesGroups, type SeriesGroup, type Collection, type CollectionInfo, type Item } from "@/lib/collections";
 import { useCrumbs } from "@/lib/crumbs";
-import { monthText, plural, t } from "@/lib/i18n";
+import { locale, monthText, plural, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -52,7 +52,10 @@ export default function CollectionView({ id }: { id: string }) {
   const [d, setD] = useState<Data | null>(null), [error, setError] = useState("");
   const [all, setAll] = useState<Collection[]>([]);
   const [q, setQ] = useState(""), [sort, setSort] = useState(() => keep("mycollections.sort") || "acquired");
-  const [mode, setMode] = useState<"grid" | "list">(() => (keep("mycollections.mode") === "list" ? "list" : "grid"));
+  const [mode, setMode] = useState<"grid" | "list" | "albums">(() => { const m = keep("mycollections.mode"); return m === "list" || m === "albums" ? m : "grid"; });
+  // albums (1.20.7): the maker or issuer opened, then the series opened; null = not opened
+  const [at, setAt] = useState<{ maker: string | null; series: string | null }>({ maker: null, series: null });
+  useEffect(() => { setAt({ maker: null, series: null }); }, [id]);
   const [wish, setWish] = useState(false);
   // grouped by series or edition (1.7.0): on unless turned off; a series' header folds it away for this visit
   const [bySeries, setBySeries] = useState(() => keep("mycollections.series") !== "0");
@@ -79,6 +82,7 @@ export default function CollectionView({ id }: { id: string }) {
         <div className="segmented" role="group" aria-label={t("View")}>
           <button type="button" aria-pressed={mode === "grid"} title={t("Photos")} onClick={() => { setMode("grid"); keep("mycollections.mode", "grid"); }}><LayoutGrid className="size-4" /></button>
           <button type="button" aria-pressed={mode === "list"} title={t("List")} onClick={() => { setMode("list"); keep("mycollections.mode", "list"); }}><List className="size-4" /></button>
+          <button type="button" aria-pressed={mode === "albums"} title={t("Albums by maker and series")} onClick={() => { setMode("albums"); keep("mycollections.mode", "albums"); }}><Album className="size-4" /></button>
         </div>
         {mode === "list" && <Button variant="outline" onClick={() => setColumnsOpen(true)}><Columns3 />{t("Columns")}</Button>}
         <Button onClick={() => setOpen("new")}><Plus />{wish ? t("Add to the wishlist") : t("Add an item")}</Button>
@@ -96,12 +100,13 @@ export default function CollectionView({ id }: { id: string }) {
           <NativeSelectOption value="newest">{t("Last added first")}</NativeSelectOption><NativeSelectOption value="oldest">{t("First added first")}</NativeSelectOption>
           <NativeSelectOption value="name">{t("By name")}</NativeSelectOption>
         </NativeSelect>
-        <Button variant="outline" aria-pressed={bySeries} className={cn(bySeries && "bg-secondary")} title={t("Items of the same series or edition together")}
-          onClick={() => { setBySeries(!bySeries); keep("mycollections.series", bySeries ? "0" : "1"); }}><Layers />{t("Group by series")}</Button>
+        {mode !== "albums" && <Button variant="outline" aria-pressed={bySeries} className={cn(bySeries && "bg-secondary")} title={t("Items of the same series or edition together")}
+          onClick={() => { setBySeries(!bySeries); keep("mycollections.series", bySeries ? "0" : "1"); }}><Layers />{t("Group by series")}</Button>}
       </div>
       {!d.items.length ? <EmptyState icon={wish ? Heart : Package} title={q ? t("Nothing matches") : wish ? t("Nothing on the wishlist yet") : t("No items yet")}
           action={!q ? <Button onClick={() => setOpen("new")}><Plus />{wish ? t("Add to the wishlist") : t("Add an item")}</Button> : undefined}>
           {wish ? t("Keep track of what you're still looking for, with a photo.") : t("Add the first one with a photo; the AI can suggest its description.")}</EmptyState>
+        : mode === "albums" ? <Albums items={d.items} at={at} setAt={setAt} onOpen={setOpen} />
         : (() => {
           const series = bySeries ? seriesGroups(d.items) : [];
           const grouped = series.some((g) => g.key);
@@ -124,6 +129,43 @@ export default function CollectionView({ id }: { id: string }) {
     {open && <ItemDialog item={open === "new" ? null : open} collectionId={id} collections={all} fields={d.collection.fields} wishlist={wish} onClose={() => setOpen(null)} onSaved={changed} />}
     {columnsOpen && <ColumnsDialog collection={d.collection} onClose={() => setColumnsOpen(false)} onChanged={(c) => setD((x) => (x ? { ...x, collection: c } : x))} />}
   </>;
+}
+
+/**
+ * Albums (1.20.7): the collection by maker or issuer (the organisation), each holding an album per series and one for
+ * the items in no series; inside a series, its items. With one maker only (or none), its series show straight away;
+ * a maker whose items have no series opens on its items. A path above says where you are and goes back.
+ */
+function Albums({ items, at, setAt, onOpen }: { items: Item[]; at: { maker: string | null; series: string | null }; setAt: (x: { maker: string | null; series: string | null }) => void; onOpen: (i: Item) => void }) {
+  const makers = makerAlbums(items, locale());
+  const single = makers.length <= 1;
+  const maker = single ? makers[0] : makers.find((m) => m.key === at.maker);
+  const makerName = (k: string, label: string) => (k ? label : t("No maker or issuer"));
+  const seriesName = (k: string, label: string) => (k ? label : t("Not in a series"));
+  const crumbs: [string, (() => void) | null][] = [];
+  if (!single) crumbs.push([t("All makers"), maker ? () => setAt({ maker: null, series: null }) : null]);
+  const onlyLoose = !!maker && maker.series.length === 1 && !maker.series[0]!.key;
+  const series = maker && !onlyLoose ? maker.series.find((g) => g.key === at.series) : undefined;
+  if (maker && !single) crumbs.push([makerName(maker.key, maker.label), series ? () => setAt({ maker: maker.key, series: null }) : null]);
+  if (maker && single && series) crumbs.push([maker.key ? maker.label : t("All series"), () => setAt({ maker: null, series: null })]);
+  if (series) crumbs.push([seriesName(series.key, series.label), null]);
+  const path = crumbs.length > 1 && <nav aria-label={t("Albums")} className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
+    {crumbs.map(([label, go], n) => <span key={n} className="flex min-w-0 items-center gap-1">
+      {n > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />}
+      {go ? <button type="button" onClick={go} className="truncate text-muted-foreground hover:text-foreground" translate="no">{label}</button>
+        : <span className="truncate font-medium" translate="no">{label}</span>}</span>)}
+  </nav>;
+  // inside a series, or a maker with no series at all: the items
+  if (series || onlyLoose) return <div className="flex flex-col gap-3">{path}
+    <PhotoGrid groups={[{ label: "", items: (series ?? maker!.series[0]!).items }]} onOpen={onOpen} /></div>;
+  // a maker opened (or the only one): its series as albums
+  if (maker) return <div className="flex flex-col gap-3">{path}<AlbumGrid>
+    {maker.series.map((g) => <AlbumCard key={g.key || "loose"} label={seriesName(g.key, g.label)} muted={!g.key} items={g.items} valueCents={g.valueCents} onOpen={() => setAt({ maker: maker.key, series: g.key })} />)}
+  </AlbumGrid></div>;
+  // every maker as an album
+  return <AlbumGrid>{makers.map((m) => { const n = m.series.filter((g) => g.key).length;
+    return <AlbumCard key={m.key || "none"} label={makerName(m.key, m.label)} muted={!m.key} items={m.items} valueCents={m.valueCents}
+      extra={n ? plural(n, "{n} series", "{n} series") : ""} onOpen={() => setAt({ maker: m.key, series: null })} />; })}</AlbumGrid>;
 }
 
 /** A series' header: its name, how many items and their estimated value together; a press folds it. */
