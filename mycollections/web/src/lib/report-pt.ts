@@ -5,7 +5,7 @@
  * page wrote (the summary, claims, names) stays as written. The report is marked translate="no", so the page
  * translator never mixes the two languages word by word.
  */
-import { findPlace } from "./places";
+import { findPlace } from "./places.js";
 
 const HEADINGS: Record<string, string> = {
   "Confidence": "Confiança",
