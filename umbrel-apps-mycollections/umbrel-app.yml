@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.20.5"
+version: "1.20.6"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  The Description field is removed and the AI never fills in Notes; better item names, more countries, company directories left out of research.
+  Sources show real page titles; Google search counts left today and this month; description removed from the AI step; fewer phantom inscriptions and franchise guesses; a campaign's founding year is no longer used as the item's year.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
