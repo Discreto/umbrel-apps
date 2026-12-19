@@ -239,4 +239,11 @@ export const PT: Record<string, string> = {
   "Expand all": "Expandir tudo",
   "Collapse all": "Recolher tudo",
   "Organisations can be collapsed, one by one or all at once.": "As organizações podem ser recolhidas, uma a uma ou todas de uma vez.",
+  // 1.5: order of the organisations
+  "Order organisations": "Ordenar organizações",
+  "A–Z": "A–Z",
+  "Most recent": "Mais recentes",
+  "Organisations by expiry date": "Organizações por data de validade",
+  "When grouped by organisation, put the organisation whose voucher expires first at the top.": "Ao agrupar por organização, coloque no topo a organização cujo vale expira primeiro.",
+  "By organisation, you can now order the organisations by expiry date (the voucher that expires first leads) instead of A–Z; the archive by most recent. Remembered in this browser.": "Por organização, pode agora ordenar as organizações por data de validade (à frente a do vale que expira primeiro) em vez de A–Z; o arquivo pelas mais recentes. Fica guardado neste navegador.",
 };

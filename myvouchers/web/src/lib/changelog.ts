@@ -7,6 +7,11 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.5.0", date: "2026-12-18", title: "Organisations by expiry date",
+    summary: "When grouped by organisation, put the organisation whose voucher expires first at the top.",
+    items: ["By organisation, you can now order the organisations by expiry date (the voucher that expires first leads) instead of A–Z; the archive by most recent. Remembered in this browser."],
+  },
+  {
     version: "1.4.0", date: "2026-12-16", title: "See it first, then Edit",
     summary: "A voucher shows what's on it; Edit changes it.",
     items: [

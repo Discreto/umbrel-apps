@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 (2026-12-18)
+
+- By organisation: the organisations can be ordered A–Z (as before, the default) or by expiry date, so the one whose
+  voucher expires first comes first (vouchers without a date last); in Used & expired the choice is Most recent.
+  Remembered per browser. Inside each organisation the vouchers keep the list's order. No API change.
+
 ## 1.4.0 (2026-12-16)
 
 - The voucher page is read-only: the inline Balance left field, the reminders toggle, adding/removing files and Delete voucher moved into **Edit**. Mark as used / Put back in use and Show/Copy/QR stay on the page. The Edit form lists the saved photos and PDFs with remove (deleted on Save, kept on Cancel) and keeps at most 10 in all. No API change.
