@@ -19,7 +19,7 @@ import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { idParam, parseBody } from "../validation.js";
 import { readExif } from "../exif.js";
-import { canSee, folderMap, foldersOf, inFolders, sharedFolderIds, subtree } from "../access.js";
+import { canAddTo, canSee, folderMap, inFolders, ownFoldersOf, sharedFolderIds, subtree } from "../access.js";
 
 const idsSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).min(1).max(500);
 const MAX_PHOTOS = 200_000;
@@ -130,7 +130,7 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
   /** `folderIds`: the folders it's in, only for your own (someone else's folders stay theirs). */
   const view = (db: DB, p: PhotoRow, userId: string, ownerName: (id: string) => string, folderIds?: string[]) => ({
     id: p.id, mine: p.owner_id === userId, owner: ownerName(p.owner_id), takenAt: p.taken_at, uploadedAt: p.uploaded_at, width: p.width, height: p.height,
-    caption: p.caption, name: p.original_name, year: yearOf(p), folderIds: p.owner_id === userId ? folderIds ?? foldersOf(db, p.id) : [], hasThumb: !!p.thumb_name, kind: p.kind === "video" ? "video" : "photo", duration: p.duration, edited: !!p.edited_name, rev: (p.edited_name ?? p.stored_name).slice(0, 8) + (p.thumb_name ?? "").slice(0, 8), edit: p.owner_id === userId && p.edit_json ? JSON.parse(p.edit_json) : null,
+    caption: p.caption, name: p.original_name, year: yearOf(p), folderIds: p.owner_id === userId ? folderIds ?? ownFoldersOf(db, p.id, userId) : [], hasThumb: !!p.thumb_name, kind: p.kind === "video" ? "video" : "photo", duration: p.duration, edited: !!p.edited_name, rev: (p.edited_name ?? p.stored_name).slice(0, 8) + (p.thumb_name ?? "").slice(0, 8), edit: p.owner_id === userId && p.edit_json ? JSON.parse(p.edit_json) : null,
   });
 
   /** What the browser tells about the file (date taken, size, name, folder), checked and capped. */
@@ -144,13 +144,15 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     const folder = String(get("x-folder") ?? "");
     return { taken, width: dim("x-width"), height: dim("x-height"), duration: Number.isFinite(durRaw) && durRaw > 0 && durRaw < 86400 ? Math.round(durRaw * 10) / 10 : null, name, folder };
   };
+  /** True when the upload went into someone else's folder (shared with "can add"): logged as such. */
+  const sharedFolder = (db: DB, res: Response, folder: string) => !!folder && !db.prepare("SELECT 1 FROM folders WHERE id = ? AND owner_id = ?").get(folder, me(res)) && canAddTo(db, me(res), folder);
   const room = (db: DB) => { if ((db.prepare("SELECT COUNT(*) AS n FROM photos").get() as { n: number }).n >= MAX_PHOTOS) throw new HttpError(409, "too_many", "That's the most photos and videos this app keeps."); };
   const insert = (db: DB, res: Response, stored: string, mime: string, size: number, kind: "photo" | "video", m: ReturnType<typeof meta>) => {
     const id = newId(), now = Date.now();
     try {
       tx(db, () => {
-        // only a folder of yours; anything else (or none) leaves it outside folders
-        const folder = m.folder && db.prepare("SELECT id FROM folders WHERE id = ? AND owner_id = ?").get(m.folder, me(res)) ? m.folder : null;
+        // a folder of yours, or one shared with you with "can add" on; anything else (or none) leaves it outside folders
+        const folder = m.folder && canAddTo(db, me(res), m.folder) ? m.folder : null;
         db.prepare("INSERT INTO photos (id, owner_id, stored_name, mime, size, width, height, taken_at, uploaded_at, original_name, kind, duration) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
           .run(id, me(res), stored, mime, size, m.width, m.height, m.taken, now, m.name, kind, kind === "video" ? m.duration : null);
         if (folder) db.prepare("INSERT INTO photo_folders (photo_id, folder_id, added_at) VALUES (?, ?, ?)").run(id, folder, now);
@@ -167,8 +169,9 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     const mime = imageType(buf);
     if (!mime) { logSecurityEvent(db, "photo_rejected", ctx(req, res)); throw new HttpError(415, "unsupported_type", "Only JPEG, PNG and WebP photos can be added."); }
     const stored = store.save(buf);
-    const id = insert(db, res, stored, mime, buf.length, "photo", meta((k) => req.header(k)));
-    logSecurityEvent(db, "photo_added", ctx(req, res), { photoId: id, bytes: buf.length });
+    const m = meta((k) => req.header(k));
+    const id = insert(db, res, stored, mime, buf.length, "photo", m);
+    logSecurityEvent(db, "photo_added", ctx(req, res), { photoId: id, bytes: buf.length, ...(sharedFolder(db, res, m.folder) ? { sharedFolder: m.folder } : {}) });
     res.status(201).json({ id });
   });
   // ---- videos: sent in pieces of at most 32 MB (Cloudflare tunnels refuse requests over 100 MB)
@@ -210,8 +213,9 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     try { fs.readSync(fd, head, 0, 64, 0); } finally { fs.closeSync(fd); }
     const mime = videoType(head);
     if (!mime) { store.remove([u.name]); logSecurityEvent(db, "photo_rejected", ctx(req, res), { what: "video" }); throw new HttpError(415, "unsupported_type", "Only MP4, MOV and WebM videos can be added."); }
-    const photoId = insert(db, res, u.name, mime, u.size, "video", meta((k) => b[k]));
-    logSecurityEvent(db, "photo_added", ctx(req, res), { photoId, bytes: u.size, kind: "video" });
+    const m = meta((k) => b[k]);
+    const photoId = insert(db, res, u.name, mime, u.size, "video", m);
+    logSecurityEvent(db, "photo_added", ctx(req, res), { photoId, bytes: u.size, kind: "video", ...(sharedFolder(db, res, m.folder) ? { sharedFolder: m.folder } : {}) });
     res.status(201).json({ id: photoId });
   });
   r.delete("/videos/:id", (req, res) => {
@@ -278,17 +282,18 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
       : sharedWithMe(db, userId)) as unknown as PhotoRow[];
     const folder = String(req.query.folder ?? "");
     const mineIn = scope === "mine" ? folderMap(db, userId) : new Map<string, string[]>();
-    // a folder shared with you: everything in it and below it
+    const newestFirst = (list: PhotoRow[]) => list.sort((a, b) => (b.taken_at ?? b.uploaded_at) - (a.taken_at ?? a.uploaded_at));
+    // a folder shared with you: everything in it and below it, also what you (or others) added to it
     if (scope === "shared" && folder) {
       if (!sharedFolderIds(db, userId).has(folder)) throw notFound();
       const inside = subtree(db, folder);
-      const ids = new Set((db.prepare(`SELECT DISTINCT photo_id FROM photo_folders WHERE folder_id IN (${inside.map(() => "?").join(",")})`).all(...inside) as { photo_id: string }[]).map((r) => r.photo_id));
-      rows = rows.filter((p) => ids.has(p.id));
+      rows = newestFirst(db.prepare(`SELECT * FROM photos WHERE ${inFolders(inside.length)}`).all(...inside) as unknown as PhotoRow[]);
     }
     if (scope === "mine" && folder === "none") rows = rows.filter((p) => !mineIn.has(p.id));
     else if (scope === "mine" && folder) {
       if (!db.prepare("SELECT 1 FROM folders WHERE id = ? AND owner_id = ?").get(folder, userId)) throw notFound();
-      rows = rows.filter((p) => mineIn.get(p.id)?.includes(folder));
+      // yours, and what people you let add to it put there
+      rows = newestFirst(db.prepare(`SELECT * FROM photos WHERE ${inFolders(1)}`).all(folder) as unknown as PhotoRow[]);
     }
     const years = new Map<string, number>();
     for (const p of rows) years.set(yearOf(p), (years.get(yearOf(p)) ?? 0) + 1);
@@ -347,12 +352,16 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     });
     res.json({ ok: true, moved: photos.length });
   });
-  /** Add many of your photos and videos to one of your folders (they stay in their other folders), or take them out of it. */
+  /**
+   * Add many of your photos and videos to one of your folders (they stay in their other folders), or take them out
+   * of it. Taking out also works for what someone else added to your folder (it stays theirs, outside it).
+   */
   r.post("/photos/folders", (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({ ids: idsSchema, folderId: z.string().max(64), add: z.boolean() }).strict(), req.body);
     if (!db.prepare("SELECT 1 FROM folders WHERE id = ? AND owner_id = ?").get(b.folderId, me(res))) throw notFound();
-    const photos = b.ids.map((id) => owned(req, res, db, id));
+    const inThisFolder = (id: string) => !b.add && !!db.prepare("SELECT 1 FROM photo_folders WHERE photo_id = ? AND folder_id = ?").get(id, b.folderId);
+    const photos = b.ids.map((id) => (inThisFolder(id) ? { id } : owned(req, res, db, id)));
     const now = Date.now();
     tx(db, () => {
       for (const p of photos) {

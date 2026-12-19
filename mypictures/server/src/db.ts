@@ -198,6 +198,11 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       );
     `,
   },
+  {
+    // 1.5.0: someone a folder is shared with may also be allowed to add photos and videos to it
+    version: 9,
+    sql: `ALTER TABLE folder_access ADD COLUMN can_add INTEGER NOT NULL DEFAULT 0;`,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

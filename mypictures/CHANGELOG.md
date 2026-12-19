@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0 (2026-12-19)
+
+- Shared folders can let people add: in Share folder, tick **Can add** next to someone and they can upload photos and videos into it (and its subfolders) from Shared. What they add stays theirs (they can edit or delete it, you can't); you see it in your folder with their name and can take it out of the folder. Everyone the folder is shared with sees it. Turning Can add off or stopping the share stops new uploads going in; what was added stays.
+- Installable on Android: the web app manifest has PNG icons (192 and 512 px, plus maskable ones) and an Apple touch icon, so Chrome offers Install app and the home-screen icon fills its shape.
+- Under the hood: migration 9 adds `folder_access.can_add` (0 by default, so every existing share stays view-only). `POST /api/folders/:id/share` takes an optional `canAdd`; `GET /api/folders/:id/sharing` and `GET /api/shared-folders` return it. An upload's `x-folder` is accepted when the folder is yours or shared with you with Can add (checked up the folder tree); anything else still lands outside folders. A photo is visible to the owner of a folder it is in. `POST /api/photos/folders` with `add: false` lets a folder's owner take anyone's item out of it. A person's own folder ids no longer include folders of others (so "Not in a folder" counts what you added to someone else's folder). The activity log notes uploads into someone else's folder.
 ## 1.4.0 (2026-12-16)
 
 - Opening a photo or video shows it read-only: date, caption, folders (links), details and who it is shared with. For your own photos, **Edit** next to the date shows the caption field, date change, folder add/move/take out, crop and rotate, stop sharing and Delete; **Done** goes back. Each photo opens read-only again. Shared photos (someone else's) stay read-only as before. No API change.

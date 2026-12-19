@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.5.0", date: "2026-12-19", title: "Family can add to shared folders, and an app on your phone",
+    summary: "Let the people you share a folder with add their own photos, and install MyGallery on Android.",
+    items: [
+      "When you share a folder, tick Can add next to someone: they can upload photos and videos into it from Shared. What they add stays theirs; they can never change or delete yours.",
+      "In your folder you see what others added, with their name below it. You can take it out of the folder, but only they can edit or delete it.",
+      "Install MyGallery on an Android phone: open it in Chrome and choose Install app (or Add to home screen). It opens full screen with its own icon.",
+    ],
+  },
+  {
     version: "1.4.0", date: "2026-12-16", title: "See it first, then Edit",
     summary: "A photo or video opens to look at; Edit shows what you can change.",
     items: [

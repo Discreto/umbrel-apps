@@ -65,37 +65,50 @@ export function ShareDialog({ ids, onClose }: { ids: string[]; onClose: () => vo
   </FormPanel>;
 }
 
-/** Share a whole folder with people: they see what's in it and below, now and later, without changing anything. */
+/**
+ * Share a whole folder with people: they see what's in it and below, now and later. View-only, unless "Can add" is
+ * ticked for them: then they can upload into it too (what they add stays theirs; they can't change yours).
+ */
 export function FolderShareDialog({ folder, onClose }: { folder: { id: string; name: string }; onClose: () => void }) {
   const [people, setPeople] = useState<Person[] | null>(null);
-  const [shared, setShared] = useState<Set<string>>(new Set());
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [shared, setShared] = useState<Map<string, boolean>>(new Map());
+  const [chosen, setChosen] = useState<Map<string, boolean>>(new Map());
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   useEffect(() => {
-    Promise.all([listPeople(), api<{ people: Person[] }>("GET", `/api/folders/${encodeURIComponent(folder.id)}/sharing`)]).then(([all, now]) => {
-      const ids = new Set(now.people.map((p) => p.id));
-      setPeople(all); setShared(ids); setChosen(new Set(ids));
+    Promise.all([listPeople(), api<{ people: (Person & { canAdd: boolean })[] }>("GET", `/api/folders/${encodeURIComponent(folder.id)}/sharing`)]).then(([all, now]) => {
+      const m = new Map(now.people.map((p) => [p.id, p.canAdd]));
+      setPeople(all); setShared(m); setChosen(new Map(m));
     }, (e) => { setPeople([]); setError(errorText(e)); });
   }, [folder.id]);
+  // who is new or had "Can add" changed, by the value they get; and who is no longer ticked
+  const toSet = [...chosen].filter(([id, add]) => shared.get(id) !== add);
+  const drop = [...shared.keys()].filter((x) => !chosen.has(x));
   const save = async () => {
     setBusy(true); setError("");
-    const add = [...chosen].filter((x) => !shared.has(x)), drop = [...shared].filter((x) => !chosen.has(x));
     try {
       const base = `/api/folders/${encodeURIComponent(folder.id)}/share`;
-      if (add.length) await api("POST", base, { people: add, share: true });
+      for (const canAdd of [false, true]) {
+        const list = toSet.filter(([, a]) => a === canAdd).map(([id]) => id);
+        if (list.length) await api("POST", base, { people: list, share: true, canAdd });
+      }
       if (drop.length) await api("POST", base, { people: drop, share: false });
       notify(t("Saved")); photosChanged(); onClose();
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
-  const changed = [...chosen].some((x) => !shared.has(x)) || [...shared].some((x) => !chosen.has(x));
+  const tick = (id: string, on: boolean) => setChosen((s) => { const n = new Map(s); if (on) n.set(id, n.get(id) ?? false); else n.delete(id); return n; });
+  const allowAdd = (id: string, on: boolean) => setChosen((s) => new Map(s).set(id, on));
   return <FormPanel title={<><Users className="size-4" />{t("Share folder")}</>} onClose={onClose}
-    description={t("The people you tick see everything in this folder and its subfolders under Shared, including what you add later. They can't change or delete anything.")}
+    description={t("The people you tick see everything in this folder and its subfolders under Shared, including what you add later. With Can add, they can also upload photos and videos into it; they can never change or delete yours.")}
     footer={<><Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
-      <Button disabled={busy || !changed} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}{t("Save")}</Button></>}>
+      <Button disabled={busy || (!toSet.length && !drop.length)} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}{t("Save")}</Button></>}>
     {!people ? <Loader2 className="size-5 animate-spin text-muted-foreground" /> : !people.length ? <p className="text-sm text-muted-foreground">{t("No one else uses this app yet. The admin can add people in Settings → People.")}</p>
-      : <div className="flex flex-col divide-y rounded-lg border">{people.map((p) => <label key={p.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm">
-        <Checkbox checked={chosen.has(p.id)} onCheckedChange={(v) => setChosen((s) => { const n = new Set(s); if (v === true) n.add(p.id); else n.delete(p.id); return n; })} />
-        <span className="flex-1" translate="no">{p.name}</span>{shared.has(p.id) && <span className="text-xs text-muted-foreground">{t("Shared")}</span>}</label>)}</div>}
+      : <div className="flex flex-col divide-y rounded-lg border">{people.map((p) => <div key={p.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+          <Checkbox checked={chosen.has(p.id)} onCheckedChange={(v) => tick(p.id, v === true)} />
+          <span className="truncate" translate="no">{p.name}</span></label>
+        {chosen.has(p.id) && <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs whitespace-nowrap text-muted-foreground">
+          <Checkbox checked={chosen.get(p.id) === true} onCheckedChange={(v) => allowAdd(p.id, v === true)} />{t("Can add")}</label>}
+      </div>)}</div>}
     <ErrorText msg={error} />
   </FormPanel>;
 }

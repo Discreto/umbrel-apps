@@ -48,7 +48,8 @@ export function foldersRouter(getDb: () => DB): Router {
       for (const c of rows.filter((x) => x.parent_id === id)) { for (const x of covers(c.id, depth + 1)) if (!own.includes(x)) own.push(x); if (own.length >= 4) break; }
       return own.slice(0, 4);
     };
-    const loose = (db.prepare("SELECT COUNT(*) AS n FROM photos p WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM photo_folders pf WHERE pf.photo_id = p.id)").get(me(res)) as { n: number }).n;
+    // in none of your own folders (something you added to a folder shared with you still counts here)
+    const loose = (db.prepare("SELECT COUNT(*) AS n FROM photos p WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id WHERE pf.photo_id = p.id AND f.owner_id = p.owner_id)").get(me(res)) as { n: number }).n;
     const total = (db.prepare("SELECT COUNT(*) AS n FROM photos WHERE owner_id = ?").get(me(res)) as { n: number }).n;
     res.json({
       folders: rows.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, subfolders: rows.filter((x) => x.parent_id === f.id).length, covers: covers(f.id),
@@ -59,35 +60,38 @@ export function foldersRouter(getDb: () => DB): Router {
     });
   });
 
-  // ---- sharing whole folders (live: what's added later is shared too; view-only)
+  // ---- sharing whole folders (live: what's added later is shared too). View-only, unless "can add" is on:
+  // then the person may also upload into it (their photos stay theirs; they can't change or delete yours).
   r.get("/folders/:id/sharing", (req, res) => {
     const db = getDb();
     const f = mine(db, req, res, idParam(req, "id"));
-    res.json({ people: (db.prepare("SELECT u.id, u.username FROM folder_access a JOIN users u ON u.id = a.user_id WHERE a.folder_id = ? ORDER BY u.username").all(f.id) as { id: string; username: string }[]).map((u) => ({ id: u.id, name: u.username })) });
+    res.json({ people: (db.prepare("SELECT u.id, u.username, a.can_add FROM folder_access a JOIN users u ON u.id = a.user_id WHERE a.folder_id = ? ORDER BY u.username").all(f.id) as { id: string; username: string; can_add: number }[]).map((u) => ({ id: u.id, name: u.username, canAdd: u.can_add === 1 })) });
   });
   r.post("/folders/:id/share", (req, res) => {
     const db = getDb();
     const f = mine(db, req, res, idParam(req, "id"));
-    const b = parseBody(z.object({ people: z.array(z.string().max(64)).min(1).max(50), share: z.boolean() }).strict(), req.body);
+    const b = parseBody(z.object({ people: z.array(z.string().max(64)).min(1).max(50), share: z.boolean(), canAdd: z.boolean().optional() }).strict(), req.body);
     const people = b.people.map((pid) => { const u = db.prepare("SELECT id FROM users WHERE id = ?").get(pid) as { id: string } | undefined; if (!u || u.id === me(res)) throw notFound(); return u.id; });
     tx(db, () => {
       for (const u of people) {
-        if (b.share) db.prepare("INSERT OR IGNORE INTO folder_access (folder_id, user_id, shared_at) VALUES (?, ?, ?)").run(f.id, u, Date.now());
-        else db.prepare("DELETE FROM folder_access WHERE folder_id = ? AND user_id = ?").run(f.id, u);
+        if (!b.share) db.prepare("DELETE FROM folder_access WHERE folder_id = ? AND user_id = ?").run(f.id, u);
+        else if (b.canAdd === undefined) db.prepare("INSERT OR IGNORE INTO folder_access (folder_id, user_id, shared_at) VALUES (?, ?, ?)").run(f.id, u, Date.now());
+        else db.prepare("INSERT INTO folder_access (folder_id, user_id, shared_at, can_add) VALUES (?, ?, ?, ?) ON CONFLICT (folder_id, user_id) DO UPDATE SET can_add = excluded.can_add")
+          .run(f.id, u, Date.now(), b.canAdd ? 1 : 0);
       }
     });
-    logSecurityEvent(db, "photos_shared", ctx(req, res), { folderId: f.id, people: people.length, share: b.share });
+    logSecurityEvent(db, "photos_shared", ctx(req, res), { folderId: f.id, people: people.length, share: b.share, ...(b.canAdd !== undefined ? { canAdd: b.canAdd } : {}) });
     res.json({ ok: true });
   });
   /** Folders other people shared with you (the shared ones themselves, not each folder below them). */
   r.get("/shared-folders", (_req, res) => {
     const db = getDb();
-    const rows = db.prepare(`SELECT f.*, u.username AS owner FROM folder_access a JOIN folders f ON f.id = a.folder_id JOIN users u ON u.id = f.owner_id
-      WHERE a.user_id = ? ORDER BY f.name COLLATE NOCASE`).all(me(res)) as unknown as (FolderRow & { owner: string })[];
+    const rows = db.prepare(`SELECT f.*, u.username AS owner, a.can_add FROM folder_access a JOIN folders f ON f.id = a.folder_id JOIN users u ON u.id = f.owner_id
+      WHERE a.user_id = ? ORDER BY f.name COLLATE NOCASE`).all(me(res)) as unknown as (FolderRow & { owner: string; can_add: number })[];
     res.json({ folders: rows.map((f) => {
       const ids = subtree(db, f.id);
       const q = inFolders(ids.length);
-      return { id: f.id, name: f.name, owner: f.owner,
+      return { id: f.id, name: f.name, owner: f.owner, canAdd: f.can_add === 1,
         count: (db.prepare(`SELECT COUNT(*) AS n FROM photos WHERE ${q}`).get(...ids) as { n: number }).n,
         covers: ((c) => c.length ? c : (db.prepare(`SELECT id FROM photos WHERE ${q} ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 4`).all(...ids) as { id: string }[]).map((x) => x.id))(chosenCovers(db, f.id)) };
     }) });

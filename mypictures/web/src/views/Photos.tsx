@@ -86,6 +86,8 @@ export default function Photos({ id }: { id: string }) {
     setLast(p.id);
   };
   const ids = [...selected];
+  // something someone else added to your folder: you can only take it out of the folder
+  const foreign = photos.some((p) => selected.has(p.id) && !p.mine);
   const del = async () => {
     try { await api("POST", "/api/photos/delete", { ids }); notify(t("{n} deleted", { n: ids.length })); setSelected(new Set()); photosChanged(); }
     catch (e) { notify(errorText(e), true); }
@@ -102,6 +104,8 @@ export default function Photos({ id }: { id: string }) {
     catch (e) { notify(errorText(e), true); }
   };
   const folderLabel = (p: Photo) => {
+    // added to your folder by someone you shared it with: who added it
+    if (!p.mine) return <span className="flex min-w-0 items-center gap-1" title={t("Added by {x}", { x: p.owner })}><Users className="size-3 shrink-0" /><span className="truncate" translate="no">{p.owner}</span></span>;
     const names = p.folderIds.filter((f) => f !== folder?.id).map((f) => folderName.get(f)).filter((n): n is string => !!n).sort((a, b) => a.localeCompare(b));
     return names.length ? <span className="flex min-w-0 items-center gap-1" title={names.join(", ")}><Folder className="size-3 shrink-0" /><span className="truncate" translate="no">{names.join(", ")}</span></span> : null;
   };
@@ -159,17 +163,17 @@ export default function Photos({ id }: { id: string }) {
     {selected.size > 0 && <div className="sticky bottom-3 z-20 mt-4 flex justify-center">
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border bg-popover p-1.5 shadow-lg">
         <span className="px-2 text-sm font-medium tabular-nums whitespace-nowrap">{plural(selected.size, "{n} selected", "{n} selected")}</span>
-        <Button size="sm" variant="ghost" onClick={() => setDialog("add")}><FolderPlus />{t("Add to folder")}</Button>
-        <Button size="sm" variant="ghost" onClick={() => setDialog("move")}><FolderInput />{t("Move")}</Button>
+        {!foreign && <><Button size="sm" variant="ghost" onClick={() => setDialog("add")}><FolderPlus />{t("Add to folder")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => setDialog("move")}><FolderInput />{t("Move")}</Button></>}
         {folder && <DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-8" aria-label={t("More")}><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" side="top">
             <DropdownMenuItem onSelect={() => void takeOut()}><FolderMinus />{t("Take out of folder")}</DropdownMenuItem>
-            <DropdownMenuItem disabled={selected.size > 4} onSelect={() => void cover(photos.filter((p) => selected.has(p.id)).map((p) => p.id))}>
-              <ImageIcon />{selected.size > 4 ? t("Choose up to 4 for the cover") : t("Use as cover")}</DropdownMenuItem>
+            {!foreign && <DropdownMenuItem disabled={selected.size > 4} onSelect={() => void cover(photos.filter((p) => selected.has(p.id)).map((p) => p.id))}>
+              <ImageIcon />{selected.size > 4 ? t("Choose up to 4 for the cover") : t("Use as cover")}</DropdownMenuItem>}
           </DropdownMenuContent></DropdownMenu>}
-        <Button size="sm" variant="ghost" onClick={() => setDialog("share")}><Users />{t("Share")}</Button>
+        {!foreign && <><Button size="sm" variant="ghost" onClick={() => setDialog("share")}><Users />{t("Share")}</Button>
         <Button size="sm" variant="ghost" onClick={() => setDialog("link")}><Link2 />{t("Link")}</Button>
-        <ConfirmButton confirmText={plural(selected.size, "Delete {n} item?", "Delete {n} items?")} onConfirm={del}><Trash2 />{t("Delete")}</ConfirmButton>
+        <ConfirmButton confirmText={plural(selected.size, "Delete {n} item?", "Delete {n} items?")} onConfirm={del}><Trash2 />{t("Delete")}</ConfirmButton></>}
         <Button size="icon" variant="ghost" className="size-8" aria-label={t("Clear selection")} onClick={() => setSelected(new Set())}><X /></Button>
       </div>
     </div>}

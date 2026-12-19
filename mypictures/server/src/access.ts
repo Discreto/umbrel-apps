@@ -1,6 +1,7 @@
 /**
- * Who may see what. A photo or video is visible to its owner, to people it was shared with directly, and
- * to people one of its folders (or a folder above it) was shared with. Shared folders are live: what is
+ * Who may see what. A photo or video is visible to its owner, to people it was shared with directly, to
+ * people one of its folders (or a folder above it) was shared with, and to the owner of a folder it is in
+ * (someone allowed to add to your shared folder puts their photo there for you to see). Shared folders are live: what is
  * added later is shared too. Everything else is "not found" [A01-2].
  */
 import type { DB } from "./db.js";
@@ -19,10 +20,14 @@ export function sharedFolderIds(db: DB, userId: string): Set<string> {
 export function foldersOf(db: DB, photoId: string): string[] {
   return (db.prepare("SELECT folder_id FROM photo_folders WHERE photo_id = ?").all(photoId) as { folder_id: string }[]).map((r) => r.folder_id);
 }
-/** Which folders each of one person's photos and videos is in. */
+/** Which of their own folders one person's photo or video is in (a folder of someone else's it was added to stays theirs). */
+export function ownFoldersOf(db: DB, photoId: string, userId: string): string[] {
+  return (db.prepare("SELECT pf.folder_id FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id WHERE pf.photo_id = ? AND f.owner_id = ?").all(photoId, userId) as { folder_id: string }[]).map((r) => r.folder_id);
+}
+/** Which of their own folders each of one person's photos and videos is in. */
 export function folderMap(db: DB, ownerId: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  for (const r of db.prepare("SELECT pf.photo_id, pf.folder_id FROM photo_folders pf JOIN photos p ON p.id = pf.photo_id WHERE p.owner_id = ? ORDER BY pf.added_at, pf.folder_id").all(ownerId) as { photo_id: string; folder_id: string }[])
+  for (const r of db.prepare("SELECT pf.photo_id, pf.folder_id FROM photo_folders pf JOIN photos p ON p.id = pf.photo_id JOIN folders f ON f.id = pf.folder_id WHERE p.owner_id = ? AND f.owner_id = ? ORDER BY pf.added_at, pf.folder_id").all(ownerId, ownerId) as { photo_id: string; folder_id: string }[])
     out.set(r.photo_id, [...(out.get(r.photo_id) ?? []), r.folder_id]);
   return out;
 }
@@ -43,6 +48,23 @@ export function canSee(db: DB, p: { id: string; owner_id: string }, userId: stri
   if (db.prepare("SELECT 1 FROM photo_access WHERE photo_id = ? AND user_id = ?").get(p.id, userId)) return true;
   const mine = foldersOf(db, p.id);
   if (!mine.length) return false;
+  if (db.prepare(`SELECT 1 FROM folders WHERE owner_id = ? AND id IN (${mine.map(() => "?").join(",")})`).get(userId, ...mine)) return true;
   const shared = sharedFolderIds(db, userId);
   return mine.some((f) => shared.has(f));
+}
+
+/**
+ * Whether someone may add photos and videos to this folder: it is theirs, or it (or a folder above it) was shared
+ * with them with "can add" on. Anything else is false (the upload then lands outside folders, never in it).
+ */
+export function canAddTo(db: DB, userId: string, folderId: string): boolean {
+  const f = db.prepare("SELECT owner_id FROM folders WHERE id = ?").get(folderId) as { owner_id: string } | undefined;
+  if (!f) return false;
+  if (f.owner_id === userId) return true;
+  let cur: string | null = folderId;
+  for (let depth = 0; cur && depth <= 10; depth++) {
+    if (db.prepare("SELECT 1 FROM folder_access WHERE folder_id = ? AND user_id = ? AND can_add = 1").get(cur, userId)) return true;
+    cur = (db.prepare("SELECT parent_id FROM folders WHERE id = ?").get(cur) as { parent_id: string | null } | undefined)?.parent_id ?? null;
+  }
+  return false;
 }
