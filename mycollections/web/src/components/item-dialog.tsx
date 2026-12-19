@@ -181,7 +181,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
   return <Dialog open onOpenChange={(o) => !o && onClose()}>
     <DialogContent className="max-h-[92vh] gap-4 overflow-y-auto sm:max-w-3xl" onOpenAutoFocus={(e) => e.preventDefault()}>
       <DialogHeader><DialogTitle>{item ? t("Edit item") : f.wishlist ? t("Add to the wishlist") : t("Add an item")}</DialogTitle>
-        <DialogDescription>{t("Start with a photo: the AI can then suggest the description.")}</DialogDescription></DialogHeader>
+        <DialogDescription>{t("Start with a photo: the AI can then suggest the details.")}</DialogDescription></DialogHeader>
       <div className="grid gap-5 md:grid-cols-[240px_1fr]">
         <div className="flex flex-col gap-3">
           <div className="mx-auto grid w-full max-w-60 grid-cols-3 gap-2 sm:max-w-none">
@@ -236,7 +236,6 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
             <Field label={t("Name")} className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name")(e.target.value)} maxLength={120} placeholder={t("e.g. Lisbon 2025")} autoFocus={!item} /></Field>
             <Field label={t("Category")}><Input value={f.category} onChange={(e) => set("category")(e.target.value)} placeholder={t("e.g. Lanyard")} maxLength={60} /></Field>
             <Field label={t("Quantity")}><Input inputMode="numeric" value={f.quantity} onChange={(e) => set("quantity")(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="1" /></Field>
-            <Field label={t("Description")} className="sm:col-span-2"><Textarea rows={4} value={f.description} onChange={(e) => set("description")(e.target.value)} maxLength={4000} /></Field>
           </Group>
           <Group title={t(GROUPS[1]!.title)}>
             <Field label={t("Country or region")}><CountryField value={f.country} onChange={set("country")} /></Field>
@@ -284,24 +283,20 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
         onUse={() => {
           const s = suggestion.s;
           const mid = s.valueAvgCents ?? (s.valueLowCents !== null && s.valueHighCents !== null ? Math.round((s.valueLowCents + s.valueHighCents) / 2) : null);
-          // both descriptions: European Portuguese first, then British English (the owner's catalogue format)
-          const description = [s.descriptionPt && `🇵🇹 ${s.descriptionPt}`, s.descriptionEn && `🇬🇧 ${s.descriptionEn}`].filter(Boolean).join("\n\n").slice(0, 4000);
           // the collection's own fields with these names get the suggestion too (older collections made their own "Country", "Year"…)
           const own = (re: RegExp) => fields?.find((x) => re.test(x.name.trim()));
           const into: [RegExp, string][] = [[/^(country|country of origin|pa[ií]s|pa[ií]s de origem)$/i, s.country], [/^(place|city|local|cidade|localidade)$/i, s.place],
             [/^(year|ano|period|per[ií]odo)$/i, s.year], [/^(maker|manufacturer|issuer|fabricante|emissor)$/i, s.maker], [/^(series|edition|s[eé]rie|edi[cç][aã]o)$/i, s.series]];
           for (const [re, v] of into) { const fd = own(re); if (fd && v) setExtra((x) => ({ ...x, [fd.id]: x[fd.id]?.trim() ? x[fd.id]! : v.slice(0, 200) })); }
-          // the legible text on the item goes into the notes (searchable), once
-          const written = s.inscriptions.length ? `${t("Inscriptions")}: ${s.inscriptions.map((x) => `“${x}”`).join(", ")}` : "";
           // only empty fields are filled (1.8.0): what you typed or chose stays, and the collection never changes
-          setF((x) => ({ ...x, name: s.name && (!x.name.trim() || x.name === t("New item")) ? s.name : x.name, description: x.description.trim() || description,
+          setF((x) => ({ ...x, name: s.name && (!x.name.trim() || x.name === t("New item")) ? s.name : x.name,
             rarity: x.rarity || s.rarity, value: x.value.trim() || (mid !== null ? centsText(mid) : ""),
             category: x.category.trim() || (s.category ? (s.category[0]!.toUpperCase() + s.category.slice(1)).slice(0, 60) : ""),
             country: x.country.trim() || s.country.slice(0, 60),
             condition: x.condition || (CONDITION.some(([v]) => v && v === s.condition) ? s.condition : ""),
             year: x.year.trim() || s.year, maker: x.maker.trim() || s.maker, series: x.series.trim() || s.series,
-            catalogueRef: x.catalogueRef.trim() || s.catalogueRef, catalogueUrl: x.catalogueUrl.trim() || (safeUrl(s.catalogueUrl) ? s.catalogueUrl : ""),
-            notes: written && !x.notes.includes(written) ? [x.notes.trim(), written].filter(Boolean).join("\n").slice(0, 2000) : x.notes }));
+            // 1.20.5: no Description field, and Notes are the owner's alone: the AI never writes either
+            catalogueRef: x.catalogueRef.trim() || s.catalogueRef, catalogueUrl: x.catalogueUrl.trim() || (safeUrl(s.catalogueUrl) ? s.catalogueUrl : "") }));
           // the specifications this kind of item has (1.19.1), from the photo, only where empty, in the form's language
           const kinds = specsFor(collections.find((c) => c.id === f.collectionId)?.name ?? "", f.category || s.category);
           const fromPhoto: Partial<Record<SpecKey, string>> = { material: s.specs?.material, colours: s.specs?.colours, hardware: s.specs?.hardware, attachment: s.specs?.attachment };

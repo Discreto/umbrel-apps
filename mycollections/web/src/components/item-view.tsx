@@ -27,7 +27,6 @@ export function ItemView({ item, collections, fields, onEdit, onClose }:
     [GROUPS[0]!.title, [
       { label: t("Category"), value: item.category, raw: true },
       { label: t("Quantity"), value: item.quantity > 1 ? String(item.quantity) : "" },
-      { label: t("Description"), value: item.description, raw: true, wide: true },
     ]],
     [GROUPS[1]!.title, [
       { label: t("Country or region"), value: item.country ? <PlaceText value={item.country} /> : "", raw: true },

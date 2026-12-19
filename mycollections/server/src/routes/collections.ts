@@ -37,8 +37,8 @@ export const SPEC_KEYS = ["material", "hardware", "denomination", "status", "per
 export const CONDITION = ["", "new", "mint", "very good", "good", "fair", "poor"] as const;
 /** How hard an item is to find, from everywhere to one of a kind. */
 export const RARITY = ["", "common", "uncommon", "rare", "very rare", "extremely rare", "unknown", "scarce", "unique"] as const;
-/** Columns any collection's table can show (name and photo always show); a collection's own fields are "f:<id>". */
-export const BUILTIN_COLUMNS = ["category", "quantity", "year", "maker", "series", "catalogue", "condition", "rarity", "acquiredOn", "how", "price", "value", "keptAt", "description", "notes"] as const;
+/** Columns any collection's table can show (name and photo always show); a collection's own fields are "f:<id>". The item's Description column was removed in 1.20.5 (saved choices drop it; the text stays stored). */
+export const BUILTIN_COLUMNS = ["category", "quantity", "year", "maker", "series", "catalogue", "condition", "rarity", "acquiredOn", "how", "price", "value", "keptAt", "notes"] as const;
 const DEFAULT_COLUMNS = ["category", "quantity", "condition", "acquiredOn", "price", "value"];
 const MAX_FIELDS = 12;
 const FIELD_ID = /^[0-9a-f]{8}$/;

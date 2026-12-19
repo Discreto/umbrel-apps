@@ -102,3 +102,32 @@ describe("catalogue references, not counts (1.20.3)", () => {
     expect(syn("LastDodo 8234567", ["R2"]).details.catalogue?.value).toBe("LastDodo 8234567");
   });
 });
+
+describe("1.20.5: names, countries and directories", () => {
+  it("never takes a bare country or one word as the item's name", async () => {
+    const { thinName } = await import("../server/src/ai/research/pipeline.js");
+    expect(thinName("Mexico")).toBe(true);
+    expect(thinName("South Africa")).toBe(true);
+    expect(thinName("Zuid-Afrika")).toBe(true);
+    expect(thinName("Vomar WK 2010 shirts Mexico")).toBe(false);
+    expect(thinName("Delta Cafés lanyard")).toBe(false);
+    const o = mexico(); applyIssuer(o);
+    const r = readSynthesis({ relevant: ["R1"], ignored: [], identity: "Mexico", facts: [], prices: [], fields: {} },
+      [{ id: "R1", url: "https://www.lastdodo.nl/nl/items/1", title: "Vomar WK 2010 Mexico", text: "Vomar WK 2010 shirts Mexico speldje" }], o, null);
+    expect(r.identity).toBe("");
+  });
+
+  it("knows Cuba, Uruguay and the other World Cup countries", async () => {
+    const { countryOf, countriesIn } = await import("../server/src/ai/research/countries.js");
+    expect(countryOf("Cuba")).toBe("cuba");
+    expect(countryOf("URUGUAY")).toBe("uruguay");
+    expect(countryOf("Kroatië")).toBe("croatia");
+    expect(countriesIn("a tropical island").size).toBe(0);                       // not Iceland
+  });
+
+  it("leaves company-data directories out of the results", async () => {
+    const { DIRECTORY_HOST } = await import("../server/src/ai/research/pipeline.js");
+    for (const h of ["www.zoominfo.com", "www.ampliz.com", "rocketreach.co", "m.yelp.com", "www.talio.ai"]) expect(DIRECTORY_HOST.test(h)).toBe(true);
+    for (const h of ["www.olx.pt", "www.lastdodo.nl", "delta-cafes.pt", "en.wikipedia.org"]) expect(DIRECTORY_HOST.test(h)).toBe(false);
+  });
+});

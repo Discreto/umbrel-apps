@@ -46,6 +46,7 @@ describe("rarity, value, a collection's own fields and its table columns", () =>
     // choose the columns, in order; unknown ones are refused
     expect((await client.req("PATCH", `/api/collections/${c}`, { json: { columns: ["rarity", `f:${country}`, "value"] } })).data.collection.columns).toEqual(["rarity", `f:${country}`, "value"]);
     expect((await client.req("PATCH", `/api/collections/${c}`, { json: { columns: ["password_hash"] } })).status).toBe(400);
+    expect((await client.req("PATCH", `/api/collections/${c}`, { json: { columns: ["description"] } })).status).toBe(400);          // the Description column is gone (1.20.5)
     expect((await client.req("PATCH", `/api/collections/${c}/fields/${country}`, { json: { name: "Country of issue" } })).data.collection.fields[0].name).toBe("Country of issue");
     // removing a field removes its column and its values
     col = (await client.req("DELETE", `/api/collections/${c}/fields/${country}`)).data.collection;

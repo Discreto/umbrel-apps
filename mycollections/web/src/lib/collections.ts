@@ -68,7 +68,7 @@ export function groupItems(items: Item[], sort: string, monthLabel: (ym: string)
 export { seriesGroups, seriesKey, type SeriesGroup } from "./series";
 export const labelOf = (list: readonly (readonly [string, string])[], v: string) => list.find(([k]) => k === v)?.[1] ?? "";
 /** The columns any collection's table can show (name and photo always show), with their headings. */
-export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["quantity", "Quantity"], ["description", "Description"],
+export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["quantity", "Quantity"],
   ["country", "Country"], ["year", "Year"], ["maker", "Maker"], ["series", "Series"], ["catalogue", "Catalogue ref."],
   ["condition", "Condition"], ["rarity", "Rarity"], ["value", "Estimated value"],
   ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["keptAt", "Kept where"], ["notes", "Notes"]];
@@ -78,7 +78,7 @@ export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["
  * "Your fields".
  */
 export const GROUPS: { id: string; title: string; columns: string[] }[] = [
-  { id: "what", title: "What it is", columns: ["category", "quantity", "description"] },
+  { id: "what", title: "What it is", columns: ["category", "quantity"] },
   { id: "origin", title: "Origin", columns: ["country", "year", "maker", "series", "catalogue"] },
   { id: "state", title: "Condition and value", columns: ["condition", "rarity", "value"] },
   { id: "got", title: "How you got it", columns: ["acquiredOn", "how", "price"] },

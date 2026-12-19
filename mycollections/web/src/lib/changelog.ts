@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.20.4", date: "2026-12-19", title: "Search with Google",
+    version: "1.20.5", date: "2026-12-19", title: "Search with Google",
     summary: "With Gemini, Suggest from the photo now lets Gemini search Google itself, like the Gemini app, so it finds the same listings and prices.",
     items: [
       "Gemini searches Google for your item, its listings and prices, and the pages it finds are read and checked by the app like any other source.",
@@ -18,6 +18,7 @@ export const RELEASES: Release[] = [
       "When Google's search quota runs out, Search with Google pauses for a while and your items are researched with the other web search straight away.",
       "Catalogue reference is filled only with one item's own reference, never a count such as \"32 items\".",
       "Enhance photo keeps your photo's size instead of zooming in on the item; tick \"Crop to the item\" to crop it as before.",
+      "The Description field is removed, and the AI never fills in Notes.",
     ],
   },
   {
