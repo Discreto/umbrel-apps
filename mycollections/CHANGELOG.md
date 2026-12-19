@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.20.9 (2026-12-19)
+
+- "Enhance photo" is now in Edit photo (the crop button on any photo), so it works on any photo, not only the cover.
+- Fix the cut-out: when Enhance takes away part of the item, paint it back with Keep, or paint leftover background away with Remove; Keep more makes the parts the cut-out was unsure of solid. Undo stroke and Clear take it back.
+- Server: `POST /api/photos/:id/enhance-preview` takes the touch-up (brush strokes don't fit in an address; the GET stays); `touch` on `/enhance`; strokes are numbers only, capped at 60 strokes and 3,000 points, drawn into the cut-out's alpha with librsvg. The preview also says which part of the photo it shows (`X-Frame`), so the brush lands where it's drawn with "Crop to the item" on.
+- Fixed: the enhancer's error message (it read the wrong field and always said "This photo couldn't be enhanced.").
+
 ## 1.20.8 (2026-12-19)
 
 Targeted fixes from the scan logs of 19 December (Atos Rio 2016, Delta Cafés lanyard, Havana Club lanyard, Café Tofa and Segafredo Zanetti sugar packets). Temperature 0, the JSON schemas, the exact/pack/sold price fields and the Gemini usage counters are unchanged.
