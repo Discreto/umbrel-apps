@@ -1,5 +1,5 @@
 /** Pieces shared by the screens: a collection's cover, an item card, and the side panel. */
-import { Copy, Heart, Package, Plus } from "lucide-react";
+import { Copy, FolderOpen, Heart, Package, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { listCollections, euros, photoUrl, type Collection, type Item } from "@/lib/collections";
@@ -99,3 +99,24 @@ export function PhotoGrid({ groups, onOpen, sub }: { groups: { label: string; it
       {g.items.map((i) => <PhotoTile key={i.id} i={i} onOpen={() => onOpen(i)} sub={sub?.(i)} />)}</div>
   </section>)}</div>;
 }
+
+/**
+ * An album (1.20.7): a maker's or a series' items behind one cover, the first four photos as a mosaic, its name, how
+ * many items and, when known, their value together. A press opens it.
+ */
+export function AlbumCard({ label, items, valueCents, extra, onOpen, muted }: { label: string; items: Item[]; valueCents: number | null; extra?: string; onOpen: () => void; muted?: boolean }) {
+  const covers = items.filter((i) => i.photos[0]).slice(0, 4);
+  return <button type="button" onClick={onOpen} title={label} className="group flex min-w-0 flex-col gap-1.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <span className={cn("grid aspect-square w-full gap-0.5 overflow-hidden rounded-lg bg-muted ring-1 ring-border", covers.length > 1 ? "grid-cols-2 grid-rows-2" : "grid-cols-1")}>
+      {covers.length ? covers.map((i, n) => <img key={i.id} src={photoUrl(i.photos[0]!)} alt="" loading="lazy"
+          className={cn("size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]", covers.length === 3 && n === 0 && "row-span-2")} />)
+        : <span className="flex size-full items-center justify-center text-muted-foreground"><FolderOpen className="size-8" /></span>}
+    </span>
+    <span className={cn("line-clamp-2 break-words text-sm font-medium", muted && "text-muted-foreground")} translate={muted ? undefined : "no"}>{label}</span>
+    <span className="-mt-1 truncate text-xs text-muted-foreground tabular-nums">{[plural(items.length, "{n} item", "{n} items"), extra].filter(Boolean).join(" · ")}</span>
+    {valueCents !== null && <span className="-mt-1 truncate text-xs text-muted-foreground tabular-nums">{t("worth about {x}", { x: euros(valueCents) })}</span>}
+  </button>;
+}
+/** Albums side by side: two on a phone, more as the screen widens (each at least 10rem). */
+export const AlbumGrid = ({ children }: { children: React.ReactNode }) => <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">{children}</div>;
+

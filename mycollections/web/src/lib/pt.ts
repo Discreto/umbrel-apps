@@ -660,4 +660,11 @@ export const PT: Record<string, string> = {
   "Settings → AI shows how many Google searches are left today and this month, against limits you can change, with a link to Google AI Studio.": "Definições → IA mostra quantas pesquisas Google restam hoje e este mês, face a limites que pode alterar, com uma ligação ao Google AI Studio.",
   "Fewer wrong guesses: no inscriptions read from a mascot, no franchise named from a look-alike, no campaign founding year as the item's year, and no generic series.": "Menos palpites errados: nenhuma inscrição lida a partir de uma mascote, nenhuma franquia nomeada por semelhança, nenhum ano de fundação da campanha como ano do item e nenhuma série genérica.",
   "Sources show the page's own title, and accented letters on Portuguese pages are kept.": "As fontes mostram o título da própria página e os acentos das páginas portuguesas são mantidos.",
+  "Albums by maker and series": "Álbuns por fabricante e série",
+  "Albums": "Álbuns",
+  "No maker or issuer": "Sem fabricante ou emissor",
+  "All makers": "Todos os fabricantes",
+  "All series": "Todas as séries",
+  "{n} series": "{n} séries",
+  "New Albums view in a collection: one album per maker or issuer, inside it one album per series plus \"Not in a series\", and inside those the items. Handy for sugar packets and other series.": "Nova vista Álbuns numa coleção: um álbum por fabricante ou emissor, dentro dele um álbum por série e mais \"Sem série\", e dentro destes os itens. Útil para pacotes de açúcar e outras séries.",
 };

@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.20.6", date: "2026-12-19", title: "Search with Google",
+    version: "1.20.7", date: "2026-12-19", title: "Search with Google",
     summary: "With Gemini, Suggest from the photo now lets Gemini search Google itself, like the Gemini app, so it finds the same listings and prices.",
     items: [
       "Gemini searches Google for your item, its listings and prices, and the pages it finds are read and checked by the app like any other source.",
@@ -22,6 +22,7 @@ export const RELEASES: Release[] = [
       "Settings → AI shows how many Google searches are left today and this month, against limits you can change, with a link to Google AI Studio.",
       "Fewer wrong guesses: no inscriptions read from a mascot, no franchise named from a look-alike, no campaign founding year as the item's year, and no generic series.",
       "Sources show the page's own title, and accented letters on Portuguese pages are kept.",
+      "New Albums view in a collection: one album per maker or issuer, inside it one album per series plus \"Not in a series\", and inside those the items. Handy for sugar packets and other series.",
     ],
   },
   {

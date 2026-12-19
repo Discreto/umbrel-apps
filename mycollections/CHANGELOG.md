@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.20.7 (2026-12-19)
+
+- Albums view: a third view in a collection groups items as albums, first by maker or issuer (with a "No maker or issuer" album), then by series (with a "Not in a series" album), then the items. A breadcrumb goes back up; a collection with one maker opens straight on its series. Web UI only, no server or data changes.
+
 ## 1.20.6 (2026-12-19)
 
 - No write-up step: with no Description field since 1.20.5, Suggest from the photo no longer asks the AI for descriptions (one AI call less per scan); the WRITE prompt and schema are gone and the suggestion no longer carries descriptions.
