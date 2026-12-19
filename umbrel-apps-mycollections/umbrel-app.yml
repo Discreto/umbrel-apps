@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.20.3"
+version: "1.20.4"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Promotional items are searched as their issuer's country's item (a Vomar pin showing MEXICO is Dutch); Google Search pauses after a quota error so items go straight to the other search; catalogue reference never a count.
+  Enhance photo keeps your photo's size instead of zooming in; tick Crop to the item to crop as before.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
