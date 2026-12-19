@@ -42,6 +42,26 @@ const COUNTRIES: Record<string, string[]> = {
   angola: ["angola", "angolan", "angolano"],
   mozambique: ["mozambique", "moçambique", "mosambik"],
   "cape verde": ["cape verde", "cabo verde"],
+  // 1.20.5: the rest of the World Cup and Euro teams and common issuing countries (a Havana Club lanyard's "Cuba" was "not a country")
+  uruguay: ["uruguay", "uruguai", "uruguayan"], chile: ["chile", "chilean", "chileno", "chilena"], colombia: ["colombia", "colômbia", "colombian", "colombie", "kolumbien"],
+  peru: ["peru", "perú", "pérou", "peruvian"], paraguay: ["paraguay", "paraguai"], ecuador: ["ecuador", "equador", "équateur"], bolivia: ["bolivia", "bolívia", "bolivie"],
+  venezuela: ["venezuela"], cuba: ["cuba", "cuban", "cubano", "cubana", "kuba"], "dominican republic": ["dominican republic", "república dominicana"], jamaica: ["jamaica", "jamaïque", "jamaika"],
+  "costa rica": ["costa rica"], honduras: ["honduras"], panama: ["panama", "panamá"], "el salvador": ["el salvador"], "trinidad and tobago": ["trinidad and tobago", "trinidad en tobago"],
+  croatia: ["croatia", "croácia", "croacia", "croatie", "kroatien", "kroatië", "hrvatska"], serbia: ["serbia", "sérvia", "serbie", "serbien", "servië", "srbija"],
+  slovenia: ["slovenia", "eslovénia", "eslovenia", "slovénie", "slowenien", "slovenië"], slovakia: ["slovakia", "eslováquia", "eslovaquia", "slovaquie", "slowakei", "slowakije"],
+  hungary: ["hungary", "hungria", "hungría", "hongrie", "ungarn", "hongarije", "magyarország"], romania: ["romania", "roménia", "rumania", "roumanie", "rumänien", "roemenië"],
+  bulgaria: ["bulgaria", "bulgária", "bulgarie", "bulgarien", "bulgarije"], scotland: ["scotland", "escócia", "escocia", "écosse", "schottland", "schotland"],
+  wales: ["wales", "país de gales", "pays de galles"], "northern ireland": ["northern ireland", "noord-ierland"], iceland: ["iceland", "islândia", "islandia", "islande", "ijsland"],
+  luxembourg: ["luxembourg", "luxemburgo", "luxemburg"], albania: ["albania", "albânia", "albanie", "albanien", "albanië"], "bosnia and herzegovina": ["bosnia and herzegovina", "bosnia", "bósnia"],
+  "north macedonia": ["north macedonia", "macedonia", "macedónia"], montenegro: ["montenegro"], israel: ["israel"], egypt: ["egypt", "egipto", "egito", "égypte", "ägypten", "egypte"],
+  morocco: ["morocco", "marrocos", "marruecos", "maroc", "marokko"], tunisia: ["tunisia", "tunísia", "túnez", "tunisie", "tunesien", "tunesië"], algeria: ["algeria", "argélia", "argelia", "algérie", "algerien", "algerije"],
+  nigeria: ["nigeria", "nigéria"], ghana: ["ghana", "gana"], cameroon: ["cameroon", "camarões", "camerún", "cameroun", "kamerun"], senegal: ["senegal", "sénégal"],
+  "ivory coast": ["ivory coast", "côte d'ivoire", "cote d'ivoire", "costa do marfim", "costa de marfil", "ivoorkust", "elfenbeinküste"],
+  "saudi arabia": ["saudi arabia", "arábia saudita", "arabia saudí", "arabie saoudite", "saoedi-arabië"], qatar: ["qatar", "catar"], iran: ["iran", "irão", "irã"],
+  "new zealand": ["new zealand", "nova zelândia", "nueva zelanda", "nouvelle-zélande", "neuseeland", "nieuw-zeeland"], thailand: ["thailand", "tailândia", "tailandia", "thaïlande"],
+  vietnam: ["vietnam", "vietname", "viêt nam"], indonesia: ["indonesia", "indonésia", "indonésie", "indonesien", "indonesië"], philippines: ["philippines", "filipinas", "philippinen", "filipijnen"],
+  "north korea": ["north korea", "coreia do norte", "noord-korea"], "guinea-bissau": ["guinea-bissau", "guiné-bissau"], "são tomé and príncipe": ["são tomé and príncipe", "são tomé e príncipe", "sao tome"],
+  "east timor": ["east timor", "timor-leste", "timor leste"], macau: ["macau", "macao"],
 };
 
 const ALIASES = new Map<string, string>();

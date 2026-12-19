@@ -38,14 +38,13 @@ function cellOf(i: Item, key: string): string {
     case "series": return i.series;
     case "catalogue": return i.catalogueRef;
     case "keptAt": return i.keptAt;
-    case "description": return i.description;
     case "notes": return i.notes;
     default: return "";
   }
 }
 /** Long text cut to one line (the whole text on hover); short values never wrap. */
-const WIDE = new Set(["description", "notes"]), MEDIUM = new Set(["category", "maker", "series", "keptAt"]);
-const RAW = new Set(["category", "maker", "series", "catalogue", "keptAt", "description", "notes"]);
+const WIDE = new Set(["notes"]), MEDIUM = new Set(["category", "maker", "series", "keptAt"]);
+const RAW = new Set(["category", "maker", "series", "catalogue", "keptAt", "notes"]);
 const keep = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k) ?? ""; localStorage.setItem(k, v); } catch { /* not kept */ } return v ?? ""; };
 
 export default function CollectionView({ id }: { id: string }) {

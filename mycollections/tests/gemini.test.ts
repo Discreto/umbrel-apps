@@ -134,7 +134,7 @@ describe("Gemini as the AI (1.14.0)", () => {
     expect(aiCalls.some((c) => c.url === "https://api.tavily.com/search")).toBe(true);           // the search service ran
     expect(r.data.suggestion.report).toMatch(/Google Search through Gemini \(paused until \d\d:\d\d UTC after a daily quota ran out\)/);
     const line = out.find((l) => l.includes('"grounding_rate_limited"'))!;
-    expect(JSON.parse(line)).toMatchObject({ quota: "SearchGroundingRequestsPerDayPerProjectPerModel", daily: true, retryAfterSeconds: 37, pausedSeconds: 3600 });
+    expect(JSON.parse(line)).toMatchObject({ quota: "SearchGroundingRequestsPerDayPerProjectPerModel", message: "Resource exhausted", daily: true, retryAfterSeconds: 37, pausedSeconds: 3600 });
     expect(line).not.toContain(GEMINI_TEST_KEY);
     const trace = JSON.parse(out.find((l) => l.includes('"research_trace"'))!);
     expect(trace.grounded).toMatchObject({ paused: true, quota: "SearchGroundingRequestsPerDayPerProjectPerModel", retryAfterS: 37 });

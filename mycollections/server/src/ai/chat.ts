@@ -70,7 +70,7 @@ export async function groundedSearch(db: DB, settingsKey: Buffer, prompt: string
       groundPause.until = Date.now() + wait * 1000;
       groundPause.why = e.daily ? "a daily quota ran out" : "a rate limit";
       // what Google said about the quota, so the owner can see which one (no key, no user data) [A09-2]
-      logInfo("grounding_rate_limited", { model: s.geminiModel, quota: e.quota || "not given", daily: e.daily, retryAfterSeconds: e.retryAfterS || null, pausedSeconds: wait });
+      logInfo("grounding_rate_limited", { model: s.geminiModel, quota: e.quota || "not given", message: e.detail || "not given", daily: e.daily, retryAfterSeconds: e.retryAfterS || null, pausedSeconds: wait });
     }
     throw e;
   }

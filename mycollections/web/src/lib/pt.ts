@@ -13,7 +13,7 @@ export const PT: Record<string, string> = {
   "Edit item": "Editar item",
   "Add to the wishlist": "Adicionar aos desejos",
   "Add an item": "Adicionar um item",
-  "Start with a photo: the AI can then suggest the description.": "Comece por uma fotografia: a IA pode depois sugerir a descrição.",
+  "Start with a photo: the AI can then suggest the details.": "Comece por uma fotografia: a IA pode depois sugerir os detalhes.",
   "Make it the cover": "Usar como capa",
   "Remove photo": "Remover fotografia",
   "Add photos": "Adicionar fotografias",
@@ -643,4 +643,5 @@ export const PT: Record<string, string> = {
   "Crop to the item": "Recortar ao item",
   "(zooms in; off keeps the photo's size)": "(amplia; desligado mantém o tamanho da fotografia)",
   "Enhance photo keeps your photo's size instead of zooming in on the item; tick \"Crop to the item\" to crop it as before.": "Melhorar fotografia mantém o tamanho da fotografia em vez de ampliar o item; marque \"Recortar ao item\" para recortar como antes.",
+  "The Description field is removed, and the AI never fills in Notes.": "O campo Descrição foi removido e a IA nunca preenche as Notas.",
 };

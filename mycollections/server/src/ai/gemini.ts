@@ -53,7 +53,7 @@ const tidy = (s: unknown) => (typeof s === "string" ? s.replace(/[\u0000-\u001f\
  * ran out (QuotaFailure: its id and metric, e.g. "GenerateRequestsPerDayPerProjectPerModel"). No key or user data in it.
  */
 export class GeminiRateLimit extends HttpError {
-  constructor(public retryAfterS: number, public quota: string, public daily: boolean) {
+  constructor(public retryAfterS: number, public quota: string, public daily: boolean, /** 1.20.5: Google's own message, tidied */ public detail = "") {
     super(503, "ai_busy", "Gemini asks to slow down (rate limit or daily quota). Try again in a minute.");
   }
 }
@@ -74,7 +74,8 @@ export function rateLimitOf(res: Response, j: Record<string, unknown>): GeminiRa
   const ra = Number(res.headers.get("retry-after") ?? "");
   if (!retry && Number.isFinite(ra) && ra > 0) retry = Math.ceil(ra);
   const quota = [...new Set(quotas)].join(", ");
-  return new GeminiRateLimit(Math.min(retry, 86_400), quota, /per\s*day|perday|daily/i.test(quota));
+  const detail = tidy(((j.error ?? {}) as { message?: unknown }).message);
+  return new GeminiRateLimit(Math.min(retry, 86_400), quota, /per\s*day|perday|daily/i.test(quota), detail);
 }
 
 /** One generateContent call with the body given; the first candidate and the answer's text. Retries and errors as below. */

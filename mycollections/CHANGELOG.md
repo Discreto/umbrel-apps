@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.20.5 (2026-12-19)
+
+- The item's Description field is gone from the form, the item page and the table columns (the owner's choice). Text already saved stays stored, untouched.
+- Notes are the owner's alone: "Use it" no longer adds the inscriptions to them.
+- Research: a bare country or a single word ("Mexico") is never the item's name; the photo's own name is used instead. Cuba, Uruguay and the other World Cup and Euro countries are known (a Havana Club lanyard's "Cuba" was refused as "not a country"). Company-data and review directories (ZoomInfo, Ampliz, RocketReach, Yelp…) are left out of the results.
+- The `grounding_rate_limited` log line includes Google's own message.
+
 ## 1.20.4 (2026-12-19)
 
 - Enhance photo keeps the photo's own size and framing: no more zooming in on the item. A straightened photo is cut back to its own size around its centre. "Crop to the item" (off by default) crops to the item with an even margin, as before, with or without a cut-out.

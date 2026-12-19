@@ -423,6 +423,15 @@ export function countryConflict(o: Observation, results: string[]): string {
   for (const t of [...about, o.lens.guess]) { const c = countriesIn(t); if (c.has(mine)) agree++; else for (const x of c) others.add(x); }
   return !agree && others.size ? `the photo says ${mine}, the image search or the pages say ${[...others].join(", ")}` : "";
 }
+/** A name that says too little to be the item's (1.20.5): one word, or only country names ("Mexico", "Zuid-Afrika"). */
+export function thinName(name: string): boolean {
+  const words = name.split(/\s+/).filter((w) => /\p{L}{2}|\d/u.test(w));
+  if (words.length < 2) return true;
+  const rest = ` ${normal(name)} `.replace(/\s+/g, " ");
+  let left = rest;
+  for (const c of countriesIn(name)) left = left.replace(` ${normal(c)} `, " ");
+  return countriesIn(name).size > 0 && !distinctiveWords([left]).some((w) => !countriesIn(w).size);
+}
 /** Does a name share a distinctive word with the item (its clear text, else its logos and subjects, or the hint)? (1.11.0) */
 export function namesItem(name: string, o: Observation): boolean {
   const clear = o.text.filter((t) => t.clear).map((t) => t.text);
@@ -1380,6 +1389,8 @@ function holdsKind(text: string, o: Observation): boolean {
   return [...words].some((w) => t.includes(` ${w} `) || t.includes(` ${w}s `));
 }
 /** Copies of encyclopaedias and AI-written mirrors: never a source (1.19.4). */
+/** Company-data and review directories (1.20.5): about a firm's revenue, staff or reviews, never its collectibles. */
+export const DIRECTORY_HOST = /(^|\.)(zoominfo\.com|ampliz\.com|rocketreach\.co|talio\.ai|tavily\.com|crunchbase\.com|dnb\.com|truecommerce\.com|yelp\.[a-z.]+|tripadvisor\.[a-z.]+|glassdoor\.[a-z.]+|indeed\.[a-z.]+|linkedin\.com|cbinsights\.com|owler\.com|signalhire\.com|apollo\.io|lusha\.com|craft\.co|kompass\.com|opencorporates\.com|bloomberg\.com|einforma\.pt|racius\.com|infoempresa\.com)$/i;
 const MIRROR_HOST = /(^|\.)(grokipedia\.com|wikiwand\.com|wikizero\.com|wiki2\.org|justapedia\.org|alchetron\.com|dbpedia\.org|everybodywiki\.com|wikimili\.com|infogalactic\.com)$/i;
 /** One address for the same page: no scheme, "www." or "m.", query, fragment or trailing slash; Wikipedia's ?curid= kept. */
 export function canonicalUrl(url: string): string {
@@ -1703,7 +1714,8 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
       why: ok ? "" : !ids.length ? "No relevant result supports it." : !nums ? "A number in it isn't in the results." : "The results it cites don't hold most of its words." });
   }
   const id0 = str(j?.identity, 160);
-  const identity = id0 && namesItem(id0, o) && !elsewhere(id0, o) && !foreignScript(id0, o) ? id0 : "";
+  // 1.20.5: never a bare country or a single word ("Mexico" for a Vomar WK 2010 pin): the photo's own name is better
+  const identity = id0 && namesItem(id0, o) && !elsewhere(id0, o) && !foreignScript(id0, o) && !thinName(id0) ? id0 : "";
   return { sources, details, claims, identity, prices: other, pages, log, country };
 }
 /**
@@ -1928,7 +1940,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     // one result per page (the same address in another form, or the same title twice) and no copies of encyclopaedias (1.19.4)
     const seenPage = new Set<string>();
     const unique = [...hits.entries()].filter(([url, h]) => {
-      if (MIRROR_HOST.test(hostOf(url))) return false;
+      if (MIRROR_HOST.test(hostOf(url)) || DIRECTORY_HOST.test(hostOf(url))) return false;
       const keys = [canonicalUrl(url), h.title.trim().length >= 12 ? `t:${normal(h.title)}` : ""].filter(Boolean);
       if (keys.some((k) => seenPage.has(k))) return false;
       keys.forEach((k) => seenPage.add(k));
