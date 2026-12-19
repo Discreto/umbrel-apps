@@ -14,6 +14,7 @@ const HEADINGS: Record<string, string> = {
   "Layer 2: subject history (C. verified subject history)": "Camada 2: história do tema (C. história do tema verificada)",
   "Layer 3: verified object connection (B. verified object facts)": "Camada 3: ligação verificada ao objeto (B. factos verificados sobre o objeto)",
   "D. Unverified (not used in the description)": "D. Não verificado (não usado na descrição)",
+  "D. Unverified (not used)": "D. Não verificado (não usado)",
   "Removed from the description": "Retirado da descrição",
   "Sources disagree": "As fontes não estão de acordo",
   "Similar items found": "Itens semelhantes encontrados",
@@ -88,7 +89,14 @@ const COLOURS: Record<string, string> = {
 };
 
 /** One line of the report in Portuguese (markdown kept as it is). */
-export function reportLinePt(line: string, dictionary?: (s: string) => string | null): string {
+/** 1.20.6: the owner's limits on Google searches, wherever they are named in a line. */
+const capsPt = (line: string) => line
+  .replace(/Google Search through Gemini wasn't asked: /g, "A Pesquisa Google através do Gemini não foi usada: ")
+  .replace(/Google Search through Gemini \(not asked: /g, "Pesquisa Google através do Gemini (não usada: ")
+  .replace(/the daily limit you set \(([\d,.]+)\) is reached; it resets at midnight Pacific Time/g, (_, n: string) => `o limite diário que definiu (${n.replace(/,/g, " ")}) foi atingido; volta a zero à meia-noite da hora do Pacífico`)
+  .replace(/the monthly limit you set \(([\d,.]+)\) is reached; it resets on the 1st/g, (_, n: string) => `o limite mensal que definiu (${n.replace(/,/g, " ")}) foi atingido; volta a zero no dia 1`);
+export function reportLinePt(line: string, dictionary?: (s: string) => string | null): string { return capsPt(reportLinePtOf(line, dictionary)); }
+function reportLinePtOf(line: string, dictionary?: (s: string) => string | null): string {
   if (dictionary) translateShown = dictionary;
   const h = line.match(/^(#{1,4}\s+)(.*)$/);
   if (h) return h[1]! + (HEADINGS[h[2]!.trim()] ?? h[2]!);
@@ -98,6 +106,9 @@ export function reportLinePt(line: string, dictionary?: (s: string) => string | 
   // - S1: [title](url) – Museum
   const src = line.match(/^(- S\d+: .*) – ([A-Za-z ]+)$/);
   if (src && KINDS[src[2]!]) return `${src[1]} – ${KINDS[src[2]!]}`;
+  // 1.20.6: - S1: [title](url) – website (Museum)
+  const src2 = line.match(/^(- S\d+: .*) \(([A-Za-z ]+)\)$/);
+  if (src2 && KINDS[src2[2]!]) return `${src2[1]} (${KINDS[src2[2]!]})`;
   // **Label:** value   or   - **Label:** value
   const lab = line.match(/^(-\s+)?\*\*([^*]+):\*\*\s?(.*)$/);
   if (lab && LABELS[lab[2]!]) {

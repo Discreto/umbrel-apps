@@ -54,6 +54,23 @@ const safeLookup: net.LookupFunction = (hostname, options, cb) => {
   });
 };
 
+/**
+ * The page's bytes as text in its own character set (1.20.6): the Content-Type's charset, else the page's <meta charset>,
+ * else UTF-8, and when that isn't valid UTF-8, Windows-1252. A Latin-1 page read as UTF-8 lost its accents
+ * ("Identificao e Solues", "Pvoa de Varzim"). Only a fixed list of character sets is accepted.
+ */
+const CHARSETS = new Set(["utf-8", "utf8", "iso-8859-1", "latin1", "windows-1252", "cp1252", "iso-8859-15", "us-ascii", "ascii"]);
+export function decodeBody(buf: Buffer, type: string): string {
+  const declared = (type.match(/charset=["']?([\w-]+)/i)?.[1] ?? buf.subarray(0, 4096).toString("latin1").match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1] ?? "").toLowerCase();
+  const label = CHARSETS.has(declared) ? (declared === "utf8" ? "utf-8" : declared === "latin1" || declared === "cp1252" ? "windows-1252" : declared === "ascii" ? "us-ascii" : declared) : "";
+  if (label && label !== "utf-8" && label !== "us-ascii") return new TextDecoder(label).decode(buf);
+  // a page cut at the size limit may end inside a character: up to 3 bytes off the end are tried too
+  for (let cut = 0; cut <= 3 && cut < buf.length; cut++) {
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(buf.subarray(0, buf.length - cut)); } catch { /* the next */ }
+  }
+  return new TextDecoder("windows-1252").decode(buf);
+}
+
 function getOnce(u: URL): Promise<{ status: number; location?: string; type: string; body: string }> {
   return new Promise((resolve, reject) => {
     const mod = u.protocol === "https:" ? https : http;
@@ -63,8 +80,8 @@ function getOnce(u: URL): Promise<{ status: number; location?: string; type: str
       if (status >= 300 && status < 400) { res.resume(); resolve({ status, location: String(res.headers.location ?? ""), type, body: "" }); return; }
       if (status !== 200 || !/^text\/(html|plain)/.test(type)) { res.resume(); resolve({ status, type, body: "" }); return; }
       const chunks: Buffer[] = []; let size = 0;
-      res.on("data", (c: Buffer) => { size += c.length; if (size > MAX_BYTES) { req.destroy(); resolve({ status, type, body: Buffer.concat(chunks).toString("utf8") }); return; } chunks.push(c); });
-      res.on("end", () => resolve({ status, type, body: Buffer.concat(chunks).toString("utf8") }));
+      res.on("data", (c: Buffer) => { size += c.length; if (size > MAX_BYTES) { req.destroy(); resolve({ status, type, body: decodeBody(Buffer.concat(chunks), type) }); return; } chunks.push(c); });
+      res.on("end", () => resolve({ status, type, body: decodeBody(Buffer.concat(chunks), type) }));
       res.on("error", reject);
     });
     req.on("timeout", () => req.destroy(new Error("timeout")));
@@ -98,12 +115,28 @@ export const fetchPage: PageFetch = async (raw) => {
       const r = await getOnce(u);
       if (r.location !== undefined) { u = r.location ? fetchableUrl(new URL(r.location, u).href) : null; continue; }
       if (!r.body) return null;
-      return r.type.startsWith("text/html") ? htmlToText(r.body) : r.body.slice(0, 60_000);
+      if (r.type.startsWith("text/html")) { const title = titleOf(r.body); if (title) rememberTitle(raw, title); return htmlToText(r.body); }
+      return r.body.slice(0, 60_000);
     } catch { return null; }
   }
   return null;
 };
 
+/**
+ * Page titles (1.20.6), so the report names a page by its title ("Havana Rum Lanyard Black"), not only its website:
+ * Google's grounding gives the website as the title. The last 200 addresses read, in memory only.
+ */
+const TITLES = new Map<string, string>();
+const rememberTitle = (url: string, title: string) => { TITLES.delete(url); TITLES.set(url, title); while (TITLES.size > 200) TITLES.delete(TITLES.keys().next().value!); };
+export const pageTitle = (url: string) => TITLES.get(url) ?? "";
+/** The page's own title: og:title, else <title>, tidied (entities, mojibake, " | Shop" tails kept as they are), at most 160 characters. */
+export function titleOf(html: string): string {
+  const head = html.slice(0, 200_000);
+  const og = head.match(/<meta[^>]+property=["']og:title["'][^>]*content=["']([^"']{2,300})["']/i) ?? head.match(/<meta[^>]+content=["']([^"']{2,300})["'][^>]*property=["']og:title["']/i);
+  const tag = head.match(/<title[^>]*>([\s\S]{2,400}?)<\/title>/i);
+  const raw = (og?.[1] ?? tag?.[1] ?? "").replace(/<[^>]*>/g, " ");
+  return repairText(decodeEntities(raw)).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
+}
 /** Readable text from HTML: scripts, styles and navigation out, block tags become line breaks, entities decoded. */
 export function htmlToText(html: string): string {
   const stripped = html.slice(0, MAX_BYTES)

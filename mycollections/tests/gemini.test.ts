@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { geminiRetry, waitFor, GEMINI_TRIES, type Schema } from "../server/src/ai/gemini.js";
 import { groundedPaused, resetGroundPause } from "../server/src/ai/chat.js";
-import { LOOK_SCHEMA, READ_SCHEMA, WRITE_SCHEMA } from "../server/src/ai/research/schemas.js";
+import { LOOK_SCHEMA, READ_SCHEMA } from "../server/src/ai/research/schemas.js";
 import { envKey } from "../server/src/apis.js";
 import { aiDefaults } from "../server/src/config.js";
 import { queriesFor, type Observation } from "../server/src/ai/research/pipeline.js";
@@ -43,13 +43,12 @@ describe("Gemini as the AI (1.14.0)", () => {
     const r = await describeNow(client, photo);
     expect(r.data).toMatchObject({ status: "done", provider: "gemini", model: "gemini-3.5-flash-lite", suggestion: { category: "lanyard" } });
     const calls = aiCalls.filter((c) => isGemini(c.url) && !(c.body as any).tools);
-    expect(calls).toHaveLength(2);                                                        // look, write (Google Search found nothing)
+    expect(calls).toHaveLength(1);                                                        // look only: no write-up since 1.20.6 (Google Search found nothing)
     expect(r.data.suggestion.report).toContain("Google Search through Gemini (Gemini answered without searching Google (no grounding data; finish reason STOP))");   // said, with why (1.20.2)
     const look = calls[0]!.body as any;
     expect(look.generationConfig).toMatchObject({ temperature: 0, responseMimeType: "application/json" });
     expect(look.generationConfig.responseSchema.properties.subjects.items.properties.basis.enum).toEqual(["observed"]);
     expect(look.contents[0].parts[0].inlineData.mimeType).toMatch(/^image\/(jpeg|png)$/);
-    expect((calls[1]!.body as any).generationConfig.responseSchema.properties.pt.type).toBe("OBJECT");
     for (const c of calls) { expect(c.url).not.toContain("AIza"); expect(c.headers?.["x-goog-api-key"]).toBe(GEMINI_TEST_KEY); }
     expect(JSON.stringify(r.data)).not.toContain(GEMINI_TEST_KEY);
   });
@@ -62,7 +61,7 @@ describe("Gemini as the AI (1.14.0)", () => {
     const r = await describeNow(client, photo);
     expect(r.data.status).toBe("done");
     const calls = aiCalls.filter((c) => isGemini(c.url));
-    expect(calls).toHaveLength(5);                                                        // look, Google Search (nothing), searches, read all, write
+    expect(calls).toHaveLength(4);                                                        // look, Google Search (nothing), searches, read all (no write-up, 1.20.6)
     const searches = aiCalls.filter((x) => x.url === "https://api.tavily.com/search").map((x) => x.body as any);
     // the model's searches, cleaned: always with "RIO", never brackets or OR; no site lists
     expect(searches.map((x) => x.query)).toEqual(["Rio 2016 lanyard Acme", "RIO olympic volunteer lanyard", "Rio 2016 lanyard colnect"]);
@@ -153,7 +152,7 @@ describe("Gemini as the AI (1.14.0)", () => {
     fakeGemini.busy = 2;                                                                  // two 429s, then an answer
     aiCalls.length = 0;
     expect((await describeNow(client, photo)).data.status).toBe("done");
-    expect(aiCalls.filter((c) => isGemini(c.url) && !(c.body as any).tools).length).toBe(4);   // 2 refused + look + write
+    expect(aiCalls.filter((c) => isGemini(c.url) && !(c.body as any).tools).length).toBe(3);   // 2 refused + look (no write-up, 1.20.6)
     fakeGemini.busy = 99;
     const busy = await describeNow(client, photo);
     expect(busy.data.status).toBe("failed");
@@ -217,7 +216,7 @@ describe("Gemini helpers and environment defaults (1.14.0)", () => {
       if (x.type === "ARRAY") walk(x.items, `${at}[]`);
       if (x.type === "OBJECT") { for (const r of x.required ?? []) expect(x.properties[r], `${at}.${r}`).toBeDefined(); for (const [k, v] of Object.entries(x.properties)) walk(v, `${at}.${k}`); }
     };
-    walk(LOOK_SCHEMA, "look"); walk(READ_SCHEMA, "read"); walk(WRITE_SCHEMA, "write");
+    walk(LOOK_SCHEMA, "look"); walk(READ_SCHEMA, "read");
   });
 
   it("waits as Google asks (Retry-After), else 2 s, 4 s, 8 s, never more than a minute", () => {

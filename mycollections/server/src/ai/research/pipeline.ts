@@ -34,8 +34,9 @@ import { apiKey } from "../../apis.js";
 import { HttpError } from "../../security/http.js";
 import { chat, groundedPaused, groundedSearch, jsonObject } from "../chat.js";
 import { GeminiRateLimit } from "../gemini.js";
-import { LOOK_SCHEMA, READ_SCHEMA, WRITE_SCHEMA } from "./schemas.js";
-import { fetchPage, groundedTarget, type PageFetch } from "./page.js";
+import { readUsage } from "../usage.js";
+import { LOOK_SCHEMA, READ_SCHEMA } from "./schemas.js";
+import { fetchPage, groundedTarget, pageTitle, type PageFetch } from "./page.js";
 import sharp from "sharp";
 import { aiDefaults } from "../../config.js";
 import { searchReady, webSearch } from "./search.js";
@@ -46,7 +47,7 @@ import { excerpt, keywords, normal, sourceTier, STOP, type Subject } from "./sou
 import { IDENTIFY_SCHEMA, QUERIES_SCHEMA, SYNTH_SCHEMA } from "./schemas.js";
 import { countriesIn, countryOf, hostCountry, otherCountry } from "./countries.js";
 import { issuerOf, type Issuer } from "./issuers.js";
-import { checkParts, sentencesOf, type Dropped } from "./verify.js";
+import type { Dropped } from "./verify.js";
 
 export type { Level, Rating };
 export type Stage = "looking" | "confirming" | "searching" | "reading" | "writing";
@@ -152,10 +153,10 @@ Look carefully and report ONLY what is visible. Never invent text that is illegi
 
 Answer with one JSON object with these keys:
 "category": what kind of object it is, as precisely as the photo shows (e.g. enamel pin, metal lapel pin, button / tin pin, epoxy dome pin, sublimated lanyard, woven jacquard lanyard, tubular / cord lanyard, definitive stamp, commemorative stamp, circulation coin, commemorative coin, sugar packet, keychain);
-"name": a short catalogue name built only from what is visible (at most 8 words);
+"name": a short catalogue name built only from what is visible (at most 8 words); without lettering, describe it ("green mascot enamel pin"), never a franchise or character it may resemble;
 "summary": one sentence describing what is physically there;
-"text": every inscription, copied exactly letter by letter, as [{"text": "...", "clear": true}] (clear false when only partly legible). Look at every photo and every part of it twice: the item, its backing card, label, packaging and back. Give every legible line in full, the franchise, film, event or edition name too (e.g. "Beauty and the Beast", "35° Festival Internacional de Banda Desenhada"), never shortened and never left out because another word was already read. Stylised, decorative, overlapping or very small lettering: copy only the letters you can actually read, with clear false when unsure; never turn it into an acronym, website or name you know but can't read on the item;
-"logos": logos, emblems and trademarks seen (names only if written or unmistakable);
+"text": every inscription, copied exactly letter by letter, as [{"text": "...", "clear": true}] (clear false when only partly legible). ONLY letters and numbers actually printed, engraved or written on the item, its backing card, label or packaging: never a name you recognise from the design, mascot or character (a pin showing a mascot with no lettering has "text": []). Look at every photo and every part of it twice: the item, its backing card, label, packaging and back. Give every legible line in full, the franchise, film, event or edition name too (e.g. "Beauty and the Beast", "35° Festival Internacional de Banda Desenhada"), never shortened and never left out because another word was already read. Stylised, decorative, overlapping or very small lettering: copy only the letters you can actually read, with clear false when unsure; never turn it into an acronym, website or name you know but can't read on the item;
+"logos": logos, emblems and trademarks seen (names only if written or unmistakable); never a brand, franchise or character (e.g. Sonic, Pokémon, Disney) because a drawing looks a bit like it: only when its name or its exact trademark logo is printed on the item;
 "colours": main colours; "materials": likely materials (fabric, metal, enamel, paper, plastic…);
 "features": patterns, symbols, design characteristics, attachments (clips, hooks, pin backs) and distinctive details (never text: text goes only in "text");
 "dates": every date or year printed on the item, exactly as written;
@@ -163,7 +164,7 @@ Answer with one JSON object with these keys:
 "numbers": edition, serial, batch or catalogue numbers printed on it;
 "language": the language of the words on the item (e.g. "Portuguese", "English"), or ""; a country or team name alone ("MEXICO") is not the language: judge by the other words ("WK" and "speldje" are Dutch);
 "country": the country the item comes from or refers to, ONLY if written or shown on it (a country name, a flag, "Made in …"), else "". National-team names, flags, crests or foreign words on a promotional item (e.g. "MEXICO" or "WK shirts" on a pin from a Dutch supermarket) are its motif: they never override the country or language of a local issuer shown on it (a supermarket, petrol station, newspaper or brand). When such an issuer is shown and you know its country, give the issuer's country;
-"subjects": what the item names or shows (ONLY when written or unmistakably shown on it; never a guess), as [{"name": "...", "type": "organisation|event|place|brand|work|person", "basis": "observed"}]. Types: "work" = a show, musical, play, film, TV series, book, album or artwork; "person" = an artist, author, athlete or other person; "event" = a one-off or recurring event (games, festival, fair, tour); "brand" = a company's product or trademark only, never a show or a film; "organisation" = a club, company, institution or team; "place" = a city, country, venue or landmark. Name each separately: "THE LAST SHIP BY STING THE MUSICAL" is the work "The Last Ship" and the person "Sting". Basis: always "observed"; leave out anything you would only be guessing;
+"subjects": what the item names or shows (ONLY when written or unmistakably shown on it; never a guess; a mascot, animal or cartoon figure without a printed name is described in "features", never named as a brand, franchise or character), as [{"name": "...", "type": "organisation|event|place|brand|work|person", "basis": "observed"}]. Types: "work" = a show, musical, play, film, TV series, book, album or artwork; "person" = an artist, author, athlete or other person; "event" = a one-off or recurring event (games, festival, fair, tour); "brand" = a company's product or trademark only, never a show or a film; "organisation" = a club, company, institution or team; "place" = a city, country, venue or landmark. Name each separately: "THE LAST SHIP BY STING THE MUSICAL" is the work "The Last Ship" and the person "Sting". Basis: always "observed"; leave out anything you would only be guessing;
 "condition": one of "new", "mint", "very good", "good", "fair", "poor", or "" if you can't tell;
 "queries": up to 2 web search queries that would find this exact collectible object (the exact visible text with the kind of object; never a topic on its own);
 "local_query": one search query for this item in the language of its text (e.g. in Portuguese for Portuguese text), or "";
@@ -922,31 +923,6 @@ export const lensFacts = (o: Observation) => {
   if (!l.guess && !l.entities.length) return "";
   return `\nGoogle's image search matched this picture${l.pages.length ? ` (${l.pages.length} web pages show the same picture)` : ""}: ${[l.guess && `best guess "${l.guess}"`, l.entities.length && `related names: ${l.entities.join(", ")}`].filter(Boolean).join("; ")}. Use these names to say what it depicts (the film, show, characters or brand) when they fit what is visible; never invent others.`;
 };
-const WRITE = (o: Observation, objectFacts: string[], subjectFacts: string[], lensOk = true, collectorFacts: string[] = []) => `Write a catalogue description of a collectible for a serious private collection, in the style of a museum catalogue: informative, precise, engaging. No filler, no generic statements, no URLs.
-
-USE ONLY THESE FACTS. Do not add any date, name, number or historical detail that is not below.
-What is visible: ${[o.summary, o.category && `Type: ${o.category}`, o.text.length && `Inscriptions: ${o.text.filter((t) => t.clear).map((t) => `"${t.text}"`).join(", ")}`, o.logos.length && `Logos: ${o.logos.join(", ")}`,
-  o.marks.length && `Marks: ${o.marks.map((m) => `"${m}"`).join(", ")}`, o.colours.length && `Colours: ${o.colours.join(", ")}`, o.materials.length && `Materials: ${o.materials.join(", ")}`, o.features.length && `Features: ${o.features.join("; ")}`].filter(Boolean).join(". ")}.
-Verified facts about this object: ${objectFacts.length ? objectFacts.map((f) => `\n- ${f}`).join("") : "none (so do not say who made it, when it was made, or that it is official)."}
-Verified history of what it represents: ${subjectFacts.length ? subjectFacts.map((f) => `\n- ${f}`).join("") : "none."}
-Verified collector details (series, issuer of the campaign, how common, prices seen): ${collectorFacts.length ? collectorFacts.map((f) => `\n- ${f}`).join("") : "none."}${lensOk ? lensFacts(o) : ""}${identifiable(o) ? "" : "\nNothing on the item names what it shows (only a date or a number is legible): describe only what is visible, and don't say what event, year or place it commemorates."}
-
-Keep the two layers apart: history of an event, organisation or place is background to what the object depicts, never proof of the object's own date, maker or official status.
-Write four parts in each language, with the same facts in both, as cohesive, natural paragraphs (not lists):
-"what": what the object is and what it shows: type, finish, colours, the figure or subject, inscriptions, and what the design visibly forms or combines (e.g. a torch whose flame forms a dove) with its plain symbolism when the design itself makes it evident (2 to 4 sentences);
-"represents": ${subjectFacts.length || objectFacts.length ? "the campaign, event or organisation behind it, ONLY from the verified facts above (1 to 3 sentences)" : "\"\" (nothing is verified, so say nothing about what it means, commemorates or symbolises)"};
-"details": notable physical details: materials, attachments, back, anything not said yet (1 or 2 sentences, or "");
-"collector": ${collectorFacts.length ? "practical collector notes ONLY from the verified collector details: series, who issues the campaign's items, how common it is, the price range seen and where (1 or 2 sentences)" : "\"\" (no collector details are verified)"}.
-Every sentence is checked against the facts above and dropped when it isn't backed: never say what is on the back unless the visible details say so; never say it is official, licensed, or who made or issued it unless a verified fact says so; never name a country, organisation or person that isn't above. With few facts, write less: a short, plain description is right.
-Write "en" first, in British English (UK spelling). Then "pt": the same text in correct, natural European Portuguese as written in Portugal, with the same facts and nothing added:
-- Portugal's usage, never Brazil's: "está a ser" (not "está sendo"), "facto", "equipa", "autocarro", "telemóvel", "ecrã", "registo"; no "você"; AO90 spelling ("ação", "ótimo", "coleção").
-- Portugal's words for films and drawings: film = "filme" (never "película"), cartoon = "desenhos animados", character = "personagem", backstamp = "marca no verso".
-- collectibles in Portugal's words: lanyard = "fita porta-crachás", pin = "pin" or "alfinete", enamel = "esmalte" (enamel pin = "pin esmaltado", never "enxofre"), badge = "crachá", magnet = "íman", patch = "emblema", coin = "moeda", stamp = "selo", postcard = "postal", mug = "caneca", thimble = "dedal", medal = "medalha", banknote = "nota", sugar packet = "pacote de açúcar", keychain = "porta-chaves", souvenir = "recordação".
-- keep names, titles and inscriptions exactly as written, in both languages: never translate a company, brand or organisation name (Spain's postal service is "Correos", never "Correios"; do not translate "The Last Ship" or "RIO 2016"); good grammar and agreement (o/a, os/as: "os Correos").
-- enamel pin = "pin esmaltado" (never "pin de medalha"); epoxy dome = "acabamento em resina epóxi" (an epoxy dome pin = "pin com acabamento em resina epóxi"); unknown = "desconhecido"; edition = "edição"; series = "série".
-- British English in "en": colour, catalogue, organisation, recognised, aluminium, grey, centre, jewellery, football (never "soccer ball"); never US spelling or words.
-- Portuguese of Portugal in "pt": bola de futebol, cor, catálogo, desconhecido, edição, acabamento em resina epóxi; no Brazilian words or spelling.
-Answer with one JSON object: {"en": {"what": "...", "represents": "...", "details": "...", "collector": "..."}, "pt": {"what": "...", "represents": "...", "details": "...", "collector": "..."}}`;
 
 /** Edit distance (Levenshtein), for inscriptions a model copied with a letter missing. */
 function editDistance(a: string, b: string): number {
@@ -1095,14 +1071,15 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
   L.push("", "## Layer 2: subject history (C. verified subject history)", ...(subj.length ? subj.map(line) : [r.searched ? "Nothing verified." : `Not researched. ${r.historical.why}`]));
   L.push("", "## Layer 3: verified object connection (B. verified object facts)", ...(obj.length ? obj.map(line) : ["No evidence connects this exact object to its subject. Its origin and official status are unverified."]));
   const un = r.claims.filter((c) => c.status === "unverified");
-  if (un.length) L.push("", "## D. Unverified (not used in the description)", ...un.map((c) => `- ${britishWords(c.claim)}${cite(c.sources)} – ${c.why}`));
+  if (un.length) L.push("", "## D. Unverified (not used)", ...un.map((c) => `- ${britishWords(c.claim)}${cite(c.sources)} – ${c.why}`));
   // what the sentence check took out of the descriptions (1.11.0), so a bad run can be seen in the app
   if (checks.dropped.length) L.push("", "## Removed from the description", ...checks.dropped.slice(0, 12).map((x) => `- (${x.lang === "pt" ? "PT" : "EN"}) “${x.sentence.replace(/[“”]/g, "\"")}” – ${x.why}`));
   if (r.disagreements.length) L.push("", "## Sources disagree", ...r.disagreements.map((x) => `- ${x.about} [${x.sources.join(", ")}]`));
-  if (r.similar.length) L.push("", "## Similar items found", ...r.similar.map((x) => `- [${x.title}](${x.url}) – ${hostOf(x.url)}`));
-  if (r.sources.length) L.push("", "## Sources", ...r.sources.map((x) => `- ${x.id}: [${x.title || hostOf(x.url)}](${x.url}) – ${x.kind}`));
+  // the page's title and its website (1.20.6): "Havana Rum Lanyard Black – barmeister24.com"
+  if (r.similar.length) L.push("", "## Similar items found", ...r.similar.map((x) => `- [${titleFor(x.title, x.url)}](${x.url}) – ${hostOf(x.url)}`));
+  if (r.sources.length) L.push("", "## Sources", ...r.sources.map((x) => `- ${x.id}: [${titleFor(x.title, x.url)}](${x.url}) – ${hostOf(x.url)} (${x.kind})`));
   if (r.queries.length) L.push("", `**Searched for:** ${r.queries.map((q) => `“${q}”`).join("; ")}`);
-  return cleanReport(L.join("\n"));
+  return cleanReport(L.map(tidyDomains).join("\n"));
 }
 
 /** Progress: how many of the run's model calls are done (look, one per page, write); the total grows or shrinks once the pages are known. */
@@ -1554,13 +1531,67 @@ Give:
 "relevant": the ids of results about this item, its series, campaign or issuer;
 "ignored": results left out, each with a short reason: another brand, franchise, event or country than the item's (e.g. a Tour de France cycling post or a Disney pin for a Dutch supermarket pin);
 "identity": the item's name as the relevant results call it, or "";
-"fields": for each of year (a year or a period such as "c. 2010" or "2018–2026"), maker (maker or issuer), series (series, edition or campaign), country (the issuer's country, where it was made or given out; never the country of a national team, flag or place shown on it), rarity (one of: common, uncommon, rare, very rare, extremely rare; "common" when it was sold or handed out widely, in multi-packs or national campaigns), catalogue (a collector catalogue's own reference for this one item, e.g. "LastDodo 8234567" or "Colnect 412345"; never a count of items in an area or series, e.g. not "LastDodo 32 items"): {"value": "...", "sources": ["R1", ...]}, the value the relevant results support together, with every result that supports it; "" with [] only when no relevant result supports it. Never a person who owned or used one object ("used by …") as a series; never an auction or listing number (e.g. "#1826346606") as a catalogue number;
+"fields": for each of year (a year or a period such as "c. 2010" or "2018–2026"; for a recurring annual campaign, the year of this item's own edition, matched by its colours, design or markings, never the year the campaign was founded or first held, e.g. not 1987 for a Pirilampo Mágico pin because the campaign began in 1987: "" when the edition can't be matched), maker (maker or issuer), series (series, edition or campaign), country (the issuer's country, where it was made or given out; never the country of a national team, flag or place shown on it), rarity (one of: common, uncommon, rare, very rare, extremely rare; "common" when it was sold or handed out widely, in multi-packs or national campaigns), catalogue (a collector catalogue's own reference for this one item, e.g. "LastDodo 8234567" or "Colnect 412345"; never a count of items in an area or series, e.g. not "LastDodo 32 items"): {"value": "...", "sources": ["R1", ...]}, the value the relevant results support together, with every result that supports it; "" with [] only when no relevant result supports it. Never a person who owned or used one object ("used by …") as a series; never an auction or listing number (e.g. "#1826346606") as a catalogue number;
 "prices": every price of this item, its series or a lot of them in the relevant results, as written with its currency ("€ 7,50", "$19.95", "R$ 75", "£4"), with its result id, "pack" (how many items the price is for, e.g. "5"; "set" for a set or lot whose count isn't stated; "" for one), "sold" (true only for a sold price) and "exact" (true only when the listing is this same item: its name, year and design or shape; false for another year, another design or a generic item of the same kind, e.g. a "Music Note Lanyard" for a The Last Ship lanyard). A price in a listing's fields, a table or a checklist ("Prijs: € 2,50", "set of 32 – $15") counts like one in a sentence;
 "facts": up to 8 facts the relevant results state about the item ("object") or about what it represents ("subject"): its campaign, event, issuer, history; each with its result ids and a short quote from one of them.
 Catalogue entries, listings and checklists often give fields as "key: value" or in a list rather than in sentences: they support a field or fact just as well.
 You may use what you know to recognise names, but give only what the results support.
 Answer with one JSON object: {"relevant": [], "ignored": [{"id": "", "why": ""}], "identity": "", "fields": {"year": {"value": "", "sources": []}, "maker": {"value": "", "sources": []}, "series": {"value": "", "sources": []}, "country": {"value": "", "sources": []}, "rarity": {"value": "", "sources": []}, "catalogue": {"value": "", "sources": []}}, "prices": [], "facts": []}`;
 
+/**
+ * A website name with stray punctuation after it (1.20.6): "fandom.com)" with no "(" before it, "ebay.co.uk.." → the
+ * name alone. A closing bracket that closes one opened before it (a Markdown link, "(fandom.com)") stays.
+ */
+export function tidyDomains(line: string): string {
+  return line.replace(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})([).\],;:]+)(?=\s|$)/gi, (m, dom: string, tail: string, at: number) => {
+    const before = line.slice(0, at);
+    const opens = (before.match(/\(/g) ?? []).length - (before.match(/\)/g) ?? []).length;
+    const sq = (before.match(/\[/g) ?? []).length - (before.match(/\]/g) ?? []).length;
+    let keep = "";
+    for (const ch of tail) {
+      if (ch === ")" && opens > keep.split(")").length - 1) keep += ch;
+      else if (ch === "]" && sq > keep.split("]").length - 1) keep += ch;
+      else if (ch === "." && !keep && /[.!?]$/.test(dom) === false && at + m.length >= line.length) keep += ".";   // a sentence's own full stop at the end
+      else if ((ch === "," || ch === ";" || ch === ":") && !keep) keep += ch;                                      // a list goes on
+    }
+    return dom + keep;
+  });
+}
+/** A title that is only a website ("ebay.co.uk", "barmeister24.com") or empty (1.20.6). */
+const bareTitle = (title: string, url: string) => { title = title.trim().replace(/[).\],;:]+$/, ""); const t = normal(title).replace(/^www\s+/, "").replace(/\s+/g, ""), h = normal(hostOf(url)).replace(/\s+/g, ""); return !t || t === h || t === h.replace(/^www/, "") || /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(title.trim()); };
+/** The words of an address's last part, when they read as a name ("/products/1x-havana-rum-lanyard-black" → "1x havana rum lanyard black"). */
+function slugTitle(url: string): string {
+  let p = ""; try { p = decodeURIComponent(new URL(url).pathname); } catch { return ""; }
+  const last = p.split("/").filter(Boolean).reverse().find((x) => /\p{L}{3}/u.test(x) && /[-_]/.test(x)) ?? "";
+  const words = last.replace(/\.(html?|php|aspx?)$/i, "").replace(/^\d+[-_]/, "").split(/[-_]+/).filter(Boolean);
+  return words.length >= 2 ? words.join(" ").slice(0, 120) : "";
+}
+/** The page's own title when the one given is only its website (1.20.6): the title read from the page, else its address's words. */
+export const titleFor = (title: string, url: string) => (bareTitle(title, url) ? pageTitle(url) || slugTitle(url) || hostOf(url) : title);
+/** Words that describe a kind of thing, not name a series (1.20.6), in the languages the app reads. */
+const GENERIC_WORDS = new Set(["brinde", "brindes", "merchandising", "merchandise", "merch", "promocional", "promocionais", "promotional", "promo", "publicidade", "publicitario", "publicitaria",
+  "advertising", "giveaway", "giveaways", "gift", "gifts", "oferta", "ofertas", "souvenir", "souvenirs", "lembranca", "lembrancas", "recordacao", "colecionavel", "colecionaveis", "collectible",
+  "collectibles", "collector", "collectors", "item", "items", "artigo", "artigos", "produto", "produtos", "product", "products", "corporate", "corporativo", "empresarial", "marca", "brand",
+  "branded", "marketing", "fita", "fitas", "lanyard", "lanyards", "pin", "pins", "crachá", "cracha", "speldje", "speldjes", "badge", "badges", "porta", "chaves", "keychain", "keyring",
+  "sticker", "stickers", "autocolante", "official", "oficial", "generic", "generico", "generica", "various", "varios", "diversos", "misc", "miscellaneous", "edition", "edicao", "serie", "series",
+  "reclame", "relatiegeschenk", "werbeartikel", "werbung", "objet", "publicitaire", "regalo", "regalos", "promocion"]);
+/** A series that is only a description of the kind of item ("Brinde / merchandising promocional"), naming nothing. */
+export function genericSeries(value: string, o: Observation): boolean {
+  const kind = new Set(normal(`${o.category} ${itemWord(o)}`).split(" "));
+  const words = normal(value).split(" ").filter((w) => w.length >= 2 && !STOP.has(w));
+  return words.length > 0 && words.every((w) => GENERIC_WORDS.has(w) || kind.has(w));
+}
+/** Words before a year that make it a beginning, in the languages the app reads (1.20.6). */
+const FOUNDED = /\b(since|founded|established|launched|started|began|first held|created|inaugurated|desde|fundad[ao]s?|criad[ao]s?|lançad[ao]s?|iniciad[ao]s?|come[cç]ou|nasceu|teve in[ií]cio|primeira edi[cç][aã]o|1\.?[ªa] edi[cç][aã]o|sinds|opgericht|gestart|begonnen|seit|gegründet|depuis|fondée?|créée?|lancée?)\b/i;
+/**
+ * Is a year in these texts only as a beginning ("since 1987", "fundada em 1987", "a primeira edição foi em 1987")?
+ * Each place it appears is checked: the few words before it hold a founding word. Any other mention lets it stand.
+ */
+export function foundingOnly(text: string, year: string): boolean {
+  const at = [...text.matchAll(new RegExp(`(?<!\\d)${year}(?!\\d)`, "g"))];
+  if (!at.length) return false;
+  return at.every((m) => FOUNDED.test(text.slice(Math.max(0, m.index! - 60), m.index!).split(/[.!?;\n]/).at(-1) ?? ""));
+}
 /**
  * The model's reading of all results, checked by the app: each field and fact cites relevant results that hold its
  * words (together, not one sentence); the three guardrails; prices read and converted here.
@@ -1615,6 +1646,8 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
         log.push({ field: k, value: value.slice(0, 80), source: S.join(", "), kept: true, why: "the relevant results, together" }); continue;
       }
       if (!ys.length || !ys.every((y) => gives(textOf(ids), y))) { no("the results don't hold that year"); continue; }
+      // a recurring campaign's founding year is not this edition's (1.20.6): "Pirilampo Mágico, since 1987"
+      if (ys.length === 1 && foundingOnly(textOf(ids), ys[0]!)) { no("the year the campaign or series began, not this edition's"); continue; }
       details.year = { value, sources: S };
     } else if (k === "rarity") {
       const r = value.toLowerCase();
@@ -1627,6 +1660,7 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     } else if (k === "series") {
       // guardrail 2: a museum's note on one object's owner
       if (OWNER_NOTE.test(value)) { no("who owned or used this one object, not a series"); continue; }
+      if (genericSeries(value, o)) { no("a generic description, not a named series or campaign"); continue; }
       if (!held(value, ids)) { no("the results don't hold those words"); continue; }
       // only sellers' listing titles name it, and the item doesn't show it: a seller's wording, not a series (1.19.4)
       const onItem = normal(value).split(" ").filter((w) => w.length >= 3 && !STOP.has(w)).some((w) => ` ${normal(o.text.filter((t) => t.clear).map((t) => t.text).join(" "))} `.includes(` ${w} `) && !` ${normal(primaryWord(o))} `.includes(` ${w} `));
@@ -1914,7 +1948,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     }
     // say in the report when Google gave nothing usable (1.20.1), so a thin run isn't a mystery
     if (googleOn && trace.grounded && !googled) {
-      const why = trace.grounded.paused ? trace.grounded.error! : trace.grounded.error ? `failed: ${trace.grounded.error}` : trace.grounded.pages ? "its pages couldn't be opened" : trace.grounded.reason ?? "Google gave no pages";
+      const why = trace.grounded.paused ? trace.grounded.error! : trace.grounded.error?.startsWith("Google Search through Gemini wasn't asked:") ? `not asked: ${trace.grounded.error.split(": ").slice(1).join(": ")}` : trace.grounded.error ? `failed: ${trace.grounded.error}` : trace.grounded.pages ? "its pages couldn't be opened" : trace.grounded.reason ?? "Google gave no pages";
       queries.push({ q: "Google Search through Gemini", label: `Google Search through Gemini (${why})` }); counts.push(0);
     }
     // the model's own searches, on the search service, when Google gave too little and a service is set up
@@ -1948,7 +1982,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     });
     const results: AgentResult[] = unique.slice(0, AGENT_MAX_RESULTS).map(([url, h], i) => {
       const more = h.content ? excerpt(h.content, words, 700) : "";
-      return { id: `R${i + 1}`, url, title: h.title.slice(0, 160), text: [h.snippet.slice(0, 500), more && !h.snippet.includes(more.slice(0, 40)) ? more : ""].filter(Boolean).join(" … ") };
+      return { id: `R${i + 1}`, url, title: titleFor(h.title, url).slice(0, 160), text: [h.snippet.slice(0, 500), more && !h.snippet.includes(more.slice(0, 40)) ? more : ""].filter(Boolean).join(" … ") };
     });
     if (!hits.size && problem) searched = false;
     if (results.length) {
@@ -1961,7 +1995,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       sources = syn.sources;
       trace.pages = syn.pages; trace.fields = syn.log;
       checked = { identity: syn.identity, claims: syn.claims, disagreements: [] };
-      found = { details: syn.details, prices: syn.prices, disagreements: [], similar: sources.filter((x) => x.tier === 8 || isListing(x.url)).slice(0, 5).map((x) => ({ title: x.title || hostOf(x.url), url: x.url })), log: syn.log };
+      found = { details: syn.details, prices: syn.prices, disagreements: [], similar: sources.filter((x) => x.tier === 8 || isListing(x.url)).slice(0, 5).map((x) => ({ title: titleFor(x.title, x.url), url: x.url })), log: syn.log };
       // no price among the results: two more searches for it, with the item's main word and its series or name, then
       // the prices on the lines that name it, in every result and page text (1.19.1)
       if (!found.details.value) {
@@ -2099,41 +2133,12 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     visual: rateVisual(o), historical: rateHistory(checked.claims, sources, disagreements.length, searched && queries.length > 0, problem, identifiable(o)), provenance: rateProvenance(checked.claims, sources, searched && queries.length > 0, problem, found.details),
     details: found.details, prices: found.prices, similar: found.similar,
   };
-  // 6 write: from the observation, verified facts and checked details only
-  progress.total = progress.done + 1;
-  stage("writing");
+  // 6 no write-up (1.20.6): the item has no Description field since 1.20.5, so no WRITE call (tokens and time on every scan)
   const d = found.details;
   const detailFacts = [d.maker && !d.maker.basis && `It was made or issued by ${d.maker.value}.`, d.year && !d.year.oneSite && !d.year.basis && `It dates from ${d.year.value}.`, d.series && `It belongs to the series or edition "${d.series.value}".`].filter((x): x is string => !!x);
   const objectFacts = [...detailFacts, ...checked.claims.filter((c) => c.status === "verified" && c.about === "object").map((c) => c.claim)];
-  const subjectFacts = checked.claims.filter((c) => c.status === "verified" && c.about === "subject").map((c) => c.claim);
-  // collector notes (1.17.0): the campaign's issuer, how common, the price range of the series, each as the pages say
-  const hosts = (ids: string[]) => [...new Set(ids.map((id) => sources.find((x) => x.id === id)).filter((x): x is Source => !!x).map((x) => hostOf(x.url)))].join(", ");
-  const collectorFacts = [
-    d.maker?.basis === "campaign" && `Items of this campaign or series are issued by ${d.maker.value}.`,
-    d.series && `Series or edition: ${d.series.value}.`,
-    d.rarity && (d.rarity.basis === "quantity" ? `It is common: the pages say large numbers were made or distributed.` : d.rarity.basis === "distribution" ? `It is common: the pages say it is sold or handed out widely.` : `Sources call it ${d.rarity.value}.`),
-    d.year?.basis === "period" && `The series has been sold in ${d.year.value.replace(/^c\. /, "")}.`,
-    d.value && `${d.value.series ? "Items of the same series are" : "It is"} offered for ${euroText(d.value.lowCents)} to ${euroText(d.value.highCents)}${d.value.perUnit ? " each (packs divided by the number of items)" : ""} on ${hosts(d.value.sources)}.`,
-    o.country && `It comes from ${countryAfter(o.country)}.`,
-  ].filter((x): x is string => !!x);
   // Google Lens' names are look-alikes until a page about this item (not one of Lens' own) names them (1.11.0)
   const lensOk = lensBacked(o, sources);
-  const lensWords = lensOk ? [o.lens.guess, ...o.lens.entities] : [];
-  const seen = [o.hint ?? "", o.summary, o.category, ...o.text.map((t) => t.text), ...o.logos, ...o.marks, ...o.features, ...o.dates, ...o.numbers, ...o.colours, ...o.materials, ...o.subjects.map((s) => s.name), ...lensWords].join(" ");
-  const allowed = [seen, ...objectFacts, ...subjectFacts, ...collectorFacts].join(" ");
-  const write = await chat(db, settingsKey, { prompt: WRITE(o, objectFacts, subjectFacts, lensOk, collectorFacts), maxTokens: 1600, ticket: io.ticket, text: true, schema: WRITE_SCHEMA }, io.ai);
-  const w = jsonObject(write.text) ?? {};
-  // every sentence checked against what was seen and what was verified (verify.ts); "represents" only with facts
-  const partsEn = partsOf(w.en), partsPt = partsOf(w.pt);
-  if (!subjectFacts.length && !objectFacts.length) { partsEn.represents = ""; partsPt.represents = ""; }
-  // little verified (no fact about the object, at most one about what it shows): one sentence of background at most (1.15.0)
-  if (!collectorFacts.length) { partsEn.collector = ""; partsPt.collector = ""; }
-  if (!objectFacts.length && subjectFacts.length <= 1) for (const p of [partsEn, partsPt]) p.represents = sentencesOf(p.represents ?? "").slice(0, 1).join(" ");
-  const backSeen = photos.length >= 2 && /\b(back|reverse|rear|backstamp|verso|reverso)\b/i.test([o.summary, ...o.features, ...o.marks].join(" "));
-  const checkedText = checkParts(partsEn, partsPt, { seen, objectFacts: [...objectFacts, ...collectorFacts], subjectFacts, backSeen, country: itemCountry(o),
-    quotable: [...o.text.filter((t) => t.clear).map((t) => t.text), ...o.logos, o.hint, ...objectFacts, ...collectorFacts, ...subjectFacts].join(" | ") });
-  const inscriptions = o.text.filter((t) => t.clear).map((t) => t.text);
-  const pt = finishText(portugalWords(joinParts(checkedText.pt, allowed)), inscriptions, "pt"), en = finishText(britishWords(joinParts(checkedText.en, allowed)), inscriptions, "en");
   // the name: the research's identification when a page about this item backs it, otherwise what's visible
   // else Google's image search guess when pages show this same picture, else what's visible
   const lensName = lensOk && distinctiveWords([o.lens.guess]).length && !otherCountry(o.lens.guess, itemCountry(o)) && !foreignScript(o.lens.guess, o) ? o.lens.guess.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()) : "";
@@ -2143,7 +2148,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const name = britishWords((fromPages ? checked.identity : lensName || ownName || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120));
   Object.assign(trace, { country: o.country, queries: queries.map((q) => q.label || q.q), name,
     nameFrom: fromPages ? "page" : lensName ? "image search" : ownName ? "photo" : "category and inscription", lensUsed, lensInPrompt: lensOk,
-    kept: [...Object.values(checkedText.en), ...Object.values(checkedText.pt)].filter(Boolean).length, dropped: checkedText.dropped });
+    kept: 0, dropped: [] });
   // a year printed on the item, when no source dates it: an estimate ("c. 2016"), the report says where it's from
   const printed = [...o.dates.join(" ").matchAll(YEAR)].map((m) => m[1]!);
   // a year from one shop or listing only isn't verified: the report shows it, the Year field doesn't (1.15.0)
@@ -2155,7 +2160,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const rarity = d.rarity?.value as Suggestion["rarity"] | undefined;
   const series = canonicalSeries(d.series?.value ?? "", io.knownSeries ?? [], [clearText, name].join(" "));
   const suggestion: Suggestion = {
-    name, category: o.category.slice(0, 60), country: o.country.slice(0, 60), place: place.slice(0, 100), descriptionEn: en, descriptionPt: pt,
+    name, category: o.category.slice(0, 60), country: o.country.slice(0, 60), place: place.slice(0, 100),
     year: year.slice(0, 30), maker: (d.maker?.value ?? "").slice(0, 120), series: series.series.slice(0, 120),
     catalogueRef: (d.catalogue?.value ?? "").slice(0, 80), catalogueUrl: d.catalogue?.url ?? "",
     rarity: rarity ?? "", valueLowCents: d.value?.lowCents ?? null, valueHighCents: d.value?.highCents ?? null, valueAvgCents: d.value?.avgCents ?? null, condition: o.condition,
@@ -2163,8 +2168,8 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     specs: specsOfPhoto(o),
     from: { year: verifiedYear ? host(verifiedYear.sources) : printed.length ? ["photo"] : [], maker: host(d.maker?.sources), series: series.known && !d.series ? ["collection"] : host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
     similar: found.similar,
-    report: reportOf(o, research, checked.identity, { dropped: checkedText.dropped, countryNote: trace.countryNote, countryInferred }),
-    research: { searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length,
+    report: reportOf(o, research, checked.identity, { dropped: [], countryNote: trace.countryNote, countryInferred }),
+    research: { ...(googleOn ? { geminiLeft: (() => { const u = readUsage(db); return { day: u.left.day, month: u.left.month, capDay: u.caps.groundedDay, capMonth: u.caps.groundedMonth }; })() } : {}), searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length,
       imageSearch: !lensOn ? "off" : !lensUsed ? "not needed" : lensNote ? `failed: ${lensNote}` : `${o.lens.by ?? ""}: ${o.lens.pages.length} pages, ${o.lens.pages.filter((p) => p.price).length} prices, ${o.lens.entities.length} names${o.lens.note ? ` (Google Lens failed: ${o.lens.note})` : ""}` },
   };
   return { suggestion, model: look.model, provider: look.provider, trace };

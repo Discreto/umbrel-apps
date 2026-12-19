@@ -45,13 +45,14 @@ describe("faster research on a CPU (1.9.0)", () => {
     expect(aiCalls.filter((x) => x.url === "https://api.tavily.com/search")).toHaveLength(0);
   });
 
-  it("lets the vision model write while the text model isn't downloaded", async () => {
+  it("lets the vision model read while the text model isn't downloaded", async () => {
     const ph = await photoItem();
     app.db.prepare("INSERT INTO settings (key, value) VALUES ('ollama_url', 'http://127.0.0.1:11434'), ('ollama_text_model', 'missing-model')").run();
+    await client.put("/api/settings/search", { provider: "tavily", key: TAVILY_TEST_KEY });
     aiCalls.length = 0;
     expect((await run(ph)).status).toBe("done");
     const models = aiCalls.filter((x) => x.url.endsWith("/api/chat")).map((x) => (x.body as any).model);
-    expect(models).toEqual(["qwen2.5vl:3b", "missing-model", "qwen2.5vl:3b"]);              // look; write tried with the text model, then the vision model
+    expect(models.slice(0, 3)).toEqual(["qwen2.5vl:3b", "missing-model", "qwen2.5vl:3b"]);  // look; the next text step tried with the text model, then the vision model
   });
 
   it("only takes a model name for the text model, or none", async () => {

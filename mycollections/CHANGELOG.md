@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.20.6 (2026-12-19)
+
+- No write-up step: with no Description field since 1.20.5, Suggest from the photo no longer asks the AI for descriptions (one AI call less per scan); the WRITE prompt and schema are gone and the suggestion no longer carries descriptions.
+- Gemini usage counted on this Umbrel: every Gemini request and every Google search, per day and month (Pacific Time, as Google counts), kept across restarts. Settings → AI shows the Google searches left against your limits (by default 1,500 a day and 5,000 a month, both editable) with a link to AI Studio's usage and rate limits; the suggestion shows what's left. At a limit, Google Search through Gemini isn't asked until it resets.
+- Photo step: only letters actually printed on the item or its card go into Inscriptions (no names recognised from a mascot), and no brand, franchise or character is named from a look-alike drawing.
+- Year: a recurring campaign's founding year ("since 1987") is never taken as an edition's year; the SYNTH prompt asks for the edition's year by its colours or markings, else nothing.
+- Sources and Similar items show the page's own title with its website; stray punctuation after a website ("fandom.com)") is removed; pages in Latin-1/Windows-1252 keep their accents ("Póvoa de Varzim"); a generic series ("Brinde / merchandising promocional") is refused.
+
 ## 1.20.5 (2026-12-19)
 
 - The item's Description field is gone from the form, the item page and the table columns (the owner's choice). Text already saved stays stored, untouched.

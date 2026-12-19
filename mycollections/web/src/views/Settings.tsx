@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { api, download, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { t } from "@/lib/i18n";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, num } from "@/lib/format";
 import { notify } from "@/lib/toast";
 import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
@@ -64,7 +64,9 @@ function AdminSettings(shared: ComponentProps<typeof SettingsPage>) {
 }
 
 interface Ai { provider: "ollama" | "anthropic" | "gemini"; geminiModel: string; geminiModels: string[]; queue?: boolean; confirmReading?: boolean; googleSearch?: boolean; ollamaUrl: string; ollamaModel: string; ollamaTextModel: string; claudeModel: string; keySet: boolean; keyHint: string;
-  visionModels: { name: string; size: string; note: string }[]; textModels: { name: string; size: string; note: string }[]; claudeModels: string[]; pulls: { model: string; status: string; percent: number | null; error: string }[] }
+  visionModels: { name: string; size: string; note: string }[]; textModels: { name: string; size: string; note: string }[]; claudeModels: string[]; pulls: { model: string; status: string; percent: number | null; error: string }[];
+  /** 1.20.6: Gemini requests counted on this Umbrel, and the caps on Google searches */
+  geminiUsage?: { all: { day: number; month: number }; grounded: { day: number; month: number }; caps: { groundedDay: number; groundedMonth: number }; left: { day: number; month: number }; resets: { day: string; month: string } } }
 type AiChoice = Pick<Ai, "provider" | "ollamaUrl" | "ollamaModel" | "ollamaTextModel" | "claudeModel" | "geminiModel">;
 interface Search { provider: SearchProvider; ready: Exclude<SearchProvider, "none">[] }
 interface ModelRow { name: string; size: string; note: string }
@@ -201,6 +203,7 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
         <button type="button" aria-pressed={!!ai.googleSearch} onClick={() => void saveGoogle(true)}>On</button>
       </div>
       <p className="text-sm text-muted-foreground">When on, Gemini searches Google itself, as in the Gemini app, and the app reads and checks the pages it finds. Google gives 5,000 of these searches a month free, then bills them to your Gemini key. Off uses the web search below.</p>
+      {ai.geminiUsage && <GeminiUsage usage={ai.geminiUsage} onSaved={() => void load()} />}
     </div> : <div className={row}>
       <Field label="Model" className="max-w-md" hint={apis?.anthropic?.keySet ? `Anthropic key saved (${apis.anthropic.keyHint}) in Connections → APIs.` : "Add your Anthropic key in Connections → APIs."}>
         <select className="h-9 rounded-md border bg-transparent px-3 text-sm" disabled={busy} value={f.claudeModel} onChange={(e) => void save({ claudeModel: e.target.value })}>{ai.claudeModels.map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>
@@ -309,4 +312,42 @@ function YourData() {
       <Button type="submit" variant="destructive" disabled={confirm !== "DELETE"}><Trash2 />Delete all data</Button>
     </form>
   </Section>;
+}
+
+/**
+ * Gemini requests counted on this Umbrel (1.20.6): Google's API doesn't say how much quota is left, so this shows
+ * what the app sent against the owner's caps (by default 1,500 Google searches a day, 5,000 a month), reset at
+ * midnight Pacific Time and on the 1st. Past a cap, Google isn't asked until it resets. AI Studio has the real numbers.
+ */
+function GeminiUsage({ usage, onSaved }: { usage: NonNullable<Ai["geminiUsage"]>; onSaved: () => void }) {
+  const [day, setDay] = useState(String(usage.caps.groundedDay)), [month, setMonth] = useState(String(usage.caps.groundedMonth));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setDay(String(usage.caps.groundedDay)); setMonth(String(usage.caps.groundedMonth)); }, [usage.caps.groundedDay, usage.caps.groundedMonth]);
+  const changed = day !== String(usage.caps.groundedDay) || month !== String(usage.caps.groundedMonth);
+  const valid = /^\d{1,7}$/.test(day) && /^\d{1,8}$/.test(month);
+  const save = async () => {
+    setBusy(true);
+    try { await api("PUT", "/api/settings/ai/gemini-caps", { groundedDay: Number(day), groundedMonth: Number(month) }); onSaved(); notify("Saved"); }
+    catch (e) { notify(errorText(e), true); } finally { setBusy(false); }
+  };
+  const at = (iso: string) => fmtDate(Date.parse(iso));
+  return <div className="flex flex-col gap-2 rounded-md border p-3">
+    <div className="text-sm font-medium">{t("Gemini requests from this Umbrel")}</div>
+    <div className="flex flex-col gap-1 text-sm tabular-nums">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5"><span className="whitespace-nowrap">{t("Google searches left")}</span>
+        <span className="whitespace-nowrap"><b>{num(usage.left.day)}</b> {t("of {n} today", { n: num(usage.caps.groundedDay) })}</span>
+        <span className="whitespace-nowrap"><b>{num(usage.left.month)}</b> {t("of {n} this month", { n: num(usage.caps.groundedMonth) })}</span></div>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-muted-foreground"><span className="whitespace-nowrap">{t("All Gemini requests sent")}</span>
+        <span className="whitespace-nowrap">{t("{n} today", { n: num(usage.all.day) })}</span>
+        <span className="whitespace-nowrap">{t("{n} this month", { n: num(usage.all.month) })}</span></div>
+    </div>
+    <p className="text-xs text-muted-foreground">{t("Counted here, as Google's API doesn't report the quota left. Resets {d} (midnight Pacific Time) and {m}.", { d: at(usage.resets.day), m: at(usage.resets.month) })}{" "}
+      <a href="https://aistudio.google.com/usage?timeRange=last-28-days&tab=rate-limit" target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">{t("Usage and rate limits in Google AI Studio")}</a></p>
+    <div className="flex flex-wrap items-end gap-2">
+      <Field label={t("Limit a day")} className="w-32"><Input inputMode="numeric" value={day} disabled={busy} onChange={(e) => setDay(e.target.value.trim())} /></Field>
+      <Field label={t("Limit a month")} className="w-32"><Input inputMode="numeric" value={month} disabled={busy} onChange={(e) => setMonth(e.target.value.trim())} /></Field>
+      <Button variant="outline" disabled={busy || !changed || !valid} onClick={() => void save()}>{t("Save")}</Button>
+    </div>
+    <p className="text-xs text-muted-foreground">{t("When a limit is reached, Google Search through Gemini pauses until it resets and the web search runs instead.")}</p>
+  </div>;
 }

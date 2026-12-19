@@ -10,6 +10,7 @@ import { apiKey } from "../apis.js";
 import { HttpError } from "../security/http.js";
 import { GeminiRateLimit, geminiChat, geminiGrounded, type Grounded, type Schema } from "./gemini.js";
 import { logInfo } from "../security/log.js";
+import { capReached, countGemini } from "./usage.js";
 
 const ANTHROPIC = "https://api.anthropic.com";
 
@@ -62,9 +63,16 @@ export async function groundedSearch(db: DB, settingsKey: Buffer, prompt: string
   if (!key) return null;
   const paused = groundedPaused();
   if (paused) throw new HttpError(503, "ground_paused", `paused until ${new Date(paused.until).toISOString().slice(11, 16)} UTC after ${paused.why}`);
+  // the owner's own limits (1.20.6): past one, Google isn't asked until it resets
+  const cap = capReached(db);
+  if (cap) throw new HttpError(503, "ground_capped", `Google Search through Gemini wasn't asked: ${cap}`);
   try {
-    return await geminiGrounded(key, s.geminiModel, { prompt, maxTokens: 3000 }, fetcher);
+    const g = await geminiGrounded(key, s.geminiModel, { prompt, maxTokens: 3000 }, fetcher);
+    countGemini(db, true);
+    return g;
   } catch (e) {
+    // a request Google answered (with an error other than 429) still counts
+    if (!(e instanceof GeminiRateLimit) && e instanceof HttpError && !["ai_unreachable", "ai_timeout", "ai_model_missing"].includes(e.code)) countGemini(db, true);
     if (e instanceof GeminiRateLimit) {
       const wait = Math.max(GROUND_COOLDOWN.minS, e.retryAfterS, e.daily ? GROUND_COOLDOWN.dailyS : 0);
       groundPause.until = Date.now() + wait * 1000;
@@ -82,7 +90,10 @@ export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetche
   if (s.provider === "gemini") {
     const key = apiKey(db, settingsKey, "gemini");
     if (!key) throw new HttpError(409, "ai_not_configured", "Add your Gemini API key in Connections → APIs, or choose another AI in Settings → AI.");
-    const text = await geminiChat(key, s.geminiModel, { prompt: req.prompt, images, maxTokens: req.maxTokens, schema: req.schema }, fetcher);
+    let text: string;
+    try { text = await geminiChat(key, s.geminiModel, { prompt: req.prompt, images, maxTokens: req.maxTokens, schema: req.schema }, fetcher); }
+    catch (e) { if (!(e instanceof GeminiRateLimit) && e instanceof HttpError && !["ai_unreachable", "ai_timeout", "ai_model_missing"].includes(e.code)) countGemini(db, false); throw e; }
+    countGemini(db, false);
     return { text, model: s.geminiModel, provider: "gemini" };
   }
   if (s.provider === "anthropic") {
