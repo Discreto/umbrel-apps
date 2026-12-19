@@ -2,7 +2,7 @@
  *  and "Suggest from the photo" by the AI. */
 import { Check, ChevronLeft, ChevronRight, Crop, ExternalLink, ImagePlus, Loader2, Sparkles, Star, Trash2, TriangleAlert, X } from "lucide-react";
 import { AiCountdown } from "@/components/kit/ai-countdown";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmButton, ErrorText, Field, FormGrid } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -210,6 +210,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
           {photos.length > 1 && <p className="text-xs text-muted-foreground">{t("Drag a photo, or use its arrows, to change the order. The first is the cover.")}</p>}
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => void addPhotos(e.target.files)} />
           <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
+          <GoogleLeft tick={busy === "ai" ? -1 : suggestion ? 1 : 0} />
           {busy === "ai" && aiWait && <>{aiWait.stage === "queued" && (aiWait.ahead ?? 0) > 0
               ? <p className="text-xs text-muted-foreground">{aiWait.ahead === 1 ? t("Waiting in line: 1 photo is ahead of yours.") : t("Waiting in line: {n} photos are ahead of yours.", { n: aiWait.ahead ?? 0 })}</p>
               : aiWait.shared && aiWait.shared.ahead > 0
@@ -285,23 +286,26 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
           const own = (re: RegExp) => fields?.find((x) => re.test(x.name.trim()));
           const into: [RegExp, string][] = [[/^(country|country of origin|pa[ií]s|pa[ií]s de origem)$/i, s.country], [/^(place|city|local|cidade|localidade)$/i, s.place],
             [/^(year|ano|period|per[ií]odo)$/i, s.year], [/^(maker|manufacturer|issuer|fabricante|emissor)$/i, s.maker], [/^(series|edition|s[eé]rie|edi[cç][aã]o)$/i, s.series]];
-          for (const [re, v] of into) { const fd = own(re); if (fd && v) setExtra((x) => ({ ...x, [fd.id]: x[fd.id]?.trim() ? x[fd.id]! : v.slice(0, 200) })); }
-          // only empty fields are filled (1.8.0): what you typed or chose stays, and the collection never changes
-          setF((x) => ({ ...x, name: s.name && (!x.name.trim() || x.name === t("New item")) ? s.name : x.name,
-            rarity: x.rarity || s.rarity, value: x.value.trim() || (mid !== null ? centsText(mid) : ""),
-            category: x.category.trim() || (s.category ? (s.category[0]!.toUpperCase() + s.category.slice(1)).slice(0, 60) : ""),
-            country: x.country.trim() || s.country.slice(0, 60),
-            condition: x.condition || (CONDITION.some(([v]) => v && v === s.condition) ? s.condition : ""),
-            year: x.year.trim() || s.year, maker: x.maker.trim() || s.maker, series: x.series.trim() || s.series,
-            // 1.20.5: no Description field, and Notes are the owner's alone: the AI never writes either
-            catalogueRef: x.catalogueRef.trim() || s.catalogueRef, catalogueUrl: x.catalogueUrl.trim() || (safeUrl(s.catalogueUrl) ? s.catalogueUrl : "") }));
-          // the specifications this kind of item has (1.19.1), from the photo, only where empty, in the form's language
-          const kinds = specsFor(collections.find((c) => c.id === f.collectionId)?.name ?? "", f.category || s.category);
+          for (const [re, v] of into) { const fd = own(re); if (fd && v?.trim()) setExtra((x) => ({ ...x, [fd.id]: v.trim().slice(0, 200) })); }
+          // 1.21.0: every field the AI found replaces what's there; a field it left empty keeps yours,
+          // Notes are never touched, and nothing is saved until you press Save
+          const got = (v: string | null | undefined) => (v ?? "").trim();
+          setF((x) => ({ ...x, name: got(s.name) ? got(s.name).slice(0, 120) : x.name,
+            rarity: got(s.rarity) || x.rarity, value: mid !== null ? centsText(mid) : x.value,
+            category: got(s.category) ? (got(s.category)[0]!.toUpperCase() + got(s.category).slice(1)).slice(0, 60) : x.category,
+            country: got(s.country) ? got(s.country).slice(0, 60) : x.country,
+            condition: CONDITION.some(([v]) => v && v === s.condition) ? s.condition : x.condition,
+            year: got(s.year) ? got(s.year).slice(0, 30) : x.year, maker: got(s.maker) ? got(s.maker).slice(0, 120) : x.maker,
+            series: got(s.series) ? got(s.series).slice(0, 120) : x.series,
+            catalogueRef: got(s.catalogueRef) ? got(s.catalogueRef).slice(0, 80) : x.catalogueRef,
+            catalogueUrl: safeUrl(got(s.catalogueUrl)) ? got(s.catalogueUrl) : got(s.catalogueRef) ? "" : x.catalogueUrl }));
+          // the specifications this kind of item has (1.19.1), from the photo, in the form's language
+          const kinds = specsFor(collections.find((c) => c.id === f.collectionId)?.name ?? "", got(s.category) || f.category);
           const fromPhoto: Partial<Record<SpecKey, string>> = { material: s.specs?.material, colours: s.specs?.colours, hardware: s.specs?.hardware, attachment: s.specs?.attachment };
-          setSpecs((x) => { const y = { ...x }; for (const k of kinds) { const v = fromPhoto[k]?.trim(); if (v && !y[k]?.trim()) y[k] = (lang === "pt-PT" ? specInPortuguese(v) : v).slice(0, 80); } return y; });
+          setSpecs((x) => { const y = { ...x }; for (const k of kinds) { const v = fromPhoto[k]?.trim(); if (v) y[k] = (lang === "pt-PT" ? specInPortuguese(v) : v).slice(0, 80); } return y; });
           if (s.report) setAiReport(s.report);
           setSuggestion(null);
-          notify(t("Filled in: check the details, then Save."));
+          notify(t("Replaced with what the AI found: check the details, then Save."));
         }} onAgain={() => void suggest()} onClose={() => setSuggestion(null)} />}
       {aiReport && !suggestion && <details className="group rounded-lg border p-3">
         <summary className="cursor-pointer text-sm font-medium select-none">{t("AI report")}</summary>
@@ -326,6 +330,23 @@ const LEVELS: Record<string, [string, string]> = {
 };
 
 /** What the AI found: the key facts, three confidence ratings, both descriptions and the whole report; "Use it" fills the form (nothing is saved until Save). */
+/** Google searches left (1.21.0): Google has no API for what's left, so this is the app's own count, shown
+ *  next to Suggest from the photo while Gemini searches Google. Read again after each suggestion. */
+function GoogleLeft({ tick }: { tick: number }) {
+  const [u, setU] = useState<{ day: number; month: number } | null>(null);
+  useEffect(() => {
+    if (tick < 0) return;
+    let live = true;
+    api<{ provider: string; googleSearch: boolean; geminiUsage?: { left: { day: number; month: number } } }>("GET", "/api/settings/ai")
+      .then((a) => { if (live) setU(a.provider === "gemini" && a.googleSearch && a.geminiUsage ? a.geminiUsage.left : null); })
+      .catch(() => { if (live) setU(null); });
+    return () => { live = false; };
+  }, [tick]);
+  if (!u) return null;
+  return <p className="text-xs text-muted-foreground">{t("Google searches left (an estimate, counted by this app): {d} today, {m} this month.", { d: num(u.day), m: num(u.month) })}{" "}
+    <a href="https://aistudio.google.com/usage?timeRange=last-28-days&tab=rate-limit" target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-primary underline underline-offset-2">{t("Check in Google AI Studio")}</a></p>;
+}
+
 function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by: string; onUse: () => void; onAgain: () => void; onClose: () => void }) {
   const lang = useLang();
   const sp = (v: string | undefined) => (v ? (lang === "pt-PT" ? specInPortuguese(v) : v) : "");

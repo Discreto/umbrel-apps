@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.21.0 (2026-12-19)
+
+- What the item says comes first: a year, maker or series printed on it is kept and marked "from the photo". When a web page says something else, both are shown under Sources disagree.
+- When Gemini answers without searching Google, it is asked once more to search.
+- An item no page names is named from its own words ("Pacote de açúcar APPACDM Portalegre 2003"), never from its colours or drawing.
+- A price counts only as an amount with its currency; Rio2016 and Rio 2016 are the same series; Rarity needs two websites.
+- Google searches left today and this month are shown under Suggest from the photo (an estimate counted by the app), with a link to Google AI Studio.
+- Use it now replaces every field the AI found; fields it left empty and your Notes stay as they are, and nothing is saved until you press Save.
+- New Country filter in a collection, with flags and how many items each country has, in photos, list and albums; and a By country order.
+- Server: `printedFacts`/`nameFromItem` read the year, series and maker from clear inscriptions; a differing page year or series goes to the disagreements; Google Search through Gemini is retried once when Gemini answers without grounding (`trace.grounded.retry`); rarity needs two hosts; a listing on another country's site that doesn't name the item is rejected with its own reason.
+
 ## 1.20.9 (2026-12-19)
 
 - "Enhance photo" is now in Edit photo (the crop button on any photo), so it works on any photo, not only the cover.

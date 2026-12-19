@@ -60,9 +60,10 @@ describe("Gemini usage through the app (1.20.6)", () => {
     const describe = async () => { const s = await client.post(`/api/photos/${ph}/describe`, {}); let r: any; for (let i = 0; i < 200; i++) { r = (await client.get(`/api/describe-jobs/${s.data.job}`)).data; if (r.status !== "running") break; await new Promise((ok) => setTimeout(ok, 20)); } return r; };
     const r = await describe();
     expect(r.status).toBe("done");
-    expect(r.suggestion.research.geminiLeft).toMatchObject({ day: 1499, month: 4999, capDay: 1500, capMonth: 5000 });
+    // Gemini answered without searching, so it was asked once more (1.21.0): two Google searches counted
+    expect(r.suggestion.research.geminiLeft).toMatchObject({ day: 1498, month: 4998, capDay: 1500, capMonth: 5000 });
     const usage = (await client.get("/api/settings/ai")).data.geminiUsage;
-    expect(usage).toMatchObject({ grounded: { day: 1, month: 1 }, all: { day: 2, month: 2 } });   // look + Google Search
+    expect(usage).toMatchObject({ grounded: { day: 2, month: 2 }, all: { day: 3, month: 3 } });   // look + Google Search twice
     expect((await client.put("/api/settings/ai/gemini-caps", { groundedDay: -1, groundedMonth: 5 })).status).toBe(400);
     expect((await client.put("/api/settings/ai/gemini-caps", { groundedDay: "1", groundedMonth: 5 })).status).toBe(400);
     expect((await client.put("/api/settings/ai/gemini-caps", { groundedDay: 1, groundedMonth: 5000 })).data.geminiUsage.left.day).toBe(0);
