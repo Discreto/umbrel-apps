@@ -403,10 +403,10 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   r.get("/photos/:id/enhance-preview", previewLimit, async (req, res) => {
     const db = getDb();
     const p = getPhoto(db, res, idParam(req, "id"));
-    const q = parseBody(adjustSchema.extend({ bg: backgroundSchema.default("auto") }).strict(), req.query ?? {});
+    const q = parseBody(adjustSchema.extend({ bg: backgroundSchema.default("auto"), crop: z.enum(["0", "1"]).default("0") }).strict(), req.query ?? {});
     let out: Awaited<ReturnType<typeof onBackground>>;
     // colour and touch changes reuse the cut-out kept in memory: the model runs once per photo
-    try { out = await onBackground(await cutoutOf(p), q.bg, 900, q); } catch (e) { return cutoutFailed(e); }
+    try { out = await onBackground(await cutoutOf(p), q.bg, 900, { brightness: q.brightness, contrast: q.contrast, sharpness: q.sharpness }, q.crop === "1"); } catch (e) { return cutoutFailed(e); }
     res.setHeader("Content-Type", out.mime);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
@@ -419,16 +419,16 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const db = getDb();
     const p = getPhoto(db, res, idParam(req, "id"));
     // background: "off" (or none, as before 1.10.0) = the tidy-up without a cut-out
-    const b = parseBody(z.object({ background: z.union([z.literal("off"), backgroundSchema]).default("off"), adjust: adjustSchema.optional() }).strict(), req.body ?? {});
+    const b = parseBody(z.object({ background: z.union([z.literal("off"), backgroundSchema]).default("off"), adjust: adjustSchema.optional(), /** 1.20.4: off keeps the photo's size */ crop: z.boolean().default(false) }).strict(), req.body ?? {});
     if ((db.prepare("SELECT COUNT(*) AS n FROM photos WHERE item_id = ?").get(p.item_id) as { n: number }).n >= MAX_PHOTOS) throw new HttpError(409, "too_many", `An item has at most ${MAX_PHOTOS} photos. Remove one first.`);
     let out: { bytes: Buffer; mime: "image/jpeg" | "image/png"; steps: Record<string, unknown> };
     if (b.background !== "off") {
-      try { const o = await onBackground(await cutoutOf(p), b.background, undefined, b.adjust); out = { bytes: o.bytes, mime: o.mime, steps: { cutout: true, background: o.colour ?? "transparent", ...(b.adjust ? { adjust: b.adjust } : {}) } }; }
+      try { const o = await onBackground(await cutoutOf(p), b.background, undefined, b.adjust, b.crop); out = { bytes: o.bytes, mime: o.mime, steps: { cutout: true, crop: b.crop, background: o.colour ?? "transparent", ...(b.adjust ? { adjust: b.adjust } : {}) } }; }
       catch (e) { return cutoutFailed(e); }
     } else {
       if (enhancing) throw new HttpError(429, "busy", "Another photo is being enhanced. Try again in a moment.");
       enhancing = true;
-      try { out = await enhancePhoto(fs.readFileSync(photoPath(p.stored_name))); }
+      try { out = await enhancePhoto(fs.readFileSync(photoPath(p.stored_name)), b.crop); }
       catch (e) { logError("photo_enhance_failed", e); throw new HttpError(422, "enhance_failed", "This photo couldn't be enhanced."); }
       finally { enhancing = false; }
     }

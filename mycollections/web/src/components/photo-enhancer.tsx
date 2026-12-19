@@ -2,6 +2,7 @@
  * "Enhance photo" (1.10.0): the item is cut out of its photo on the Umbrel (a small AI model, nothing leaves it),
  * its light evened out, and set on a background. Auto picks a colour that contrasts with the item; the swatches,
  * any colour, or transparent (PNG) can be chosen instead, and "No cut-out" keeps the photo's own background.
+ * The photo keeps its own size and framing (1.20.4); "Crop to the item" zooms in on the item as before.
  * The preview is made on the Umbrel; Apply adds the result next to the original, which stays as it was.
  */
 import { Loader2, Wand2 } from "lucide-react";
@@ -27,6 +28,7 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
   const [preview, setPreview] = useState(""), [auto, setAuto] = useState("");
   const [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [crop, setCrop] = useState(false);
   // the owner's touch (1.11.0): brightness, contrast, sharpness; the preview follows a moment after the slider stops
   const [adj, setAdj] = useState({ brightness: 0, contrast: 0, sharpness: 0 }), [shown, setShown] = useState(adj);
   useEffect(() => { const k = setTimeout(() => setShown(adj), 250); return () => clearTimeout(k); }, [adj]);
@@ -34,13 +36,14 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
 
   // the preview, made on the Umbrel: the first one cuts the item out (a few seconds), then only the background changes
   useEffect(() => {
+    // "No cut-out" is made only on Apply: the preview is the photo itself
     if (bg === "off") { setPreview(photoUrl(photoId)); setLoading(false); setError(""); return; }
     let live = true, url = "";
     setLoading(true); setError("");
     void (async () => {
       try {
         for (let i = 0; i < 20; i++) {
-          const r = await fetch(`${photoUrl(photoId)}/enhance-preview?${new URLSearchParams({ bg, brightness: String(shown.brightness), contrast: String(shown.contrast), sharpness: String(shown.sharpness) })}`, { credentials: "same-origin" });
+          const r = await fetch(`${photoUrl(photoId)}/enhance-preview?${new URLSearchParams({ bg, brightness: String(shown.brightness), contrast: String(shown.contrast), sharpness: String(shown.sharpness), crop: crop ? "1" : "0" })}`, { credentials: "same-origin" });
           if (r.status === 429) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }   // another photo is being cut out
           if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { error?: { message?: string } }; throw new Error(j.error?.message ?? t("This photo couldn't be enhanced.")); }
           const blob = await r.blob();
@@ -54,12 +57,12 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
       } catch (e) { if (live) setError(errorText(e)); } finally { if (live) setLoading(false); }
     })();
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [photoId, bg, shown]);
+  }, [photoId, bg, shown, crop]);
 
   const apply = async () => {
     setBusy(true);
     try {
-      const r = await api<{ photos: string[] }>("POST", `${photoUrl(photoId)}/enhance`, { background: bg, ...(bg !== "off" && touched ? { adjust: adj } : {}) });
+      const r = await api<{ photos: string[] }>("POST", `${photoUrl(photoId)}/enhance`, { background: bg, crop, ...(bg !== "off" && touched ? { adjust: adj } : {}) });
       onSaved(r.photos);
       notify(t("Enhanced copy added next to the original. Make it the cover with the star if you prefer it."));
       onClose();
@@ -98,9 +101,12 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
             onChange={(e) => setAdj((x) => ({ ...x, [k]: Number(e.target.value) }))} onDoubleClick={() => setAdj((x) => ({ ...x, [k]: 0 }))} />
         </label>)}
       </div>}
-      {bg === "off" && <p className="text-sm text-muted-foreground">{t("Straightens, crops and evens out the light, keeping the photo's own background.")}</p>}
+      {bg === "off" && <p className="text-sm text-muted-foreground">{t(crop ? "Straightens, crops and evens out the light, keeping the photo's own background." : "Straightens and evens out the light, keeping the photo's own background and size.")}</p>}
+      <label className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-sm">
+        <span className="flex items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={crop} disabled={busy} onChange={(e) => setCrop(e.target.checked)} className="size-4 accent-primary" />
+        {t("Crop to the item")}</span><span className="text-muted-foreground">{t("(zooms in; off keeps the photo's size)")}</span></label>
       <DialogFooter className="flex-row flex-wrap items-center gap-2 sm:justify-between">
-        <Button variant="ghost" disabled={busy || (bg === "auto" && !touched)} onClick={() => { setBg("auto"); setAdj({ brightness: 0, contrast: 0, sharpness: 0 }); }}>{t("Reset")}</Button>
+        <Button variant="ghost" disabled={busy || (bg === "auto" && !touched && !crop)} onClick={() => { setBg("auto"); setCrop(false); setAdj({ brightness: 0, contrast: 0, sharpness: 0 }); }}>{t("Reset")}</Button>
         <span className="ml-auto flex gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>{t("Cancel")}</Button>
           <Button disabled={busy || (bg !== "off" && (loading || !!error))} onClick={() => void apply()}>{busy && <Loader2 className="animate-spin" />}{t("Apply")}</Button></span>
       </DialogFooter>

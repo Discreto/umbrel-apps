@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.20.4 (2026-12-19)
+
+- Enhance photo keeps the photo's own size and framing: no more zooming in on the item. A straightened photo is cut back to its own size around its centre. "Crop to the item" (off by default) crops to the item with an even margin, as before, with or without a cut-out.
+
 ## 1.20.3 (2026-12-18)
 
 - Issuer's country, not the motif's: a promotional item from a known local issuer (Vomar, Albert Heijn, Jumbo, Continente, Pingo Doce…) is searched as that country's item, in its language and on its marketplaces. A national team or country shown on it ("MEXICO", "WK shirts") becomes the motif, listed apart in the report, and pages naming it are fine. The issuer's websites (marktplaats.nl, lastdodo.nl) are never dropped as "another country". The owner's own country, when it isn't the motif, still wins.
