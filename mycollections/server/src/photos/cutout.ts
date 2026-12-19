@@ -7,7 +7,8 @@
  * The model ships inside the app image (models/u2netp.onnx) and is checked against its SHA-256 before it is
  * loaded [A08-1]: a changed file is refused, never run. One thread, loaded once, on first use.
  *
- * Then, with sharp: the item is cropped to its outline with an even margin (9 %), its light is evened out (levels
+ * Then, with sharp: the photo keeps its own size and framing (1.20.4, the owner's choice; "Crop to the item" crops
+ * it to the item's outline with an even margin of 9 %, as before), its light is evened out (levels
  * from the 1st to 99th percentile of the item only, a touch of contrast, a fine sharpen) and it is set on a
  * background: a colour that contrasts with the item (Auto), one of the swatches, any colour, or transparent (PNG).
  */
@@ -89,8 +90,8 @@ export async function maskOf(rgb: Buffer, width: number, height: number): Promis
   return sharp(m, { raw: { width: SIDE, height: SIDE, channels: 1 } }).resize(width, height, { fit: "fill", kernel: "cubic" }).extractChannel(0).raw().toBuffer();
 }
 
-/** The item cut out: cropped to its outline with an even margin, light evened out, as RGBA; and how light it is. */
-export interface Cutout { rgba: Buffer; width: number; height: number; luminance: number }
+/** The item cut out at the photo's own size (light evened out, as RGBA), the item's outline in it, and how light it is. */
+export interface Cutout { rgba: Buffer; width: number; height: number; luminance: number; box: { left: number; top: number; width: number; height: number } }
 
 export async function cutOut(input: Buffer): Promise<Cutout> {
   const opts = { limitInputPixels: LIMIT_PIXELS, failOn: "error" as const };
@@ -115,28 +116,30 @@ export async function cutOut(input: Buffer): Promise<Cutout> {
     rgba[i * 4 + 3] = mask[i]!;
   }
   for (const v of lum) sum += Math.max(0, Math.min(255, v * mul + add));
-  // crop to the outline, then an even margin (9 % of the longer side) of nothing
-  const cw = x1 - x0 + 1, ch = y1 - y0 + 1, pad = Math.round(Math.max(cw, ch) * PAD);
-  const { data, info: out } = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
-    .extract({ left: x0, top: y0, width: cw, height: ch })
-    .extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .sharpen({ sigma: 0.6 })                           // micro-sharpen
-    .resize(MAX_SIDE, MAX_SIDE, { fit: "inside", withoutEnlargement: true })
-    .raw().toBuffer({ resolveWithObject: true });
-  return { rgba: data, width: out.width, height: out.height, luminance: lum.length ? sum / lum.length : 128 };
+  // the whole frame, micro-sharpened; the outline is kept for "Crop to the item" (onBackground)
+  const { data, info: out } = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } }).sharpen({ sigma: 0.6 }).raw().toBuffer({ resolveWithObject: true });
+  return { rgba: data, width: out.width, height: out.height, luminance: lum.length ? sum / lum.length : 128, box: { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 } };
 }
 
 export class CutoutError extends Error {}
 
 /** The cut-out item on its background: a JPEG on a colour, or a PNG when transparent; at most `side` pixels. */
-export async function onBackground(cut: Cutout, bg: Background, side = MAX_SIDE, adj: Adjust = NO_ADJUST): Promise<{ bytes: Buffer; mime: "image/jpeg" | "image/png"; colour: string | null }> {
+export async function onBackground(cut: Cutout, bg: Background, side = MAX_SIDE, adj: Adjust = NO_ADJUST, crop = false): Promise<{ bytes: Buffer; mime: "image/jpeg" | "image/png"; colour: string | null }> {
   // the background is picked from the item as cut out (its light before the owner's touch), so it doesn't jump
   const colour = colourOf(bg, cut.luminance);
-  let img = sharp(cut.rgba, { raw: { width: cut.width, height: cut.height, channels: 4 } });
+  let frame = { rgba: cut.rgba, width: cut.width, height: cut.height };
+  if (crop) {
+    // cropped to the outline, then an even margin (9 % of the longer side) of nothing
+    const b = cut.box, pad = Math.round(Math.max(b.width, b.height) * PAD);
+    const { data, info } = await sharp(cut.rgba, { raw: { width: cut.width, height: cut.height, channels: 4 } }).extract(b)
+      .extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } }).raw().toBuffer({ resolveWithObject: true });
+    frame = { rgba: data, width: info.width, height: info.height };
+  }
+  let img = sharp(frame.rgba, { raw: { width: frame.width, height: frame.height, channels: 4 } });
   // brightness and contrast on the colour channels only (the item's outline, its alpha, stays as it is)
   if (adj.brightness || adj.contrast) {
     const k = 1 + adj.contrast / 100, add = 128 * (1 - k) + adj.brightness * 2.55;
-    img = sharp(await img.linear([k, k, k, 1], [add, add, add, 0]).raw().toBuffer(), { raw: { width: cut.width, height: cut.height, channels: 4 } });
+    img = sharp(await img.linear([k, k, k, 1], [add, add, add, 0]).raw().toBuffer(), { raw: { width: frame.width, height: frame.height, channels: 4 } });
   }
   img = img.resize(side, side, { fit: "inside", withoutEnlargement: true });
   if (adj.sharpness) img = img.sharpen({ sigma: 0.5 + adj.sharpness / 50, m1: 1, m2: 2 });

@@ -5,7 +5,9 @@
  *
  *   1 straighten  the item's outline is found against the background (the colour of the photo's edges); when
  *                 its smallest enclosing rectangle is tilted by 1°–15°, the photo is turned back by that much
- *   2 crop        to the item, with a small even margin of the background colour
+ *   2 crop        only with "Crop to the item": to the item, with a small even margin of the background colour.
+ *                 Without it (the default since 1.20.4) the photo keeps its size and framing: a straightened photo is
+ *                 cut back to its own size around its centre
  *   3 colour      white balance from the background: a nearly grey background is made neutral (±15 % per channel)
  *   4 light       brightness stretched between its 1st and 99th percentile, the same on every channel (×1.35 at most)
  *   5 sharpen     a mild unsharp mask
@@ -77,7 +79,7 @@ export function tiltOf(points: { x: number; y: number }[]): number {
 
 export interface EnhanceResult { bytes: Buffer; mime: "image/jpeg"; steps: { rotated: number; cropped: boolean } }
 
-export async function enhancePhoto(input: Buffer): Promise<EnhanceResult> {
+export async function enhancePhoto(input: Buffer, crop = false): Promise<EnhanceResult> {
   const opts = { limitInputPixels: LIMIT_PIXELS, failOn: "error" as const };
   // a small copy to look at: background, item outline, tilt
   const small = await sharp(input, opts).rotate().resize(SAMPLE, SAMPLE, { fit: "inside" }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -91,11 +93,19 @@ export async function enhancePhoto(input: Buffer): Promise<EnhanceResult> {
 
   // 1 straighten
   let img = sharp(input, opts).rotate().removeAlpha();
-  if (rotated) img = sharp(await img.rotate(rotated, { background }).png().toBuffer(), opts);
+  const own = await sharp(await img.clone().png().toBuffer(), opts).metadata();
+  if (rotated) {
+    img = sharp(await img.rotate(rotated, { background }).png().toBuffer(), opts);
+    // the same size as the photo (1.20.4): turning enlarges the canvas, so its centre is kept
+    if (!crop && own.width && own.height) {
+      const m = await img.metadata();
+      img = sharp(await img.extract({ left: Math.floor(((m.width ?? own.width) - own.width) / 2), top: Math.floor(((m.height ?? own.height) - own.height) / 2), width: own.width, height: own.height }).png().toBuffer(), opts);
+    }
+  }
   // 2 crop to the item (trim the background), then an even margin of 5 % back
   let buf = await img.png().toBuffer();
   let cropped = false;
-  try {
+  if (crop) try {
     const t = await sharp(buf, opts).trim({ background, threshold: 30 }).png().toBuffer({ resolveWithObject: true });
     const m = await sharp(buf, opts).metadata();
     if (t.info.width >= 32 && t.info.height >= 32 && (t.info.width < (m.width ?? 0) * 0.97 || t.info.height < (m.height ?? 0) * 0.97)) {

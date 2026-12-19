@@ -639,4 +639,8 @@ export const PT: Record<string, string> = {
   "A promotional item from a local shop (such as a Vomar pin showing \"MEXICO\") is now searched as that shop's country's item, in its language and on its marketplaces; the country shown on it is listed as the motif.": "Um item promocional de uma loja local (como um pin do Vomar com \"MEXICO\") é agora pesquisado como item do país dessa loja, na sua língua e nos seus mercados; o país que mostra fica indicado como motivo.",
   "When Google's search quota runs out, Search with Google pauses for a while and your items are researched with the other web search straight away.": "Quando a quota de pesquisas do Google se esgota, a Pesquisa com o Google fica em pausa durante algum tempo e os seus itens são logo pesquisados com a outra pesquisa na web.",
   "Catalogue reference is filled only with one item's own reference, never a count such as \"32 items\".": "A Referência de catálogo só é preenchida com a referência própria de um item, nunca com uma contagem como \"32 itens\".",
+  "Straightens and evens out the light, keeping the photo's own background and size.": "Endireita e uniformiza a luz, mantendo o fundo e o tamanho da fotografia.",
+  "Crop to the item": "Recortar ao item",
+  "(zooms in; off keeps the photo's size)": "(amplia; desligado mantém o tamanho da fotografia)",
+  "Enhance photo keeps your photo's size instead of zooming in on the item; tick \"Crop to the item\" to crop it as before.": "Melhorar fotografia mantém o tamanho da fotografia em vez de ampliar o item; marque \"Recortar ao item\" para recortar como antes.",
 };

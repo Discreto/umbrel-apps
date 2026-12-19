@@ -22,8 +22,16 @@ describe("Enhance photo (automatic tidy-up)", () => {
     expect(tiltOf([{ x: 0, y: 0 }])).toBe(0);
   });
 
-  it("straightens, crops to the item, balances the colour, and makes a JPEG without metadata", async () => {
+  it("keeps the photo's size by default (1.20.4): straightened, not zoomed in", async () => {
     const out = await enhancePhoto(await photo(7));
+    expect(out.steps.cropped).toBe(false);
+    expect(Math.abs(out.steps.rotated)).toBeGreaterThan(5);
+    const m = await sharp(out.bytes).metadata();
+    expect([m.width, m.height]).toEqual([800, 600]);
+  });
+
+  it("straightens, crops to the item when asked, balances the colour, and makes a JPEG without metadata", async () => {
+    const out = await enhancePhoto(await photo(7), true);
     expect(out.mime).toBe("image/jpeg");
     expect(out.steps.cropped).toBe(true);
     expect(Math.abs(out.steps.rotated)).toBeGreaterThan(5);
@@ -61,12 +69,19 @@ describe("Enhance photo through the app", () => {
     const made = await client.req("GET", `/api/photos/${r.data.id}`);
     expect(made.headers.get("content-type")).toBe("image/jpeg");
     expect(fs.readdirSync(path.join(app.dataDir, "photos"))).toHaveLength(3);
+    // the same size by default; smaller (cropped to the card) when asked (1.20.4)
+    const fileOf = (id: string) => path.join(app.dataDir, "photos", (app.db.prepare("SELECT stored_name FROM photos WHERE id = ?").get(id) as { stored_name: string }).stored_name);
+    expect((await sharp(fileOf(r.data.id)).metadata()).width).toBe(800);
+    const crop = await client.post(`/api/photos/${a}/enhance`, { crop: true });
+    expect(crop.status).toBe(201);
+    expect((await sharp(fileOf(crop.data.id)).metadata()).width!).toBeLessThan(500);
     // bad input, someone else's photo, a full item, an unreadable photo
     expect((await client.post(`/api/photos/${a}/enhance`, { strength: 11 })).status).toBe(400);
+    expect((await client.post(`/api/photos/${a}/enhance`, { crop: "yes" })).status).toBe(400);          // a boolean only
     expect((await client.post("/api/photos/nope/enhance", {})).status).toBe(404);
     const { client: other } = await addPerson(app, client, "someone");
     expect((await other.post(`/api/photos/${a}/enhance`, {})).status).toBe(404);
-    for (let i = 3; i < 12; i++) await upload(item.id, original);
+    for (let i = 4; i < 12; i++) await upload(item.id, original);
     expect((await client.post(`/api/photos/${a}/enhance`, {})).status).toBe(409);
     const item2 = (await client.post(`/api/collections/${c}/items`, { name: "Broken" })).data.item;
     const broken = (await upload(item2.id, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]))).data.id;

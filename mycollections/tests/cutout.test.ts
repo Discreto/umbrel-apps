@@ -22,11 +22,15 @@ describe("cutting the item out (1.10.0)", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it("crops to the item with an even margin and makes the rest transparent", async () => {
+  it("keeps the photo's size by default (1.20.4), crops to the item when asked, and makes the rest transparent", async () => {
     const cut = await cutOut(await disc());
+    expect([cut.width, cut.height]).toEqual([800, 600]);                                       // the whole frame
+    const kept = await sharp((await onBackground(cut, "auto")).bytes).metadata();
+    expect([kept.width, kept.height]).toEqual([800, 600]);                                     // not zoomed in
+    const cropped = await sharp((await onBackground(cut, "auto", 2000, undefined, true)).bytes).metadata();
     // the disc is 300 px across: with 9 % on each side, about 354 px
-    expect(cut.width).toBeGreaterThan(320); expect(cut.width).toBeLessThan(400);
-    expect(Math.abs(cut.width - cut.height)).toBeLessThan(12);
+    expect(cropped.width!).toBeGreaterThan(320); expect(cropped.width!).toBeLessThan(400);
+    expect(Math.abs(cropped.width! - cropped.height!)).toBeLessThan(12);
     const at = (x: number, y: number) => cut.rgba[(y * cut.width + x) * 4 + 3]!;
     expect(at(Math.floor(cut.width / 2), Math.floor(cut.height / 2))).toBeGreaterThan(200);   // the item
     expect(at(2, 2)).toBeLessThan(30);                                                         // the corner: background gone
@@ -89,11 +93,11 @@ describe("Enhance photo with a cut-out (1.10.0)", () => {
     const saved = await client.post(`/api/photos/${ph}/enhance`, { background: "transparent" });
     expect(saved.status).toBe(201);
     expect(saved.data.photos).toEqual([ph, saved.data.id]);
-    expect(saved.data.steps).toEqual({ cutout: true, background: "transparent" });
+    expect(saved.data.steps).toEqual({ cutout: true, crop: false, background: "transparent" });
     const img = await fetch(`${app.base}/api/photos/${saved.data.id}`, { headers: { cookie: client.cookie } });
     expect(img.headers.get("content-type")).toBe("image/png");
     const touched = await client.post(`/api/photos/${ph}/enhance`, { background: "offwhite", adjust: { brightness: 10, contrast: 5, sharpness: 20 } });
-    expect(touched.data.steps).toEqual({ cutout: true, background: "#F8FAFC", adjust: { brightness: 10, contrast: 5, sharpness: 20 } });
+    expect(touched.data.steps).toEqual({ cutout: true, crop: false, background: "#F8FAFC", adjust: { brightness: 10, contrast: 5, sharpness: 20 } });
     // without a background: the tidy-up of before 1.10.0, as older pages ask for it
     const plain = await client.post(`/api/photos/${ph}/enhance`, {});
     expect(plain.status).toBe(201);
