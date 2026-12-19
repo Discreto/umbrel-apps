@@ -1,5 +1,8 @@
 /** One collection: its items as photo cards or a list (or the wishlist part), search, order, and add / edit. */
 import { PlaceText } from "@/lib/countries";
+import { Flag } from "@/components/kit/flag";
+import { SearchSelect } from "@/components/kit/multi-select";
+import { NO_COUNTRY, countryCounts, countryGroups, inCountry, sortByCountry } from "@/lib/by-country";
 import { Album, ChevronDown, ChevronRight, Columns3, Heart, Layers, LayoutGrid, List, Package, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { ColumnsDialog } from "@/components/columns-dialog";
 import { useCallback, useEffect, useState } from "react";
@@ -13,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { api, ApiError } from "@/lib/api";
 import { BUILTIN_COLUMNS, CONDITION, GROUPS, HOW, NOWRAP_COLUMNS, NUMERIC_COLUMNS, OLD_RARITY, RARITY, collectionsChanged, euros, groupItems, groupOf, groupedColumns, labelOf, listCollections, makerAlbums, photoUrl, seriesGroups, type SeriesGroup, type Collection, type CollectionInfo, type Item } from "@/lib/collections";
 import { useCrumbs } from "@/lib/crumbs";
-import { locale, monthText, plural, t } from "@/lib/i18n";
+import { locale, monthText, plural, t, useLang } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -57,6 +60,10 @@ export default function CollectionView({ id }: { id: string }) {
   const [at, setAt] = useState<{ maker: string | null; series: string | null }>({ maker: null, series: null });
   useEffect(() => { setAt({ maker: null, series: null }); }, [id]);
   const [wish, setWish] = useState(false);
+  // the country filter (1.21.0): "" = all countries, NO_COUNTRY = items without one; for this visit
+  const [country, setCountry] = useState("");
+  useEffect(() => { setCountry(""); }, [id]);
+  const lang = useLang();
   // grouped by series or edition (1.7.0): on unless turned off; a series' header folds it away for this visit
   const [bySeries, setBySeries] = useState(() => keep("mycollections.series") !== "0");
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
@@ -65,7 +72,7 @@ export default function CollectionView({ id }: { id: string }) {
   const [renaming, setRenaming] = useState(false), [newName, setNewName] = useState("");
   const [columnsOpen, setColumnsOpen] = useState(false);
   const load = useCallback(async () => {
-    const p = new URLSearchParams({ sort, ...(wish ? { wishlist: "1" } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
+    const p = new URLSearchParams({ sort: sort === "country" ? "name" : sort, ...(wish ? { wishlist: "1" } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
     try { setD(await api<Data>("GET", `/api/collections/${encodeURIComponent(id)}/items?${p}`)); } catch (e) { setError(e instanceof ApiError ? e.message : t("Something went wrong.")); }
   }, [id, sort, wish, q]);
   useEffect(() => { const h = setTimeout(() => void load(), q ? 250 : 0); return () => clearTimeout(h); }, [load, q]);
@@ -75,6 +82,12 @@ export default function CollectionView({ id }: { id: string }) {
   if (error && !d) return <EmptyState icon={Package} title={t("This collection isn't there")} action={<Button onClick={() => go("collections")}>{t("Your collections")}</Button>}>{error}</EmptyState>;
   if (!d) return <Loading />;
   const c = all.find((x) => x.id === id);
+  const counts = countryCounts(d.items, lang);
+  // a country no longer in the list (its last item moved or the search changed) shows everything again
+  const picked = country === NO_COUNTRY ? (counts.none ? country : "") : counts.countries.some((x) => x.key === country) ? country : "";
+  const filtered = inCountry(d.items, picked, lang);
+  const items = sort === "country" ? sortByCountry(filtered, lang) : filtered;
+  const shown = { ...d, items };
   return <>
     <PageHeader title={<span translate="no">{d.collection.name}</span>}
       description={c ? [plural(c.owned, "{n} item", "{n} items"), c.wished ? t("{n} on your wishlist", { n: c.wished }) : "", c.spentCents ? t("bought for {x}", { x: euros(c.spentCents) }) : ""].filter(Boolean).join(" · ") : undefined}
@@ -98,20 +111,25 @@ export default function CollectionView({ id }: { id: string }) {
         <NativeSelect value={sort} onChange={(e) => { setSort(e.target.value); keep("mycollections.sort", e.target.value); }} aria-label={t("Order")}>
           <NativeSelectOption value="acquired">{t("By date got")}</NativeSelectOption>
           <NativeSelectOption value="newest">{t("Last added first")}</NativeSelectOption><NativeSelectOption value="oldest">{t("First added first")}</NativeSelectOption>
-          <NativeSelectOption value="name">{t("By name")}</NativeSelectOption>
+          <NativeSelectOption value="name">{t("By name")}</NativeSelectOption><NativeSelectOption value="country">{t("By country")}</NativeSelectOption>
         </NativeSelect>
+        {(counts.countries.length > 0 || picked) && <SearchSelect className="w-auto max-w-64" options={[{ value: "", label: t("All countries"), hint: String(d.items.length) },
+            ...counts.countries.map((x) => ({ value: x.key, label: x.label, hint: String(x.count), icon: x.code ? <Flag code={x.code} name={x.label} size="sm" /> : <span className="inline-block h-3 w-[18px] shrink-0" aria-hidden="true" /> })),
+            ...(counts.none ? [{ value: NO_COUNTRY, label: t("No country"), hint: String(counts.none), icon: <span className="inline-block h-3 w-[18px] shrink-0" aria-hidden="true" /> }] : [])]}
+          value={[picked]} onChange={(v) => setCountry(v[0] ?? "")} placeholder="All countries" searchPlaceholder="Search countries…" />}
         {mode !== "albums" && <Button variant="outline" aria-pressed={bySeries} className={cn(bySeries && "bg-secondary")} title={t("Items of the same series or edition together")}
           onClick={() => { setBySeries(!bySeries); keep("mycollections.series", bySeries ? "0" : "1"); }}><Layers />{t("Group by series")}</Button>}
       </div>
-      {!d.items.length ? <EmptyState icon={wish ? Heart : Package} title={q ? t("Nothing matches") : wish ? t("Nothing on the wishlist yet") : t("No items yet")}
-          action={!q ? <Button onClick={() => setOpen("new")}><Plus />{wish ? t("Add to the wishlist") : t("Add an item")}</Button> : undefined}>
+      {!items.length ? <EmptyState icon={wish ? Heart : Package} title={q || picked ? t("Nothing matches") : wish ? t("Nothing on the wishlist yet") : t("No items yet")}
+          action={!q && !picked ? <Button onClick={() => setOpen("new")}><Plus />{wish ? t("Add to the wishlist") : t("Add an item")}</Button> : undefined}>
           {wish ? t("Keep track of what you're still looking for, with a photo.") : t("Add the first one with a photo; the AI can suggest its description.")}</EmptyState>
-        : mode === "albums" ? <Albums items={d.items} at={at} setAt={setAt} onOpen={setOpen} />
+        : mode === "albums" ? <Albums items={items} at={at} setAt={setAt} onOpen={setOpen} />
         : (() => {
-          const series = bySeries ? seriesGroups(d.items) : [];
+          const series = bySeries ? seriesGroups(items) : [];
           const grouped = series.some((g) => g.key);
-          if (mode === "list") return <ItemTable d={d} groups={grouped ? series : null} folded={folded} onFold={fold} onOpen={setOpen} />;
-          if (!grouped) return <PhotoGrid groups={groupItems(d.items, sort, monthText, t("No date"))} onOpen={setOpen} />;
+          if (mode === "list") return <ItemTable d={shown} groups={grouped ? series : null} folded={folded} onFold={fold} onOpen={setOpen} />;
+          if (!grouped) return <PhotoGrid groups={sort === "country" ? countryGroups(items, lang, t("No country")).map((g) => ({ ...g, icon: g.code ? <Flag code={g.code} name={g.label} size="sm" /> : undefined }))
+            : groupItems(items, sort, monthText, t("No date"))} onOpen={setOpen} />;
           return <div className="flex flex-col gap-3">{series.map((g) => <section key={g.key || "alone"} className="flex flex-col gap-2">
             <SeriesHeader g={g} open={!folded.has(g.key)} onFold={() => fold(g.key)} />
             {!folded.has(g.key) && <PhotoGrid groups={[{ label: "", items: g.items }]} onOpen={setOpen} />}

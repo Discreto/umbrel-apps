@@ -383,7 +383,9 @@ describe("agentic research (1.19.0)", () => {
     const r = readSynthesis(j, results, vomar, null);
     expect(r.sources.map((x) => x.url)).toEqual([results[0]!.url, results[1]!.url, results[2]!.url]);   // the Tour de France page names France, written on the pin
     expect(r.pages.find((p) => p.url === results[3]!.url)).toMatchObject({ used: false, why: "Disney" });
-    expect(r.details).toMatchObject({ year: { value: "2010" }, maker: { value: "Vomar" }, series: { value: "WK 2010 shirts" }, rarity: { value: "common" } });
+    expect(r.details).toMatchObject({ year: { value: "2010" }, maker: { value: "Vomar" }, series: { value: "WK 2010 shirts" } });
+    expect(r.details.rarity).toBeUndefined();                                                      // one website only (1.21.0): in the report, not the field
+    expect(r.log).toContainEqual(expect.objectContaining({ field: "rarity", kept: false, why: "one website only: in the report, not in the Rarity field" }));
     expect(r.details.catalogue).toBeUndefined();                                                   // a listing's number, not a catalogue's
     expect(r.details.value).toMatchObject({ lowCents: 150, highCents: 150, perUnit: true });        // € 9,99 isn't in R1's text
     expect(r.log).toContainEqual(expect.objectContaining({ field: "price", value: "€ 9,99", kept: false }));

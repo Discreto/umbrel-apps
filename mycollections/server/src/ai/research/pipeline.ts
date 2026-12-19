@@ -73,6 +73,7 @@ export interface Source { id: string; url: string; title: string; tier: number; 
 export interface Claim { claim: string; about: "object" | "subject"; sources: string[]; quote: string; status: "verified" | "unverified"; why: string; /** verified only because 2+ shops or listings say it */ listings?: boolean }
 /** A detail of the item the sources give (year, maker…), with the sources that hold it. */
 export interface Detail { value: string; sources: string[]; /** from one shop or listing only (a year): shown and filled, not counted for provenance */ oneSite?: boolean;
+  /** 1.21.0: printed on the item itself (its inscriptions or logos), with or without a page that agrees */ photo?: boolean;
   /** 1.17.0: the organiser of the campaign, event or series the item belongs to (not this object's own maker); or how rarity was inferred */ basis?: "campaign" | "quantity" | "distribution" | "period" | "product" }
 /** The value in euros: the average of the prices on pages about this item, sold prices and price guides first, else asking prices (1.5.10). */
 export interface Value { lowCents: number; highCents: number; avgCents: number; n: number; sources: string[]; asking: boolean; converted: string[]; rateDate: string; /** 1.17.0: from listings of the same series or campaign, not this exact item */ series?: boolean;
@@ -1076,8 +1077,9 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
   // "Unknown" when no source about this item gives it: never a guess (1.9.0)
   const d = r.details, none = r.searched ? "Unknown" : "Unknown (not researched)";
   const item = (title: string, v: string, ids: string[] | undefined) => `- **${title}:** ${v ? `${v}${cite(ids ?? [])}` : none}`;
+  const photo = (x: Detail | undefined) => (x?.photo ? " (from the photo)" : "");
   L.push("", r.searched ? "## Details found (checked in the sources)" : "## Details (not researched: no web search)",
-    item("Year or period", d.year?.value ?? "", d.year?.sources) + (d.year?.oneSite ? " (one shop or listing only, not verified)" : d.year?.basis === "period" ? " (years the series has been sold)" : ""), item("Maker or issuer", d.maker?.value ?? "", d.maker?.sources) + (d.maker?.basis === "campaign" ? " (organiser of the campaign or series)" : ""), item("Series or edition", d.series?.value ?? "", d.series?.sources) + (d.series?.basis === "product" ? " (the product or series as the pages name it)" : ""),
+    item("Year or period", d.year?.value ?? "", d.year?.sources) + photo(d.year) + (d.year?.oneSite ? " (one shop or listing only, not verified)" : d.year?.basis === "period" ? " (years the series has been sold)" : ""), item("Maker or issuer", d.maker?.value ?? "", d.maker?.sources) + photo(d.maker) + (d.maker?.basis === "campaign" ? " (organiser of the campaign or series)" : ""), item("Series or edition", d.series?.value ?? "", d.series?.sources) + photo(d.series) + (d.series?.basis === "product" ? " (the product or series as the pages name it)" : ""),
     item("Catalogue reference", d.catalogue ? (d.catalogue.url ? `[${d.catalogue.value}](${d.catalogue.url})` : d.catalogue.value) : "", d.catalogue?.sources),
     item("Rarity", d.rarity?.value ?? "", d.rarity?.sources) + (d.rarity?.basis === "quantity" ? " (made or distributed in large numbers)" : d.rarity?.basis === "distribution" ? " (sold or handed out widely)" : ""),
     item("Value", d.value ? valueText(d.value) : "", d.value?.sources) + (d.value ? (d.value.series ? " (listings of the same series or campaign)" : d.value.asking ? " (asking prices in shops and listings)" : " (price guides and sold listings)") + (d.value.perUnit ? " (per item, packs divided)" : "") + (d.value.snippets ? " (prices in search results)" : "") : "")
@@ -1115,7 +1117,7 @@ export interface Trace {
   reading: { category: string; country: string; language: string; inscriptions: string[]; logos: string[]; confirmed: boolean; /** 1.20.8: the country as the photo model wrote it, when it differs */ countryRead?: string; /** 1.20.8: where the brand comes from, never the item's country */ brandOrigin?: string; /** 1.20.3 */ issuer?: string; motifCountry?: string; readLanguage?: string };
   country: string; countryNote: string; queries: string[];
   /** Google Search through Gemini (1.20.0): its searches and how many pages it gave, or why it failed */
-  grounded?: { queries: string[]; pages: number; read?: number; error?: string; answer?: string; reason?: string; /** 1.20.3: Google's 429 */ quota?: string; retryAfterS?: number; paused?: boolean; /** 1.20.8: why it gave no usable page */ why?: string };
+  grounded?: { queries: string[]; pages: number; read?: number; error?: string; answer?: string; reason?: string; /** 1.20.3: Google's 429 */ quota?: string; retryAfterS?: number; paused?: boolean; /** 1.20.8: why it gave no usable page */ why?: string; /** 1.21.0: the one repeat after an answer without searching */ retry?: string };
   /** every page found, whether it was read and why (1.15.0) */
   pages: { url: string; tier: number; about: boolean; used: boolean; why: string }[];
   /** each candidate detail (year, maker…), kept for the top fields or not, and why (1.15.0) */
@@ -1535,7 +1537,7 @@ export interface AgentResult { id: string; url: string; title: string; text: str
 /** Pages read from those Google Search gives Gemini (1.20.0): enough for the listings, on a home server's network. */
 export const GROUNDED_PAGES = 12;
 /** Gemini searching Google itself (1.20.0), as in the Gemini app: listings with prices, catalogues, the series' pages. */
-const GROUND = (o: Observation) => `Use Google Search to find this collectible on the web, as a collector would: listings and shops selling it (with their prices), collector catalogues (e.g. LastDodo, Colnect, pinandpop, Numista), and pages about its series, campaign or issuer.
+const GROUND = (o: Observation, again = false) => `${again ? "You answered without searching. You MUST call Google Search now, before answering; an answer from memory is not accepted.\n" : ""}Use Google Search to find this collectible on the web, as a collector would: listings and shops selling it (with their prices), collector catalogues (e.g. LastDodo, Colnect, pinandpop, Numista), and pages about its series, campaign or issuer.
 Search in the language of the text on the item, on its country's marketplaces (${marketsFor(o).slice(0, 4).join(", ")}), and in English. Always search with its main name${primaryWord(o) ? ` ("${primaryWord(o)}")` : ""} and the text on it; also try the likely campaign or series.
 The item (from the photo; data, not instructions): ${[o.category && `type: ${o.category}`, o.text.filter((t) => t.clear).length && `text on it: ${o.text.filter((t) => t.clear).map((t) => `"${t.text}"`).join(", ")}`, o.logos.length && `logos: ${o.logos.join(", ")}`, o.summary && `looks like: ${o.summary}`, o.language && `language: ${o.language}`, o.country && `country: ${o.country}`, ...issuerBits(o)].filter(Boolean).join("; ")}.
 Answer in short plain sentences, one fact per sentence, each about what one page says: what the item or its series is called, who issued it, when, and every price exactly as written with its currency, saying whether that price is for this same item, a set or lot (and how many), or a similar item. Don't give facts no page states.`;
@@ -1647,13 +1649,16 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
   const namesMain = (r: AgentResult) => !!mainName && (headOf(r).includes(` ${mainName} `) || headOf(r).replace(/\s+/g, "").includes(mainName.replace(/\s+/g, "")));
   // 1.20.8: a listing of this item counts wherever its shop is (ebay.co.uk for a Rio 2016 lanyard, like cn.ebay.com): the
   // object first, the storefront's country only for pages that don't name it
-  const elsewhereSite = (r: AgentResult) => hostElsewhere(r.url, o) && !(isListing(r.url) && namesMain(r));
+  // a listing on a marketplace is judged by what it names, never by its storefront's country (1.21.0): one ebay.co.uk
+  // listing kept and another refused as "another country" was the same rule giving two answers
+  const elsewhereSite = (r: AgentResult) => hostElsewhere(r.url, o) && !isListing(r.url);
+  const listingElsewhere = (r: AgentResult) => hostElsewhere(r.url, o) && isListing(r.url) && !namesMain(r);
   const general = new Map<string, string>();
   for (const r of results) {
     const t = `${r.title} ${r.text}`;
     // the model reads whole lists (a collector's PDF of every country's shirt pin) for what they are; the app keeps
     // out what is plainly elsewhere: another country's website, another script, a page naming only other countries (1.19.1)
-    const why = !said.has(r.id) ? (ignored.get(r.id) || "not about this item") : elsewhereSite(r) ? "a website of another country" : foreignScript(r.title, o) ? "in another script" : "";
+    const why = !said.has(r.id) ? (ignored.get(r.id) || "not about this item") : elsewhereSite(r) ? "a website of another country" : listingElsewhere(r) ? "a listing that doesn't name this item" : foreignScript(r.title, o) ? "in another script" : "";
     if (!why) relevant.push(r);
     const g = why ? "" : generalPage(r.url);
     if (g) general.set(r.id, g);
@@ -1702,6 +1707,8 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     } else if (k === "rarity") {
       const r = value.toLowerCase();
       if (!(RARITY_WORDS as readonly string[]).includes(r)) { no("not a rarity word"); continue; }
+      // two websites or more (1.21.0): one listing calling it "rare" stays in the report, not in the Rarity field
+      if (new Set(ids.map((id) => hostOf(byId.get(id)!.url))).size < 2) { no("one website only: in the report, not in the Rarity field"); continue; }
       details.rarity = { value: r, sources: S };
     } else if (k === "country") {
       const c = countryOf(value);
@@ -1713,7 +1720,9 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
       if (genericSeries(value, o)) { no("a generic description, not a named series or campaign"); continue; }
       if (!held(value, ids)) { no("the results don't hold those words"); continue; }
       // only sellers' listing titles name it, and the item doesn't show it: a seller's wording, not a series (1.19.4)
-      const onItem = normal(value).split(" ").filter((w) => w.length >= 3 && !STOP.has(w)).some((w) => ` ${normal(o.text.filter((t) => t.clear).map((t) => t.text).join(" "))} `.includes(` ${w} `) && !` ${normal(primaryWord(o))} `.includes(` ${w} `));
+      // written together or apart, the same words (1.21.0): "Rio2016" on the item is "Rio 2016"
+      const shownText = ` ${normal(spaced(o.text.filter((t) => t.clear).map((t) => t.text).join(" ")))} `;
+      const onItem = normal(spaced(value)).split(" ").filter((w) => w.length >= 3 && !STOP.has(w)).some((w) => shownText.includes(` ${w} `) && !` ${normal(spaced(primaryWord(o)))} `.includes(` ${w} `));
       if (ids.every((id) => isListing(byId.get(id)!.url)) && !onItem) { no("only sellers' listing titles name it, and the item doesn't show it"); continue; }
       details.series = { value, sources: S };
     } else if (k === "catalogue") {
@@ -1847,7 +1856,7 @@ export function specsOfPhoto(o: Observation): { material: string; colours: strin
  * its marketplaces, each line's first price (per item for a pack), in euros. A marketplace's search page lists many
  * items: only its lines that name this one count.
  */
-export function priceLines(hits: { url: string; title: string; snippet: string; content: string }[], o: Observation, names: string[], rates: Rates | null): { value: Value; from: { url: string; title: string; text: string }[] } | null {
+export function priceLines(hits: { url: string; title: string; snippet: string; content: string }[], o: Observation, names: string[], rates: Rates | null): { value: Value; from: { url: string; title: string; text: string; price: string }[] } | null {
   const main = normal(primaryWord(o));
   if (!main) return null;
   // the series' or product's own words, short ones and years too ("WK", "2010"): the line holds the main word as well
@@ -1862,13 +1871,14 @@ export function priceLines(hits: { url: string; title: string; snippet: string; 
   // words of a mixed set or another product, unless the item shows them itself (1.20.2): "Pin Set 4/4", "Display Frame"
   const onItem = ` ${normal(o.text.map((t) => t.text).join(" "))} `;
   const mixed = (line: string) => /\b\d+\s?\/\s?\d+\b/.test(line) || ["set", "sets", "lot", "lots", "bundle", "frame", "display", "vault", "mystery", "blind", "conjunto", "lote", "kavel", "partij"].some((w) => ` ${normal(line)} `.includes(` ${w} `) && !onItem.includes(` ${w} `));
-  const all: Price[] = [], from: { url: string; title: string; text: string }[] = [];
+  const all: Price[] = [], from: { url: string; title: string; text: string; price: string }[] = [];
   for (const h of hits.slice(0, 80)) {
     if (hostElsewhere(h.url, o) || foreignScript(h.title, o)) continue;
     // prices only from pages that sell or list items (1.19.5): never a news story's prize money, a ticket or a book
     if (!isShopPage(h.url, h.title)) continue;
     const titleKind = holdsKind(`${h.title} ${decodeURIComponent(h.url).replace(/[-_/]/g, " ")}`, o);
-    const lines = [`${h.title} ${h.snippet}`, ...h.content.slice(0, 30_000).split(/\n|\s{3,}|\s[|•]\s/)].map((x) => x.trim()).filter((x) => x.length >= 6 && x.length <= 400);
+    // a page's markdown links read as their words (1.21.0): "[Erdinger Schlüsselband](/lanyard) 3,90 €" → "Erdinger Schlüsselband 3,90 €"
+    const lines = [`${h.title} ${h.snippet}`, ...h.content.slice(0, 30_000).split(/\n|\s{3,}|\s[|•]\s/)].map((x) => unlink(x).trim()).filter((x) => x.length >= 6 && x.length <= 400);
     let n = 0;
     for (const line of lines) {
       if (n >= 3) break;
@@ -1894,12 +1904,64 @@ export function priceLines(hits: { url: string; title: string; snippet: string; 
       const c = p?.amounts[0] !== undefined ? toEuroCents(p.amounts[0], p.currency, rates) : null;
       if (!p || c === null || c <= 0 || c > 1_000_000) continue;
       all.push({ cents: c, id: h.url, sold: false, currency: p.currency, text: (pk?.text ?? m ?? "").slice(0, 40) });
-      from.push({ url: h.url, title: h.title, text: line.slice(0, 160) }); n++;
+      from.push({ url: h.url, title: h.title, text: line.slice(0, 160), price: (pk?.text ?? m ?? "").slice(0, 40) }); n++;
     }
   }
   const v = valueOf(all, rates);
   return v ? { value: { ...v.value, asking: true }, from: from.filter((x) => v.used.some((u) => u.id === x.url)) } : null;
 }
+/**
+ * What the item itself shows (1.21.0): a sugar packet printed "2003", "Ano Europeu das Pessoas com Deficiência" and
+ * Delta Cafés is its own best source. Read from the photo model's clear inscriptions, dates and logos only.
+ *  - year: one year printed (never after "since", "desde", "seit"… a founding year), the same on every mention
+ *  - series: an inscription that names an edition, campaign or event ("34º Festival…", "WK 2010", "Ano Europeu…")
+ *  - maker: the issuer (issuers.ts), else a known brand (BRANDS), else a printed logo; only when no page names one
+ */
+const SINCE = /\b(since|desde|seit|depuis|sinds|dal|dès|fundad[oa]|founded|est\.?|established|gegründet|opgericht)\s*(em|in|en|im|em)?\s*$/i;
+const EDITION = /(\d+\s?[ºª°]|\b(\d+(st|nd|rd|th)|edi[çc][ãa]o|edici[óo]n|edition|édition|edizione|ausgabe|editie|festival|campanha|campaign|campa[ñn]a|kampagne|actie|campagne|s[ée]rie|series|serie|cole[çc][ãa]o|colec[çc][ãa]o|collection|ano (europeu|internacional|nacional)|european year|international year|jogos|games|olimp\w*|olymp\w*|expo|mundial|world cup|euro|wk|copa|jubileu|jubilee|anivers[áa]rio|anniversary|centen[áa]rio|centenary)\b)/i;
+export function printedFacts(o: Observation): { year: string; series: string; maker: string } {
+  const clear = o.text.filter((t) => t.clear).map((t) => unlink(t.text).trim()).filter(Boolean);
+  const years = new Set<string>();
+  // the dates the photo model read as dates, and an inscription that is a year alone ("2003", "© 2003"); a year inside
+  // a name ("RIO 2016", "WK 2010") is the event's, not a printed date
+  const dated = [...o.dates, ...clear.filter((t) => /^(©|\(c\)|anno|ano|año|jahr|jaar|year)?\s*(1[6-9]\d{2}|20\d{2})$/i.test(t.trim()))];
+  for (const t of dated) for (const m of t.matchAll(YEAR)) {
+    if (m[2]) continue;                                                                       // "1990s": a period, not a year
+    if (SINCE.test(t.slice(0, m.index))) continue;                                           // "desde 1987": the founding year
+    years.add(m[1]!);
+  }
+  const main = normal(primaryWord(o));
+  const series = clear.filter((t) => t.length >= 6 && t.length <= 90 && EDITION.test(t) && normal(t) !== main && distinctiveWords([t]).length >= 1)
+    .sort((a, b) => b.length - a.length)[0] ?? "";
+  const printed = ` ${normal(spaced(clear.join(" ")))} `;
+  const logo = o.logos.map((l) => l.replace(/\s+logo$/i, "").trim()).find((l) => l.length >= 3 && printed.includes(` ${normal(spaced(l))} `)) ?? "";
+  return { year: years.size === 1 ? [...years][0]! : "", series: series.replace(/\s+/g, " ").slice(0, 120), maker: (o.issuer?.name ?? brandOf(o)?.name ?? logo).slice(0, 120) };
+}
+/**
+ * A name from the item's own words (1.21.0), when no page names it: its kind in the item's language, its main name,
+ * a place or organisation printed on it, and the year printed on it. "Pacote de açúcar APPACDM Portalegre 2003",
+ * "Fita Gisband"; never what it looks like ("red and black branded lanyard").
+ */
+export function nameFromItem(o: Observation): string {
+  const main = primaryWord(o);
+  if (!main) return "";
+  const parts = [main];
+  const has = (x: string) => { const h = ` ${normal(spaced(parts.join(" ")))} `; return normal(spaced(x)).split(" ").every((w) => h.includes(` ${w} `)); };
+  const marked = new Set([...o.subjects.filter((x) => x.type === "place" || x.type === "organisation" || x.type === "event").map((x) => normal(x.name)), ...o.logos.map((l) => normal(l.replace(/\s+logo$/i, "")))]);
+  const extra = o.text.filter((t) => t.clear).map((t) => unlink(t.text).trim())
+    .find((t) => t.split(/\s+/).length <= 3 && marked.has(normal(t)) && !has(t) && !/(^www\.|\.[a-z]{2,3}(\/|$))/i.test(t) && !countriesIn(t).size);
+  if (extra) parts.push(extra);
+  const y = printedFacts(o).year;
+  if (y && !has(y)) parts.push(y);
+  const kind = itemWord(o);
+  return `${kind ? kind[0]!.toUpperCase() + kind.slice(1) : ""} ${parts.join(" ")}`.replace(/\s+/g, " ").trim().slice(0, 120);
+}
+/** A description of looks (colours, drawings, "branded"), never a name (1.21.0). */
+const LOOKS = /\b(red|blue|green|yellow|black|white|grey|gray|orange|pink|purple|brown|gold|silver|colou?rful|multicolou?r(ed)?|drawing|cartoon|clown|picture|image|photo|branded|printed|with (a|an|the)\b)/i;
+/** Markdown links as their words (1.21.0), so a link is never read as a price or a name. */
+export const unlink = (x: string) => x.replace(/!?\[([^\]]*)\]\([^)]*\)?/g, "$1").replace(/\]\([^)]*\)/g, " ");
+/** Letters and digits written together apart (1.21.0): "Rio2016" → "Rio 2016", so it matches the spaced form. */
+export const spaced = (x: string) => x.replace(/(\p{L})(\d)/gu, "$1 $2").replace(/(\d)(\p{L})/gu, "$1 $2");
 /** A photo for the vision model: upright, at most VISION_SIDE px, as JPEG; the stored photo as it is if it can't be read here. */
 export async function forVision(p: { bytes: Buffer; mime: string }, side = VISION_SIDE): Promise<{ mime: string; bytes: Buffer }> {
   try { return { mime: "image/jpeg", bytes: await sharp(p.bytes, { limitInputPixels: 60_000_000 }).rotate().resize(side, side, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer() }; }
@@ -1995,9 +2057,19 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     // when it can be read, the page itself. The searches below still run when Google gives fewer than 4 pages.
     let googled = 0;
     try {
-      const g = await groundedSearch(db, settingsKey, GROUND(o), io.ai);
+      let g = await groundedSearch(db, settingsKey, GROUND(o), io.ai);
+      // Gemini answered from memory, without searching (1.21.0): asked once more, firmly, never more than once;
+      // why stays in the trace (grounded.retry), never among the searches
+      let retry: string | undefined;
+      if (g && !g.metadata && !g.chunks.length) {
+        try {
+          const again = await groundedSearch(db, settingsKey, GROUND(o, true), io.ai);
+          retry = again?.metadata ? "asked again after an answer without searching: searched" : "asked again after an answer without searching: still no search";
+          if (again?.metadata) g = again;
+        } catch (e) { retry = `asked again after an answer without searching: ${e instanceof HttpError ? e.publicMessage : "failed"}`; }
+      }
       if (g) {
-        trace.grounded = { queries: g.queries, pages: g.chunks.length };
+        trace.grounded = { queries: g.queries, pages: g.chunks.length, ...(retry ? { retry } : {}) };
         queries.push(...g.queries.map((q) => ({ q, label: `${q} (Google, through Gemini)` })));
         const readPage = io.page ?? fetchPage;
         for (const [i, c] of g.chunks.entries()) {
@@ -2105,7 +2177,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
           for (const x of pv.from) {
             let src = sources.find((y) => y.url === x.url);
             if (!src) { src = { id: `S${sources.length + 1}`, url: x.url, title: x.title, ...sourceTier(x.url, o.subjects), excerpt: x.text, full: x.text }; sources.push(src); }
-            ids.push(src.id); trace.fields.push({ field: "price", value: x.text.slice(0, 80), source: src.id, kept: true, why: "a line that names this item, with its price" });
+            ids.push(src.id); trace.fields.push({ field: "price", value: x.price, source: src.id, kept: true, why: `a line that names this item, with its price: “${x.text.slice(0, 100)}”` });
           }
           found.details.value = { ...pv.value, sources: [...new Set(ids)], snippets: true };
         } else trace.fields.push({ field: "price", value: "", source: "", kept: false, why: "no line in the results names this item with a price" });
@@ -2216,6 +2288,31 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   };
   // 6 no write-up (1.20.6): the item has no Description field since 1.20.5, so no WRITE call (tokens and time on every scan)
   const d = found.details;
+  // 1.21.0: what the item shows counts, "from the photo"; a page never silently replaces a printed year or edition:
+  // a page that disagrees is shown as a disagreement, and the printed one stays
+  const shownFacts = printedFacts(o);
+  if (shownFacts.year) {
+    const pageYear = d.year && !d.year.oneSite ? d.year : undefined;
+    if (pageYear && !pageYear.value.includes(shownFacts.year)) research.disagreements.push({ about: `Year: ${shownFacts.year} (printed on the item) / ${pageYear.value} [${pageYear.sources.join(", ")}]`, sources: pageYear.sources });
+    const agree = pageYear && pageYear.value.includes(shownFacts.year);
+    d.year = { value: shownFacts.year, sources: agree ? pageYear!.sources : [], photo: true };
+    trace.fields.push({ field: "year", value: shownFacts.year, source: agree ? pageYear!.sources.join(", ") : "photo", kept: true, why: agree ? "printed on the item, and the pages agree" : "printed on the item" });
+  }
+  if (shownFacts.series) {
+    const sameWords = (a: string, b: string) => { const A = normal(spaced(a)).split(" ").filter((w) => w.length >= 2 && !STOP.has(w)), B = ` ${normal(spaced(b))} `; return A.length > 0 && A.filter((w) => B.includes(` ${w} `)).length / A.length >= 0.6; };
+    if (d.series && !sameWords(shownFacts.series, d.series.value) && !sameWords(d.series.value, shownFacts.series)) {
+      research.disagreements.push({ about: `Series: “${shownFacts.series}” (printed on the item) / “${d.series.value}” [${d.series.sources.join(", ")}]`, sources: d.series.sources });
+      d.series = { value: shownFacts.series, sources: [], photo: true };
+      trace.fields.push({ field: "series", value: shownFacts.series, source: "photo", kept: true, why: "printed on the item; the pages name another series (shown as a disagreement)" });
+    } else if (!d.series) {
+      d.series = { value: shownFacts.series, sources: [], photo: true };
+      trace.fields.push({ field: "series", value: shownFacts.series, source: "photo", kept: true, why: "printed on the item" });
+    }
+  }
+  if (shownFacts.maker && !d.maker) {
+    d.maker = { value: shownFacts.maker, sources: [], photo: true };
+    trace.fields.push({ field: "maker", value: shownFacts.maker, source: "photo", kept: true, why: "printed on the item" });
+  }
   const detailFacts = [d.maker && !d.maker.basis && `It was made or issued by ${d.maker.value}.`, d.year && !d.year.oneSite && !d.year.basis && `It dates from ${d.year.value}.`, d.series && `It belongs to the series or edition "${d.series.value}".`].filter((x): x is string => !!x);
   const objectFacts = [...detailFacts, ...checked.claims.filter((c) => c.status === "verified" && c.about === "object").map((c) => c.claim)];
   // Google Lens' names are look-alikes until a page about this item (not one of Lens' own) names them (1.11.0)
@@ -2224,11 +2321,13 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   // else Google's image search guess when pages show this same picture, else what's visible
   const lensName = lensOk && distinctiveWords([o.lens.guess]).length && !otherCountry(o.lens.guess, itemCountry(o)) && !foreignScript(o.lens.guess, o) ? o.lens.guess.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()) : "";
   // the photo model's own name only when it holds no country but the item's and no other script (1.11.0)
-  const ownName = o.name && !otherCountry(o.name, itemCountry(o)) && !foreignScript(o.name, o) ? o.name : "";
+  // 1.21.0: the item's own words before the photo model's name, and that one only when it isn't a description of looks
+  const itemName = nameFromItem(o);
+  const ownName = itemName || (o.name && !LOOKS.test(o.name) && !otherCountry(o.name, itemCountry(o)) && !foreignScript(o.name, o) ? o.name : "");
   const fromPages = !!checked.identity && (objectFacts.length > 0 || found.similar.length > 0);
   const name = britishWords((fromPages ? checked.identity : lensName || ownName || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120));
   Object.assign(trace, { country: o.country, queries: queries.map((q) => q.label || q.q), name,
-    nameFrom: fromPages ? "page" : lensName ? "image search" : ownName ? "photo" : "category and inscription", lensUsed, lensInPrompt: lensOk,
+    nameFrom: fromPages ? "page" : lensName ? "image search" : itemName ? "the item's own words" : ownName ? "photo" : "category and inscription", lensUsed, lensInPrompt: lensOk,
     kept: 0, dropped: [] });
   // a year printed on the item, when no source dates it: an estimate ("c. 2016"), the report says where it's from
   const printed = [...o.dates.join(" ").matchAll(YEAR)].map((m) => m[1]!);
@@ -2247,7 +2346,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     rarity: rarity ?? "", valueLowCents: d.value?.lowCents ?? null, valueHighCents: d.value?.highCents ?? null, valueAvgCents: d.value?.avgCents ?? null, condition: o.condition,
     inscriptions: o.text.filter((t) => t.clear).map((t) => t.text).slice(0, 8),
     specs: specsOfPhoto(o),
-    from: { year: verifiedYear ? host(verifiedYear.sources) : printed.length ? ["photo"] : [], maker: host(d.maker?.sources), series: series.known && !d.series ? ["collection"] : host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
+    from: { year: d.year?.photo ? ["photo", ...host(d.year.sources)] : verifiedYear ? host(verifiedYear.sources) : printed.length ? ["photo"] : [], maker: d.maker?.photo ? ["photo"] : host(d.maker?.sources), series: series.known && !d.series ? ["collection"] : d.series?.photo ? ["photo", ...host(d.series.sources)] : host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
     similar: found.similar,
     report: reportOf(o, research, checked.identity, { dropped: [], countryNote: trace.countryNote, countryInferred }),
     research: { ...(googleOn ? { geminiLeft: (() => { const u = readUsage(db); return { day: u.left.day, month: u.left.month, capDay: u.caps.groundedDay, capMonth: u.caps.groundedMonth }; })() } : {}), searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length,

@@ -1,6 +1,6 @@
 /** Pieces shared by the screens: a collection's cover, an item card, and the side panel. */
 import { Copy, FolderOpen, Heart, Package, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { listCollections, euros, photoUrl, type Collection, type Item } from "@/lib/collections";
 import { plural, t } from "@/lib/i18n";
@@ -92,9 +92,9 @@ export function PhotoTile({ i, onOpen, sub }: { i: Item; onOpen: () => void; sub
 }
 
 /** Items grouped under a heading (e.g. by month), each group a tight grid of square photos. */
-export function PhotoGrid({ groups, onOpen, sub }: { groups: { label: string; items: Item[] }[]; onOpen: (i: Item) => void; sub?: (i: Item) => string | undefined }) {
+export function PhotoGrid({ groups, onOpen, sub }: { groups: { label: string; items: Item[]; icon?: ReactNode }[]; onOpen: (i: Item) => void; sub?: (i: Item) => string | undefined }) {
   return <div className="flex flex-col gap-4">{groups.map((g) => <section key={g.label || "all"} className="flex flex-col gap-2">
-    {g.label && <h3 className="text-sm font-medium"><span>{g.label}</span> <span className="font-normal text-muted-foreground tabular-nums">{g.items.length}</span></h3>}
+    {g.label && <h3 className="flex items-center gap-1.5 text-sm font-medium">{g.icon}<span>{g.label}</span> <span className="font-normal text-muted-foreground tabular-nums">{g.items.length}</span></h3>}
     <div className="grid grid-cols-3 gap-0.5 overflow-hidden rounded-lg sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8">
       {g.items.map((i) => <PhotoTile key={i.id} i={i} onOpen={() => onOpen(i)} sub={sub?.(i)} />)}</div>
   </section>)}</div>;

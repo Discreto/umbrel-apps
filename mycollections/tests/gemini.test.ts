@@ -62,13 +62,15 @@ describe("Gemini as the AI (1.14.0)", () => {
     const r = await describeNow(client, photo);
     expect(r.data.status).toBe("done");
     const calls = aiCalls.filter((c) => isGemini(c.url));
-    expect(calls).toHaveLength(4);                                                        // look, Google Search (nothing), searches, read all (no write-up, 1.20.6)
+    expect(calls).toHaveLength(5);                                                        // look, Google Search (no search) and once more (1.21.0), searches, read all
+    expect(calls.filter((c) => (c.body as any).tools)).toHaveLength(2);                   // asked again once, never more
+    expect(JSON.stringify((calls.filter((c) => (c.body as any).tools)[1]!.body as any).contents)).toContain("You MUST call Google Search now");
     const searches = aiCalls.filter((x) => x.url === "https://api.tavily.com/search").map((x) => x.body as any);
     // the model's searches, cleaned: always with "RIO", never brackets or OR; no site lists
     expect(searches.map((x) => x.query)).toEqual(["Rio 2016 lanyard Acme", "RIO olympic volunteer lanyard", "Rio 2016 lanyard colnect"]);
     expect(searches.every((x) => !x.include_domains && x.max_results === 10)).toBe(true);
     const s = r.data.suggestion;
-    expect(s).toMatchObject({ year: "2016", maker: "Acme", series: "", rarity: "common", catalogueRef: "Colnect 412345", country: "Brazil" });
+    expect(s).toMatchObject({ year: "2016", maker: "Acme", series: "", rarity: "", catalogueRef: "Colnect 412345", country: "Brazil" });   // rarity from one website only stays in the report (1.21.0)
     expect(s.valueLowCents).toBe(450);                                                    // € 99 is far from the others
     expect(s.report).toContain("The Rio 2016 Games were held in Rio de Janeiro");
     expect(s.report).toContain("The lanyard was made on the Moon.");                      // listed as unverified, never in a field

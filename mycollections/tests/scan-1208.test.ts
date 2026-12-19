@@ -70,7 +70,7 @@ describe("scan logs of 19 December (1.20.8)", () => {
     ];
     const r = readSynthesis({ relevant: ["R1", "R2"], fields: { maker: { value: "Atos", sources: ["R1"] } } }, results, o, null);
     expect(r.pages[0]).toMatchObject({ about: true, used: true });
-    expect(r.pages[1]).toMatchObject({ about: false, why: "a website of another country" });   // a listing that doesn't name it still doesn't count
+    expect(r.pages[1]).toMatchObject({ about: false, why: "a listing that doesn't name this item" });   // judged by what it names, not its shop's country (1.21.0)
   });
 
   it("4. counts a price only when its listing shows the item's own words, not the brand alone", () => {
