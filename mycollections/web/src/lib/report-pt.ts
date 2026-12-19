@@ -5,6 +5,7 @@
  * page wrote (the summary, claims, names) stays as written. The report is marked translate="no", so the page
  * translator never mixes the two languages word by word.
  */
+import { findPlace } from "./places.js";
 
 const HEADINGS: Record<string, string> = {
   "Confidence": "Confiança",
@@ -24,7 +25,7 @@ const HEADINGS: Record<string, string> = {
 const LABELS: Record<string, string> = {
   "Category": "Categoria", "Inscriptions": "Inscrições", "Dates printed": "Datas impressas", "Marks and small print": "Marcas e inscrições pequenas",
   "Numbers": "Números", "Logos": "Logótipos", "Colours": "Cores", "Materials": "Materiais", "Features": "Características",
-  "Language of the text": "Língua do texto", "Country shown": "País indicado no item", "Country on the motif": "País no motivo", "Shown on the item": "Indicado no item",
+  "Language of the text": "Língua do texto", "Country shown": "País indicado no item", "Country on the motif": "País no motivo", "Brand from": "Origem da marca", "Shown on the item": "Indicado no item",
   "Possible interpretation, not shown on the item": "Interpretação possível, não indicada no item", "Research identification": "Identificação pela pesquisa", "Image search found": "A pesquisa por imagem encontrou",
   "Year or period": "Ano ou período", "Maker or issuer": "Fabricante ou emissor", "Series or edition": "Série ou edição",
   "Catalogue reference": "Referência de catálogo", "Rarity": "Raridade", "Value": "Valor", "Searched for": "Pesquisas feitas",
@@ -95,7 +96,16 @@ const capsPt = (line: string) => line
   .replace(/Google Search through Gemini \(not asked: /g, "Pesquisa Google através do Gemini (não usada: ")
   .replace(/the daily limit you set \(([\d,.]+)\) is reached; it resets at midnight Pacific Time/g, (_, n: string) => `o limite diário que definiu (${n.replace(/,/g, " ")}) foi atingido; volta a zero à meia-noite da hora do Pacífico`)
   .replace(/the monthly limit you set \(([\d,.]+)\) is reached; it resets on the 1st/g, (_, n: string) => `o limite mensal que definiu (${n.replace(/,/g, " ")}) foi atingido; volta a zero no dia 1`);
-export function reportLinePt(line: string, dictionary?: (s: string) => string | null): string { return capsPt(reportLinePtOf(line, dictionary)); }
+export function reportLinePt(line: string, dictionary?: (s: string) => string | null): string {
+  // 1.20.8: why Google gave no page has its own line (no longer among the searches); translated with the same wording
+  const g = line.match(/^\*\*Google Search through Gemini:\*\* (.*)$/);
+  if (g) {
+    const pt = capsPt(reportLinePtOf(`**Searched for:** “Google Search through Gemini (${g[1]}) – 0 results”`, dictionary));
+    const m = pt.match(/“Pesquisa Google através do Gemini \((.*)\) – 0 resultados”$/);
+    return `**Pesquisa Google através do Gemini:** ${m ? m[1] : g[1]}`;
+  }
+  return capsPt(reportLinePtOf(line, dictionary));
+}
 function reportLinePtOf(line: string, dictionary?: (s: string) => string | null): string {
   if (dictionary) translateShown = dictionary;
   const h = line.match(/^(#{1,4}\s+)(.*)$/);
@@ -130,6 +140,10 @@ function reportLinePtOf(line: string, dictionary?: (s: string) => string | null)
       .replace(/ \(local marketplaces: /g, " (mercados locais: ").replace(/ \(Google, through Gemini\) – /g, " (Google, através do Gemini) – ").replace(/Google Search through Gemini \((?=Gemini answered|Google searched|Google sent)/g, "Pesquisa Google através do Gemini (").replace(/Google Search through Gemini \(Google gave no pages\)/g, "Pesquisa Google através do Gemini (o Google não deu páginas)").replace(/Google Search through Gemini \(its pages couldn't be opened\)/g, "Pesquisa Google através do Gemini (não foi possível abrir as páginas)").replace(/Google Search through Gemini \(paused until (\d\d:\d\d) UTC after a rate limit\)/g, "Pesquisa Google através do Gemini (em pausa até às $1 UTC, após um limite de pedidos)").replace(/Google Search through Gemini \(paused until (\d\d:\d\d) UTC after a daily quota ran out\)/g, "Pesquisa Google através do Gemini (em pausa até às $1 UTC, após esgotar a quota diária)").replace(/Google Search through Gemini \(failed: /g, "Pesquisa Google através do Gemini (falhou: ").replace(/Gemini answered without searching Google \(no grounding data; finish reason ([A-Z_]+|none)\)/g, "o Gemini respondeu sem pesquisar no Google (sem dados da pesquisa; motivo de fim $1)").replace(/Google searched \((.*?)\) but gave no pages/g, "o Google pesquisou ($1) mas não deu páginas").replace(/Google sent grounding data with no searches and no pages \(finish reason ([A-Z_]+|none)\)/g, "o Google enviou dados sem pesquisas nem páginas (motivo de fim $1)").replace(/“Image search \(Google Cloud Vision\) – /g, "“Pesquisa por imagem (Google Cloud Vision) – ").replace(/“Image search \(Google Lens\) – /g, "“Pesquisa por imagem (Google Lens) – ").replace(/ – 1 page with this picture”/g, " – 1 página com esta imagem”")
       .replace(/ – (\d+) pages with this picture”/g, " – $1 páginas com esta imagem”").replace(/ – failed: /g, " – falhou: ").replace(/ – 1 result”/g, " – 1 resultado”").replace(/ – (\d+) results”/g, " – $1 resultados”");
     if (lab[2] === "Colours") v = v.split(", ").map((c) => COLOURS[c.trim().toLowerCase()] ?? c).join(", ");
+    // 1.20.8: a country's name in Portuguese ("Brazil" → "Brasil"), as the country list shows it
+    if (lab[2] === "Country shown" || lab[2] === "Country on the motif" || lab[2] === "Brand from") {
+      v = v.replace(/^([^(]+?)(\s\(|$)/, (_, name: string, rest: string) => (findPlace(name, "pt-PT")?.label ?? name) + rest).replace(/; not where this item comes from\)/, "; não é a origem deste item)");
+    }
     return `${lab[1] ?? ""}**${LABELS[lab[2]!]}:** ${v}`;
   }
   const whole = SENTENCES[line.trim()];

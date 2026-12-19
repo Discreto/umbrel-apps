@@ -44,7 +44,8 @@ describe("Gemini as the AI (1.14.0)", () => {
     expect(r.data).toMatchObject({ status: "done", provider: "gemini", model: "gemini-3.5-flash-lite", suggestion: { category: "lanyard" } });
     const calls = aiCalls.filter((c) => isGemini(c.url) && !(c.body as any).tools);
     expect(calls).toHaveLength(1);                                                        // look only: no write-up since 1.20.6 (Google Search found nothing)
-    expect(r.data.suggestion.report).toContain("Google Search through Gemini (Gemini answered without searching Google (no grounding data; finish reason STOP))");   // said, with why (1.20.2)
+    expect(r.data.suggestion.report).toContain("**Google Search through Gemini:** Gemini answered without searching Google (no grounding data; finish reason STOP)");   // said, with why (1.20.2), on its own line, never among the searches (1.20.8)
+    expect(r.data.suggestion.report).not.toMatch(/Searched for:[^\n]*Google Search through Gemini \(/);
     const look = calls[0]!.body as any;
     expect(look.generationConfig).toMatchObject({ temperature: 0, responseMimeType: "application/json" });
     expect(look.generationConfig.responseSchema.properties.subjects.items.properties.basis.enum).toEqual(["observed"]);
@@ -131,7 +132,7 @@ describe("Gemini as the AI (1.14.0)", () => {
     expect(r.data.status).toBe("done");
     expect(aiCalls.filter((c) => isGemini(c.url) && (c.body as any).tools)).toHaveLength(1);   // one try, no waiting on a dead quota
     expect(aiCalls.some((c) => c.url === "https://api.tavily.com/search")).toBe(true);           // the search service ran
-    expect(r.data.suggestion.report).toMatch(/Google Search through Gemini \(paused until \d\d:\d\d UTC after a daily quota ran out\)/);
+    expect(r.data.suggestion.report).toMatch(/\*\*Google Search through Gemini:\*\* paused until \d\d:\d\d UTC after a daily quota ran out/);
     const line = out.find((l) => l.includes('"grounding_rate_limited"'))!;
     expect(JSON.parse(line)).toMatchObject({ quota: "SearchGroundingRequestsPerDayPerProjectPerModel", message: "Resource exhausted", daily: true, retryAfterSeconds: 37, pausedSeconds: 3600 });
     expect(line).not.toContain(GEMINI_TEST_KEY);
@@ -142,7 +143,7 @@ describe("Gemini as the AI (1.14.0)", () => {
     const again = await describeNow(client, photo);
     expect(again.data.status).toBe("done");
     expect(aiCalls.some((c) => isGemini(c.url) && (c.body as any).tools)).toBe(false);
-    expect(again.data.suggestion.report).toContain("Google Search through Gemini (paused until");
+    expect(again.data.suggestion.report).toContain("**Google Search through Gemini:** paused until");
     expect(groundedPaused()).not.toBeNull();
   });
 

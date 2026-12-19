@@ -98,3 +98,12 @@ export function hostCountry(url: string): string {
   let h = ""; try { h = new URL(url).hostname.toLowerCase(); } catch { return ""; }
   return TLD[h.split(".").at(-1) ?? ""] ?? "";
 }
+
+/** A country as the item keeps it (1.20.8): its English name ("Brasil", "BRAZIL" → "Brazil"); text that names no country stays as it is. */
+export function countryLabel(text: string): string {
+  const t = text.trim();
+  const c = countryOf(t);
+  // only a whole country name, never a phrase that happens to hold one ("Portuguese India", "East Germany")
+  if (!c || !COUNTRIES[c]!.some((w) => normal(w) === normal(t))) return t;
+  return c.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()).replace(/ Of /g, " of ");
+}
