@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.21.0"
+version: "1.22.1"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Suggest from the photo trusts what is printed on the item, asks Google once more when Gemini doesn't search, and names items from their own words. Use it now replaces every field the AI found (never Notes). Google searches left are shown under Suggest from the photo. New Country filter and By country order in collections.
+  Enhance photo can let Google (your Gemini) find the item so cut-outs stop losing parts of it, with PicsArt-style Restore/Erase brushes, tap-to-restore and zoom. Main photos show whole and the viewer zooms. The AI report keeps what is written on the item apart from what is recognised, cites each page once and ignores blogs and off-topic pages.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
