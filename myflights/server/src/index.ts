@@ -8,6 +8,7 @@ import { createApp } from "./app.js";
 import { scheduleRefresh } from "./flights/refresh.js";
 import { placeAllInTrips } from "./trips/group.js";
 import { GoogleSync, scheduleGoogleSync } from "./flights/google.js";
+import { readOldCosts } from "./expenses/email.js";
 import { aiConfig } from "./flights/ai.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
 import { logError, logInfo } from "./security/log.js";
@@ -56,6 +57,8 @@ async function boot(attempt = 1): Promise<void> {
     scheduleRefresh(() => db, { settingsKey: encryption });
     scheduleGoogleSync(googleSync);
     logInfo("ready");
+    // costs in the e-mails kept before 2.1.0 (each once), while the app is already answering
+    void readOldCosts(db, config.DATA_DIR).then((n) => { if (n) logInfo("old_costs_added", { n }); }, (e) => logError("old_costs_failed", e));
   } catch (err) {
     const wait = Math.min(30, 2 ** Math.min(attempt, 5));
     logError("startup_failed_retrying", err, { attempt, retryInSeconds: wait });

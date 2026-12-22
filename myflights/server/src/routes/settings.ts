@@ -106,6 +106,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
       events: db.prepare("SELECT e.flight_id, e.at, e.kind, e.detail FROM flight_events e JOIN flights f ON f.id = e.flight_id WHERE f.owner_id = ? ORDER BY e.at").all(res.locals.userId),
       trips: db.prepare("SELECT id, name, note, created_at, updated_at FROM trips WHERE owner_id = ? ORDER BY created_at").all(res.locals.userId),
       bookings: db.prepare("SELECT * FROM bookings WHERE owner_id = ? ORDER BY start_at").all(res.locals.userId),
+      expenses: db.prepare("SELECT * FROM expenses WHERE owner_id = ? ORDER BY spent_on").all(res.locals.userId),
     };
     logSecurityEvent(db, "export", ctx(req, res), { what: "all" });
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -119,6 +120,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
     tx(db, () => {
       db.prepare("DELETE FROM flights WHERE owner_id = ?").run(res.locals.userId);
       db.prepare("DELETE FROM bookings WHERE owner_id = ?").run(res.locals.userId);
+      db.prepare("DELETE FROM expenses WHERE owner_id = ?").run(res.locals.userId);
       db.prepare("DELETE FROM trips WHERE owner_id = ?").run(res.locals.userId);
     });
     logSecurityEvent(db, "delete_all", ctx(req, res));

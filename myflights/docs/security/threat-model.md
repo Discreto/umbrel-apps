@@ -159,3 +159,25 @@ key and your ntfy settings.
     `trip_id` where it is empty and is idempotent [U-11]. The Umbrel app id, data folder, key label and storage
     prefix stay `myflights`.
 - **Logged:** `booking_added`, `booking_edited`, `delete` (booking, trip) with ids and kinds only [A09-1, A09-2].
+
+## Expenses (2.1.0)
+
+- Entry points: `POST/PUT/PATCH/DELETE /api/expenses[/:id]`, `GET /api/flights/:id/expenses`,
+  `GET /api/bookings/:id/expenses`, and expenses inside `GET /api/trips/:id`. All behind the session and CSRF
+  middleware; nothing new is public. No new outbound connection: amounts are kept in the currency they were paid in
+  and totalled per currency, so no exchange-rate service is called.
+- Trust boundary: the browser. An expense, and the trip, flight or booking it is for, is always looked up together
+  with the signed-in person (`owner_id`); someone else's is a 404 [A01-2].
+- Data: amount as a whole number of the currency's smallest unit (never a float), a currency from the server's own
+  ISO 4217 list, a category from a fixed list, a real date, plain text without markup [A05-4]. At most 5000 per
+  person [A06-3].
+- Costs from e-mails: the text comes from an e-mail that already passed the sender and signature checks. It is only
+  matched against fixed patterns (a "total" label with an amount and currency after it); the AI is not asked, so it
+  can't make up an amount. At most one cost per e-mail, only when the e-mail added or is the source of a flight or
+  booking. When totals differ, the currency is ambiguous or it covers several kinds of booking, it is marked
+  "Confirm amount". The worst a proven sender can do is put one wrong amount in their own trip.
+- E-mails kept since 1.9.0 are read once for a cost after the update. Each is marked as read before it is parsed, so
+  a damaged one can't cause a restart loop [A10-3].
+- Abuse cases: IDOR (owner on every query), overflow or rounding (integers, capped), markup in a description (refused,
+  and React escapes), a deleted cost coming back (each e-mail is read for a cost only once).
+- Logged: expense added/edited/deleted with ids and category only, never amounts or descriptions [A09-2].

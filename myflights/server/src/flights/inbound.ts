@@ -35,6 +35,8 @@ import { countCall, readKey, readSettings } from "../settings.js";
 import { aiFlights, defaultAiFetch, EARLIEST_DATE, type BookingGuess, type Pair, type AiConfig, type AiFetch } from "./ai.js";
 import { localToUtc, validZone } from "../trips/bookings.js";
 import { placeInTrips } from "../trips/group.js";
+import { addEmailCost, costDate, type Cost } from "../expenses/email.js";
+import { formatMoney } from "../expenses/store.js";
 import { lookupAirport, lookupFlight, zoneOffset, type FlightFetch, type FlightInfo } from "./aerodatabox.js";
 import { findDates, findFlightsScored, pdfText, SURE_SCORE } from "./extract.js";
 import { sendNote, type NotifyFetch } from "./notify.js";
@@ -316,12 +318,13 @@ export async function receive(db: DB, raw: Buffer, envelopeFrom: string, ctxBase
 
 export type ImportStatus = "reading" | "added" | "already_added" | "none_found" | "not_confirmed" | "no_key" | "failed";
 export interface AddedBooking { id: string; kind: string; title: string; date: string; confirm?: boolean }
-export interface ImportResult { status: ImportStatus; via: "rules" | "ai" | ""; added: { id: string; number: string; date: string; from: string; to: string; confirm?: boolean }[]; bookings?: AddedBooking[] }
+export interface ImportResult { status: ImportStatus; via: "rules" | "ai" | ""; added: { id: string; number: string; date: string; from: string; to: string; confirm?: boolean }[]; bookings?: AddedBooking[]; cost?: Cost | null }
 
 /** Reads the flights in the e-mail and adds them; records the result and tells the person (ntfy). Never throws. */
 export async function processEmail(db: DB, deps: InboundDeps, r: Received, mail: Email, today = deps.today?.() ?? new Date()): Promise<ImportResult> {
   let result: ImportResult = { status: "failed", via: "", added: [] };
-  try { result = await importFlights(db, deps, r.userId, mail, today, r.importId); }
+  let text = "";
+  try { text = await emailText(mail); result = await importFlights(db, deps, r.userId, mail, text, today, r.importId); }
   catch (e) { logError("email_import_failed", e, { importId: r.importId }); }
   db.prepare("UPDATE email_imports SET status = ?, via = ?, flights = ?, bookings = ? WHERE id = ?").run(result.status, result.via, JSON.stringify(result.added.map(({ id, number, date, from, to }) => ({ id, number, date, from, to }))),
     JSON.stringify((result.bookings ?? []).map(({ id, kind, title, date }) => ({ id, kind, title, date }))), r.importId);
@@ -330,12 +333,14 @@ export async function processEmail(db: DB, deps: InboundDeps, r: Received, mail:
     try { placeInTrips(db, r.userId); } catch (e) { logError("trip_placing_failed", e); }
     deps.onAdded?.(r.userId);
   }
+  // what it cost, for the flights and bookings this e-mail is now the source of (new, or there already)
+  try { result.cost = addEmailCost(db, r.userId, r.importId, text, costDate(text, mail.date, today.getTime())); }
+  catch (e) { logError("email_cost_failed", e, { importId: r.importId }); }
   await sendNote(db, deps.settingsKey, r.userId, importNote(result, mail.subject ?? "", readSettings(db, r.userId).lang), deps.notifyFetch).catch(() => false);
   return result;
 }
 
-async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Email, today: Date, importId: string): Promise<ImportResult> {
-  const text = await emailText(mail);
+async function importFlights(db: DB, deps: InboundDeps, userId: string, mail: Email, text: string, today: Date, importId: string): Promise<ImportResult> {
   const lastIso = new Date(today.getTime() + 366 * 86400e3).toISOString().slice(0, 10);
   const inRange = (d: string | null): d is string => !!d && d >= EARLIEST_DATE && d <= lastIso;
   // dates without a year count from when the booking was sent, not from today
@@ -553,5 +558,6 @@ export function importNote(r: ImportResult, subject: string, lang: "en" | "pt") 
   const title = nf && !nb ? (lang === "pt" ? `${nf === 1 ? "Voo adicionado" : `${nf} voos adicionados`}` : `${nf === 1 ? "Flight added" : `${nf} flights added`}`)
     : nf + nb ? (lang === "pt" ? `${nf + nb === 1 ? "Reserva adicionada" : `${nf + nb} reservas adicionadas`}` : `${nf + nb === 1 ? "Booking added" : `${nf + nb} bookings added`}`)
     : (lang === "pt" ? "E-mail lido" : "E-mail read");
-  return { title, message: (lang === "pt" ? pt : en)[r.status], tags: [nf ? "airplane" : nb ? "luggage" : "envelope"], priority: 3 as const };
+  const cost = r.cost ? `\n${lang === "pt" ? "Custo" : "Cost"}: ${formatMoney(r.cost.amount, r.cost.currency, lang)}${r.cost.confirm ? (lang === "pt" ? " (confirme o valor)" : " (confirm the amount)") : ""}` : "";
+  return { title, message: (lang === "pt" ? pt : en)[r.status] + cost, tags: [nf ? "airplane" : nb ? "luggage" : "envelope"], priority: 3 as const };
 }

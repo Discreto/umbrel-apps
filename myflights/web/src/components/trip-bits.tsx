@@ -8,6 +8,7 @@ import { api, errorText } from "@/lib/api";
 import { notify } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { moneyList } from "@/lib/expenses";
 import { plural, regionName, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { daysUntil, KIND, KINDS, listTrips, tripDates, tripName, type Kind, type Trip } from "@/lib/trips";
@@ -54,7 +55,8 @@ export function TripCard({ trip }: { trip: Trip }) {
         {trip.needsConfirm > 0 && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-amber-700 dark:text-amber-400">{t("Confirm details")}</span>}
       </div>
     </div>
-    <Counts counts={trip.counts} />
+    <div className="flex items-center justify-between gap-3"><Counts counts={trip.counts} />
+      {trip.spent.length > 0 && <span className="privacy-sensitive ml-auto truncate text-sm font-medium tabular-nums" translate="no">{moneyList(trip.spent)}</span>}</div>
   </button>;
 }
 

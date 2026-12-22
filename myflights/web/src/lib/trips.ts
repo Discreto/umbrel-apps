@@ -2,6 +2,7 @@
 import { BedDouble, Bus, CarFront, MapPin, Plane, Ship, Ticket, TrainFront, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { api } from "./api";
 import { dateText, dayShort, monthShort, t } from "./i18n";
+import type { Expense, Money } from "./expenses";
 import type { Flight } from "./flights";
 
 export type Kind = "hotel" | "car" | "train" | "bus" | "ferry" | "restaurant" | "activity" | "other";
@@ -14,7 +15,7 @@ export interface Booking {
 }
 export interface Trip {
   id: string; name: string; note: string; destination: { city: string; country: string }; start: number; end: number;
-  startOffset: number | null; endOffset: number | null; counts: Record<string, number>; needsConfirm: number; over: boolean; now: boolean;
+  startOffset: number | null; endOffset: number | null; counts: Record<string, number>; spent: Money[]; needsConfirm: number; over: boolean; now: boolean;
 }
 export type TripItem = { type: "flight"; start: number; flight: Flight } | { type: "booking"; start: number; booking: Booking };
 
@@ -34,7 +35,7 @@ export const KIND: Record<Kind | "flight", { icon: LucideIcon; label: string; sh
 export const moves = (k: Kind) => k === "train" || k === "bus" || k === "ferry" || k === "car";
 
 export const listTrips = (scope: "upcoming" | "past" = "upcoming") => api<{ trips: Trip[] }>("GET", `/api/trips?scope=${scope}`).then((r) => r.trips);
-export const getTrip = (id: string) => api<{ trip: Trip; items: TripItem[] }>("GET", `/api/trips/${encodeURIComponent(id)}`);
+export const getTrip = (id: string) => api<{ trip: Trip; items: TripItem[]; expenses: Expense[]; currency: string }>("GET", `/api/trips/${encodeURIComponent(id)}`);
 
 /** What a trip is called: its own name, else where it goes. */
 export const tripName = (trip: Pick<Trip, "name" | "destination">) => trip.name || trip.destination.city || t("Trip");

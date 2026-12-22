@@ -19,6 +19,8 @@ description: >-
 
   - Forward booking e-mails and the flights, hotels, cars and trains in them are added for you (Cloudflare Email Routing; the local AI reads what the rules can't)
 
+  - Expenses per trip, flight or booking in any currency, with the total price read from forwarded booking e-mails
+
   - Flights are checked automatically, with terminal, gate, check-in desks and baggage belt, more often as departure nears
 
   - Notifications with ntfy (ntfy.sh or the ntfy app on your Umbrel): delays, cancellations, gate changes, and a reminder the day before each flight, check-in, pick-up or departure

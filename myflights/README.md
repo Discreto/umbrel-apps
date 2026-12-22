@@ -7,6 +7,8 @@ your phone.
 - **Trips**: every flight and booking is in a trip, shown day by day. New ones join a trip by date and place (things
   within 2 days of each other; while away from home, until a flight lands back home, up to 30 days between bookings;
   a flight leaving home again starts a new trip). Rename a trip, move a booking to another trip, delete a trip.
+- **Expenses**: what a trip cost, on the whole trip or on one flight or booking, in any currency (totals per currency,
+  nothing converted). The total in a forwarded booking e-mail is added by fixed rules.
 - **Bookings that aren't flights**: hotel, car rental, train, bus, ferry, restaurant, activity, other: start and
   optional end in their own time zone, place, address, confirmation code, details and notes; a reminder the day
   before (and before a car's return); in the calendar address and Google Calendar; read from forwarded e-mails by
