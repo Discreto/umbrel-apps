@@ -6,8 +6,10 @@
  * The preview is made on the Umbrel; Apply adds the result next to the original, which stays as it was.
  * "Fix the cut-out" (1.20.9): when the model took away part of the item, a brush keeps it (or removes leftover
  * background), and "Keep more" makes the parts the model was unsure of solid. Opened from Edit photo since 1.20.9.
+ * 1.22.0: "With Google" lets the owner's Gemini outline the item first (the photo is sent to Google, as the enhancer
+ * says); a tap keeps or removes a whole area of one colour; the brush starts bigger; the preview zooms in to 3×.
  */
-import { Brush, Eraser, Loader2, Undo2, Wand2 } from "lucide-react";
+import { Brush, Eraser, Loader2, MousePointerClick, Undo2, Wand2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -22,11 +24,12 @@ const SWATCHES: [string, string, string][] = [
   ["darkslate", "Dark slate", "#1E293B"], ["matteblack", "Matte black", "#0F172A"],
 ];
 const CHECKER = "repeating-conic-gradient(#cbd5e1 0% 25%, #f8fafc 0% 50%) 50% / 16px 16px";
-type Stroke = { mode: "keep" | "remove"; r: number; pts: [number, number][] };
+type Stroke = { mode: "keep" | "remove"; r: number; pts: [number, number][]; fill?: boolean };
 type Frame = { x: number; y: number; w: number; h: number };
 const WHOLE: Frame = { x: 0, y: 0, w: 1, h: 1 };
 const MAX_POINTS = 3000;
 const r4 = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 10000) / 10000;
+const keep = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k) ?? ""; localStorage.setItem(k, v); } catch { /* not kept */ } return v ?? ""; };
 const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : t("Something went wrong."));
 
 export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; onClose: () => void; onSaved: (photos: string[]) => void }) {
@@ -41,7 +44,21 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
   useEffect(() => { const k = setTimeout(() => setShown(adj), 250); return () => clearTimeout(k); }, [adj]);
   const touched = adj.brightness !== 0 || adj.contrast !== 0 || adj.sharpness !== 0;
   // fix the cut-out (1.20.9): strokes in the whole photo's terms (0–1), so they stay put when "Crop to the item" changes the view
-  const [tool, setTool] = useState<"" | "keep" | "remove">(""), [size, setSize] = useState(0.02);
+  const [tool, setTool] = useState<"" | "keep" | "remove">(""), [size, setSize] = useState(0.035), [tap, setTap] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  // who finds the item (1.22.0): this Umbrel alone, or Google's outline (offered when a Gemini key is saved)
+  const [google, setGoogle] = useState<{ offered: boolean; on: boolean } | null>(null);
+  const [by, setBy] = useState<{ by: string; note: string }>({ by: "", note: "" });
+  useEffect(() => {
+    let live = true;
+    api<{ provider: string; geminiKeySet?: boolean }>("GET", "/api/settings/ai").then((a) => {
+      if (!live) return;
+      const saved = keep("mycollections.cutwith");
+      setGoogle({ offered: !!a.geminiKeySet, on: !!a.geminiKeySet && (saved ? saved === "google" : a.provider === "gemini") });
+    }, () => { if (live) setGoogle({ offered: false, on: false }); });
+    return () => { live = false; };
+  }, []);
+  const cutWith = google?.on ? "google" : "local";
   const [strokes, setStrokes] = useState<Stroke[]>([]), [drawing, setDrawing] = useState<Stroke | null>(null);
   const [keepMore, setKeepMore] = useState(0), [shownKeep, setShownKeep] = useState(0);
   useEffect(() => { const k = setTimeout(() => setShownKeep(keepMore), 250); return () => clearTimeout(k); }, [keepMore]);
@@ -54,17 +71,20 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
   useEffect(() => {
     // "No cut-out" is made only on Apply: the preview is the photo itself
     if (bg === "off") { setPreview(photoUrl(photoId)); setLoading(false); setError(""); return; }
+    if (!google) return;
     let live = true, url = "";
     setLoading(true); setError("");
     void (async () => {
       try {
         for (let i = 0; i < 20; i++) {
-          const r = await request("POST", `${photoUrl(photoId)}/enhance-preview`, { bg, ...shown, crop, touch: { keepMore: shownKeep, strokes } });
+          const r = await request("POST", `${photoUrl(photoId)}/enhance-preview`, { bg, ...shown, crop, touch: { keepMore: shownKeep, strokes }, with: cutWith });
           if (r.status === 429) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }   // another photo is being cut out
           if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { message?: string }; throw new Error(j.message ? t(j.message) : t("This photo couldn't be enhanced.")); }
           const blob = await r.blob();
           if (!live) return;
           if (bg === "auto") setAuto(r.headers.get("X-Background") ?? "");
+          let note = ""; try { note = decodeURIComponent(r.headers.get("X-Cutout-Note") ?? ""); } catch { /* unreadable */ }
+          setBy({ by: r.headers.get("X-Cutout") ?? "", note });
           const f = (r.headers.get("X-Frame") ?? "").split(",").map(Number);
           setFrame(f.length === 4 && f.every((v) => Number.isFinite(v)) && f[2]! > 0 && f[3]! > 0 ? { x: f[0]!, y: f[1]!, w: f[2]!, h: f[3]! } : WHOLE);
           url = URL.createObjectURL(blob);
@@ -75,12 +95,12 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
       } catch (e) { if (live) setError(errorText(e)); } finally { if (live) setLoading(false); }
     })();
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [photoId, bg, shown, crop, shownKeep, strokes]);
+  }, [photoId, bg, shown, crop, shownKeep, strokes, google, cutWith]);
 
   const apply = async () => {
     setBusy(true);
     try {
-      const r = await api<{ photos: string[] }>("POST", `${photoUrl(photoId)}/enhance`, { background: bg, crop, ...(bg !== "off" && touched ? { adjust: adj } : {}), ...(bg !== "off" && fixed ? { touch: { keepMore, strokes } } : {}) });
+      const r = await api<{ photos: string[] }>("POST", `${photoUrl(photoId)}/enhance`, { background: bg, crop, ...(bg !== "off" ? { with: cutWith } : {}), ...(bg !== "off" && touched ? { adjust: adj } : {}), ...(bg !== "off" && fixed ? { touch: { keepMore, strokes } } : {}) });
       onSaved(r.photos);
       notify(t("Enhanced copy added next to the original. Make it the cover with the star if you prefer it."));
       onClose();
@@ -98,7 +118,10 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
   const down = (e: React.PointerEvent) => {
     if (!tool || busy || points >= MAX_POINTS || strokes.length >= 60) return;
     const p = at(e); if (!p) return;
-    e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    e.preventDefault();
+    // a tap keeps (or removes) the whole area of about that colour
+    if (tap) { setStrokes((x) => [...x, { mode: tool, r: size, pts: [p], fill: true }]); return; }
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setDrawing({ mode: tool, r: size, pts: [p] });
   };
   const move = (e: React.PointerEvent) => {
@@ -111,7 +134,8 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
   const up = () => { if (drawing) setStrokes((x) => [...x, drawing]); setDrawing(null); };
   const view = (p: [number, number]) => `${((p[0] - frame.x) / frame.w).toFixed(4)},${((p[1] - frame.y) / frame.h).toFixed(4)}`;
   const shownWidth = imgRef.current?.getBoundingClientRect().width ?? 0;
-  const strokeLine = (x: Stroke, k: number) => <polyline key={k} points={(x.pts.length === 1 ? [x.pts[0]!, x.pts[0]!] : x.pts).map(view).join(" ")} fill="none" vectorEffect="non-scaling-stroke"
+  const strokeLine = (x: Stroke, k: number) => x.fill ? <polyline key={k} points={[x.pts[0]!, x.pts[0]!].map(view).join(" ")} fill="none" vectorEffect="non-scaling-stroke"
+    stroke={x.mode === "keep" ? "rgb(34 197 94 / 0.9)" : "rgb(239 68 68 / 0.9)"} strokeWidth={10} strokeLinecap="round" /> : <polyline key={k} points={(x.pts.length === 1 ? [x.pts[0]!, x.pts[0]!] : x.pts).map(view).join(" ")} fill="none" vectorEffect="non-scaling-stroke"
     stroke={x.mode === "keep" ? "rgb(34 197 94 / 0.45)" : "rgb(239 68 68 / 0.45)"} strokeWidth={Math.max(2, (x.r * 2 * longPerW * shownWidth) / frame.w)} strokeLinecap="round" strokeLinejoin="round" />;
 
   const swatch = (key: string, label: string, colour: string, style?: React.CSSProperties) =>
@@ -122,17 +146,30 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
   return <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
     <DialogContent className="flex max-h-[94vh] flex-col gap-3 overflow-y-auto sm:max-w-3xl" onOpenAutoFocus={(e) => e.preventDefault()}>
       <DialogHeader><DialogTitle className="flex items-center gap-2"><Wand2 className="size-4" />{t("Enhance photo")}</DialogTitle>
-        <DialogDescription>{t("The item is cut out on your Umbrel and set on a new background. Your original stays as it is.")}</DialogDescription></DialogHeader>
-      <div className="relative flex h-[min(56vh,520px)] shrink-0 items-center justify-center overflow-hidden rounded-lg border" style={{ background: bg === "transparent" ? CHECKER : "var(--muted)" }}>
-        {preview && !error && <div className="relative">
+        <DialogDescription>{t(cutWith === "google" ? "Google finds the item, it is cut out on your Umbrel and set on a new background. Your original stays as it is." : "The item is cut out on your Umbrel and set on a new background. Your original stays as it is.")}</DialogDescription></DialogHeader>
+      {google?.offered && bg !== "off" && <div className="flex flex-col gap-1.5">
+        <div className="segmented flex w-full flex-nowrap sm:w-fit" role="group" aria-label={t("Find the item")}>
+          <button type="button" className="flex-1 whitespace-nowrap" aria-pressed={!google.on} disabled={busy} onClick={() => { setGoogle({ ...google, on: false }); keep("mycollections.cutwith", "local"); }}>{t("On this Umbrel")}</button>
+          <button type="button" className="flex-1 whitespace-nowrap" aria-pressed={google.on} disabled={busy} onClick={() => { setGoogle({ ...google, on: true }); keep("mycollections.cutwith", "google"); }}>{t("With Google")}</button>
+        </div>
+        {google.on && <p className="text-xs text-muted-foreground">{t("This photo is sent to Google with your Gemini key, to find the item. Only its outline comes back; the photo's pixels stay as they are.")}</p>}
+        {google.on && !loading && by.by === "local" && by.note && <p className="text-xs text-amber-700 dark:text-amber-400">{t("Cut out on this Umbrel instead: {x}", { x: t(by.note) })}</p>}
+      </div>}
+      <div className="relative shrink-0">
+      <div className={`flex h-[min(56vh,520px)] items-center-safe justify-center-safe rounded-lg border ${zoom > 1 ? "overflow-auto" : "overflow-hidden"}`} style={{ background: bg === "transparent" ? CHECKER : "var(--muted)" }}>
+        {preview && !error && <div className="relative shrink-0">
           <img ref={imgRef} src={preview} alt="" draggable={false} onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth || 1, h: e.currentTarget.naturalHeight || 1 })}
+            style={zoom > 1 ? { height: `calc(${zoom} * min(56vh, 520px) - 2px)`, maxHeight: "none", maxWidth: "none" } : undefined}
             className={`block max-h-[min(56vh,520px)] max-w-full select-none transition-opacity ${loading ? "opacity-40" : ""} ${tool && bg !== "off" ? "cursor-crosshair touch-none" : ""}`}
             onPointerDown={bg !== "off" ? down : undefined} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
           {tool && bg !== "off" && <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden>
             {[...strokes, ...(drawing ? [drawing] : [])].map(strokeLine)}</svg>}
         </div>}
-        {loading && <span className="absolute flex items-center gap-2 rounded-md bg-background/90 px-3 py-1.5 text-sm shadow-sm"><Loader2 className="size-4 animate-spin" />{t("Cutting out the item…")}</span>}
         {error && <p className="max-w-sm px-4 text-center text-sm text-destructive">{error}</p>}
+      </div>
+        {loading && <span className="pointer-events-none absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-md bg-background/90 px-3 py-1.5 text-sm whitespace-nowrap shadow-sm"><Loader2 className="size-4 animate-spin" />{t(cutWith === "google" && !by.by ? "Asking Google to find the item…" : "Cutting out the item…")}</span>}
+        {bg !== "off" && preview && !error && <div className="segmented absolute right-2 bottom-2 bg-background/90 shadow-sm" role="group" aria-label={t("Zoom")}>
+          {[1, 2, 3].map((z) => <button key={z} type="button" aria-pressed={zoom === z} onClick={() => setZoom(z)} className="tabular-nums">{z}×</button>)}</div>}
       </div>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3 px-1 pt-1">
         {SWATCHES.map(([k, l, c]) => swatch(k, l, c, k === "auto" ? { background: auto ? `linear-gradient(135deg, ${auto} 50%, var(--background) 50%)` : "conic-gradient(#F8FAFC 0 33%, #E2E8F0 0 66%, #1E293B 0)" } : undefined))}
@@ -165,10 +202,15 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
           <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={tool === "keep"} onClick={() => setTool("keep")} disabled={!!error}><Brush className="size-3.5" />{t("Keep")}</button>
           <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={tool === "remove"} onClick={() => setTool("remove")} disabled={!!error}><Eraser className="size-3.5" />{t("Remove")}</button>
         </div>
-        <p className="text-xs text-muted-foreground">{t("Paint with Keep over parts of the item the cut-out took away, or with Remove over background it left.")}</p>
+        {tool && <div className="segmented flex w-full flex-nowrap sm:w-fit" role="group" aria-label={t("How")}>
+          <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={!tap} onClick={() => setTap(false)}><Brush className="size-3.5" />{t("Paint")}</button>
+          <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={tap} onClick={() => setTap(true)}><MousePointerClick className="size-3.5" />{t("Tap an area")}</button>
+        </div>}
+        <p className="text-xs text-muted-foreground">{t(tap && tool ? "Tap a part of the item the cut-out took away (with Keep) or leftover background (with Remove): the whole area of that colour changes." : "Paint with Keep over parts of the item the cut-out took away, or with Remove over background it left.")}
+          {zoom > 1 && tool ? " " + t("To move around while zoomed in, choose No brush.") : ""}</p>
         <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm"><span className="whitespace-nowrap">{t("Brush size")}</span>
-            <input type="range" min={0.005} max={0.06} step={0.001} value={size} disabled={busy} className="w-full accent-primary" onChange={(e) => setSize(Number(e.target.value))} /></label>
+            <input type="range" min={0.005} max={0.08} step={0.001} value={size} disabled={busy} className="w-full accent-primary" onChange={(e) => setSize(Number(e.target.value))} /></label>
           <label className="flex flex-col gap-1 text-sm">
             <span className="flex justify-between gap-2"><span className="whitespace-nowrap">{t("Keep more")}</span><span className="text-muted-foreground tabular-nums">{keepMore}</span></span>
             <input type="range" min={0} max={100} step={1} value={keepMore} disabled={busy || !!error} className="w-full accent-primary"
@@ -180,7 +222,7 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
         <span className="flex items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={crop} disabled={busy} onChange={(e) => setCrop(e.target.checked)} className="size-4 accent-primary" />
         {t("Crop to the item")}</span><span className="text-muted-foreground">{t("(zooms in; off keeps the photo's size)")}</span></label>
       <DialogFooter className="flex-row flex-wrap items-center gap-2 sm:justify-between">
-        <Button variant="ghost" disabled={busy || (bg === "auto" && !touched && !crop && !fixed)} onClick={() => { setBg("auto"); setCrop(false); setAdj({ brightness: 0, contrast: 0, sharpness: 0 }); setStrokes([]); setKeepMore(0); setTool(""); }}>{t("Reset")}</Button>
+        <Button variant="ghost" disabled={busy || (bg === "auto" && !touched && !crop && !fixed)} onClick={() => { setBg("auto"); setCrop(false); setAdj({ brightness: 0, contrast: 0, sharpness: 0 }); setStrokes([]); setKeepMore(0); setTool(""); setTap(false); setZoom(1); }}>{t("Reset")}</Button>
         <span className="ml-auto flex gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>{t("Cancel")}</Button>
           <Button disabled={busy || (bg !== "off" && (loading || !!error))} onClick={() => void apply()}>{busy && <Loader2 className="animate-spin" />}{t("Apply")}</Button></span>
       </DialogFooter>

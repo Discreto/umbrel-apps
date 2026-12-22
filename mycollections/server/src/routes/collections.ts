@@ -18,6 +18,7 @@ import { enhancePhoto } from "../photos/enhance.js";
 import { adjustSchema, backgroundSchema, cutOut, CutoutError, onBackground, touchSchema, touchUp, type Cutout } from "../photos/cutout.js";
 import { editPhoto, editSchema, isNoEdit } from "../photos/edit.js";
 import { photoFiles } from "../photos/files.js";
+import { googleGuide } from "../photos/gemini-mask.js";
 import type { PageFetch } from "../ai/research/page.js";
 import type { Progress, Reading, Stage } from "../ai/research/pipeline.js";
 import { liveExpected } from "../ai/progress.js";
@@ -380,13 +381,15 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
    */
   const cutouts = new Map<string, Promise<Cutout>>();
   let cutting = 0;
-  const cutoutOf = (p: PhotoRow): Promise<Cutout> => {
-    const key = `${p.id}:${p.stored_name}`;
+  // 1.22.0: "google" = Gemini outlines the item and the on-device model follows it (the photo goes to Google)
+  const cutWith = z.enum(["local", "google"]).default("local");
+  const cutoutOf = (p: PhotoRow, by: "local" | "google" = "local"): Promise<Cutout> => {
+    const key = `${p.id}:${p.stored_name}:${by}`;
     const have = cutouts.get(key);
     if (have) { cutouts.delete(key); cutouts.set(key, have); return have; }      // most recently used last
     if (cutting) throw new HttpError(429, "busy", "Another photo is being enhanced. Try again in a moment.");
     cutting++;
-    const job = cutOut(fs.readFileSync(photoPath(p.stored_name))).finally(() => { cutting--; });
+    const job = cutOut(fs.readFileSync(photoPath(p.stored_name)), by === "google" ? googleGuide(getDb(), settingsKey, aiFetch ?? longFetch) : undefined).finally(() => { cutting--; });
     job.catch(() => cutouts.delete(key));
     cutouts.set(key, job);
     while (cutouts.size > 3) cutouts.delete(cutouts.keys().next().value!);
@@ -400,12 +403,14 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
   };
   /** A preview of the enhanced photo on a background (900 px at most); nothing is saved. */
   const previewLimit = rateLimit("photo-enhance-preview", 600, 60 * 60_000);
-  const sendPreview = async (req: Request, res: Response, q: { bg: z.infer<typeof backgroundSchema>; brightness: number; contrast: number; sharpness: number; crop: boolean; touch?: z.infer<typeof touchSchema> }) => {
+  const sendPreview = async (req: Request, res: Response, q: { bg: z.infer<typeof backgroundSchema>; brightness: number; contrast: number; sharpness: number; crop: boolean; touch?: z.infer<typeof touchSchema>; with?: "local" | "google" }) => {
     const db = getDb();
     const p = getPhoto(db, res, idParam(req, "id"));
-    let out: Awaited<ReturnType<typeof onBackground>>;
-    // colour and touch changes reuse the cut-out kept in memory: the model runs once per photo
-    try { out = await onBackground(await touchUp(await cutoutOf(p), q.touch ?? { keepMore: 0, strokes: [] }), q.bg, 900, { brightness: q.brightness, contrast: q.contrast, sharpness: q.sharpness }, q.crop); } catch (e) { return cutoutFailed(e); }
+    let out: Awaited<ReturnType<typeof onBackground>>, cut: Cutout;
+    // colour and touch changes reuse the cut-out kept in memory: the model (and Google) run once per photo
+    try { cut = await cutoutOf(p, q.with); out = await onBackground(await touchUp(cut, q.touch ?? { keepMore: 0, strokes: [] }), q.bg, 900, { brightness: q.brightness, contrast: q.contrast, sharpness: q.sharpness }, q.crop); } catch (e) { return cutoutFailed(e); }
+    res.setHeader("X-Cutout", cut.by);
+    if (cut.note) res.setHeader("X-Cutout-Note", encodeURIComponent(cut.note));
     res.setHeader("Content-Type", out.mime);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
@@ -415,12 +420,12 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     res.end(out.bytes);
   };
   r.get("/photos/:id/enhance-preview", previewLimit, async (req, res) => {
-    const q = parseBody(adjustSchema.extend({ bg: backgroundSchema.default("auto"), crop: z.enum(["0", "1"]).default("0") }).strict(), req.query ?? {});
+    const q = parseBody(adjustSchema.extend({ bg: backgroundSchema.default("auto"), crop: z.enum(["0", "1"]).default("0"), with: cutWith }).strict(), req.query ?? {});
     await sendPreview(req, res, { ...q, crop: q.crop === "1" });
   });
   // 1.20.9: with the owner's touch-up (brush strokes don't fit in an address), the same preview by POST
   r.post("/photos/:id/enhance-preview", previewLimit, async (req, res) => {
-    const q = parseBody(adjustSchema.extend({ bg: backgroundSchema.default("auto"), crop: z.boolean().default(false), touch: touchSchema.optional() }).strict(), req.body ?? {});
+    const q = parseBody(adjustSchema.extend({ bg: backgroundSchema.default("auto"), crop: z.boolean().default(false), touch: touchSchema.optional(), with: cutWith }).strict(), req.body ?? {});
     await sendPreview(req, res, q);
   });
   let enhancing = false;
@@ -428,11 +433,11 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
     const db = getDb();
     const p = getPhoto(db, res, idParam(req, "id"));
     // background: "off" (or none, as before 1.10.0) = the tidy-up without a cut-out
-    const b = parseBody(z.object({ background: z.union([z.literal("off"), backgroundSchema]).default("off"), adjust: adjustSchema.optional(), /** 1.20.4: off keeps the photo's size */ crop: z.boolean().default(false), /** 1.20.9 */ touch: touchSchema.optional() }).strict(), req.body ?? {});
+    const b = parseBody(z.object({ background: z.union([z.literal("off"), backgroundSchema]).default("off"), adjust: adjustSchema.optional(), /** 1.20.4: off keeps the photo's size */ crop: z.boolean().default(false), /** 1.20.9 */ touch: touchSchema.optional(), /** 1.22.0 */ with: cutWith }).strict(), req.body ?? {});
     if ((db.prepare("SELECT COUNT(*) AS n FROM photos WHERE item_id = ?").get(p.item_id) as { n: number }).n >= MAX_PHOTOS) throw new HttpError(409, "too_many", `An item has at most ${MAX_PHOTOS} photos. Remove one first.`);
     let out: { bytes: Buffer; mime: "image/jpeg" | "image/png"; steps: Record<string, unknown> };
     if (b.background !== "off") {
-      try { const o = await onBackground(await touchUp(await cutoutOf(p), b.touch ?? { keepMore: 0, strokes: [] }), b.background, undefined, b.adjust, b.crop); out = { bytes: o.bytes, mime: o.mime, steps: { cutout: true, crop: b.crop, background: o.colour ?? "transparent", ...(b.adjust ? { adjust: b.adjust } : {}), ...(b.touch ? { touch: { keepMore: b.touch.keepMore, strokes: b.touch.strokes.length } } : {}) } }; }
+      try { const cut = await cutoutOf(p, b.with); const o = await onBackground(await touchUp(cut, b.touch ?? { keepMore: 0, strokes: [] }), b.background, undefined, b.adjust, b.crop); out = { bytes: o.bytes, mime: o.mime, steps: { cutout: true, by: cut.by, crop: b.crop, background: o.colour ?? "transparent", ...(b.adjust ? { adjust: b.adjust } : {}), ...(b.touch ? { touch: { keepMore: b.touch.keepMore, strokes: b.touch.strokes.length } } : {}) } }; }
       catch (e) { return cutoutFailed(e); }
     } else {
       if (enhancing) throw new HttpError(429, "busy", "Another photo is being enhanced. Try again in a moment.");
