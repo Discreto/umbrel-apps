@@ -76,7 +76,7 @@ describe("Enhance photo with a touch-up (1.20.9)", () => {
     expect((await client.post(`/api/photos/${ph}/enhance-preview`, huge)).status).toBe(413);
     const saved = await client.post(`/api/photos/${ph}/enhance`, { background: "transparent", touch });
     expect(saved.status).toBe(201);
-    expect(saved.data.steps).toEqual({ cutout: true, crop: false, background: "transparent", touch: { keepMore: 20, strokes: 1 } });
+    expect(saved.data.steps).toEqual({ cutout: true, by: "local", crop: false, background: "transparent", touch: { keepMore: 20, strokes: 1 } });
     const png = await fetch(`${app.base}/api/photos/${saved.data.id}`, { headers: { cookie: client.cookie } });
     const { data, info } = await sharp(Buffer.from(await png.arrayBuffer())).raw().toBuffer({ resolveWithObject: true });
     expect(data[(Math.round(info.height * 0.1) * info.width + Math.round(info.width * 0.08)) * 4 + 3]!).toBe(255);   // the stroke was kept

@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.22.0", date: "2026-12-22", title: "Cut out with Google",
+    summary: "Enhance photo can let Google find the item, so cut-outs stop losing parts of it, and fixing them works like PicsArt.",
+    items: [
+      "Cut out with Google: in Enhance photo, choose With Google and your Gemini finds the item, so the cut-out follows its outline instead of taking parts of it away. The photo is sent to Google, as the enhancer says; On this Umbrel works as before and is used whenever Google can't help.",
+      "Fixing the cut-out works like PicsArt: Restore and Erase brushes over the original shown faintly, tap an area to restore or erase all of it, a bigger brush, and zoom up to 3×.",
+      "An item's main photo is shown whole, not cropped to a square.",
+      "Zoom into photos when viewing them: pinch, double-tap, the mouse wheel or the + and − buttons, and drag to move around.",
+    ],
+  },
+  {
     version: "1.21.0", date: "2026-12-19", title: "Printed facts and a country filter",
     summary: "Suggest from the photo trusts what is printed on the item, Use it replaces the details, and a collection can be filtered and ordered by country.",
     items: [

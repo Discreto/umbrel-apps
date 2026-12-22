@@ -59,6 +59,9 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
     return () => { live = false; };
   }, []);
   const cutWith = google?.on ? "google" : "local";
+  // while fixing (1.22.0, as in PicsArt): the cut-out on see-through, over the original photo shown faintly, so what
+  // was taken away can be seen and painted back
+  const ghost = !!tool && bg !== "off";
   const [strokes, setStrokes] = useState<Stroke[]>([]), [drawing, setDrawing] = useState<Stroke | null>(null);
   const [keepMore, setKeepMore] = useState(0), [shownKeep, setShownKeep] = useState(0);
   useEffect(() => { const k = setTimeout(() => setShownKeep(keepMore), 250); return () => clearTimeout(k); }, [keepMore]);
@@ -77,12 +80,12 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
     void (async () => {
       try {
         for (let i = 0; i < 20; i++) {
-          const r = await request("POST", `${photoUrl(photoId)}/enhance-preview`, { bg, ...shown, crop, touch: { keepMore: shownKeep, strokes }, with: cutWith });
+          const r = await request("POST", `${photoUrl(photoId)}/enhance-preview`, { bg: ghost ? "transparent" : bg, ...shown, crop, touch: { keepMore: shownKeep, strokes }, with: cutWith });
           if (r.status === 429) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }   // another photo is being cut out
           if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { message?: string }; throw new Error(j.message ? t(j.message) : t("This photo couldn't be enhanced.")); }
           const blob = await r.blob();
           if (!live) return;
-          if (bg === "auto") setAuto(r.headers.get("X-Background") ?? "");
+          if (bg === "auto" && !ghost) setAuto(r.headers.get("X-Background") ?? "");
           let note = ""; try { note = decodeURIComponent(r.headers.get("X-Cutout-Note") ?? ""); } catch { /* unreadable */ }
           setBy({ by: r.headers.get("X-Cutout") ?? "", note });
           const f = (r.headers.get("X-Frame") ?? "").split(",").map(Number);
@@ -95,7 +98,7 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
       } catch (e) { if (live) setError(errorText(e)); } finally { if (live) setLoading(false); }
     })();
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [photoId, bg, shown, crop, shownKeep, strokes, google, cutWith]);
+  }, [photoId, bg, shown, crop, shownKeep, strokes, google, cutWith, ghost]);
 
   const apply = async () => {
     setBusy(true);
@@ -156,11 +159,13 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
         {google.on && !loading && by.by === "local" && by.note && <p className="text-xs text-amber-700 dark:text-amber-400">{t("Cut out on this Umbrel instead: {x}", { x: t(by.note) })}</p>}
       </div>}
       <div className="relative shrink-0">
-      <div className={`flex h-[min(56vh,520px)] items-center-safe justify-center-safe rounded-lg border ${zoom > 1 ? "overflow-auto" : "overflow-hidden"}`} style={{ background: bg === "transparent" ? CHECKER : "var(--muted)" }}>
-        {preview && !error && <div className="relative shrink-0">
+      <div className={`flex h-[min(56vh,520px)] items-center-safe justify-center-safe rounded-lg border ${zoom > 1 ? "overflow-auto" : "overflow-hidden"}`} style={{ background: bg === "transparent" || ghost ? CHECKER : "var(--muted)" }}>
+        {preview && !error && <div className={`relative overflow-hidden ${zoom > 1 ? "shrink-0" : "max-h-full max-w-full"}`}>
+          {ghost && <img src={photoUrl(photoId)} alt="" aria-hidden draggable={false} className="pointer-events-none absolute max-w-none opacity-35 select-none"
+            style={{ width: `${100 / frame.w}%`, height: `${100 / frame.h}%`, left: `${(-frame.x / frame.w) * 100}%`, top: `${(-frame.y / frame.h) * 100}%` }} />}
           <img ref={imgRef} src={preview} alt="" draggable={false} onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth || 1, h: e.currentTarget.naturalHeight || 1 })}
             style={zoom > 1 ? { height: `calc(${zoom} * min(56vh, 520px) - 2px)`, maxHeight: "none", maxWidth: "none" } : undefined}
-            className={`block max-h-[min(56vh,520px)] max-w-full select-none transition-opacity ${loading ? "opacity-40" : ""} ${tool && bg !== "off" ? "cursor-crosshair touch-none" : ""}`}
+            className={`relative block max-h-[min(56vh,520px)] max-w-full select-none transition-opacity ${loading ? "opacity-40" : ""} ${tool && bg !== "off" ? "cursor-crosshair touch-none" : ""}`}
             onPointerDown={bg !== "off" ? down : undefined} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
           {tool && bg !== "off" && <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden>
             {[...strokes, ...(drawing ? [drawing] : [])].map(strokeLine)}</svg>}
@@ -171,6 +176,34 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
         {bg !== "off" && preview && !error && <div className="segmented absolute right-2 bottom-2 bg-background/90 shadow-sm" role="group" aria-label={t("Zoom")}>
           {[1, 2, 3].map((z) => <button key={z} type="button" aria-pressed={zoom === z} onClick={() => setZoom(z)} className="tabular-nums">{z}×</button>)}</div>}
       </div>
+      {bg !== "off" && <div className="flex flex-col gap-2 rounded-lg border p-3">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-medium whitespace-nowrap">{t("Fix the cut-out")}</span>
+          <span className="ml-auto flex gap-1">
+            <Button variant="ghost" size="sm" disabled={busy || !strokes.length} onClick={() => setStrokes((x) => x.slice(0, -1))} title={t("Undo stroke")} aria-label={t("Undo stroke")}><Undo2 /><span className="hidden sm:inline">{t("Undo stroke")}</span></Button>
+            <Button variant="ghost" size="sm" disabled={busy || !fixed} onClick={() => { setStrokes([]); setKeepMore(0); }}>{t("Clear")}</Button>
+          </span>
+        </div>
+        <div className="segmented flex w-full flex-nowrap sm:w-fit" role="group" aria-label={t("Brush")}>
+          <button type="button" className="min-w-0 flex-1 px-2 whitespace-nowrap" aria-pressed={tool === ""} onClick={() => setTool("")}>{t("No brush")}</button>
+          <button type="button" className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 px-2 whitespace-nowrap" aria-pressed={tool === "keep"} onClick={() => setTool("keep")} disabled={!!error}><Brush className="size-3.5 shrink-0" />{t("Restore")}</button>
+          <button type="button" className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 px-2 whitespace-nowrap" aria-pressed={tool === "remove"} onClick={() => setTool("remove")} disabled={!!error}><Eraser className="size-3.5 shrink-0" />{t("Erase")}</button>
+        </div>
+        {tool && <div className="segmented flex w-full flex-nowrap sm:w-fit" role="group" aria-label={t("How")}>
+          <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={!tap} onClick={() => setTap(false)}><Brush className="size-3.5 shrink-0" />{t("Paint")}</button>
+          <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={tap} onClick={() => setTap(true)}><MousePointerClick className="size-3.5 shrink-0" />{t("Tap an area")}</button>
+        </div>}
+        <p className="text-xs text-muted-foreground">{t(tap && tool ? "Tap a part of the item the cut-out took away (with Restore) or leftover background (with Erase): the whole area of that colour changes." : "Paint with Restore over parts of the item the cut-out took away (shown faintly), or with Erase over background it left.")}
+          {zoom > 1 && tool ? " " + t("To move around while zoomed in, choose No brush.") : ""}</p>
+        <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm"><span className="whitespace-nowrap">{t("Brush size")}</span>
+            <input type="range" min={0.005} max={0.08} step={0.001} value={size} disabled={busy} className="w-full accent-primary" onChange={(e) => setSize(Number(e.target.value))} /></label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="flex justify-between gap-2"><span className="whitespace-nowrap">{t("Keep more")}</span><span className="text-muted-foreground tabular-nums">{keepMore}</span></span>
+            <input type="range" min={0} max={100} step={1} value={keepMore} disabled={busy || !!error} className="w-full accent-primary"
+              onChange={(e) => setKeepMore(Number(e.target.value))} onDoubleClick={() => setKeepMore(0)} /></label>
+        </div>
+      </div>}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3 px-1 pt-1">
         {SWATCHES.map(([k, l, c]) => swatch(k, l, c, k === "auto" ? { background: auto ? `linear-gradient(135deg, ${auto} 50%, var(--background) 50%)` : "conic-gradient(#F8FAFC 0 33%, #E2E8F0 0 66%, #1E293B 0)" } : undefined))}
         {swatch("transparent", "Transparent", "", { background: CHECKER })}
@@ -188,34 +221,6 @@ export function PhotoEnhancer({ photoId, onClose, onSaved }: { photoId: string; 
           <input type="range" min={lo} max={hi} step={1} value={adj[k]} disabled={busy || !!error} className="w-full accent-primary"
             onChange={(e) => setAdj((x) => ({ ...x, [k]: Number(e.target.value) }))} onDoubleClick={() => setAdj((x) => ({ ...x, [k]: 0 }))} />
         </label>)}
-      </div>}
-      {bg !== "off" && <div className="flex flex-col gap-2 rounded-lg border p-3">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium whitespace-nowrap">{t("Fix the cut-out")}</span>
-          <span className="ml-auto flex gap-1">
-            <Button variant="ghost" size="sm" disabled={busy || !strokes.length} onClick={() => setStrokes((x) => x.slice(0, -1))} title={t("Undo stroke")} aria-label={t("Undo stroke")}><Undo2 /><span className="hidden sm:inline">{t("Undo stroke")}</span></Button>
-            <Button variant="ghost" size="sm" disabled={busy || !fixed} onClick={() => { setStrokes([]); setKeepMore(0); }}>{t("Clear")}</Button>
-          </span>
-        </div>
-        <div className="segmented flex w-full flex-nowrap sm:w-fit" role="group" aria-label={t("Brush")}>
-          <button type="button" className="flex-1 whitespace-nowrap" aria-pressed={tool === ""} onClick={() => setTool("")}>{t("No brush")}</button>
-          <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={tool === "keep"} onClick={() => setTool("keep")} disabled={!!error}><Brush className="size-3.5" />{t("Keep")}</button>
-          <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={tool === "remove"} onClick={() => setTool("remove")} disabled={!!error}><Eraser className="size-3.5" />{t("Remove")}</button>
-        </div>
-        {tool && <div className="segmented flex w-full flex-nowrap sm:w-fit" role="group" aria-label={t("How")}>
-          <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={!tap} onClick={() => setTap(false)}><Brush className="size-3.5" />{t("Paint")}</button>
-          <button type="button" className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap" aria-pressed={tap} onClick={() => setTap(true)}><MousePointerClick className="size-3.5" />{t("Tap an area")}</button>
-        </div>}
-        <p className="text-xs text-muted-foreground">{t(tap && tool ? "Tap a part of the item the cut-out took away (with Keep) or leftover background (with Remove): the whole area of that colour changes." : "Paint with Keep over parts of the item the cut-out took away, or with Remove over background it left.")}
-          {zoom > 1 && tool ? " " + t("To move around while zoomed in, choose No brush.") : ""}</p>
-        <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm"><span className="whitespace-nowrap">{t("Brush size")}</span>
-            <input type="range" min={0.005} max={0.08} step={0.001} value={size} disabled={busy} className="w-full accent-primary" onChange={(e) => setSize(Number(e.target.value))} /></label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="flex justify-between gap-2"><span className="whitespace-nowrap">{t("Keep more")}</span><span className="text-muted-foreground tabular-nums">{keepMore}</span></span>
-            <input type="range" min={0} max={100} step={1} value={keepMore} disabled={busy || !!error} className="w-full accent-primary"
-              onChange={(e) => setKeepMore(Number(e.target.value))} onDoubleClick={() => setKeepMore(0)} /></label>
-        </div>
       </div>}
       {bg === "off" && <p className="text-sm text-muted-foreground">{t(crop ? "Straightens, crops and evens out the light, keeping the photo's own background." : "Straightens and evens out the light, keeping the photo's own background and size.")}</p>}
       <label className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-sm">
