@@ -55,7 +55,8 @@ export type Stage = "looking" | "confirming" | "searching" | "reading" | "writin
 export interface Observation {
   category: string; name: string; summary: string;
   /** the owner's hint (1.8.0), "" when none */ hint?: string;
-  text: { text: string; clear: boolean }[];
+  /** 1.22.1: an inscription read more than once is listed once, `seen` times; `photos` = which photographs show it (1-based) */
+  text: { text: string; clear: boolean; seen?: number; photos?: number[] }[];
   logos: string[]; colours: string[]; materials: string[]; features: string[];
   /** printed dates and years, maker's marks / licence lines / small print, edition or serial numbers (as written) */
   dates: string[]; marks: string[]; numbers: string[];
@@ -68,12 +69,14 @@ export interface Observation {
   /** what an image search found for the photo (lens.ts); empty without one */ lens: Lens;
   /** 1.20.3: the issuer shown on the item (a Dutch supermarket), the country of its motif when that differs ("Mexico"),
    * and the language the photo step read when the issuer's replaced it */ issuer?: Issuer; motifCountry?: string; readLanguage?: string;
+  /** 1.22.1: glare, a glossy, domed or reflective surface: colours and fine details read from the photo are uncertain */ glare?: boolean;
 }
 export interface Source { id: string; url: string; title: string; tier: number; kind: string; excerpt: string; full: string }
 export interface Claim { claim: string; about: "object" | "subject"; sources: string[]; quote: string; status: "verified" | "unverified"; why: string; /** verified only because 2+ shops or listings say it */ listings?: boolean }
 /** A detail of the item the sources give (year, maker…), with the sources that hold it. */
 export interface Detail { value: string; sources: string[]; /** from one shop or listing only (a year): shown and filled, not counted for provenance */ oneSite?: boolean;
   /** 1.21.0: printed on the item itself (its inscriptions or logos), with or without a page that agrees */ photo?: boolean;
+  /** 1.22.1: recognised from the item (a logo, its issuer) but not written on it */ inferred?: boolean;
   /** 1.17.0: the organiser of the campaign, event or series the item belongs to (not this object's own maker); or how rarity was inferred */ basis?: "campaign" | "quantity" | "distribution" | "period" | "product" }
 /** The value in euros: the average of the prices on pages about this item, sold prices and price guides first, else asking prices (1.5.10). */
 export interface Value { lowCents: number; highCents: number; avgCents: number; n: number; sources: string[]; asking: boolean; converted: string[]; rateDate: string; /** 1.17.0: from listings of the same series or campaign, not this exact item */ series?: boolean;
@@ -118,11 +121,19 @@ export function identifiable(o: Observation): boolean {
 
 export function readObservation(o: Record<string, unknown> | null): Observation {
   const j = o ?? {};
-  const text = (Array.isArray(j.text) ? j.text : []).slice(0, 12).map((t) => {
-    if (typeof t === "string") return { text: str(t, 200), clear: true };
+  // 1.22.1: the same inscription read twice (two photos, or twice on one side) is one line, with how often and where
+  const read = (Array.isArray(j.text) ? j.text : []).slice(0, 24).map((t) => {
+    if (typeof t === "string") return { text: str(t, 200), clear: true, photo: 0 };
     const x = (t && typeof t === "object" ? t : {}) as Record<string, unknown>;
-    return { text: str(x.text, 200), clear: x.clear !== false && x.legible !== false };
+    const n = typeof x.photo === "number" && Number.isInteger(x.photo) && x.photo >= 1 && x.photo <= 12 ? x.photo : 0;
+    return { text: str(x.text, 200), clear: x.clear !== false && x.legible !== false, photo: n };
   }).filter((t) => unknownish(t.text));
+  const text: Observation["text"] = [];
+  for (const t of read) {
+    const same = text.find((x) => x.text === t.text);
+    if (same) { same.seen = (same.seen ?? 1) + 1; same.clear ||= t.clear; if (t.photo && !same.photos?.includes(t.photo)) same.photos = [...(same.photos ?? []), t.photo]; continue; }
+    if (text.length < 12) text.push({ text: t.text, clear: t.clear, ...(t.photo ? { photos: [t.photo] } : {}) });
+  }
   const types = ["organisation", "event", "place", "brand", "work", "person"] as const;
   const subjects = (Array.isArray(j.subjects) ? j.subjects : []).slice(0, 8).map((s) => {
     const x = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
@@ -145,7 +156,16 @@ export function readObservation(o: Record<string, unknown> | null): Observation 
     dates: strs(j.dates, 6, 60).map(unknownish).filter(Boolean), marks: strs(j.marks, 6, 160).map(unknownish).filter(Boolean), numbers: strs(j.numbers, 6, 60).map(unknownish).filter(Boolean),
     language: unknownish(str(j.language, 40)), country: unknownish(str(j.country, 60)), localQuery: str(j.local_query ?? j.localQuery, 120), visualWords: strs(j.visual_words, 3, 30),
     lens: NO_LENS,
+    ...(glareOf(j) ? { glare: true } : {}),
   };
+}
+/** Words for a surface that reflects (1.22.1): its colours and fine details in a photo are uncertain. */
+const GLOSSY = /\b(epoxy|dom(e|ed)|resin|glossy|gloss|varnish\w*|lacquer\w*|reflect\w*|glare|holograph\w*|mirror\w*|chrome|foil)\b/i;
+/** The photo model said there is glare, or the item's surface is glossy, domed or reflective (1.22.1). */
+export function glareOf(j: Record<string, unknown>): boolean {
+  if (j.glare === true) return true;
+  const words = [j.category, ...(Array.isArray(j.materials) ? j.materials : []), ...(Array.isArray(j.features) ? j.features : [])].filter((x) => typeof x === "string").join(" ");
+  return GLOSSY.test(words);
 }
 
 // ---------- step 1: look
@@ -156,9 +176,9 @@ Answer with one JSON object with these keys:
 "category": what kind of object it is, as precisely as the photo shows (e.g. enamel pin, metal lapel pin, button / tin pin, epoxy dome pin, sublimated lanyard, woven jacquard lanyard, tubular / cord lanyard, definitive stamp, commemorative stamp, circulation coin, commemorative coin, sugar packet, keychain);
 "name": a short catalogue name built only from what is visible (at most 8 words); without lettering, describe it ("green mascot enamel pin"), never a franchise or character it may resemble;
 "summary": one sentence describing what is physically there;
-"text": every inscription, copied exactly letter by letter, as [{"text": "...", "clear": true}] (clear false when only partly legible). ONLY letters and numbers actually printed, engraved or written on the item, its backing card, label or packaging: never a name you recognise from the design, mascot or character (a pin showing a mascot with no lettering has "text": []). Look at every photo and every part of it twice: the item, its backing card, label, packaging and back. Give every legible line in full, the franchise, film, event or edition name too (e.g. "Beauty and the Beast", "35° Festival Internacional de Banda Desenhada"), never shortened and never left out because another word was already read. Stylised, decorative, overlapping or very small lettering: copy only the letters you can actually read, with clear false when unsure; never turn it into an acronym, website or name you know but can't read on the item;
+"text": every inscription, copied exactly letter by letter, as [{"text": "...", "clear": true, "photo": 1}] (clear false when only partly legible; "photo": the number of the photograph it is read in, 1 for the first; the same line in two photographs is listed once per photograph). ONLY letters and numbers actually printed, engraved or written on the item, its backing card, label or packaging: never a name you recognise from the design, mascot or character (a pin showing a mascot with no lettering has "text": []). Look at every photo and every part of it twice: the item, its backing card, label, packaging and back. Give every legible line in full, the franchise, film, event or edition name too (e.g. "Beauty and the Beast", "35° Festival Internacional de Banda Desenhada"), never shortened and never left out because another word was already read. Stylised, decorative, overlapping or very small lettering: copy only the letters you can actually read, with clear false when unsure; never turn it into an acronym, website or name you know but can't read on the item;
 "logos": logos, emblems and trademarks seen (names only if written or unmistakable); never a brand, franchise or character (e.g. Sonic, Pokémon, Disney) because a drawing looks a bit like it: only when its name or its exact trademark logo is printed on the item; a brand name printed as a wordmark or logo (e.g. "Havana Club", "Delta Cafés") IS a logo: always list it;
-"colours": main colours; "materials": likely materials (fabric, metal, enamel, paper, plastic…);
+"colours": main colours; "glare": true when reflections, glare or a glossy, domed or epoxy surface make the colours or small details hard to tell, else false; "materials": likely materials (fabric, metal, enamel, paper, plastic…);
 "features": patterns, symbols, design characteristics, attachments (clips, hooks, pin backs) and distinctive details (never text: text goes only in "text");
 "dates": every date or year printed on the item, exactly as written;
 "marks": maker's marks, brand or licence lines, copyright notices and small print (e.g. "© 2015", "Made in Portugal", "Official licensed product"), copied exactly;
@@ -1062,22 +1082,37 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
   L.push("## Layer 1: object identity (A. visually observed)");
   L.push(britishWords(o.summary) || "No summary.");
   field("Category", o.category ? [o.category] : []);
-  field("Inscriptions", o.text.map((t) => `“${t.text}”${t.clear ? "" : " (partly legible)"}`));
+  // 1.22.1: each inscription once, how often it was read, and on which photograph when there are several
+  const manyPhotos = new Set(o.text.flatMap((t) => t.photos ?? [])).size > 1;
+  field("Inscriptions", o.text.map((t) => `“${t.text}”${t.clear ? "" : " (partly legible)"}${(t.seen ?? 1) > 1 ? ` (read ${t.seen} times)` : ""}${manyPhotos && t.photos?.length ? ` (photo ${t.photos.join(", ")})` : ""}`));
   field("Dates printed", o.dates.map((d) => `“${d}”`)); field("Marks and small print", o.marks.map((m) => `“${m}”`)); field("Numbers", o.numbers.map((m) => `“${m}”`));
-  field("Logos", o.logos); field("Colours", o.colours); field("Materials", o.materials); field("Features", o.features);
+  // what is written or plainly shown, apart from what is recognised (1.22.1): a logo whose name isn't written on the item
+  // ("T-Mobile" on a card that reads "T-Home") is listed under "Recognised, not written on the item"
+  const writtenLogos = o.logos.filter((l) => writtenOn(l.replace(/\s+logo$/i, ""), o)), seenLogos = o.logos.filter((l) => !writtenLogos.includes(l));
+  field("Logos", writtenLogos);
+  // colours and fine details through glare (a glossy, domed or foil surface) are uncertain, never stated as fact
+  L.push(`**Colours:** ${o.colours.length ? o.colours.join(", ") + (o.glare ? " (uncertain: glare on a glossy, domed or foil surface)" : "") : NONE}`);
+  field("Materials", o.materials);
+  L.push(`**Features:** ${o.features.length ? o.features.join(", ") + (o.glare ? " (fine details uncertain: glare)" : "") : NONE}`);
   field("Language of the text", o.language ? [`${o.language}${o.readLanguage !== undefined ? ` (the issuer's; the photo was read as ${o.readLanguage || "no language"})` : ""}`] : []);
   field("Country shown", o.country ? [`${o.country}${o.issuer && countryOf(o.country) === o.issuer.country ? ` (the issuer, ${o.issuer.name})` : checks.countryInferred ? " (from the language and the issuer's websites)" : ""}`] : [], checks.countryNote ? "Unknown (the photo, the image search and the pages disagree)" : NONE);
   if (o.motifCountry) field("Country on the motif", [o.motifCountry]);
   // 1.20.8: where the brand comes from, apart from the item's country
   const brand = brandOf(o);
   if (brand && countryOf(brand.country) !== countryOf(o.country)) field("Brand from", [`${brand.country} (${brand.name}; not where this item comes from)`]);
-  field("Shown on the item", o.subjects.map((s) => `${s.name} (${s.type})`));
+  field("Shown on the item", o.subjects.filter((s) => writtenOn(s.name, o) || o.logos.some((l) => normal(l).includes(normal(s.name)))).map((s) => `${s.name} (${s.type})`));
+  const recognised = [...seenLogos.map((l) => `${l.replace(/\s+logo$/i, "")} (logo)`),
+    ...o.subjects.filter((s) => !writtenOn(s.name, o) && !o.logos.some((l) => normal(l).includes(normal(s.name)))).map((s) => `${s.name} (${s.type})`),
+    ...(o.issuer && !writtenOn(o.issuer.name, o) ? [`${o.issuer.name} (issuer)`] : [])];
+  if (recognised.length) field("Recognised, not written on the item", [...new Set(recognised)]);
   if (o.lens.guess || o.lens.entities.length) field("Image search found", [o.lens.guess && `“${o.lens.guess}”`, ...o.lens.entities].filter(Boolean));
-  field("Research identification", identity ? [britishWords(identity)] : []);
+  // 1.22.1: no page names it, but the maker and series (or the kind and a key inscription) are known: a plain name from them
+  const fallback = identity ? "" : fallbackIdentity(o, r.details);
+  field("Research identification", identity ? [britishWords(identity)] : fallback ? [`${fallback} (from the details found, not a page)`] : []);
   // "Unknown" when no source about this item gives it: never a guess (1.9.0)
   const d = r.details, none = r.searched ? "Unknown" : "Unknown (not researched)";
   const item = (title: string, v: string, ids: string[] | undefined) => `- **${title}:** ${v ? `${v}${cite(ids ?? [])}` : none}`;
-  const photo = (x: Detail | undefined) => (x?.photo ? " (from the photo)" : "");
+  const photo = (x: Detail | undefined) => (x?.photo ? " (from the photo)" : x?.inferred ? " (recognised from the item, not written on it)" : "");
   L.push("", r.searched ? "## Details found (checked in the sources)" : "## Details (not researched: no web search)",
     item("Year or period", d.year?.value ?? "", d.year?.sources) + photo(d.year) + (d.year?.oneSite ? " (one shop or listing only, not verified)" : d.year?.basis === "period" ? " (years the series has been sold)" : ""), item("Maker or issuer", d.maker?.value ?? "", d.maker?.sources) + photo(d.maker) + (d.maker?.basis === "campaign" ? " (organiser of the campaign or series)" : ""), item("Series or edition", d.series?.value ?? "", d.series?.sources) + photo(d.series) + (d.series?.basis === "product" ? " (the product or series as the pages name it)" : ""),
     item("Catalogue reference", d.catalogue ? (d.catalogue.url ? `[${d.catalogue.value}](${d.catalogue.url})` : d.catalogue.value) : "", d.catalogue?.sources),
@@ -1095,8 +1130,10 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
   if (checks.dropped.length) L.push("", "## Removed from the description", ...checks.dropped.slice(0, 12).map((x) => `- (${x.lang === "pt" ? "PT" : "EN"}) “${x.sentence.replace(/[“”]/g, "\"")}” – ${x.why}`));
   if (r.disagreements.length) L.push("", "## Sources disagree", ...r.disagreements.map((x) => `- ${x.about} [${x.sources.join(", ")}]`));
   // the page's title and its website (1.20.6): "Havana Rum Lanyard Black – barmeister24.com"
-  if (r.similar.length) L.push("", "## Similar items found", ...r.similar.map((x) => `- [${titleFor(x.title, x.url)}](${x.url}) – ${hostOf(x.url)}`));
-  if (r.sources.length) L.push("", "## Sources", ...r.sources.map((x) => `- ${x.id}: [${titleFor(x.title, x.url)}](${x.url}) – ${hostOf(x.url)} (${x.kind})`));
+  // the website once (1.22.1): not after a title that already is, or ends with, the website
+  const site = (title: string, url: string) => (normal(title).replace(/\s+/g, "").includes(normal(hostOf(url).split(".")[0]!).replace(/\s+/g, "")) && normal(title).replace(/\s+/g, "").includes(normal(hostOf(url)).replace(/\s+/g, "")) ? "" : ` – ${hostOf(url)}`);
+  if (r.similar.length) L.push("", "## Similar items found", ...r.similar.map((x) => { const t = titleFor(x.title, x.url); return `- [${t}](${x.url})${site(t, x.url)}`; }));
+  if (r.sources.length) L.push("", "## Sources", ...r.sources.map((x) => { const t = titleFor(x.title, x.url); return `- ${x.id}: [${t}](${x.url})${site(t, x.url)} (${x.kind})`; }));
   if (r.queries.length) L.push("", `**Searched for:** ${r.queries.map((q) => `“${q}”`).join("; ")}`);
   if (r.groundNote) L.push("", `**Google Search through Gemini:** ${r.groundNote}`);
   return cleanReport(L.map(tidyDomains).join("\n"));
@@ -1587,7 +1624,19 @@ function slugTitle(url: string): string {
   return words.length >= 2 ? words.join(" ").slice(0, 120) : "";
 }
 /** The page's own title when the one given is only its website (1.20.6): the title read from the page, else its address's words. */
-export const titleFor = (title: string, url: string) => (bareTitle(title, url) ? pageTitle(url) || slugTitle(url) || hostOf(url) : title);
+export const titleFor = (title: string, url: string) => { const t = siteless(title, url); return bareTitle(t, url) ? siteless(pageTitle(url), url) || slugTitle(url) || hostOf(url) : t; };
+/** A title without its website at the end (1.22.1): "Fita Delta Cafés | OLX.pt" → "Fita Delta Cafés", "… – barmeister24.com" → "…". */
+export function siteless(title: string, url: string): string {
+  const h = hostOf(url), name = h.split(".")[0]!;
+  const flat = (x: string) => normal(x).replace(/\s+/g, "");
+  let t = title.trim();
+  for (;;) {
+    const m = /\s+[|–—-]\s+([^|–—]*)$/.exec(t);
+    const last = m ? flat(m[1]!) : "";
+    if (!m || !last || !(last === flat(h) || last === flat(name) || flat(h).startsWith(last) || last.startsWith(flat(name)))) return t;
+    t = t.slice(0, m.index).trim();
+  }
+}
 /** Words that describe a kind of thing, not name a series (1.20.6), in the languages the app reads. */
 const GENERIC_WORDS = new Set(["brinde", "brindes", "merchandising", "merchandise", "merch", "promocional", "promocionais", "promotional", "promo", "publicidade", "publicitario", "publicitaria",
   "advertising", "giveaway", "giveaways", "gift", "gifts", "oferta", "ofertas", "souvenir", "souvenirs", "lembranca", "lembrancas", "recordacao", "colecionavel", "colecionaveis", "collectible",
@@ -1632,6 +1681,9 @@ export function generalPage(url: string): string {
     || (/(^|\/)collections\/[^/]+\/?$/.test(path) && !/\/products\//.test(path))) return "a category page, not about this item";
   if (/(^|\.)(instagram\.com|tiktok\.com|linkedin\.com|x\.com|twitter\.com)$/.test(h) && !/^\/(p|reel|tv)\/|\/status\/|\/video\//.test(path)) return "a social media profile, not about this item";
   if (/^\/([a-z]{2}(-[a-z]{2})?\/?)?$/.test(path) && !q) return "a company's home page, not about this item";
+  // 1.22.1: blogs and news or magazine articles: about a topic, not this object (they may still name its maker)
+  if (/(^|\.)(medium\.com|substack\.com|blogspot\.[a-z.]+|wordpress\.com|tumblr\.com|sapo\.pt|publico\.pt|observador\.pt|dn\.pt|jn\.pt|expresso\.pt|cmjornal\.pt|nos\.nl|nu\.nl|bbc\.co\.uk|theguardian\.com|nytimes\.com|cnn\.com)$/.test(h)
+    || /(^|\/)(blog|blogs|news|noticias?|nieuws|artigos?|articles?|magazine|revista|opiniao|opinion|stories|story|post|posts)(\/|$)/.test(path)) return "a blog post or news article, not about this item";
   if (/(^|\/)(about|about-us|sobre|sobre-nos|quem-somos|our-story|company|empresa|own-brands|brands|marcas|investors|investidores|careers|carreiras|professional|profissional)(\/|$)/.test(path)) return "a company page, not about this item";
   return "";
 }
@@ -1665,9 +1717,17 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     // "used" is decided at the end (1.20.8): only a page that a kept field, price or fact cites
     pages.push({ url: r.url, tier: sourceTier(r.url, o.subjects).tier, about: !why && !g, used: false, why: why || g || "relevant" });
   }
-  const sources: Source[] = relevant.map((r, i) => ({ id: `S${i + 1}`, url: r.url, title: r.title, ...sourceTier(r.url, o.subjects), excerpt: r.text, full: r.text }));
-  const sid = new Map(relevant.map((r, i) => [r.id, `S${i + 1}`]));
-  const cites = (v: unknown) => [...new Set(strs(Array.isArray(v) ? v : [v], 8, 8).map((x) => x.toUpperCase()).filter((x) => sid.has(x)))];
+  // 1.22.1: one citation per page: the same address in another form (www., m., a trailing slash) shares the first one's S
+  const sources: Source[] = [], sid = new Map<string, string>(), byPage = new Map<string, string>();
+  for (const r of relevant) {
+    const key = canonicalUrl(r.url), have = byPage.get(key);
+    if (have) { sid.set(r.id, have); continue; }
+    const id = `S${sources.length + 1}`;
+    sources.push({ id, url: r.url, title: r.title, ...sourceTier(r.url, o.subjects), excerpt: r.text, full: r.text });
+    sid.set(r.id, id); byPage.set(key, id);
+  }
+  // the results cited, one per page (two results of one page count once)
+  const cites = (v: unknown) => { const seen = new Set<string>(); return strs(Array.isArray(v) ? v : [v], 8, 8).map((x) => x.toUpperCase()).filter((x) => sid.has(x) && !seen.has(sid.get(x)!) && !!seen.add(sid.get(x)!)); };
   const textOf = (ids: string[]) => ids.map((id) => { const r = byId.get(id)!; return `${r.title} ${r.text} ${decodeURIComponent(r.url).replace(/[-_/]/g, " ")}`; }).join(" ");
   // the value's words are in the results it cites (together): most of its distinctive words, or the whole name written together
   const held = (value: string, ids: string[]) => {
@@ -1686,9 +1746,12 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     // company, news, press and category pages (1.20.8) back the maker only, and only when no page about the item does
     const specific = cited.filter((id) => !general.has(id));
     const ids = specific.length || k !== "maker" ? specific : cited;
-    const S = ids.map((id) => sid.get(id)!);
+    const S = [...new Set(ids.map((id) => sid.get(id)!))];
     const no = (why: string) => log.push({ field: k, value: value.slice(0, 80), source: (S.length ? S : cited.map((id) => sid.get(id)!)).join(", "), kept: false, why });
     if (!ids.length) { no(cited.length ? "only company, news, press or category pages support it" : "no relevant result supports it"); continue; }
+    // 1.22.1: the maker and the series come from pages about this item: one of them names it (its main name), or the
+    // value is written on the item; an article or blog about something else never fills them
+    if ((k === "maker" || k === "series") && mainName && !writtenOn(value, o) && !ids.some((id) => namesMain(byId.get(id)!))) { no("the pages it comes from don't name this item"); continue; }
     if (k === "year") {
       const ys = [...value.matchAll(YEAR)].map((m) => m[1]!);
       // a century in any language or numerals ("Siglo XX" = "20th century" = "século XX", 1.19.4): kept when the results
@@ -1845,7 +1908,8 @@ export function specsOfPhoto(o: Observation): { material: string; colours: strin
   const finish = o.features.filter((f) => /\b(enamel|epoxy|glitter|gilt|gold[- ]tone|silver[- ]tone|plated|printed|woven|embroidered|sublimat\w*|screen[- ]printed|matte|glossy)\b/i.test(f));
   return {
     material: join([...o.materials, ...finish]),
-    colours: join(o.colours),
+    // 1.22.1: colours read through glare (a glossy, domed or foil surface) aren't stated as fact: the report flags them
+    colours: o.glare ? "" : join(o.colours),
     hardware: join(o.features.filter((f) => /\b(clutch|butterfly|pin back|post|brooch|safety pin|magnet\w*|rubber back)\b/i.test(f))),
     attachment: join(o.features.filter((f) => /\b(clip|lobster|hook|carabiner|buckle|breakaway|swivel|key ?ring|split ring|badge holder|j-hook)\b/i.test(f))),
   };
@@ -1955,6 +2019,40 @@ export function nameFromItem(o: Observation): string {
   if (y && !has(y)) parts.push(y);
   const kind = itemWord(o);
   return `${kind ? kind[0]!.toUpperCase() + kind.slice(1) : ""} ${parts.join(" ")}`.replace(/\s+/g, " ").trim().slice(0, 120);
+}
+/** Is this name written on the item, word for word (its inscriptions, small print or dates)? "T-Home" is; "T-Mobile" isn't (1.22.1). */
+export function writtenOn(name: string, o: Observation): boolean {
+  const n = normal(spaced(name)).trim();
+  if (!n) return false;
+  const all = ` ${normal(spaced([...o.text.map((t) => t.text), ...o.marks, ...o.dates].join(" ")))} `;
+  return all.includes(` ${n} `) || (n.replace(/\s+/g, "").length >= 4 && all.replace(/\s+/g, "").includes(n.replace(/\s+/g, "")));
+}
+/** With no source at all (1.22.1): what only a page can give is dropped (value, rarity, catalogue, a maker or series not on the item). Returns the fields dropped. */
+export function withoutSources(d: Details): string[] {
+  const gone: string[] = [];
+  for (const k of ["value", "rarity", "catalogue"] as const) if (d[k]) { delete d[k]; gone.push(k); }
+  for (const k of ["maker", "series", "year"] as const) if (d[k] && !d[k]!.photo) { delete d[k]; gone.push(k); }
+  return gone;
+}
+/**
+ * The research identification when no page names the item (1.22.1): maker, series and kind when both were found, else
+ * the maker (or main name), the item's key inscription and its kind. Each word once. "" when there's too little.
+ */
+export function fallbackIdentity(o: Observation, d: Details): string {
+  const maker = d.maker?.value ?? "", series = d.series?.value ?? "", kind = o.category;
+  let parts: string[];
+  if (maker && series) parts = [maker, series, kind];
+  else {
+    const main = primaryWord(o);
+    const key = o.text.filter((t) => t.clear).map((t) => unlink(t.text).trim())
+      .filter((t) => t.split(/\s+/).length <= 5 && normal(t) !== normal(main) && distinctiveWords([t]).length && !/(^www\.|\.[a-z]{2,3}(\/|$))/i.test(t) && !countriesIn(t).size)
+      .sort((a, b) => b.length - a.length)[0] ?? "";
+    if (!kind || !key) return "";
+    parts = [maker || main, key, kind];
+  }
+  const out: string[] = [], seen = new Set<string>();
+  for (const w of parts.join(" ").split(/\s+/)) { const k = normal(w); if (!k || seen.has(k)) continue; seen.add(k); out.push(w); }
+  return out.join(" ").slice(0, 120);
 }
 /** A description of looks (colours, drawings, "branded"), never a name (1.21.0). */
 const LOOKS = /\b(red|blue|green|yellow|black|white|grey|gray|orange|pink|purple|brown|gold|silver|colou?rful|multicolou?r(ed)?|drawing|cartoon|clown|picture|image|photo|branded|printed|with (a|an|the)\b)/i;
@@ -2175,7 +2273,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
         if (pv) {
           const ids: string[] = [];
           for (const x of pv.from) {
-            let src = sources.find((y) => y.url === x.url);
+            let src = sources.find((y) => canonicalUrl(y.url) === canonicalUrl(x.url));
             if (!src) { src = { id: `S${sources.length + 1}`, url: x.url, title: x.title, ...sourceTier(x.url, o.subjects), excerpt: x.text, full: x.text }; sources.push(src); }
             ids.push(src.id); trace.fields.push({ field: "price", value: x.price, source: src.id, kept: true, why: `a line that names this item, with its price: “${x.text.slice(0, 100)}”` });
           }
@@ -2270,7 +2368,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       if (sv) {
         const ids: string[] = [];
         for (const x of sv.from) {
-          let s = sources.find((y) => y.url === x.url);
+          let s = sources.find((y) => canonicalUrl(y.url) === canonicalUrl(x.url));
           if (!s) { s = { id: `S${sources.length + 1}`, url: x.url, title: x.title, tier: sourceTier(x.url, o.subjects).tier, kind: sourceTier(x.url, o.subjects).kind, excerpt: x.snippet, full: x.snippet }; sources.push(s); }
           ids.push(s.id); trace.fields.push({ field: "price", value: x.text, source: s.id, kept: true, why: "a price in a search result that names this item" });
         }
@@ -2310,9 +2408,13 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     }
   }
   if (shownFacts.maker && !d.maker) {
-    d.maker = { value: shownFacts.maker, sources: [], photo: true };
-    trace.fields.push({ field: "maker", value: shownFacts.maker, source: "photo", kept: true, why: "printed on the item" });
+    // 1.22.1: "from the photo" only when it is written on the item; a maker recognised from a logo or issuer says so
+    const written = writtenOn(shownFacts.maker, o);
+    d.maker = { value: shownFacts.maker, sources: [], ...(written ? { photo: true } : { inferred: true }) };
+    trace.fields.push({ field: "maker", value: shownFacts.maker, source: "photo", kept: true, why: written ? "printed on the item" : "recognised from the item's logo or issuer, not written on it" });
   }
+  // 1.22.1: no page about the item, no web facts: value, rarity, catalogue and a maker or series not on the item stay Unknown
+  if (!sources.length) for (const k of withoutSources(d)) trace.fields.push({ field: k, value: "", source: "", kept: false, why: "no source: left Unknown" });
   const detailFacts = [d.maker && !d.maker.basis && `It was made or issued by ${d.maker.value}.`, d.year && !d.year.oneSite && !d.year.basis && `It dates from ${d.year.value}.`, d.series && `It belongs to the series or edition "${d.series.value}".`].filter((x): x is string => !!x);
   const objectFacts = [...detailFacts, ...checked.claims.filter((c) => c.status === "verified" && c.about === "object").map((c) => c.claim)];
   // Google Lens' names are look-alikes until a page about this item (not one of Lens' own) names them (1.11.0)

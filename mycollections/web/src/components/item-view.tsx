@@ -67,7 +67,7 @@ export function ItemView({ item, collections, fields, onEdit, onClose }:
         <div className="mx-auto grid w-full max-w-60 grid-cols-3 content-start gap-2 sm:max-w-none">
           {item.photos.length ? item.photos.map((p, n) => <button key={p} type="button" onClick={() => setViewing(n)} title={t("View photo")} aria-label={t("View photo")}
             className={cn("cursor-zoom-in overflow-hidden rounded-lg border bg-muted", n === 0 ? "col-span-3 aspect-square" : "aspect-square")}>
-            <img src={photoUrl(p)} alt="" className="size-full object-cover" loading="lazy" draggable={false} /></button>)
+            <img src={photoUrl(p)} alt="" className={cn("size-full", n === 0 ? "object-contain" : "object-cover")} loading="lazy" draggable={false} /></button>)
             : <div className="col-span-3 flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-sm text-muted-foreground"><Package className="size-6" />{t("No photos yet")}</div>}
         </div>
         <div className="flex min-w-0 flex-col gap-5">

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.22.1 (2026-12-22)
+
+- Suggest from the photo: a maker, series or price never comes from a blog, news article or page that doesn't name the item.
+- The AI report lists each inscription once, says how often and on which photo it was read, and keeps logos or names it recognised apart from what is written on the item.
+- Colours read through glare on glossy, domed or foil items are marked as uncertain and not filled in.
+- Each web page is cited once, its title is shown without its website twice, and with no source at all the value, rarity and catalogue stay Unknown.
+- When no page names the item, Research identification is built from the maker and series (or the kind and its key inscription) instead of staying empty.
+- Server (`server/src/ai/research/pipeline.ts`): `generalPage` also flags blogs and news/magazine articles; `readSynthesis` gives one S per canonical page and refuses a maker or series whose pages don't name the item (unless written on it); `readObservation` dedupes inscriptions (`seen`, `photos`) and sets `glare` (model flag or glossy/domed/foil words); `writtenOn`, `withoutSources`, `fallbackIdentity`, `siteless` are new; `reportOf` adds "Recognised, not written on the item", glare notes, inscription counts and photos, and the fallback identification; a maker recognised but not written is marked as such. LOOK asks for `photo` per inscription and `glare`.
+
+## 1.22.0 (2026-12-22)
+
+- Cut out with Google: in Enhance photo, choose With Google and your Gemini finds the item, so the cut-out follows its outline instead of taking parts of it away. The photo is sent to Google, as the enhancer says; On this Umbrel works as before and is used whenever Google can't help.
+- Fixing the cut-out works like PicsArt: Restore and Erase brushes over the original shown faintly, tap an area to restore or erase all of it, a bigger brush, and zoom up to 3×.
+- An item's main photo is shown whole, not cropped to a square.
+- Zoom into photos when viewing them: pinch, double-tap, the mouse wheel or the + and − buttons, and drag to move around.
+- Server: `photos/gemini-mask.ts` asks Gemini for the item's segmentation (polygon on 0–1000, or Gemini 2.5's base64 PNG of the box), draws it with numbers only and guides the U²-Net mask (`guided`: solid inside, on-device edge along the outline, clear outside). `with: "local" | "google"` on `enhance-preview` and `enhance`; `X-Cutout` and `X-Cutout-Note` say who cut it out and why not Google. Counted in the Gemini usage. Tap fills (`fill: true`, one point) restore or erase the connected area of the tapped colour. `GET /api/settings/ai` gives `geminiKeySet`.
+
 ## 1.21.0 (2026-12-19)
 
 - What the item says comes first: a year, maker or series printed on it is kept and marked "from the photo". When a web page says something else, both are shown under Sources disagree.

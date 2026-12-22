@@ -68,7 +68,7 @@ function answer(prompt: string, images: boolean): string {
   if (prompt.includes("Read ALL the web search results")) {
     if (fakeSynth.noPrices) return JSON.stringify({ relevant: [], ignored: [], identity: "", fields: {}, prices: [], facts: [] });
     const r = (title: string) => prompt.match(new RegExp(`\\[(R\\d+)\\] ${title.replace(/[()]/g, ".")} \\(`))?.[1] ?? "R0";
-    const col = r("Rio 2016 Volunteer Lanyard - Colnect"), shop = r("Rio lanyard for sale"), games = r("Rio 2016"), wiki = r("2016 Summer Olympics");
+    const col = r("Rio 2016 Volunteer Lanyard"), shop = r("Rio lanyard for sale"), games = r("Rio 2016"), wiki = r("2016 Summer Olympics");
     return JSON.stringify({ relevant: [col, shop, games], ignored: [{ id: wiki, why: "general article" }], identity: "Rio 2016 Volunteer Lanyard",
       fields: { year: { value: "2016", sources: [col] }, maker: { value: "Acme", sources: [col, shop] }, series: { value: "used by Simone Manuel", sources: [col] }, country: { value: "Brasil", sources: [games] },
         rarity: { value: "common", sources: [col] }, catalogue: { value: "#412345", sources: [col] } },
@@ -94,7 +94,7 @@ export const SERPAPI_TEST_KEY = "a".repeat(64);
 export const VISION_TEST_KEY = `AIza${"t".repeat(35)}`;
 /** Gemini (1.14.0): the test key works; any other is "API key not valid". `busy` 429s come before an answer. */
 export const GEMINI_TEST_KEY = `AIza${"g".repeat(35)}`;
-export const fakeGemini = { busy: 0, retryAfter: "" as string, /** Google Search grounding (1.20.0): the pages it gives, or none */ grounded: false, /** 1.20.3: the Google Search tool answers 429 with Google's quota details */ groundQuota: false };
+export const fakeGemini = { busy: 0, retryAfter: "" as string, /** Google Search grounding (1.20.0): the pages it gives, or none */ grounded: false, /** 1.20.3: the Google Search tool answers 429 with Google's quota details */ groundQuota: false, /** 1.22.0: Gemini's answer to "Cut out with Google" */ mask: JSON.stringify([{ box_2d: [230, 300, 770, 700], mask: [[300, 230], [700, 230], [700, 770], [300, 770]], label: "pin" }]) };
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
   const body = init?.body instanceof FormData ? {} : JSON.parse(String(init?.body ?? "{}"));
@@ -180,6 +180,7 @@ export const fakeAi: typeof fetch = async (input, init) => {
             { segment: { text: "Fita Rio 2016 volunteer lanyard Acme € 4,50 on OLX." }, groundingChunkIndices: [1, 99] },
             { segment: { text: "Rio 2016 lanyard Acme $6.00" }, groundingChunkIndices: [2] }, { segment: { text: "The Games were in Rio." }, groundingChunkIndices: [4] }] } }] }), { status: 200 });
     }
+    if ((parts.find((x) => typeof x.text === "string")?.text ?? "").startsWith("Give the segmentation mask")) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: fakeGemini.mask }] }, finishReason: "STOP" }] }), { status: 200 });
     const text = answer(parts.find((x) => typeof x.text === "string")?.text ?? "", parts.some((x) => x.inlineData));
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "thinking…", thought: true }, { text }] }, finishReason: "STOP" }] }), { status: 200 });
   }

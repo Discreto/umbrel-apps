@@ -189,7 +189,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
               onDragOver={(e) => { if (dragging && dragging !== p) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (dragging && dragging !== p) moveTo(dragging, n); setDragging(""); }}
               className={`group relative overflow-hidden rounded-lg border bg-muted ${n === 0 ? "col-span-3 aspect-square" : "aspect-square"} ${dragging === p ? "opacity-40" : ""} ${dragging && dragging !== p ? "ring-2 ring-primary/30" : ""}`}>
               <button type="button" className="size-full cursor-zoom-in" onClick={() => setViewing(n)} title={t("View photo")} aria-label={t("View photo")}>
-                <img src={photoUrl(p)} alt="" className="pointer-events-none size-full object-cover" loading="lazy" draggable={false} /></button>
+                <img src={photoUrl(p)} alt="" className={`pointer-events-none size-full ${n === 0 ? "object-contain" : "object-cover"}`} loading="lazy" draggable={false} /></button>
               <div className="pointer-events-none absolute inset-1 flex flex-col justify-between opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                 <div className="flex justify-between gap-1">
                   <span>{n > 0 && <Button size="icon" variant="secondary" className="pointer-events-auto size-6" title={t("Make it the cover")} aria-label={t("Make it the cover")} onClick={() => moveTo(p, 0)}><Star /></Button>}</span>

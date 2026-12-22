@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { z } from "zod";
+import { guided } from "./gemini-mask.js";
 
 sharp.cache(false);
 
@@ -52,7 +53,9 @@ export const NO_ADJUST: Adjust = { brightness: 0, contrast: 0, sharpness: 0 };
 const point = z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]);
 export const touchSchema = z.object({
   keepMore: z.number().int().min(0).max(100).default(0),
-  strokes: z.array(z.object({ mode: z.enum(["keep", "remove"]), r: z.number().min(0.002).max(0.1), pts: z.array(point).min(1).max(600) }).strict()).max(60).default([]),
+  // 1.22.0: `fill` = a tap that keeps (or removes) the area around pts[0] of about the same colour, not a stroke
+  strokes: z.array(z.object({ mode: z.enum(["keep", "remove"]), r: z.number().min(0.002).max(0.1), pts: z.array(point).min(1).max(600), fill: z.boolean().optional() }).strict()
+    .refine((x) => !x.fill || x.pts.length === 1, { message: "A tap has one point." })).max(60).default([]),
 }).strict().refine((t) => t.strokes.reduce((n, x) => n + x.pts.length, 0) <= 3000, { message: "Too many brush points." });
 export type Touch = z.infer<typeof touchSchema>;
 export const NO_TOUCH: Touch = { keepMore: 0, strokes: [] };
@@ -69,6 +72,33 @@ function strokesSvg(strokes: Touch["strokes"], w: number, h: number): Buffer {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="#000"/>${lines}</svg>`);
 }
 
+/** How far a colour may be from the tapped one (|ΔR| + |ΔG| + |ΔB|) and still be filled. */
+export const FILL_TOLERANCE = 60;
+/**
+ * Tap to restore (1.22.0): from the tapped point, the connected pixels of about its colour that the cut-out took away
+ * (Keep) or left (Remove) are made solid or clear. A tap on a pixel already as wanted does nothing.
+ */
+export function fillAt(rgba: Buffer, w: number, h: number, at: [number, number], mode: "keep" | "remove"): number {
+  const sx = Math.min(w - 1, Math.floor(at[0] * w)), sy = Math.min(h - 1, Math.floor(at[1] * h)), s = sy * w + sx;
+  const want = (i: number) => (mode === "keep" ? rgba[i * 4 + 3]! < 128 : rgba[i * 4 + 3]! >= 128);
+  if (!want(s)) return 0;
+  const r = rgba[s * 4]!, g = rgba[s * 4 + 1]!, b = rgba[s * 4 + 2]!;
+  const seen = new Uint8Array(w * h), queue = new Int32Array(w * h);
+  let head = 0, tail = 0, n = 0;
+  queue[tail++] = s; seen[s] = 1;
+  while (head < tail) {
+    const i = queue[head++]!;
+    rgba[i * 4 + 3] = mode === "keep" ? 255 : 0; n++;
+    const x = i % w, y = (i - x) / w;
+    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+      if (j < 0 || seen[j]) continue;
+      seen[j] = 1;
+      if (want(j) && Math.abs(rgba[j * 4]! - r) + Math.abs(rgba[j * 4 + 1]! - g) + Math.abs(rgba[j * 4 + 2]! - b) <= FILL_TOLERANCE) queue[tail++] = j;
+    }
+  }
+  return n;
+}
+
 /** The cut-out with the owner's touch-up applied: a new alpha channel, and the item's outline measured again. */
 export async function touchUp(cut: Cutout, t: Touch): Promise<Cutout> {
   if (!touched(t)) return cut;
@@ -76,10 +106,11 @@ export async function touchUp(cut: Cutout, t: Touch): Promise<Cutout> {
   const rgba = Buffer.from(cut.rgba);
   // keep more: alpha × (1 + keepMore / 20), so at 100 anything the model gave a sixth of a chance is solid
   if (t.keepMore > 0) { const g = 1 + t.keepMore / 20; for (let i = 3; i < rgba.length; i += 4) rgba[i] = Math.min(255, Math.round(rgba[i]! * g)); }
-  // strokes in order, grouped by runs of the same kind (one SVG render per run)
+  // strokes in order, grouped by runs of the same kind (one SVG render per run); a tap is a run of its own
   const runs: Touch["strokes"][] = [];
-  for (const x of t.strokes) { const last = runs.at(-1); if (last && last[0]!.mode === x.mode) last.push(x); else runs.push([x]); }
+  for (const x of t.strokes) { const last = runs.at(-1); if (last && !x.fill && !last[0]!.fill && last[0]!.mode === x.mode) last.push(x); else runs.push([x]); }
   for (const run of runs) {
+    if (run[0]!.fill) { fillAt(rgba, w, h, run[0]!.pts[0]!, run[0]!.mode); continue; }
     const layer = await sharp(strokesSvg(run, w, h), { density: 72 }).resize(w, h, { fit: "fill" }).extractChannel(0).raw().toBuffer();
     const keep = run[0]!.mode === "keep";
     for (let i = 0; i < w * h; i++) { const v = layer[i]!; if (v) rgba[i * 4 + 3] = keep ? Math.max(rgba[i * 4 + 3]!, v) : Math.min(rgba[i * 4 + 3]!, 255 - v); }
@@ -139,13 +170,31 @@ export async function maskOf(rgb: Buffer, width: number, height: number): Promis
 }
 
 /** The item cut out at the photo's own size (light evened out, as RGBA), the item's outline in it, and how light it is. */
-export interface Cutout { rgba: Buffer; width: number; height: number; luminance: number; box: { left: number; top: number; width: number; height: number } }
+export interface Cutout { rgba: Buffer; width: number; height: number; luminance: number; box: { left: number; top: number; width: number; height: number };
+  /** 1.22.0: who found the item: Google's outline with the on-device model, or the on-device model alone; and why not Google when asked */
+  by: "google" | "local"; note?: string }
+/** Google's outline of the item (gemini-mask.ts) at w×h, from the photo as cut out; null when there is none. */
+export type Guide = (photo: { rgb: Buffer; width: number; height: number }) => Promise<Buffer | null>;
+/** Why Google's outline wasn't used (shown to the owner). */
+export class GuideError extends Error {}
 
-export async function cutOut(input: Buffer): Promise<Cutout> {
+export async function cutOut(input: Buffer, guide?: Guide): Promise<Cutout> {
   const opts = { limitInputPixels: LIMIT_PIXELS, failOn: "error" as const };
   const { data: rgb, info } = await sharp(input, opts).rotate().resize(MAX_SIDE, MAX_SIDE, { fit: "inside", withoutEnlargement: true }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h } = info;
-  const mask = await maskOf(rgb, w, h);
+  let mask = await maskOf(rgb, w, h);
+  let by: Cutout["by"] = "local", note: string | undefined;
+  if (guide) {
+    // Google's outline, when it gives a sensible one; else the on-device model alone, and the owner is told why
+    try {
+      const g = await guide({ rgb, width: w, height: h });
+      let n = 0;
+      if (g) for (const v of g) if (v >= 128) n++;
+      if (!g) note = "Google didn't outline the item.";
+      else if (n < w * h * 0.005 || n > w * h * 0.985) note = "Google's outline of the item wasn't usable.";
+      else { mask = await guided(mask, g, w, h); by = "google"; }
+    } catch (e) { note = e instanceof GuideError ? e.message : "Google couldn't be asked."; }
+  }
   // the item's outline: pixels at least half sure
   let x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mask[y * w + x]! >= 128) { n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -166,7 +215,7 @@ export async function cutOut(input: Buffer): Promise<Cutout> {
   for (const v of lum) sum += Math.max(0, Math.min(255, v * mul + add));
   // the whole frame, micro-sharpened; the outline is kept for "Crop to the item" (onBackground)
   const { data, info: out } = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } }).sharpen({ sigma: 0.6 }).raw().toBuffer({ resolveWithObject: true });
-  return { rgba: data, width: out.width, height: out.height, luminance: lum.length ? sum / lum.length : 128, box: { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 } };
+  return { rgba: data, width: out.width, height: out.height, luminance: lum.length ? sum / lum.length : 128, box: { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 }, by, ...(note ? { note } : {}) };
 }
 
 export class CutoutError extends Error {}

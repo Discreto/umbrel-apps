@@ -14,8 +14,8 @@ const obj = (properties: Record<string, Schema>): Schema => ({ type: "OBJECT", p
 /** Step 1, the photos: what is visible (LOOK). */
 export const LOOK_SCHEMA = obj({
   category: str, name: str, summary: str,
-  text: { type: "ARRAY", items: obj({ text: str, clear: { type: "BOOLEAN" } }) },
-  logos: list, colours: list, materials: list, features: list, dates: list, marks: list, numbers: list,
+  text: { type: "ARRAY", items: obj({ text: str, clear: { type: "BOOLEAN" }, photo: { type: "INTEGER" } }) },
+  logos: list, colours: list, glare: { type: "BOOLEAN" }, materials: list, features: list, dates: list, marks: list, numbers: list,
   language: str, country: str,
   subjects: { type: "ARRAY", items: obj({ name: str, type: { type: "STRING", enum: ["organisation", "event", "place", "brand", "work", "person"] }, basis: { type: "STRING", enum: ["observed"] } }) },
   condition: str,

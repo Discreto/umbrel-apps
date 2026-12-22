@@ -93,11 +93,11 @@ describe("Enhance photo with a cut-out (1.10.0)", () => {
     const saved = await client.post(`/api/photos/${ph}/enhance`, { background: "transparent" });
     expect(saved.status).toBe(201);
     expect(saved.data.photos).toEqual([ph, saved.data.id]);
-    expect(saved.data.steps).toEqual({ cutout: true, crop: false, background: "transparent" });
+    expect(saved.data.steps).toEqual({ cutout: true, by: "local", crop: false, background: "transparent" });
     const img = await fetch(`${app.base}/api/photos/${saved.data.id}`, { headers: { cookie: client.cookie } });
     expect(img.headers.get("content-type")).toBe("image/png");
     const touched = await client.post(`/api/photos/${ph}/enhance`, { background: "offwhite", adjust: { brightness: 10, contrast: 5, sharpness: 20 } });
-    expect(touched.data.steps).toEqual({ cutout: true, crop: false, background: "#F8FAFC", adjust: { brightness: 10, contrast: 5, sharpness: 20 } });
+    expect(touched.data.steps).toEqual({ cutout: true, by: "local", crop: false, background: "#F8FAFC", adjust: { brightness: 10, contrast: 5, sharpness: 20 } });
     // without a background: the tidy-up of before 1.10.0, as older pages ask for it
     const plain = await client.post(`/api/photos/${ph}/enhance`, {});
     expect(plain.status).toBe(201);

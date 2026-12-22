@@ -235,7 +235,7 @@ describe("collections, items and photos", () => {
     // each with its page title and its website (1.20.6)
     expect(s.report).toMatch(/S1: \[Rio 2016 volunteer lanyard\]\(https:\/\/museum\.example\.org[^)]*\) – museum\.example\.org \(Museum\)/);
     expect(s.report).toMatch(/S2: \[Rio 2016\]\(https:\/\/www\.olympics\.com[^)]*\) – olympics\.com \(Official event website\)/);
-    expect(s.report).toContain("S3: [Rio 2016 Volunteer Lanyard - Colnect](https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard) – colnect.com (Collector database)");
+    expect(s.report).toContain("S3: [Rio 2016 Volunteer Lanyard](https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard) – colnect.com (Collector database)");
     expect(s.report).toContain("S4: [Rio lanyard for sale](https://shop.example.com/rio-lanyard) – shop.example.com (Other website)");
     expect(s.report).not.toContain("wikipedia.org");
     // 4 check: what's verified, and why the rest isn't
@@ -253,7 +253,7 @@ describe("collections, items and photos", () => {
     expect(s.report).toContain("- **Catalogue reference:** [Colnect 412345](https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard) [S3]");
     expect(s.report).toContain("- **Value:** € 4,50 [S3] (price guides and sold listings)");
     expect(s.report).toContain("€ 12,50 [S4]");                                          // a shop's asking price: shown, not used
-    expect(s.report).toContain("## Similar items found\n- [Rio 2016 Volunteer Lanyard - Colnect](https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard) – colnect.com\n- [Rio lanyard for sale]");
+    expect(s.report).toContain("## Similar items found\n- [Rio 2016 Volunteer Lanyard](https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard) – colnect.com\n- [Rio lanyard for sale]");
     expect(s.report).toContain("**Searched for:** “\"RIO 2016\" lanyard – 4 results”; “RIO 2016 lanyard (collector catalogues: colnect.com, lastdodo.nl, worthpoint.com) – 1 result”; “Rio 2016 Olympic Games lanyard – 4 results”; “RIO 2016 lanyard (marketplaces, for prices: ebay.com, delcampe.net) – 0 results”");
     expect(s).toMatchObject({ year: "2016", maker: "Acme", series: "Rio 2016 volunteers", catalogueRef: "Colnect 412345", catalogueUrl: "https://colnect.com/en/lanyards/item/412345-Rio_2016_Volunteer_Lanyard",
       valueLowCents: 450, valueHighCents: 450, valueAvgCents: 450, rarity: "", inscriptions: ["RIO 2016"], country: "", place: "",
