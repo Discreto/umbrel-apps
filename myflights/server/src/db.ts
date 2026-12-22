@@ -237,6 +237,36 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       ALTER TABLE email_imports ADD COLUMN bookings TEXT NOT NULL DEFAULT '[]';
     `,
   },
+  {
+    // 2.1.0: what a trip cost (expenses/). An expense goes with its trip; deleting the flight or booking it was for
+    // keeps it in the trip. cost_checked: each e-mail is read for a cost once (the kept ones on the next start).
+    version: 11,
+    sql: `
+      CREATE TABLE expenses (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        flight_id TEXT REFERENCES flights(id) ON DELETE SET NULL,
+        booking_id TEXT REFERENCES bookings(id) ON DELETE SET NULL,
+        category TEXT NOT NULL CHECK (category IN ('flight', 'hotel', 'car', 'transport', 'food', 'activity', 'shopping', 'other')),
+        description TEXT NOT NULL DEFAULT '',
+        amount INTEGER NOT NULL CHECK (amount > 0),
+        currency TEXT NOT NULL,
+        spent_on TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT 'manual',
+        needs_confirm INTEGER NOT NULL DEFAULT 0,
+        email_import_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX expenses_trip ON expenses(trip_id);
+      CREATE INDEX expenses_owner ON expenses(owner_id, created_at);
+      CREATE INDEX expenses_flight ON expenses(flight_id);
+      CREATE INDEX expenses_booking ON expenses(booking_id);
+      ALTER TABLE email_imports ADD COLUMN cost_checked INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

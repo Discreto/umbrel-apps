@@ -3,6 +3,7 @@ import { Bell, BellOff, CalendarPlus, Check, Clock, Loader2, Mail, Pencil, Plane
 import { useEffect, useState } from "react";
 import { EditFlight } from "@/components/edit-flight";
 import { EmailSource } from "@/components/email-source";
+import { ItemExpenses } from "@/components/expenses";
 import { Side, StatusPill } from "@/components/flight-bits";
 import { MoveToTrip } from "@/components/trip-bits";
 import { ConfirmButton, ErrorText, Field, FormGrid, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
@@ -143,6 +144,7 @@ export default function FlightView({ id }: { id: string }) {
             }}><Trash2 />{t("Delete flight")}</ConfirmButton>
           </div>
         </Section>
+        {f.tripId && <ItemExpenses type="flights" id={f.id} tripId={f.tripId} kind="flight" />}
         <MoveToTrip type="flights" id={f.id} tripId={f.tripId} onTrip={setTrip}
           onMoved={() => void api<{ flight: Flight }>("GET", `/api/flights/${encodeURIComponent(f.id)}`).then((r) => show(r.flight))} />
       </div>

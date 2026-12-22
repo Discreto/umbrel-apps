@@ -15,7 +15,7 @@ work has been done so far, so a new session can carry on the same way.
 | `myparcels/` | umbrel-apps-myparcels (MyParcels) | myparcels | 0.10.0 | Express, 17TRACK / pkge.net | `npx vitest run` |
 | `mycollections/` | umbrel-apps-mycollections (MyCollections) | mycollections | 0.6.1 | Express, Ollama or Claude vision | `npx vitest run` |
 | `mypictures/` | umbrel-apps-mypictures (MyGallery) | mypictures | 0.6.1 | Express | `npx vitest run` |
-| `myflights/` | umbrel-apps-myflights (MyTrips, formerly MyFlights) | myflights | 2.0.0 | Express | `npx vitest run` |
+| `myflights/` | umbrel-apps-myflights (MyTrips, formerly MyFlights) | myflights | 2.1.0 | Express | `npx vitest run` |
 | `myvouchers/` | umbrel-apps-myvouchers (MyVouchers) | myvouchers | 1.0.0 | Express | `npx vitest run` |
 
 Each app is published through the owner's Cloudflare tunnel (`<app>.pinheiroferreira.com`, see

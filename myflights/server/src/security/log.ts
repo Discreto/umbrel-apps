@@ -40,6 +40,8 @@ export type SecurityEventName =
   | "flight_edited"
   | "booking_added"
   | "booking_edited"
+  | "expense_added"
+  | "expense_edited"
   | "flights_checked"
   | "flight_file_read"
   | "notification_sent"

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0 (2026-12-22)
+
+- Expenses: what a trip cost, on the trip as a whole or on one flight or booking in it (`/api/expenses`, migration 11). Amount in any currency (kept as a whole number of its smallest unit), category, date, description and note. Totals are per currency; nothing is converted, so no exchange-rate service is called. The trips list, the trip, flight and booking screens show them.
+- Costs from booking e-mails: the "total" in the e-mail or its attachments (English, Portuguese, Dutch, German, French, Spanish) becomes one expense for the whole reservation, linked to its flights and bookings, and the notification says it. Fixed rules only; the local AI isn't asked for amounts. Marked for confirming when the e-mail names different totals, only says "$", or covers several kinds of booking. An amount already in the trip isn't added again.
+- E-mails kept since 1.9.0 are read once for their cost on the first start.
+- An expense moves with its flight or booking, stays in the trip when that is deleted, and goes with the trip. A trip whose bookings are all deleted stays while it has expenses.
+- Export includes expenses; Delete everything removes them.
+
 ## 2.0.0 (2026-12-18)
 
 MyFlights is now **MyTrips** (the Umbrel app id, image name and data folder stay `myflights`, so this installs as an update and keeps everything).

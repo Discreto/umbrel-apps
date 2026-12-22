@@ -4,6 +4,7 @@ import { ArrowRight, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AddFlight } from "@/components/add-flight";
 import { BookingForm } from "@/components/booking-form";
+import { Expenses } from "@/components/expenses";
 import { StatusPill } from "@/components/flight-bits";
 import { ConfirmButton, ErrorText, Field, FormPanel, Loading, PageHeader } from "@/components/kit/blocks";
 import { Flag } from "@/components/kit/flag";
@@ -89,7 +90,7 @@ function Rename({ trip, onClose, onSaved }: { trip: Trip; onClose: () => void; o
 
 export default function TripView({ id }: { id: string }) {
   const { go } = useNav();
-  const [data, setData] = useState<{ trip: Trip; items: TripItem[] } | null>(null);
+  const [data, setData] = useState<Awaited<ReturnType<typeof getTrip>> | null>(null);
   const [keySet, setKeySet] = useState<boolean | null>(null);
   const [adding, setAdding] = useState<Kind | "flight" | null>(null), [renaming, setRenaming] = useState(false);
   const load = () => getTrip(id).then(setData, () => go("trips"));
@@ -125,6 +126,7 @@ export default function TripView({ id }: { id: string }) {
         <h2 className="px-2 pt-1 pb-1.5 text-sm font-medium text-muted-foreground">{dayHeading(day, day.slice(0, 4) !== new Date().toISOString().slice(0, 4))}</h2>
         <div className="flex flex-col">{list.filter((e) => e.day === day).map((e, i) => <Row key={`${e.type === "flight" ? e.flight.id : `${e.booking.id}-${e.edge}`}-${i}`} e={e} />)}</div>
       </section>)}
+      <Expenses list={data.expenses} on={{ type: "trip", id: trip.id }} tripId={trip.id} currency={data.currency} onChanged={() => void load()} />
       <div className="flex justify-end">
         <ConfirmButton confirmText={t("Delete this trip and everything in it?")} onConfirm={async () => {
           try { await api("DELETE", `/api/trips/${encodeURIComponent(trip.id)}`); notify(t("Trip deleted")); flightsChanged(); go(trip.over ? "past-trips" : "trips"); } catch (e) { notify(errorText(e), true); }

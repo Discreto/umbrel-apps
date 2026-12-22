@@ -98,6 +98,20 @@ async function settled(client: Client) {
   throw new Error("the import didn't finish");
 }
 
+describe("the cost of a forwarded booking", () => {
+  it("is added to the flight's trip and named in the notification", async () => {
+    await start();
+    const client = await ready();
+    await client.post("/api/email-import/senders", { address: "miguel@gmail.com" });
+    expect((await deliver(email({ body: "Booking code: XYZ123\r\nFlight KL1693 on 1 June 2030 from Amsterdam (AMS) to Lisbon (LIS).\r\nTotal price: EUR 312.40" }))).status).toBe(202);
+    const s = await settled(client);
+    const id = s.imports[0].flights[0].id;
+    expect((await client.get(`/api/flights/${id}/expenses`)).data.expenses).toEqual([expect.objectContaining({ amount: 31240, currency: "EUR", category: "flight", flightId: id, needsConfirm: false })]);
+    for (let i = 0; i < 50 && !notes.length; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(notes.at(-1)!.body).toContain("Cost: €312.40");
+  });
+});
+
 describe("the webhook's signature", () => {
   it("is off (404) without a secret", async () => {
     await start(null);

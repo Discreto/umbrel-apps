@@ -2,6 +2,7 @@
 import { Bell, BellOff, Check, ExternalLink, Mail, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BookingForm } from "@/components/booking-form";
+import { ItemExpenses } from "@/components/expenses";
 import { EmailSource } from "@/components/email-source";
 import { ConfirmButton, Field, FormGrid, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
 import { Flag } from "@/components/kit/flag";
@@ -91,6 +92,7 @@ export default function BookingView({ id }: { id: string }) {
             }}><Trash2 />{t("Delete booking")}</ConfirmButton>
           </div>
         </Section>
+        {b.tripId && <ItemExpenses type="bookings" id={b.id} tripId={b.tripId} kind={b.kind} />}
         <MoveToTrip type="bookings" id={b.id} tripId={b.tripId} onMoved={() => void load()} onTrip={setTrip} />
       </div>
     </div>

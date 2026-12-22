@@ -11,7 +11,7 @@
  *   leaving home again always starts a new trip.
  *
  * Only items without a trip are placed; what a person moved by hand stays where they put it. A trip left with
- * nothing in it is removed.
+ * nothing in it (no expenses either) is removed.
  */
 import type { DB } from "../db.js";
 import { newId } from "../security/crypto.js";
@@ -116,7 +116,8 @@ export function placeInTrips(db: DB, ownerId: string, now = Date.now()): void {
       for (const i of loose) (i.type === "flight" ? setFlight : setBooking).run(tripId, i.id, ownerId);
     }
   }
-  db.prepare("DELETE FROM trips WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM flights WHERE trip_id = trips.id) AND NOT EXISTS (SELECT 1 FROM bookings WHERE trip_id = trips.id)").run(ownerId);
+  db.prepare(`DELETE FROM trips WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM flights WHERE trip_id = trips.id) AND NOT EXISTS (SELECT 1 FROM bookings WHERE trip_id = trips.id)
+    AND NOT EXISTS (SELECT 1 FROM expenses WHERE trip_id = trips.id)`).run(ownerId);
 }
 
 /** Everyone's: on start-up (the update to 2.0.0 puts the flights that are there into trips). */

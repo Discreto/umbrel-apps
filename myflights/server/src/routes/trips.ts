@@ -25,6 +25,7 @@ import { zoneOffset } from "../flights/aerodatabox.js";
 import type { FlightRow } from "../flights/store.js";
 import { BOOKING_COLUMNS, bookingColumns, bookingSchema, bookingView, plain, type BookingRow } from "../trips/bookings.js";
 import { destinationOf, homeOf, items, placeInTrips, type Item } from "../trips/group.js";
+import { expenseView, lastCurrency, totals, tripExpenses } from "../expenses/store.js";
 import { ownTrip, view as flightView } from "./flights.js";
 
 const MAX_BOOKINGS = 2000;
@@ -41,7 +42,10 @@ export function tripsRouter(getDb: () => DB): Router {
 
   /** A trip in short: name, where to, first and last moment (with the local offsets there), and what's in it. */
   const summary = (t: TripRow, list: Item[], home: string | null, db: DB, now: number) => {
-    const start = Math.min(...list.map((i) => i.start)), end = Math.max(...list.map((i) => i.end));
+    const expenses = tripExpenses(db, t.owner_id, t.id);
+    // a trip whose bookings were all deleted keeps its expenses, and takes its dates from them
+    const at = list.length ? [] : expenses.map((e) => Date.parse(`${e.spent_on}T12:00:00Z`));
+    const start = Math.min(...list.map((i) => i.start), ...at), end = Math.max(...list.map((i) => i.end), ...at);
     const offsetAt = (it: Item | undefined, edge: "start" | "end") => {
       if (!it) return null;
       if (it.type === "flight") {
@@ -53,11 +57,11 @@ export function tripsRouter(getDb: () => DB): Router {
     };
     const counts: Record<string, number> = {};
     for (const i of list) counts[i.kind] = (counts[i.kind] ?? 0) + 1;
-    const confirm = (db.prepare("SELECT (SELECT COUNT(*) FROM flights WHERE trip_id = ? AND needs_confirm = 1) + (SELECT COUNT(*) FROM bookings WHERE trip_id = ? AND needs_confirm = 1) AS n").get(t.id, t.id) as { n: number }).n;
+    const confirm = (db.prepare("SELECT (SELECT COUNT(*) FROM flights WHERE trip_id = ? AND needs_confirm = 1) + (SELECT COUNT(*) FROM bookings WHERE trip_id = ? AND needs_confirm = 1) + (SELECT COUNT(*) FROM expenses WHERE trip_id = ? AND needs_confirm = 1) AS n").get(t.id, t.id, t.id) as { n: number }).n;
     return {
       id: t.id, name: t.name, note: t.note, destination: destinationOf(list, home),
-      start, end, startOffset: offsetAt(list[0], "start"), endOffset: offsetAt(list.reduce((a, b) => (b.end >= a.end ? b : a), list[0]!), "end"),
-      counts, needsConfirm: confirm, over: end < now - DAY, now: start <= now && end >= now,
+      start, end, startOffset: offsetAt(list[0], "start"), endOffset: list.length ? offsetAt(list.reduce((a, b) => (b.end >= a.end ? b : a), list[0]!), "end") : null,
+      counts, spent: totals(expenses), needsConfirm: confirm, over: end < now - DAY, now: start <= now && end >= now,
     };
   };
 
@@ -69,8 +73,9 @@ export function tripsRouter(getDb: () => DB): Router {
     const home = homeOf(all);
     const byTrip = new Map<string, Item[]>();
     for (const i of all) if (i.tripId) byTrip.set(i.tripId, [...(byTrip.get(i.tripId) ?? []), i]);
+    const withExpenses = new Set((db.prepare("SELECT DISTINCT trip_id FROM expenses WHERE owner_id = ?").all(me(res)) as { trip_id: string }[]).map((e) => e.trip_id));
     const trips = (db.prepare("SELECT * FROM trips WHERE owner_id = ?").all(me(res)) as unknown as TripRow[])
-      .filter((t) => byTrip.has(t.id)).map((t) => summary(t, byTrip.get(t.id)!, home, db, now))
+      .filter((t) => byTrip.has(t.id) || withExpenses.has(t.id)).map((t) => summary(t, byTrip.get(t.id) ?? [], home, db, now))
       .filter((t) => t.over === past).sort((a, b) => (past ? b.start - a.start : a.start - b.start));
     res.json({ trips: trips.slice(0, 500) });
   });
@@ -80,13 +85,15 @@ export function tripsRouter(getDb: () => DB): Router {
     const db = getDb(), now = Date.now();
     const t = loadTrip(db, res, idParam(req, "id"));
     const list = items(db, me(res), t.id);
-    if (!list.length) throw notFound();
+    const expenses = tripExpenses(db, me(res), t.id);
+    if (!list.length && !expenses.length) throw notFound();
     const flights = db.prepare("SELECT * FROM flights WHERE trip_id = ? AND owner_id = ?").all(t.id, me(res)) as unknown as FlightRow[];
     const bookings = db.prepare("SELECT * FROM bookings WHERE trip_id = ? AND owner_id = ?").all(t.id, me(res)) as unknown as BookingRow[];
     const fById = new Map(flights.map((f) => [f.id, f])), bById = new Map(bookings.map((b) => [b.id, b]));
     res.json({
       trip: summary(t, list, homeOf(items(db, me(res))), db, now),
       items: list.map((i) => (i.type === "flight" ? { type: "flight", start: i.start, flight: flightView(fById.get(i.id)!) } : { type: "booking", start: i.start, booking: bookingView(bById.get(i.id)!, now) })),
+      expenses: expenses.map(expenseView), currency: lastCurrency(db, me(res)),
     });
   });
 
@@ -99,7 +106,7 @@ export function tripsRouter(getDb: () => DB): Router {
     res.json({ ok: true });
   });
 
-  /** A trip and everything in it (flights and bookings). The browser asks first. */
+  /** A trip and everything in it (flights, bookings and expenses). The browser asks first. */
   r.delete("/trips/:id", (req, res) => {
     const db = getDb();
     const t = loadTrip(db, res, idParam(req, "id"));
@@ -126,6 +133,8 @@ export function tripsRouter(getDb: () => DB): Router {
         db.prepare("INSERT INTO trips (id, owner_id, name, note, created_at, updated_at) VALUES (?, ?, '', '', ?, ?)").run(to, me(res), Date.now(), Date.now());
       } else ownTrip(db, me(res), to);
       db.prepare(`UPDATE ${table} SET trip_id = ?, updated_at = ? WHERE id = ? AND owner_id = ?`).run(to, Date.now(), id, me(res));
+      // what it cost goes with it
+      db.prepare(`UPDATE expenses SET trip_id = ? WHERE ${table === "flights" ? "flight_id" : "booking_id"} = ? AND owner_id = ?`).run(to, id, me(res));
       placeInTrips(db, me(res));
       return to;
     });
