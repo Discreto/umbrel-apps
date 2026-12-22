@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 (2026-12-22)
+
+- Folders shared with you show on Folders below your own folders, under a "Shared with me" heading, each marked with the share icon and the name of who shared it, and in the side panel under "Shared with me". Opening one goes to it on Shared (new address `#shared/<folder id>`, so the back button works).
+- Install app on Android: the manifest link now has `crossorigin="use-credentials"`. Without it Chrome fetched the manifest without cookies, and with "Require Umbrel login" on, Umbrel's login page answered instead, so Chrome said "This app cannot be installed".
+- No server or API change.
 ## 1.5.0 (2026-12-19)
 
 - Shared folders can let people add: in Share folder, tick **Can add** next to someone and they can upload photos and videos into it (and its subfolders) from Shared. What they add stays theirs (they can edit or delete it, you can't); you see it in your folder with their name and can take it out of the folder. Everyone the folder is shared with sees it. Turning Can add off or stopping the share stops new uploads going in; what was added stays.
