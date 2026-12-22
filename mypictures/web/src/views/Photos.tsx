@@ -5,7 +5,7 @@
  */
 import { Folder, FolderInput, FolderMinus, FolderPlus, ImageIcon, ImagePlus, Images, Link2, Loader2, MoreHorizontal, Pencil, Trash2, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FolderCard, FolderNameDialog, useFolders } from "@/components/folder-bits";
+import { FolderCard, FolderNameDialog, SharedMark, useFolders, useSharedFolders } from "@/components/folder-bits";
 import { ConfirmButton, EmptyState, FormPanel, Loading, PageHeader } from "@/components/kit/blocks";
 import { FolderShareDialog, LinkDialog, MoveDialog, ShareDialog } from "@/components/photo-actions";
 import { Chip, PhotoGrid, Viewer } from "@/components/photo-bits";
@@ -26,6 +26,8 @@ const countText = (total: number, videos: number) => (videos ? `${plural(total -
 export default function Photos({ id }: { id: string }) {
   const { go, view } = useNav();
   const folders = useFolders();
+  // folders others shared with you, shown below yours on Folders with a mark
+  const shared = useSharedFolders() ?? [];
   // below each photo: the folders it's in (in a folder: the other folders it's in too)
   const folderName = useMemo(() => new Map((folders?.folders ?? []).map((f) => [f.id, f.name])), [folders]);
   // where you are: null = everything (#photos); "none" = not in a folder; else a folder id. #folders shows folders only.
@@ -145,7 +147,12 @@ export default function Photos({ id }: { id: string }) {
       {subfolders.map((f) => <FolderCard key={f.id} f={f} onOpen={() => go(folderPath(f.id))} />)}
       {view === "folders" && (folders?.notInFolder ?? 0) > 0 && <FolderCard f={{ name: t("Not in a folder"), count: folders!.notInFolder, subfolders: 0, covers: [] }} onOpen={() => go(folderPath(null))} />}
     </div>}
-    {view === "folders" && folders && !subfolders.length && <EmptyState icon={FolderPlus} title={t("No folders yet")}
+    {view === "folders" && shared.length > 0 && <section className="mb-6 flex flex-col gap-2">
+      <h2 className="text-sm font-medium text-muted-foreground">{t("Shared with me")}</h2>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        {shared.map((f) => <FolderCard key={f.id} f={{ ...f, subfolders: 0 }} badge={<SharedMark owner={f.owner} />} onOpen={() => go(`shared/${f.id}`)} />)}</div>
+    </section>}
+    {view === "folders" && folders && !subfolders.length && !shared.length && <EmptyState icon={FolderPlus} title={t("No folders yet")}
       action={<Button onClick={() => setDialog("new")}><FolderPlus />{t("New folder")}</Button>}>
       {t("Make folders and subfolders, then upload into them or move photos and videos there.")}</EmptyState>}
 

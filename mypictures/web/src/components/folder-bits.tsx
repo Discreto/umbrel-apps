@@ -1,6 +1,6 @@
 /** Folder pieces: the card (cover of its latest items), the side-panel tree, the folder picker and the name dialog. */
-import { ChevronRight, Folder as FolderIcon, FolderInput, Images, Loader2, Users } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronRight, Folder as FolderIcon, FolderInput, Images, Loader2, Share2, Users } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ErrorText, Field, FormPanel } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,15 +22,33 @@ export function useFolders() {
   return data;
 }
 
+/** A folder someone else shared with you (shown under your folders and on Shared). */
+export interface SharedFolder { id: string; name: string; owner: string; count: number; covers: string[]; canAdd: boolean }
+/** Folders shared with you, kept fresh like your own. */
+export function useSharedFolders() {
+  const [data, setData] = useState<SharedFolder[] | null>(null);
+  useEffect(() => {
+    const load = () => api<{ folders: SharedFolder[] }>("GET", "/api/shared-folders").then((r) => setData(r.folders), () => setData([]));
+    void load();
+    window.addEventListener("photos-changed", load);
+    return () => window.removeEventListener("photos-changed", load);
+  }, []);
+  return data;
+}
+/** The mark on a folder someone else shared with you: who shared it. */
+export const SharedMark = ({ owner }: { owner: string }) => <span title={t("Shared with me by {x}", { x: owner })} className="absolute top-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs whitespace-nowrap text-white">
+  <Share2 className="size-3 shrink-0" /><span className="truncate" translate="no">{owner}</span></span>;
+
 const countText = (f: Pick<Folder, "count" | "subfolders">) =>
   [f.subfolders ? plural(f.subfolders, "{n} folder", "{n} folders") : "", f.count || !f.subfolders ? plural(f.count, "{n} item", "{n} items") : ""].filter(Boolean).join(" · ");
 
-export function FolderCard({ f, onOpen, note }: { f: Pick<Folder, "name" | "count" | "subfolders" | "covers" | "sharedWith">; onOpen: () => void; note?: string }) {
+export function FolderCard({ f, onOpen, note, badge }: { f: Pick<Folder, "name" | "count" | "subfolders" | "covers" | "sharedWith">; onOpen: () => void; note?: string; badge?: ReactNode }) {
   const covers = f.covers.slice(0, 4);
   return <button type="button" onClick={onOpen} className="flex flex-col overflow-hidden rounded-xl bg-card text-left shadow-border-xs transition-shadow hover:shadow-md">
     <div className={cn("relative grid aspect-[4/3] gap-0.5 bg-muted", covers.length > 1 && "grid-cols-2", covers.length > 2 && "grid-rows-2")}>
       {covers.length ? covers.map((c, i) => <img key={c} src={fileUrl(c)} alt="" loading="lazy" className={cn("size-full object-cover", covers.length === 3 && i === 0 && "row-span-2")} />)
         : <span className="flex items-center justify-center text-muted-foreground"><FolderIcon className="size-10" /></span>}
+      {badge}
       {!!f.sharedWith && <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white" title={t("Shared")}><Users className="size-3" />{f.sharedWith}</span>}
     </div>
     <div className="flex flex-col px-3 py-2.5">
@@ -50,6 +68,7 @@ export function FolderThumb({ f }: { f: Pick<Folder, "covers"> }) {
 export function FoldersPanel({ onNavigate }: { onNavigate: () => void }) {
   const { go, view, id } = useNav();
   const data = useFolders();
+  const shared = useSharedFolders() ?? [];
   const folders = data?.folders ?? [];
   const [open, setOpen] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -85,6 +104,9 @@ export function FoldersPanel({ onNavigate }: { onNavigate: () => void }) {
       {(data?.notInFolder ?? 0) > 0 && row(<span className="flex items-center gap-2"><FolderInput className="size-4" />{t("Not in a folder")}</span>, view === "folder" && id === "none", () => go(folderPath(null)), data?.notInFolder)}
     </div>
     {folders.length > 0 && <div className="flex flex-col gap-0.5"><div className="px-2.5 pb-1 text-xs font-medium text-muted-foreground uppercase">{t("Folders")}</div>{branch(null, 0)}</div>}
+    {shared.length > 0 && <div className="flex flex-col gap-0.5"><div className="px-2.5 pb-1 text-xs font-medium text-muted-foreground uppercase">{t("Shared with me")}</div>
+      {shared.map((f) => <div key={f.id}>{row(<span className="flex min-w-0 items-center gap-2" title={f.owner}><FolderThumb f={f} /><span className="truncate" translate="no">{f.name}</span>
+        <Share2 className="size-3 shrink-0 text-muted-foreground" aria-label={t("Shared with me")} /></span>, view === "shared" && id === f.id, () => go(`shared/${f.id}`), f.count)}</div>)}</div>}
   </div>;
 }
 

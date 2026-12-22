@@ -3,7 +3,7 @@ import { ArrowLeft, Ban, Folder as FolderIcon, ImagePlus, Images, Link2, Loader2
 import { useEffect, useRef, useState } from "react";
 import { Progress } from "@/components/ui/progress";
 import { ConfirmButton, EmptyState, Loading, PageHeader } from "@/components/kit/blocks";
-import { FolderCard } from "@/components/folder-bits";
+import { FolderCard, SharedMark, type SharedFolder } from "@/components/folder-bits";
 import { Button } from "@/components/ui/button";
 import { PhotoGrid, Viewer } from "@/components/photo-bits";
 import { PhotoDetails } from "@/components/photo-details";
@@ -11,33 +11,36 @@ import { api, errorText } from "@/lib/api";
 import { dateText, plural, t } from "@/lib/i18n";
 import { IMAGE_TYPES, VIDEO_TYPES, fileUrl, listPhotos, uploadPhoto, uploadVideo, type Link, type Photo } from "@/lib/photos";
 
-interface SharedFolder { id: string; name: string; owner: string; count: number; covers: string[]; canAdd: boolean }
 import { notify } from "@/lib/toast";
+import { useNav } from "@/lib/router";
 
 const day = (ms: number) => dateText(new Date(ms).toISOString().slice(0, 10));
 
-export default function Shared() {
+export default function Shared({ id }: { id: string }) {
   const [tab, setTab] = useState<"with-me" | "links">(() => (location.hash.includes("links") ? "links" : "with-me"));
   return <>
     <PageHeader title={t("Shared")} action={<div className="segmented" role="group" aria-label={t("Shared")}>
       <button type="button" aria-pressed={tab === "with-me"} onClick={() => setTab("with-me")}>{t("Shared with me")}</button>
       <button type="button" aria-pressed={tab === "links"} onClick={() => setTab("links")}>{t("My links")}</button>
     </div>} />
-    {tab === "with-me" ? <WithMe /> : <Links />}
+    {tab === "with-me" || id ? <WithMe folderId={id} /> : <Links />}
   </>;
 }
 
-function WithMe() {
+/** What's shared with you; `folderId` (#shared/<id>) opens one shared folder. */
+function WithMe({ folderId }: { folderId: string }) {
+  const { go } = useNav();
   const [photos, setPhotos] = useState<Photo[] | null>(null);
   const [folders, setFolders] = useState<SharedFolder[]>([]);
-  const [inFolder, setInFolder] = useState<SharedFolder | null>(null);
+  const inFolder = folderId ? folders.find((f) => f.id === folderId) ?? null : null;
+  const setInFolder = (f: SharedFolder | null) => go(f ? `shared/${f.id}` : "shared");
   const [open, setOpen] = useState<number | null>(null);
   const load = () => {
     setOpen(null);
     void api<{ folders: SharedFolder[] }>("GET", "/api/shared-folders").then((r) => setFolders(r.folders), () => setFolders([]));
-    return listPhotos({ scope: "shared", folder: inFolder?.id }).then((r) => setPhotos(r.photos), (e) => { notify(errorText(e), true); setPhotos([]); });
+    return listPhotos({ scope: "shared", folder: folderId || undefined }).then((r) => setPhotos(r.photos), (e) => { notify(errorText(e), true); setPhotos([]); });
   };
-  useEffect(() => { setPhotos(null); void load(); }, [inFolder?.id]);
+  useEffect(() => { setPhotos(null); void load(); }, [folderId]);
   // a folder shared with "Can add": upload into it (what you add stays yours)
   const file = useRef<HTMLInputElement>(null);
   const [upload, setUpload] = useState<{ done: number; total: number; part: number } | null>(null);
@@ -72,7 +75,7 @@ function WithMe() {
     </div> : folders.length > 0 && <section className="flex flex-col gap-2">
       <h2 className="text-sm font-medium text-muted-foreground">{t("Folders")}</h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-        {folders.map((f) => <FolderCard key={f.id} f={{ ...f, subfolders: 0 }} note={f.owner} onOpen={() => setInFolder(f)} />)}</div>
+        {folders.map((f) => <FolderCard key={f.id} f={{ ...f, subfolders: 0 }} badge={<SharedMark owner={f.owner} />} onOpen={() => setInFolder(f)} />)}</div>
     </section>}
     {upload && <div className="flex flex-col gap-1.5 rounded-lg border bg-card p-3">
       <div className="text-sm">{t("Uploading {n} of {m}…", { n: Math.min(upload.done + 1, upload.total), m: upload.total })}</div>

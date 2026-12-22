@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.6.0", date: "2026-12-22", title: "Shared folders next to yours",
+    summary: "Folders others share with you now show on Folders and in the side panel, marked with who shared them.",
+    items: [
+      "Folders shows the folders shared with you below your own, marked with the name of who shared it. They're in the side panel too, under Shared with me.",
+      "Install app on Android works when Umbrel's own login is on as well.",
+    ],
+  },
+  {
     version: "1.5.0", date: "2026-12-19", title: "Family can add to shared folders, and an app on your phone",
     summary: "Let the people you share a folder with add their own photos, and install MyGallery on Android.",
     items: [

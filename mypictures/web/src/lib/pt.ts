@@ -330,4 +330,9 @@ export const PT: Record<string, string> = {
   "When you share a folder, tick Can add next to someone: they can upload photos and videos into it from Shared. What they add stays theirs; they can never change or delete yours.": "Ao partilhar uma pasta, assinale Pode adicionar ao lado de alguém: essa pessoa pode carregar fotografias e vídeos para ela a partir de Partilhadas. O que adiciona continua a ser seu; nunca pode alterar nem apagar o que é seu.",
   "In your folder you see what others added, with their name below it. You can take it out of the folder, but only they can edit or delete it.": "Na sua pasta vê o que outros adicionaram, com o nome por baixo. Pode retirá-lo da pasta, mas só quem o adicionou o pode editar ou apagar.",
   "Install MyGallery on an Android phone: open it in Chrome and choose Install app (or Add to home screen). It opens full screen with its own icon.": "Instale o MyGallery num telemóvel Android: abra-o no Chrome e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
+  "Shared with me by {x}": "Partilhada comigo por {x}",
+  "Shared folders next to yours": "Pastas partilhadas ao lado das suas",
+  "Folders others share with you now show on Folders and in the side panel, marked with who shared them.": "As pastas que outros partilham consigo aparecem agora em Pastas e no painel lateral, com o nome de quem as partilhou.",
+  "Folders shows the folders shared with you below your own, marked with the name of who shared it. They're in the side panel too, under Shared with me.": "Pastas mostra as pastas partilhadas consigo por baixo das suas, cada uma com o nome de quem a partilhou. Também estão no painel lateral, em Partilhadas comigo.",
+  "Install app on Android works when Umbrel's own login is on as well.": "Instalar app no Android também funciona com o início de sessão do Umbrel ligado.",
 };
