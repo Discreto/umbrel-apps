@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyTrips
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
-version: "2.0.0"
+version: "2.1.0"
 tagline: Your trips, with delays and reminders on your phone
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -31,7 +31,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  MyFlights is now MyTrips: trips, with hotels, car rentals, trains and more next to your flights, and a reminder before each booking.
+  Trip expenses: add what you spend on a trip, flight or booking, and get the total price of a booking from its forwarded e-mail.
 
 developer: MyTrips
 website: https://github.com/Discreto/umbrel-apps
