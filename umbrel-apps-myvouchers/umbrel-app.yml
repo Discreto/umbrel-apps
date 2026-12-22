@@ -5,7 +5,7 @@ storage:
 category: finance
 name: MyVouchers
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myvouchers/icon.svg
-version: "1.4.0"
+version: "1.5.0"
 tagline: Your gift cards and vouchers, with reminders before they expire
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -25,7 +25,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Organisation groups can be collapsed, one by one or all at once. The voucher page is for looking: the balance left, reminders, photos and files and Delete are under Edit. Edit can now remove saved photos and files.
+  By organisation, the organisations can now be ordered by expiry date, so the one whose voucher expires first comes first (or A–Z, as before). The archive can be ordered by most recent.
 
 developer: MyVouchers
 website: https://github.com/Discreto/umbrel-apps
