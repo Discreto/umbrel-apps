@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@finances/shared": "*",
-    "@hono/node-server": "^2.1.11",
+    "@hono/node-server": "^2.1.13",
     "@myfinances/dutch-tax-module": "file:../vendor/myfinances-dutch-tax-module-1.1.0.tgz",
     "better-sqlite3": "^11.7.0",
     "drizzle-orm": "^0.45.4",
@@ -23,6 +23,6 @@
     "@types/node": "^22.10.2",
     "drizzle-kit": "^0.31.11",
     "esbuild": "^0.28.2",
-    "tsx": "^4.19.2"
+    "tsx": "^4.23.16"
   }
 }
