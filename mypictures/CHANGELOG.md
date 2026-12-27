@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0 (2026-12-27)
+
+- The look of MyTrips, now in the shared UI kit: the menu in a bar at the top (a floating bar with + on a phone), the account menu, a side panel as a card that folds away, round cards, pill buttons and large covers.
+- Folders show their name on their cover. The timeline and the full-screen photo stay as they were.
+- Web app only: no server, API or data change.
+
 ## 1.8.0 (2026-12-27)
 
 - Timeline in justified rows: every photo and video keeps its shape (ratios capped at 3:1), full rows fill the width at about 220 px high (180 on medium screens, 110 on phones), the last row of a day keeps that height. Grouped by month, then by day ("Thu 24 Dec" / "quinta 24 de dez"). Folder and owner names sit over the bottom of the tile.

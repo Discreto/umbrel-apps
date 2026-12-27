@@ -1,18 +1,18 @@
 /** One month at a glance: what went out, compared with the month before, the biggest categories and
  *  payments, and payments that look like money moving between your own accounts. */
 import type { MonthReport, TransferSuggestion } from "@finances/shared";
-import { ArrowLeftRight, TriangleAlert } from "lucide-react";
+import { ArrowLeftRight, Wallet, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Avatar, BarList, DeltaPill, Section, Stat, signClass } from "@/components/finance";
+import { Avatar, BarList, DeltaPill, Section } from "@/components/finance";
+import { Cover, Hero, HeroCell } from "@/components/kit/cover";
 import { api, qs } from "@/lib/api";
 import { useData } from "@/lib/data";
 import { dateLabel, money, moneySigned, monthLong } from "@/lib/format";
 import { useNav } from "@/lib/router";
 import { useToast } from "@/lib/toast";
-import { cn } from "@/lib/utils";
 
 type Data = MonthReport & { transferSuggestions: TransferSuggestion[]; ownNames: string[] };
 let remembered = ""; // the month you picked, while the app is open
@@ -52,13 +52,13 @@ export function MonthView() {
       <span className="pb-2 text-sm text-muted-foreground">compared with {monthLong(d.previous)}</span>
     </div>
 
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-      <Stat label={`Spent in ${monthLong(d.month)}`} value={money(d.spendCents, true)} badge={<DeltaPill now={d.spendCents} before={d.prevSpendCents} invert />}
-        hint={d.prevSpendCents ? <><span className={cn("font-medium", change > 0 ? "text-negative" : "text-positive")}>{change > 0 ? "+" : "−"}{money(Math.abs(change), true)}</span> vs {money(d.prevSpendCents, true)} in {monthLong(d.previous)}</> : "No spending the month before"} />
-      <Stat label="Income" value={money(d.incomeCents, true)} badge={<DeltaPill now={d.incomeCents} before={d.prevIncomeCents} />}
-        hint={`${money(d.prevIncomeCents, true)} in ${monthLong(d.previous)}`} />
-      <Stat label="Left over" valueClass={signClass(d.netCents)} value={moneySigned(d.netCents, true)} hint="Income minus spending" />
-    </div>
+    <Hero cover={<Cover hue={155} icon={Wallet} />} label={monthLong(d.month)} kicker={<>Spent this month<span className="rounded-full bg-white dark:bg-neutral-900"><DeltaPill now={d.spendCents} before={d.prevSpendCents} invert /></span></>}
+      title={<span className="privacy-sensitive tabular-nums">{money(d.spendCents, true)}</span>} onOpen={() => toTx({})}
+      note={d.prevSpendCents ? <span className="privacy-sensitive">{change > 0 ? "+" : "−"}{money(Math.abs(change), true)} vs {money(d.prevSpendCents, true)} in {monthLong(d.previous)}</span> : "No spending the month before"}>
+      <HeroCell label="Income" value={money(d.incomeCents, true)} />
+      <HeroCell label="Left over" value={moneySigned(d.netCents, true)} />
+      <HeroCell label="Income before" value={money(d.prevIncomeCents, true)} unit={monthLong(d.previous)} className="hidden sm:flex" />
+    </Hero>
 
     {d.transfersCents > 0 && <Alert><ArrowLeftRight /><AlertDescription><span><span className="privacy-sensitive">{money(d.transfersCents, true)}</span> moved between your own accounts this month. It's not counted as income or spending.</span></AlertDescription></Alert>}
 

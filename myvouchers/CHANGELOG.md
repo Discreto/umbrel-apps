@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0 (2026-12-27)
+
+- The look of MyTrips, now in the shared UI kit: the menu in a bar at the top (a floating bar with + on a phone), the account menu, a side panel as a card that folds away, round cards, pill buttons and large covers.
+- The start screen opens with the voucher that expires first, then the total value and how many expire soon.
+- Web app only: no server, API or data change.
+
 ## 1.5.1 (2026-12-27)
 
 - Installable on Android, like MyGallery: the web app manifest has PNG icons (192 and 512 px, plus maskable ones) and there is an Apple touch icon, so Chrome offers Install app and the home-screen icon fills its shape.

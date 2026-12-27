@@ -1,9 +1,10 @@
 /** The start screen: the next trip as a large cover, a few figures, the other trips (planned or past), and at the side
  *  what comes next, the time where you are going and what the next trip costs so far. */
-import { ArrowRight, Clock, Globe, History, Luggage, Pencil, Receipt, CalendarClock } from "lucide-react";
+import { ArrowRight, Globe, History, Luggage, Pencil, Receipt, CalendarClock } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { AddMenu } from "@/components/add";
-import { EmptyState, Loading } from "@/components/kit/blocks";
+import { EmptyState, Loading, Stat, Widget } from "@/components/kit/blocks";
+import { CoverButton, CoverPill, Hero, HeroCell } from "@/components/kit/cover";
 import { Flag, FlagStack } from "@/components/kit/flag";
 import { Counts, KindIcon, whenText } from "@/components/trip-bits";
 import { TripCover } from "@/components/trip-cover";
@@ -43,7 +44,7 @@ export default function Trips({ past = false }: { past?: boolean }) {
   const list = showPast ? over : later;
   return <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
     <div className="flex min-w-0 flex-col gap-6">
-      {next ? <Hero trip={next} onEdit={() => setEditing(next)} /> : <section className="rounded-xl bg-card shadow-border-xs">
+      {next ? <NextTrip trip={next} onEdit={() => setEditing(next)} /> : <section className="rounded-xl bg-card shadow-border-xs">
         <EmptyState icon={Luggage} title={t("No trips planned")} action={<AddMenu />}>{t("Add a flight, hotel, car, train or anything else you booked, or forward the booking e-mail. Bookings close in time and place become one trip.")}</EmptyState></section>}
       <Figures planned={planned.length} over={over} flown={flown} />
       <section className="flex flex-col gap-4">
@@ -68,57 +69,34 @@ export default function Trips({ past = false }: { past?: boolean }) {
 function Day({ day }: { day: string }) {
   return <span className="flex flex-col items-center"><span className="text-xl leading-tight font-semibold tabular-nums sm:text-2xl">{+day.slice(8, 10)}</span><span className="eyebrow opacity-70">{monthShort(+day.slice(5, 7) - 1)}</span></span>;
 }
-function Stub({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  return <div className={cn("flex min-w-0 flex-col items-center gap-1 px-2 text-center", className)}><span className="eyebrow max-w-full truncate opacity-70">{label}</span><div className="flex flex-1 items-center justify-center gap-2 sm:gap-3">{children}</div></div>;
-}
 
-function Hero({ trip, onEdit }: { trip: Trip; onEdit: () => void }) {
+function NextTrip({ trip, onEdit }: { trip: Trip; onEdit: () => void }) {
   const { go } = useNav();
   const a = localDay(trip.start, trip.startOffset), b = localDay(trip.end, trip.endOffset);
   const days = tripDays(trip), today = Math.min(days, tripDays({ ...trip, end: Math.max(trip.start, Date.now()) }));
   const started = trip.start <= Date.now(), left = Math.max(1, daysUntil(trip.start));
   const n = Object.values(trip.counts).reduce((x, y) => x + y, 0);
-  return <section className="hero relative isolate flex min-h-[380px] flex-col justify-between gap-6 overflow-hidden rounded-[28px] p-4 text-white sm:min-h-[420px] sm:p-6">
-    <TripCover trip={trip} className="-z-10" />
-    <div className="flex items-start justify-between gap-3">
-      <span className="eyebrow rounded-full bg-black/40 px-3 py-1.5 backdrop-blur-md">{started ? t("Happening now") : t("Up next")}</span>
-      <button type="button" onClick={onEdit} aria-label={t("Trip settings")} title={t("Trip settings")} className="relative z-10 flex size-9 items-center justify-center rounded-full bg-black/40 backdrop-blur-md hover:bg-black/60"><Pencil className="size-4" /></button>
-    </div>
-    <div className="flex flex-col gap-4">
-      <div>
-        {trip.destination.country && <div className="mb-2 flex items-center gap-2 text-sm font-medium"><Flag code={trip.destination.country} name={regionName(trip.destination.country)} size="md" />{regionName(trip.destination.country)}</div>}
-        <h1 className="line-clamp-2 text-4xl font-semibold tracking-tight break-words sm:text-6xl" translate={trip.name ? undefined : "no"}>
-          {/* the whole cover opens the trip */}
-          <button type="button" onClick={() => go(`trip/${trip.id}`)} className="text-left after:absolute after:inset-0">{tripName(trip)}</button></h1>
-        {trip.needsConfirm > 0 && <span className="mt-2 inline-block rounded-full bg-amber-400 px-2.5 py-0.5 text-xs font-medium text-amber-950">{t("Confirm details")}</span>}
-      </div>
-      <div className="ticket grid grid-cols-[1.4fr_1fr_1fr] divide-x divide-dashed divide-white/30 rounded-2xl bg-black/35 py-3 backdrop-blur-xl sm:py-4">
-        <Stub label={t("Trip dates")}><Day day={a} />{a !== b && <><ArrowRight className="size-4 opacity-70" /><Day day={b} /></>}</Stub>
-        <Stub label={started ? t("Day") : t("Starts in")}><span className="flex flex-col items-center"><span className="text-xl leading-tight font-semibold tabular-nums sm:text-2xl">{started ? today : left}</span>
-          <span className="eyebrow opacity-70">{started ? t("of {n}", { n: days }) : left === 1 ? t("day") : t("days")}</span></span></Stub>
-        <Stub label={t("Bookings")}><span className="text-xl font-semibold tabular-nums sm:text-2xl">{n}</span><Counts counts={trip.counts} className="hidden flex-nowrap text-white/80 md:flex" /></Stub>
-      </div>
-    </div>
-  </section>;
+  const country = trip.destination.country;
+  return <Hero className="min-h-[380px] sm:min-h-[420px]" cover={<TripCover trip={trip} />} label={started ? t("Happening now") : t("Up next")}
+    action={<CoverButton label={t("Trip settings")} onClick={onEdit}><Pencil /></CoverButton>}
+    kicker={country && <><Flag code={country} name={regionName(country)} size="md" />{regionName(country)}</>}
+    title={tripName(trip)} titleClass="sm:text-6xl" translateTitle={trip.name ? undefined : false} onOpen={() => go(`trip/${trip.id}`)}
+    note={trip.needsConfirm > 0 && <span className="inline-block rounded-full bg-amber-400 px-2.5 py-0.5 text-xs font-medium text-amber-950">{t("Confirm details")}</span>}>
+    <HeroCell label={t("Trip dates")}><Day day={a} />{a !== b && <><ArrowRight className="size-4 opacity-70" /><Day day={b} /></>}</HeroCell>
+    <HeroCell label={started ? t("Day") : t("Starts in")} value={started ? today : left} unit={started ? t("of {n}", { n: days }) : left === 1 ? t("day") : t("days")} />
+    <HeroCell label={t("Bookings")}><span className="text-xl font-semibold tabular-nums sm:text-2xl">{n}</span><Counts counts={trip.counts} className="hidden flex-nowrap text-white/80 md:flex" /></HeroCell>
+  </Hero>;
 }
 
-function Figure({ label, value, hint, dark, children }: { label: string; value: ReactNode; hint?: string; dark?: boolean; children?: ReactNode }) {
-  return <div className={cn("flex min-w-0 flex-col gap-1.5 rounded-xl p-4 shadow-border-xs sm:p-5", dark ? "bg-neutral-900 text-white dark:bg-neutral-800" : "bg-card")}>
-    <span className={cn("eyebrow truncate", dark ? "text-white/70" : "text-muted-foreground")}>{label}</span>
-    <span className="text-2xl font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-3xl">{value}</span>
-    {hint && <span className={cn("truncate text-xs", dark ? "text-white/70" : "text-muted-foreground")}>{hint}</span>}
-    {children}
-  </div>;
-}
 function Figures({ planned, over, flown }: { planned: number; over: Trip[]; flown: Flown | null }) {
   const { go } = useNav();
   const km = flown?.totals.km ?? 0, days = over.reduce((s, x) => s + tripDays(x), 0);
   const codes = flown?.top.countries.map((c) => c.code) ?? [];
   return <button type="button" onClick={() => go("stats")} title={t("Statistics")} className="grid grid-cols-2 gap-3 text-left sm:gap-4 lg:grid-cols-4">
-    <Figure dark label={t("Countries")} value={num(flown?.totals.countries ?? 0)}>{codes.length > 0 && <span className="flex items-center gap-1.5">{codes.slice(0, 5).map((c) => <Flag key={c} code={c} name={regionName(c)} size="sm" />)}{(flown?.totals.countries ?? 0) > 5 && <span className="text-xs text-white/70">+{(flown?.totals.countries ?? 0) - Math.min(5, codes.length)}</span>}</span>}</Figure>
-    <Figure label={t("Trips")} value={num(planned + over.length)} hint={planned ? t("{n} planned", { n: planned }) : undefined} />
-    <Figure label={t("Days away")} value={num(days)} hint={plural(over.length, "on {n} past trip", "on {n} past trips")} />
-    <Figure label={t("Distance flown")} value={<>{num(km)} <span className="text-base font-medium text-muted-foreground">km</span></>} hint={km >= EARTH_KM / 10 ? t("{x}× around the Earth", { x: new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(km / EARTH_KM) }) : undefined} />
+    <Stat dark label={t("Countries")} value={num(flown?.totals.countries ?? 0)} hint={codes.length > 0 ? <span className="flex items-center gap-1.5">{codes.slice(0, 5).map((c) => <Flag key={c} code={c} name={regionName(c)} size="sm" />)}{(flown?.totals.countries ?? 0) > 5 && <span className="text-xs text-white/70">+{(flown?.totals.countries ?? 0) - Math.min(5, codes.length)}</span>}</span> : undefined} />
+    <Stat label={t("Trips")} value={num(planned + over.length)} hint={planned ? t("{n} planned", { n: planned }) : undefined} />
+    <Stat label={t("Days away")} value={num(days)} hint={plural(over.length, "on {n} past trip", "on {n} past trips")} />
+    <Stat label={t("Distance flown")} value={<>{num(km)} <span className="text-base font-medium text-muted-foreground">km</span></>} hint={km >= EARTH_KM / 10 ? t("{x}× around the Earth", { x: new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(km / EARTH_KM) }) : undefined} />
   </button>;
 }
 
@@ -129,7 +107,7 @@ function TripCard({ trip }: { trip: Trip }) {
     <div className="relative isolate flex h-40 w-full flex-col justify-between p-4 text-white">
       <TripCover trip={trip} className="-z-10" />
       <div className="flex min-h-6 flex-wrap items-start gap-1.5">
-        {when && <span className="rounded-full bg-black/40 px-2.5 py-1 text-xs font-medium whitespace-nowrap backdrop-blur-md">{when}</span>}
+        {when && <CoverPill>{when}</CoverPill>}
         {trip.needsConfirm > 0 && <span className="rounded-full bg-amber-400 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-amber-950">{t("Confirm details")}</span>}
       </div>
       <div className="flex w-full items-center gap-2">
@@ -143,10 +121,6 @@ function TripCard({ trip }: { trip: Trip }) {
         {trip.spent.length > 0 && <span className="privacy-sensitive ml-auto truncate text-sm font-medium tabular-nums" translate="no">{moneyList(trip.spent)}</span>}</div>
     </div>
   </button>;
-}
-
-function Widget({ icon: I, title, children }: { icon: typeof Clock; title: string; children: ReactNode }) {
-  return <section className="flex min-w-0 flex-col gap-3 rounded-xl bg-card p-5 shadow-border-xs"><h2 className="eyebrow flex items-center gap-2 text-muted-foreground"><I className="size-3.5" />{title}</h2>{children}</section>;
 }
 
 const titleOf = (e: Entry) => (e.type === "flight" ? `${e.flight.number} · ${e.flight.dep.iata || "?"} → ${e.flight.arr.iata || "?"}` : e.booking.title);

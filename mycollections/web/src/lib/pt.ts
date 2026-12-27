@@ -746,4 +746,14 @@ export const PT: Record<string, string> = {
   "A bar on the right jumps through the months and years, or through the countries.": "Uma barra à direita salta entre os meses e anos, ou entre os países.",
   "An item opens full screen with only its photo: Info shows its details beside it, Edit opens the form, and a swipe or the arrow keys go to the next item.": "Um item abre em ecrã inteiro só com a fotografia: Info mostra os detalhes ao lado, Editar abre o formulário, e deslizar ou as setas passam ao item seguinte.",
   "On a phone, the Edit item window no longer slides sideways when an item has a long catalogue link.": "No telemóvel, a janela Editar item já não desliza para o lado quando um item tem uma ligação de catálogo longa.",
+  // 1.24.0: the look of MyTrips
+  "Largest collection": "Maior coleção",
+  "in {n} collection": "em {n} coleção",
+  "in {n} collections": "em {n} coleções",
+  "still looking for": "ainda à procura",
+  "The same look as MyTrips: a menu at the top, round cards and large covers.": "O mesmo aspeto do MyTrips: menu no topo, cartões arredondados e capas grandes.",
+  "A new look": "Um novo aspeto",
+  "The start screen opens with your largest collection behind its latest photo, then your figures.": "O ecrã inicial abre com a sua maior coleção, com a fotografia mais recente, seguida dos seus números.",
+  "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.": "O menu está no topo e, no telemóvel, em baixo, com um + para adicionar. O idioma, o modo claro ou escuro, as Definições e Terminar sessão estão na sua inicial.",
+  "The side panel is a card of its own; the « button folds it away.": "O painel lateral é um cartão próprio; o botão « recolhe-o.",
 };

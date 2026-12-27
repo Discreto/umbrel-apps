@@ -3,6 +3,7 @@
 import { Bookmark, CalendarClock, Clapperboard, Eye, Film, Heart, Loader2, RefreshCw, Sparkles, ThumbsDown, Tv, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
+import { Cover, Hero, HeroCell } from "@/components/kit/cover";
 import { Flag } from "@/components/kit/flag";
 import { SearchSelect } from "@/components/kit/multi-select";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +13,7 @@ import { TastesForm } from "@/components/tastes";
 import { api, safeSrc, TEST_PAGE } from "@/lib/api";
 import { countryName, countryOptions, dateLabel } from "@/lib/countries";
 import { useData } from "@/lib/data";
-import { dateText, t } from "@/lib/i18n";
+import { dateText, locale, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { Connect, openInSearch } from "./Search";
@@ -65,8 +66,10 @@ function Picks() {
   const services = data?.services ?? [];
   const today = dateText(new Date().toISOString().slice(0, 10), false);
 
+  const pick = services.flatMap((s) => [s.movie, s.tv].filter((r): r is Rec => !!r).map((rec) => ({ s, rec })))[0];
   return <>
-    <PageHeader title="For you today" description={<>{today}. {t("A movie and a series on each of your subscriptions, streaming in")} <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle"><Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} />{countryName(settings.homeCountry)}</span>.</>}
+    {pick ? <div className="mb-6"><TodaysPick {...pick} /></div> : !data && !error && <div className="mb-6 min-h-[340px] animate-pulse rounded-[28px] bg-muted sm:min-h-[380px]" />}
+    <PageHeader under={!!pick} title="For you today" description={<>{today}. {t("A movie and a series on each of your subscriptions, streaming in")} <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle"><Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} />{countryName(settings.homeCountry)}</span>.</>}
       action={<div className="flex flex-wrap items-center gap-2"><WhereYouAre /><Button variant="outline" onClick={() => go("settings")}><Sparkles />Your tastes</Button></div>} />
     <div className="flex flex-col gap-4">
       {TEST_PAGE && <Notice>Recommendations need a real TMDB key; demo data has none.</Notice>}
@@ -80,6 +83,21 @@ function Picks() {
     </div>
     <TmdbCredit />
   </>;
+}
+
+/** The first of today's picks, large, behind its own poster. */
+function TodaysPick({ s, rec }: { s: ServicePicks; rec: Rec }) {
+  const { go } = useNav();
+  const poster = safeSrc(rec.poster);
+  return <Hero cover={<Cover src={poster} blur seed={rec.name} icon={Clapperboard} />} label={t("Today's pick")}
+    kicker={<><ServiceLogo name={s.name} logo={s.logo} /><span className="truncate" translate="no">{s.name}</span></>}
+    title={rec.name} translateTitle={false} onOpen={() => { openInSearch(rec.type, rec.id, rec.name); go("search"); }}
+    note={rec.overview && <p className="line-clamp-2 max-w-2xl">{rec.overview}</p>}
+    aside={poster && <img src={poster} alt="" className="h-52 rounded-xl object-cover shadow-xl" />}>
+    <HeroCell label={t("Kind")} value={t(rec.type === "movie" ? "Movie" : "Series")} />
+    <HeroCell label={t("Year")} value={rec.year || "–"} />
+    <HeroCell label="TMDB" value={rec.rating ? new Intl.NumberFormat(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(rec.rating) : "–"} />
+  </Hero>;
 }
 
 function ServiceSection({ s, onChanged, onReplace }: { s: ServicePicks; onChanged: () => void; onReplace: (s: ServicePicks) => void }) {
@@ -236,7 +254,7 @@ function NewInCinemas() {
   // films you've marked as watched leave the list (straight away: the lists are shared across the app)
   const shown = (data?.movies ?? []).filter((m) => !lists?.watched.has(`movie:${m.id}`));
   if (failed || (data && !data.movies.length)) return null;
-  return <Section title={<span className="flex items-center gap-2"><Clapperboard className="size-4" />New in cinemas in <Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} />{countryName(settings.homeCountry)}</span>}
+  return <Section title={<span className="flex flex-wrap items-center gap-2"><Clapperboard className="size-4" /><span>New in cinemas in</span><span className="inline-flex items-center gap-2 whitespace-nowrap"><Flag code={settings.homeCountry} name={countryName(settings.homeCountry)} /><span>{countryName(settings.homeCountry)}</span></span></span>}
     description="Released in cinemas in the last six weeks, newest first (release dates from TMDB; check your local cinema for showtimes). Mark a film as watched to take it off this list, or add it to your watch list.">
     {!data ? <Loading text="Looking up cinema releases…" />
       : !shown.length ? <p className="text-sm text-muted-foreground">You've seen everything that's new in cinemas. Films you mark as watched leave this list.</p>

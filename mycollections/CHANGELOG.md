@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.24.0 (2026-12-27)
+
+- The look of MyTrips, now in the shared UI kit: the menu in a bar at the top (a floating bar with + on a phone), the account menu, a side panel as a card that folds away, round cards, pill buttons and large covers.
+- The start screen opens with your largest collection behind its latest photo, then your figures.
+- Web app only: no server, API or data change.
+
 ## 1.23.0 (2026-12-27)
 
 - Your items are shown like the photos in MyGallery: each in its own shape, in rows that fill the screen, by month, country or series.

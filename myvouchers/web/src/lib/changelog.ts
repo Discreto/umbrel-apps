@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.6.0", date: "2026-12-27", title: "A new look",
+    summary: "The same look as MyTrips: a menu at the top, round cards and large covers.",
+    items: [
+      "The start screen opens with the voucher that expires first, then the total value and how many expire soon.",
+      "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.",
+      "The side panel is a card of its own; the « button folds it away.",
+    ],
+  },
+  {
     version: "1.5.1", date: "2026-12-27", title: "Organisations by expiry date",
     summary: "When grouped by organisation, put the organisation whose voucher expires first at the top.",
     items: ["By organisation, you can now order the organisations by expiry date (the voucher that expires first leads) instead of A–Z; the archive by most recent. Remembered in this browser.", "Install MyVouchers on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon."],

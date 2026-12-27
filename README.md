@@ -43,11 +43,11 @@ app's Settings → Public address, and switch off "Require Umbrel login" for it 
 
 ## One look for every app: the shared UI kit
 
-MyFinances is the lead design. Its app frame and building blocks are the **shared UI kit**, and the other apps use exact copies:
+The look is that of MyTrips. MyFinances holds the source: its app frame and building blocks are the **shared UI kit**, and the other apps use exact copies:
 
-- `src/components/kit/`: the app frame (icon rail, optional sidebar, breadcrumb bar, phone top bar and tab bar, theme menu), page blocks (page header, section cards, stat cards, fields, notices, empty states, two-click delete), the sign-in pieces (centred card, recovery codes, "Confirm it's you"), What's new (pop-up and full screen) and a searchable dropdown for long lists.
+- `src/components/kit/`: the app frame (top bar with the menu, a side panel that folds away, the account menu with language and light or dark, and on a phone a floating top bar and tab bar with a + button), covers (the large picture a start screen opens with, and its strip of figures), page blocks (page header, section cards, stat cards, fields, notices, empty states, two-click delete), the sign-in pieces (centred card, recovery codes, "Confirm it's you"), What's new (pop-up and full screen) and a searchable dropdown for long lists.
 - `src/components/ui/`: the shadcn/ui components (buttons, inputs, native selects for short lists, dialogs, tables, …).
-- `src/styles/theme.css`: the colour tokens for light and dark, Geist, card shadows and the segmented control. `src/lib/theme.tsx`, `toast.tsx`, `utils.ts` and the Geist font.
+- `src/styles/theme.css`: the colour tokens for light and dark, Geist, corner sizes, pill buttons, small capital labels, card shadows and the segmented control. `src/lib/theme.tsx`, `toast.tsx`, `utils.ts` and the Geist font.
 
 Each app keeps only its own `src/app.config.ts` (name, icon, storage prefix), `src/lib/changelog.ts`, icon, routes and screens.
 Change the kit in `app/web/src/…`, then run `node scripts/sync-ui-kit.mjs` to copy it into `streamscout/web`, `cvmatcher/web`, `myparcels/web`, `mycollections/web`, `mypictures/web`, `myflights/web` and `myvouchers/web`. CI runs `node scripts/sync-ui-kit.mjs --check` and fails when a copy differs.
@@ -63,10 +63,11 @@ Your financial data stays on your Umbrel, in `~/umbrel/app-data/umbrel-apps-myfi
 
 Built with shadcn/ui, Tailwind CSS, Radix UI and Lucide icons.
 
-- a narrow icon rail on the left, and an accounts sidebar with your net worth, cash, savings, investments, home and mortgage (hide it with the panel button)
-- a top bar with breadcrumbs and an eye button that blurs every amount (privacy mode)
-- calm greys, white cards with a soft shadow edge, black primary buttons (white in dark mode), the Geist font and tabular figures
-- light and dark mode that follow your device (or pick one under the sun/moon button)
+- the menu in a bar at the top, and an accounts panel on the left with your net worth, cash, savings, investments, home and mortgage (the « button folds it away)
+- Month opens with what you spent as a large cover
+- an eye button in the top bar that blurs every amount (privacy mode)
+- calm greys, round white cards with a soft shadow edge, black primary buttons (white in dark mode), the Geist font and tabular figures
+- light and dark mode that follow your device (or pick one under your initial)
 - on phones a tab bar at the bottom and your accounts behind the panel button
 - on first launch a three-step setup wizard, with a **Show me an example** button that fills the app with made-up data (removed again with one click). Nothing to configure over SSH and no `.env` file.
 

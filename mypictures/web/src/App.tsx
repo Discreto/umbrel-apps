@@ -1,6 +1,6 @@
 import { Folder, Images, Share2 } from "lucide-react";
-import { LanguageProvider } from "@/lib/i18n";
-import { AppShell, type NavEntry } from "@/components/kit/app-shell";
+import { LanguageProvider, t } from "@/lib/i18n";
+import { AddButton, AppShell, requestAdd, type NavEntry } from "@/components/kit/app-shell";
 import { WhatsNewPage } from "@/components/kit/whats-new";
 import { FoldersPanel } from "@/components/folder-bits";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -16,17 +16,16 @@ import Shared from "./views/Shared";
 
 // Folders first: the app opens on them (the logo goes there too)
 const NAV: NavEntry[] = [{ id: "folders", label: "Folders", icon: Folder }, { id: "photos", label: "Photos", icon: Images }, { id: "shared", label: "Shared", icon: Share2 }];
-const TITLES: Record<string, string> = { photos: "Photos", folders: "Folders", shared: "Shared", settings: "Settings", whatsnew: "What's new" };
 const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { photos: Photos, folders: Photos, folder: Photos, shared: Shared, settings: Settings, whatsnew: WhatsNewPage };
 
 function Shell() {
   const { view, id, go, nonce } = useNav();
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const { crumbs } = useCrumbState();
   const Screen = SCREENS[view];
-  return <AppShell nav={NAV} view={view} go={go} titles={TITLES} crumbs={view === "folder" ? crumbs ?? [] : undefined}
-    activeNav={view === "folder" ? "folders" : undefined} onSignOut={() => void signOut()}
-    sidebar={{ label: "Folders", render: (close) => <FoldersPanel onNavigate={close} /> }}>
+  return <AppShell nav={NAV} view={view} go={go} crumbs={view === "folder" ? crumbs ?? [] : undefined}
+    activeNav={view === "folder" ? "folders" : undefined} user={user} onSignOut={() => void signOut()}
+    sidebar={{ label: "Folders", render: (close) => <FoldersPanel onNavigate={close} /> }} add={<AddButton label={t("Upload")} onClick={() => { if (view !== "folder" || id === "none") go("photos"); requestAdd(); }} />}>
     <Screen key={`${view}-${id}-${nonce}`} id={id} />
   </AppShell>;
 }

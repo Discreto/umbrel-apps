@@ -168,9 +168,9 @@ function Period({ years }: { years: string[] }) {
           {prev && prev.count > 0 && <> · changes {p === "12m" ? "vs the 12 months before" : `vs same months of ${+p - 1}`}</>}</div>
       </div>
       <div className="kpis grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Net worth" value={money(nw.netWorthCents, true)} hint={<>
+        <Stat dark label="Net worth" value={money(nw.netWorthCents, true)} hint={<>
           {nw.accounts.length > 0 && <>accounts {money(nw.cashCents, true)}{nw.propertyValueCents ? ` · home ${money(nw.propertyValueCents, true)}` : ""}{nw.mortgageBalanceCents ? ` − mortgage ${money(nw.mortgageBalanceCents, true)}` : ""}</>}
-          {nw.missing.length > 0 && <div><a className="font-medium text-foreground underline-offset-4 hover:underline" href="#settings" onClick={(e) => { e.preventDefault(); go("settings"); }}>
+          {nw.missing.length > 0 && <div><a className="font-medium text-white underline-offset-4 hover:underline" href="#settings" onClick={(e) => { e.preventDefault(); go("settings"); }}>
             Add balance for {nw.missing.length} account{nw.missing.length > 1 ? "s" : ""}</a></div>}
         </>} />
         <Stat label="Monthly cash flow" valueClass={signClass(cashFlow)} value={moneySigned(cashFlow, true)}

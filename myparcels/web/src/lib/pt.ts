@@ -206,4 +206,13 @@ export const PT: Record<string, string> = {
   "A package shows what it is, the shop, carrier, tracking number and your postcode as text. Edit shows the fields, with Save, Cancel and Delete.": "Uma encomenda mostra o que é, a loja, a transportadora, o número de seguimento e o seu código postal como texto. Editar mostra os campos, com Guardar, Cancelar e Eliminar.",
   "See it first, then Edit": "Ver primeiro, depois Editar",
   "Install MyParcels on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o MyParcels no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
+  // 1.5.0: the look of MyTrips
+  "Last update": "Última atualização",
+  "Up next": "A seguir",
+  "The same look as MyTrips: a menu at the top, round cards and large covers.": "O mesmo aspeto do MyTrips: menu no topo, cartões arredondados e capas grandes.",
+  "A new look": "Um novo aspeto",
+  "The start screen opens with the package that arrives next as a large cover, then your figures and the rest.": "O ecrã inicial abre com a próxima encomenda a chegar numa capa grande, seguida dos seus números e das restantes.",
+  "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.": "O menu está no topo e, no telemóvel, em baixo, com um + para adicionar. O idioma, o modo claro ou escuro, as Definições e Terminar sessão estão na sua inicial.",
+  "{n} needs attention": "{n} precisa de atenção",
+  "{n} need attention": "{n} precisam de atenção",
 };

@@ -391,4 +391,13 @@ export const PT: Record<string, string> = {
   "Settings → APIs: the Anthropic and fantastic.jobs keys in one list, the same as in the other apps. An Anthropic key is still tried before it is saved.": "Definições → APIs: as chaves da Anthropic e do fantastic.jobs numa só lista, igual às outras apps. Uma chave da Anthropic continua a ser testada antes de ser guardada.",
   "Adding a key no longer switches the AI provider: choose Claude or Ollama under AI provider. Keys you saved before keep working.": "Adicionar uma chave já não muda o fornecedor de IA: escolha o Claude ou o Ollama em Fornecedor de IA. As chaves que já tinha guardado continuam a funcionar.",
   "Install CV Matcher on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o CV Matcher no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
+  // 1.23.0: the look of MyTrips
+  "Requirements": "Requisitos",
+  "of {n} met": "de {n} cumpridos",
+  "Best CV": "Melhor CV",
+  "The same look as MyTrips: a menu at the top, round cards and large covers.": "O mesmo aspeto do MyTrips: menu no topo, cartões arredondados e capas grandes.",
+  "A new look": "Um novo aspeto",
+  "Home opens with the job your CVs fit best, with its score and the requirements met.": "O início abre com a oferta que melhor corresponde aos seus CVs, com a pontuação e os requisitos cumpridos.",
+  "The menu is at the top, and on a phone at the bottom. Language, light or dark, Settings and Sign out are under your initial.": "O menu está no topo e, no telemóvel, em baixo. O idioma, o modo claro ou escuro, as Definições e Terminar sessão estão na sua inicial.",
+  "The side panel is a card of its own; the « button folds it away.": "O painel lateral é um cartão próprio; o botão « recolhe-o.",
 };

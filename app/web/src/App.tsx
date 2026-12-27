@@ -26,7 +26,6 @@ const NAV: NavEntry[] = [
   { id: "overview", label: "Home", icon: ChartPie }, { id: "transactions", label: "Transactions", icon: CreditCard }, { id: "upload", label: "Upload", icon: UploadIcon },
   { id: "holidays", label: "Holidays", icon: Plane }, { id: "subscriptions", label: "Subscriptions", icon: Repeat2 }, { id: "mortgage", label: "Mortgage", icon: House }, { id: "tax", label: "Taxes", icon: Landmark },
 ];
-const TITLES: Record<View, string> = { overview: "Home", transactions: "Transactions", upload: "Upload", holidays: "Holidays", subscriptions: "Subscriptions", mortgage: "Mortgage", tax: "Taxes", settings: "Settings", whatsnew: "What's new" };
 const SCREENS: Record<View, () => React.JSX.Element | null> = {
   overview: Overview, transactions: Transactions, upload: Upload, holidays: Holidays, subscriptions: Subscriptions, mortgage: Mortgage, tax: Taxes, settings: Settings, whatsnew: WhatsNew,
 };
@@ -39,9 +38,9 @@ function PrivacyButton() {
 
 function Shell() {
   const { view, go, nonce } = useNav();
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const Screen = SCREENS[view];
-  return <AppShell nav={NAV} view={view} go={(v) => go(v as View)} titles={TITLES} onSignOut={signOut}
+  return <AppShell nav={NAV} view={view} go={(v) => go(v as View)} user={user} onSignOut={signOut}
     sidebar={{ label: "Accounts", render: (close) => <AccountsSidebar onNavigate={close} /> }}
     actions={<PrivacyButton />} banner={<><ExampleBanner /><PaymentReminders /></>}>
     <Screen key={`${view}-${nonce}`} />

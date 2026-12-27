@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.5.0", date: "2026-12-27", title: "A new look",
+    summary: "The same look as MyTrips: a menu at the top, round cards and large covers.",
+    items: [
+      "The start screen opens with the package that arrives next as a large cover, then your figures and the rest.",
+      "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.",
+    ],
+  },
+  {
     version: "1.4.1", date: "2026-12-27", title: "See it first, then Edit",
     summary: "A package's details are shown first; Edit shows the fields.",
     items: [

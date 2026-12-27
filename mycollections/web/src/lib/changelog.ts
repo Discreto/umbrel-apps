@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.24.0", date: "2026-12-27", title: "A new look",
+    summary: "The same look as MyTrips: a menu at the top, round cards and large covers.",
+    items: [
+      "The start screen opens with your largest collection behind its latest photo, then your figures.",
+      "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.",
+      "The side panel is a card of its own; the « button folds it away.",
+    ],
+  },
+  {
     version: "1.23.0", date: "2026-12-27", title: "Items like MyGallery",
     summary: "A collection now looks like your photo gallery, and an item opens full screen on its photo.",
     items: [

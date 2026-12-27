@@ -1,6 +1,7 @@
 /** Pieces shared by the screens: a collection's cover, an item card, and the side panel. */
 import { Copy, FolderOpen, Heart, Package, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { requestAdd } from "@/components/kit/app-shell";
 import { Button } from "@/components/ui/button";
 import { listCollections, euros, photoUrl, type Collection, type Item } from "@/lib/collections";
 import { plural, t } from "@/lib/i18n";
@@ -65,7 +66,7 @@ export function CollectionsPanel({ onNavigate }: { onNavigate: () => void }) {
   }, []);
   const total = (list ?? []).reduce((a, c) => a + c.owned, 0);
   return <div className="flex flex-col gap-4">
-    <div><div className="text-sm text-muted-foreground">{t("Your collections")}</div>
+    <div className="px-1"><div className="text-sm text-muted-foreground">{t("Your collections")}</div>
       <div className="text-2xl font-medium tabular-nums">{list ? `${list.length} · ${plural(total, "{n} item", "{n} items")}` : "…"}</div></div>
     <div className="flex flex-col gap-2.5">
       {(list ?? []).map((c) => <button key={c.id} type="button" onClick={() => { go(`collection/${c.id}`); onNavigate(); }}
@@ -74,7 +75,7 @@ export function CollectionsPanel({ onNavigate }: { onNavigate: () => void }) {
         <div className="flex items-center justify-between gap-2 px-3 py-2 text-sm"><span className="truncate font-medium" translate="no">{c.name}</span><span className="text-muted-foreground tabular-nums">{c.owned}</span></div>
       </button>)}
     </div>
-    <Button variant="outline" onClick={() => { go("collections"); onNavigate(); window.dispatchEvent(new Event("new-collection")); }}><Plus />{t("New collection")}</Button>
+    <Button variant="outline" onClick={() => { go("collections"); onNavigate(); requestAdd(); }}><Plus />{t("New collection")}</Button>
   </div>;
 }
 
@@ -164,7 +165,7 @@ function Scrubber({ base, groups }: { base: string; groups: { label: string; cou
   const marks = groups.map((g, n) => ({ m: g.mark, at: starts[n]! })).filter((x, n, a) => x.m && (n === 0 || a[n - 1]!.m !== x.m));
   return <div className="w-8 shrink-0"><div ref={bar} role="slider" aria-label={t("Jump to a group")} aria-valuemin={0} aria-valuemax={groups.length - 1} aria-valuenow={at}
     aria-valuetext={groups[at]?.label} tabIndex={0}
-    className="sticky top-4 h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] cursor-ns-resize touch-none select-none lg:h-[calc(100dvh-7rem)]"
+    className="sticky top-[calc(5rem+env(safe-area-inset-top))] h-[calc(100dvh-11.5rem-env(safe-area-inset-bottom)-env(safe-area-inset-top))] cursor-ns-resize touch-none select-none lg:top-4 lg:h-[calc(100dvh-7rem)]"
     onKeyDown={(e) => { const d = e.key === "ArrowDown" || e.key === "PageDown" ? 1 : e.key === "ArrowUp" || e.key === "PageUp" ? -1 : 0; if (d) { e.preventDefault(); show(Math.min(groups.length - 1, Math.max(0, at + d))); } }}
     onPointerMove={(e) => { if (e.buttons) jump(e.clientY); else if (e.pointerType === "mouse") setHover(groupAt(e.clientY)); }}
     onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); jump(e.clientY); }}

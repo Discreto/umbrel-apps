@@ -44,16 +44,18 @@ const countText = (f: Pick<Folder, "count" | "subfolders">) =>
 
 export function FolderCard({ f, onOpen, note, badge }: { f: Pick<Folder, "name" | "count" | "subfolders" | "covers" | "sharedWith">; onOpen: () => void; note?: string; badge?: ReactNode }) {
   const covers = f.covers.slice(0, 4);
-  return <button type="button" onClick={onOpen} className="flex flex-col overflow-hidden rounded-xl bg-card text-left shadow-border-xs transition-shadow hover:shadow-md">
-    <div className={cn("relative grid aspect-[4/3] gap-0.5 bg-muted", covers.length > 1 && "grid-cols-2", covers.length > 2 && "grid-rows-2")}>
-      {covers.length ? covers.map((c, i) => <img key={c} src={fileUrl(c)} alt="" loading="lazy" className={cn("size-full object-cover", covers.length === 3 && i === 0 && "row-span-2")} />)
-        : <span className="flex items-center justify-center text-muted-foreground"><FolderIcon className="size-10" /></span>}
+  return <button type="button" onClick={onOpen} className="group relative isolate flex flex-col overflow-hidden rounded-xl bg-card text-left shadow-border-xs transition-shadow hover:shadow-md">
+    <div className="relative aspect-[4/3] w-full bg-neutral-700">
+      <span className={cn("absolute inset-0 grid gap-0.5", covers.length > 1 && "grid-cols-2", covers.length > 2 && "grid-rows-2")}>
+      {covers.length ? covers.map((c, i) => <img key={c} src={fileUrl(c)} alt="" loading="lazy" className={cn("size-full min-h-0 object-cover", covers.length === 3 && i === 0 && "row-span-2")} />)
+        : <span className="flex items-center justify-center text-white/60"><FolderIcon className="size-10" /></span>}</span>
+      <span className="absolute inset-0 bg-linear-to-t from-black/75 via-black/15 to-transparent" />
       {badge}
       {!!f.sharedWith && <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white" title={t("Shared")}><Users className="size-3" />{f.sharedWith}</span>}
     </div>
-    <div className="flex flex-col px-3 py-2.5">
-      <span className="truncate text-sm font-medium" translate="no">{f.name}</span>
-      <span className="truncate text-xs text-muted-foreground">{note ? `${note} · ` : ""}{countText(f)}</span>
+    <div className="absolute inset-x-0 bottom-0 flex flex-col p-3 text-white sm:p-4">
+      <span className="truncate text-base font-semibold tracking-tight sm:text-lg" translate="no">{f.name}</span>
+      <span className="truncate text-xs text-white/80">{note ? `${note} · ` : ""}{countText(f)}</span>
     </div>
   </button>;
 }
@@ -97,14 +99,14 @@ export function FoldersPanel({ onNavigate }: { onNavigate: () => void }) {
     </div>;
   });
   return <div className="flex flex-col gap-4">
-    <div><div className="text-sm text-muted-foreground">{t("Your gallery")}</div>
+    <div className="px-1"><div className="text-sm text-muted-foreground">{t("Your gallery")}</div>
       <div className="text-2xl font-medium tabular-nums">{data ? plural(total, "{n} item", "{n} items") : "…"}</div></div>
     <div className="flex flex-col gap-0.5">
       {row(<span className="flex items-center gap-2"><Images className="size-4" />{t("All photos and videos")}</span>, view === "photos", () => go("photos"), total)}
       {(data?.notInFolder ?? 0) > 0 && row(<span className="flex items-center gap-2"><FolderInput className="size-4" />{t("Not in a folder")}</span>, view === "folder" && id === "none", () => go(folderPath(null)), data?.notInFolder)}
     </div>
-    {folders.length > 0 && <div className="flex flex-col gap-0.5"><div className="px-2.5 pb-1 text-xs font-medium text-muted-foreground uppercase">{t("Folders")}</div>{branch(null, 0)}</div>}
-    {shared.length > 0 && <div className="flex flex-col gap-0.5"><div className="px-2.5 pb-1 text-xs font-medium text-muted-foreground uppercase">{t("Shared with me")}</div>
+    {folders.length > 0 && <div className="flex flex-col gap-0.5"><div className="eyebrow px-1 pb-1 text-muted-foreground">{t("Folders")}</div>{branch(null, 0)}</div>}
+    {shared.length > 0 && <div className="flex flex-col gap-0.5"><div className="eyebrow px-1 pb-1 text-muted-foreground">{t("Shared with me")}</div>
       {shared.map((f) => <div key={f.id}>{row(<span className="flex min-w-0 items-center gap-2" title={f.owner}><FolderThumb f={f} /><span className="truncate" translate="no">{f.name}</span>
         <Share2 className="size-3 shrink-0 text-muted-foreground" aria-label={t("Shared with me")} /></span>, view === "shared" && id === f.id, () => go(`shared/${f.id}`), f.count)}</div>)}</div>}
   </div>;

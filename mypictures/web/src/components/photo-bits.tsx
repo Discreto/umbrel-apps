@@ -145,7 +145,7 @@ function Scrubber({ months }: { months: [string, number][] }) {
   const years = months.map(([m], i) => ({ y: m.slice(0, 4), at: starts[i]! })).filter((x, i, a) => i === 0 || a[i - 1]!.y !== x.y);
   // a column beside the photos; the bar inside stays in view while the page scrolls
   return <div className="w-8 shrink-0"><div ref={bar} role="slider" aria-label={t("Jump to a date")} aria-valuemin={0} aria-valuemax={months.length - 1} tabIndex={0}
-    className="sticky top-4 h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] cursor-ns-resize touch-none select-none lg:h-[calc(100dvh-4rem)]"
+    className="sticky top-[calc(5rem+env(safe-area-inset-top))] h-[calc(100dvh-11.5rem-env(safe-area-inset-bottom)-env(safe-area-inset-top))] cursor-ns-resize touch-none select-none lg:top-4 lg:h-[calc(100dvh-7rem)]"
     onPointerMove={(e) => { if (e.buttons) jump(e.clientY); else if (e.pointerType === "mouse") setHover(monthAt(e.clientY)); }}
     onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); jump(e.clientY); }}
     onPointerUp={(e) => { if (e.pointerType !== "mouse") setTimeout(() => setHover(null), 800); }}

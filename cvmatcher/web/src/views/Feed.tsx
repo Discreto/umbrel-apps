@@ -103,7 +103,7 @@ export default function Feed() {
         {data.progress.current && <p className="truncate text-sm text-muted-foreground">Now: <span className="text-foreground">{data.progress.current}</span></p>}
       </Section>}
       {l && l.errors.length > 0 && !data.running && <Notice tone="warn" title="Last run">{l.errors.join(" ")}</Notice>}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 [&>*:last-child]:max-sm:col-span-2">
         <Stat label="Postings" value={postings.length} hint={`${scored.length} scored against your CVs${term ? ` for “${term}”` : ""}`} />
         <Stat label="Last run" value={l?.finishedAt ? dayLabel(l.finishedAt) : data.running ? "Running" : "Never"} valueClass="text-xl @[250px]/card:text-xl"
           hint={l ? `${l.newPostings} new postings, ${l.scored} scored` : "Press Look for new jobs"} />
