@@ -51,8 +51,21 @@ export function foldersRouter(getDb: () => DB): Router {
     // in none of your own folders (something you added to a folder shared with you still counts here)
     const loose = (db.prepare("SELECT COUNT(*) AS n FROM photos p WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id WHERE pf.photo_id = p.id AND f.owner_id = p.owner_id)").get(me(res)) as { n: number }).n;
     const total = (db.prepare("SELECT COUNT(*) AS n FROM photos WHERE owner_id = ?").get(me(res)) as { n: number }).n;
+    // how many different items each folder holds with everything below it (an item in two subfolders counts once)
+    const members = new Map<string, string[]>();
+    for (const m of db.prepare("SELECT pf.folder_id, pf.photo_id FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id WHERE f.owner_id = ?").all(me(res)) as { folder_id: string; photo_id: string }[])
+      members.set(m.folder_id, [...(members.get(m.folder_id) ?? []), m.photo_id]);
+    const below = new Map<string, Set<string>>();
+    const gather = (id: string, depth = 0): Set<string> => {
+      const hit = below.get(id);
+      if (hit) return hit;
+      const out = new Set(members.get(id) ?? []);
+      if (depth <= MAX_DEPTH) for (const c of rows.filter((x) => x.parent_id === id)) for (const p of gather(c.id, depth + 1)) out.add(p);
+      below.set(id, out);
+      return out;
+    };
     res.json({
-      folders: rows.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, subfolders: rows.filter((x) => x.parent_id === f.id).length, covers: covers(f.id),
+      folders: rows.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, total: gather(f.id).size, subfolders: rows.filter((x) => x.parent_id === f.id).length, covers: covers(f.id),
         coverChosen: chosenCovers(db, f.id).length > 0,
         sharedWith: (db.prepare("SELECT COUNT(*) AS n FROM folder_access WHERE folder_id = ?").get(f.id) as { n: number }).n })),
       notInFolder: loose,

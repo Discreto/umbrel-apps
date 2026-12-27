@@ -6,7 +6,7 @@ export interface Photo {
   caption: string; name: string; folderIds: string[]; year: string; hasThumb: boolean; edited: boolean; rev: string; edit: { rotate: 0 | 90 | 180 | 270; crop: { x: number; y: number; w: number; h: number } | null; origW?: number; origH?: number } | null; kind: "photo" | "video"; duration: number | null;
 }
 export interface YearCount { year: string; count: number }
-export interface Folder { id: string; parentId: string | null; name: string; count: number; subfolders: number; covers: string[]; coverChosen?: boolean; sharedWith?: number }
+export interface Folder { id: string; parentId: string | null; name: string; count: number; /** with everything in its subfolders (each item once) */ total?: number; subfolders: number; covers: string[]; coverChosen?: boolean; sharedWith?: number }
 export interface Person { id: string; name: string }
 export interface Link {
   id: string; title: string; password: boolean; allowDownload: boolean; expiresAt: number | null; createdAt: number;

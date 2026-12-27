@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.1 (2026-12-27)
+
+- A folder's number (side panel and folder cards) counts everything in it and its subfolders, each item once; a folder holding only subfolders no longer shows 0. `GET /api/folders` adds `total` per folder; `count` (items directly in it) is unchanged.
 ## 1.9.0 (2026-12-27)
 
 - The look of MyTrips, now in the shared UI kit: the menu in a bar at the top (a floating bar with + on a phone), the account menu, a side panel as a card that folds away, round cards, pill buttons and large covers.

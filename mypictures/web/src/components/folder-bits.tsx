@@ -39,10 +39,13 @@ export function useSharedFolders() {
 export const SharedMark = ({ owner }: { owner: string }) => <span title={t("Shared with me by {x}", { x: owner })} className="absolute top-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs whitespace-nowrap text-white">
   <Share2 className="size-3 shrink-0" /><span className="truncate" translate="no">{owner}</span></span>;
 
-const countText = (f: Pick<Folder, "count" | "subfolders">) =>
-  [f.subfolders ? plural(f.subfolders, "{n} folder", "{n} folders") : "", f.count || !f.subfolders ? plural(f.count, "{n} item", "{n} items") : ""].filter(Boolean).join(" · ");
+/** "3 folders · 120 items": the items count everything inside, subfolders included. */
+const countText = (f: Pick<Folder, "count" | "subfolders" | "total">) => {
+  const n = f.total ?? f.count;
+  return [f.subfolders ? plural(f.subfolders, "{n} folder", "{n} folders") : "", n || !f.subfolders ? plural(n, "{n} item", "{n} items") : ""].filter(Boolean).join(" · ");
+};
 
-export function FolderCard({ f, onOpen, note, badge }: { f: Pick<Folder, "name" | "count" | "subfolders" | "covers" | "sharedWith">; onOpen: () => void; note?: string; badge?: ReactNode }) {
+export function FolderCard({ f, onOpen, note, badge }: { f: Pick<Folder, "name" | "count" | "subfolders" | "covers" | "sharedWith" | "total">; onOpen: () => void; note?: string; badge?: ReactNode }) {
   const covers = f.covers.slice(0, 4);
   return <button type="button" onClick={onOpen} className="group relative isolate flex flex-col overflow-hidden rounded-xl bg-card text-left shadow-border-xs transition-shadow hover:shadow-md">
     <div className="relative aspect-[4/3] w-full bg-neutral-700">
@@ -92,7 +95,7 @@ export function FoldersPanel({ onNavigate }: { onNavigate: () => void }) {
   const branch = (parent: string | null, depth: number): React.ReactNode => folders.filter((f) => f.parentId === parent).map((f) => {
     const kids = folders.some((x) => x.parentId === f.id), isOpen = open.has(f.id);
     return <div key={f.id}>
-      {row(<span className="flex min-w-0 items-center gap-2"><FolderThumb f={f} /><span className="truncate" translate="no">{f.name}</span></span>, view === "folder" && id === f.id, () => go(folderPath(f.id)), f.count, depth,
+      {row(<span className="flex min-w-0 items-center gap-2"><FolderThumb f={f} /><span className="truncate" translate="no">{f.name}</span></span>, view === "folder" && id === f.id, () => go(folderPath(f.id)), f.total ?? f.count, depth,
         kids && <button type="button" aria-label={isOpen ? t("Close") : t("Open")} onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}
           className="rounded p-0.5 text-muted-foreground hover:text-foreground"><ChevronRight className={cn("size-3.5 transition-transform", isOpen && "rotate-90")} /></button>)}
       {kids && isOpen && branch(f.id, depth + 1)}
