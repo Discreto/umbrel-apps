@@ -1,3 +1,4 @@
+import { sweepCovers } from "../trips/covers.js";
 import { Router } from "express";
 import { z } from "zod";
 import { tx, type DB } from "../db.js";
@@ -10,7 +11,7 @@ import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../sec
 import { checkNtfyServer, sendNote, TOPIC_RE, type NotifyFetch } from "../flights/notify.js";
 import { readSettings, saveAutoCheck, saveKey, saveNtfyToken, saveOptions } from "../settings.js";
 
-export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch?: NotifyFetch): Router {
+export function settingsRouter(getDb: () => DB, settingsKey: Buffer, dataDir: string, notifyFetch?: NotifyFetch): Router {
   const r = Router();
 
   // ---- Flight data (AeroDataBox key) and notifications (ntfy)
@@ -123,6 +124,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, notifyFetch
       db.prepare("DELETE FROM expenses WHERE owner_id = ?").run(res.locals.userId);
       db.prepare("DELETE FROM trips WHERE owner_id = ?").run(res.locals.userId);
     });
+    sweepCovers(db, dataDir);
     logSecurityEvent(db, "delete_all", ctx(req, res));
     res.json({ ok: true });
   });

@@ -7,6 +7,7 @@ import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
 import { scheduleRefresh } from "./flights/refresh.js";
 import { placeAllInTrips } from "./trips/group.js";
+import { sweepCovers } from "./trips/covers.js";
 import { GoogleSync, scheduleGoogleSync } from "./flights/google.js";
 import { readOldCosts } from "./expenses/email.js";
 import { aiConfig } from "./flights/ai.js";
@@ -48,6 +49,7 @@ async function boot(attempt = 1): Promise<void> {
     db = openDatabase(config.DATA_DIR);
     // flights and bookings without a trip (all flights, after the update to 2.0.0) are put into trips
     placeAllInTrips(db);
+    sweepCovers(db, config.DATA_DIR);
     const googleSync = new GoogleSync(() => db, encryption);
     handler = createApp({
       db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR, googleSync,

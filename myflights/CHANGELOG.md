@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.0 (2026-12-27)
+
+- New look, inspired by the travel planner TREK (own code; none of TREK's code, pictures or logo is used): a bar at the top instead of the icon rail, a floating bar with + on phones, rounder cards, pill buttons and calm maps.
+- Start screen: the next trip as a large cover with its dates, days to go and bookings; countries, trips, days away and distance flown; planned and past trips as cover cards; upcoming bookings, time zones and the next trip's costs at the side.
+- Trip screen in four parts: Plan (the days in a panel you can hide, over a map you can drag and zoom), Transport, Bookings and Costs (total and per category). Name, cover photo and Delete are in Trip settings.
+- Cover photos: `PUT|GET|DELETE /api/trips/:id/cover` (migration 12, files in `data/covers`). JPEG, PNG or WebP by their bytes, 3 MB; the browser shrinks the photo and drops its GPS position first. Without one the cover is a map of the destination.
+- `GET /api/trips` and `/api/trips/:id` also give each trip's `cover` and `legs` (airports of its flights with known coordinates).
+- No new outside connection and no new dependency.
+
 ## 2.1.1 (2026-12-27)
 
 - Installable on Android, like MyGallery: the web app manifest has PNG icons (192 and 512 px, plus maskable ones) and there is an Apple touch icon, so Chrome offers Install app and the home-screen icon fills its shape.

@@ -87,9 +87,14 @@ const pdfParser = express.raw({ type: ["application/pdf", "application/octet-str
 /** POST /api/flights/extract with a PDF, checked by comparing the path (no regex on request input). */
 export const isPdfUpload = (req: Request) => req.method === "POST" && req.path === "/api/flights/extract" && (req.get("content-type") ?? "").split(";")[0]!.trim() !== "application/json";
 
-/** 5 MB for a booking or boarding-pass PDF, 64 KB for everything else (small JSON) [A06-3]. */
+const pictureParser = express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "3mb" });
+/** PUT /api/trips/<id>/cover: a photo (trips/covers.ts checks its bytes). */
+const isCoverUpload = (req: Request) => { const p = req.path.split("/"); return req.method === "PUT" && p.length === 5 && p[1] === "api" && p[2] === "trips" && p[4] === "cover"; };
+
+/** 5 MB for a booking or boarding-pass PDF, 3 MB for a trip's cover photo, 64 KB for everything else (small JSON) [A06-3]. */
 export function bodyLimit(req: Request, res: Response, next: NextFunction): void {
   if (isPdfUpload(req)) return pdfParser(req, res, next);
+  if (isCoverUpload(req)) return pictureParser(req, res, next);
   return smallJson(req, res, next);
 }
 

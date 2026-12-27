@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
+import { removeCover } from "./trips/covers.js";
 import { PERSONAL_KEYS } from "./settings.js";
 import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
@@ -86,10 +87,10 @@ export function createApp(opts: AppOptions): Express {
     next();
   });
   app.use("/api", flightsRouter(getDb, opts.settingsKey, opts.flightFetch, opts.notifyFetch));
-  app.use("/api", tripsRouter(getDb));
+  app.use("/api", tripsRouter(getDb, opts.dataDir));
   app.use("/api", expensesRouter(getDb));
   app.use("/api", statsRouter(getDb));
-  app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.notifyFetch));
+  app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.dataDir, opts.notifyFetch));
   app.use("/api", calendarRouter(getDb, opts.settingsKey));
   app.use("/api", googleRouter(getDb, opts.settingsKey, google));
   app.use("/api", tilesRouter(opts.dataDir, opts.tileFetch));
@@ -111,8 +112,11 @@ export function createApp(opts: AppOptions): Express {
   return app;
 }
 
-/** What goes with a person when an admin removes them: their rows go by ON DELETE CASCADE. */
-function onDeleteUser(_opts: AppOptions): AuthOptions["onDeleteUser"] {
-  // their notification settings live in settings as "<key>:<user id>"
-  return (db, userId) => { for (const n of PERSONAL_KEYS) db.prepare("DELETE FROM settings WHERE key = ?").run(`${n}:${userId}`); };
+/** What goes with a person when an admin removes them: their rows go by ON DELETE CASCADE, their trip photos here. */
+function onDeleteUser(opts: AppOptions): AuthOptions["onDeleteUser"] {
+  return (db, userId) => {
+    // their notification settings live in settings as "<key>:<user id>"
+    for (const n of PERSONAL_KEYS) db.prepare("DELETE FROM settings WHERE key = ?").run(`${n}:${userId}`);
+    for (const { cover } of db.prepare("SELECT cover FROM trips WHERE owner_id = ? AND cover <> ''").all(userId) as { cover: string }[]) removeCover(opts.dataDir, cover);
+  };
 }

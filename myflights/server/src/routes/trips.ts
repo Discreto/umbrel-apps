@@ -26,15 +26,18 @@ import type { FlightRow } from "../flights/store.js";
 import { BOOKING_COLUMNS, bookingColumns, bookingSchema, bookingView, plain, type BookingRow } from "../trips/bookings.js";
 import { destinationOf, homeOf, items, placeInTrips, type Item } from "../trips/group.js";
 import { expenseView, lastCurrency, totals, tripExpenses } from "../expenses/store.js";
+import { pictureType, readCover, removeCover, saveCover, sweepCovers } from "../trips/covers.js";
+import { rateLimit } from "../security/ratelimit.js";
 import { ownTrip, view as flightView } from "./flights.js";
 
 const MAX_BOOKINGS = 2000;
 const DAY = 24 * 3600e3;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-interface TripRow { id: string; owner_id: string; name: string; note: string; created_at: number; updated_at: number }
+interface LegRow { dep_iata: string; dep_lat: number | null; dep_lon: number | null; arr_iata: string; arr_city: string; arr_lat: number | null; arr_lon: number | null }
+interface TripRow { id: string; owner_id: string; name: string; note: string; cover: string; created_at: number; updated_at: number }
 
-export function tripsRouter(getDb: () => DB): Router {
+export function tripsRouter(getDb: () => DB, dataDir: string): Router {
   const r = Router();
   const me = (res: Response) => res.locals.userId as string;
   const loadTrip = (db: DB, res: Response, id: string) => { const t = db.prepare("SELECT * FROM trips WHERE id = ? AND owner_id = ?").get(id, me(res)) as TripRow | undefined; if (!t) throw notFound(); return t; };
@@ -58,7 +61,12 @@ export function tripsRouter(getDb: () => DB): Router {
     const counts: Record<string, number> = {};
     for (const i of list) counts[i.kind] = (counts[i.kind] ?? 0) + 1;
     const confirm = (db.prepare("SELECT (SELECT COUNT(*) FROM flights WHERE trip_id = ? AND needs_confirm = 1) + (SELECT COUNT(*) FROM bookings WHERE trip_id = ? AND needs_confirm = 1) + (SELECT COUNT(*) FROM expenses WHERE trip_id = ? AND needs_confirm = 1) AS n").get(t.id, t.id, t.id) as { n: number }).n;
+    // the flights' airports, in order, for the route on the map
+    const legs = (db.prepare("SELECT dep_iata, dep_lat, dep_lon, arr_iata, arr_city, arr_lat, arr_lon FROM flights WHERE trip_id = ? AND owner_id = ? AND status NOT IN ('Canceled', 'CanceledUncertain') ORDER BY COALESCE(act_dep, rev_dep, sched_dep), flight_date").all(t.id, t.owner_id) as unknown as LegRow[])
+      .filter((f) => f.dep_lat !== null && f.dep_lon !== null && f.arr_lat !== null && f.arr_lon !== null)
+      .map((f) => ({ from: { iata: f.dep_iata, lat: f.dep_lat!, lon: f.dep_lon! }, to: { iata: f.arr_iata, city: f.arr_city, lat: f.arr_lat!, lon: f.arr_lon! } }));
     return {
+      cover: t.cover || null, legs,
       id: t.id, name: t.name, note: t.note, destination: destinationOf(list, home),
       start, end, startOffset: offsetAt(list[0], "start"), endOffset: list.length ? offsetAt(list.reduce((a, b) => (b.end >= a.end ? b : a), list[0]!), "end") : null,
       counts, spent: totals(expenses), needsConfirm: confirm, over: end < now - DAY, now: start <= now && end >= now,
@@ -106,6 +114,37 @@ export function tripsRouter(getDb: () => DB): Router {
     res.json({ ok: true });
   });
 
+  /** The trip's cover photo. The browser asks with ?v=<cover id>, so an answer can be kept until the photo changes. */
+  r.get("/trips/:id/cover", (req, res) => {
+    const t = loadTrip(getDb(), res, idParam(req, "id"));
+    const body = t.cover ? readCover(dataDir, t.cover) : null, type = body && pictureType(body);
+    if (!body || !type) throw notFound();
+    res.setHeader("Content-Type", type);
+    res.setHeader("Cache-Control", "private, max-age=604800");
+    res.send(body);
+  });
+
+  r.put("/trips/:id/cover", rateLimit("trip-cover", 30, 10 * 60_000), (req, res) => {
+    const db = getDb();
+    const t = loadTrip(db, res, idParam(req, "id"));
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!pictureType(body)) throw new HttpError(400, "bad_picture", "Choose a JPEG, PNG or WebP picture.");
+    const cover = saveCover(dataDir, body);
+    db.prepare("UPDATE trips SET cover = ?, updated_at = ? WHERE id = ? AND owner_id = ?").run(cover, Date.now(), t.id, me(res));
+    removeCover(dataDir, t.cover);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { what: "trip_cover", tripId: t.id });
+    res.json({ cover });
+  });
+
+  r.delete("/trips/:id/cover", (req, res) => {
+    const db = getDb();
+    const t = loadTrip(db, res, idParam(req, "id"));
+    db.prepare("UPDATE trips SET cover = '', updated_at = ? WHERE id = ? AND owner_id = ?").run(Date.now(), t.id, me(res));
+    removeCover(dataDir, t.cover);
+    logSecurityEvent(db, "settings_change", ctx(req, res), { what: "trip_cover_removed", tripId: t.id });
+    res.json({ ok: true });
+  });
+
   /** A trip and everything in it (flights, bookings and expenses). The browser asks first. */
   r.delete("/trips/:id", (req, res) => {
     const db = getDb();
@@ -117,6 +156,7 @@ export function tripsRouter(getDb: () => DB): Router {
       return { flights: Number(f), bookings: Number(b) };
     });
     logSecurityEvent(db, "delete", ctx(req, res), { what: "trip", tripId: t.id, ...n });
+    sweepCovers(db, dataDir);
     res.json({ ok: true });
   });
 
