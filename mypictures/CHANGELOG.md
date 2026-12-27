@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.9.1 (2026-12-27)
+
+- Release fix: the 1.9.0 pin pointed at the image built earlier the same day for the new look (tag 1.9.0 was reused), so favourites, archive, trash, "On this day", search and the subfolder counts never reached the device. No code change.
 ## 1.9.0 (2026-12-27)
 
 - Favourites: each person marks their own (`photo_favourites`), also on photos shared with them; `list=favourites`.
