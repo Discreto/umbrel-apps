@@ -54,13 +54,14 @@ function FileDetails({ photo }: { photo: Photo }) {
   </div>;
 }
 
-export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; onChanged: () => void; onDeleted: () => void }) {
+/** In the viewer, `onEdit` / `onDone` switch its panel between Info and Edit instead of changing in place. */
+export function PhotoDetails({ photo, onChanged, onDeleted, startEditing = false, onEdit, onDone }: { photo: Photo; onChanged: () => void; onDeleted: () => void; startEditing?: boolean; onEdit?: () => void; onDone?: () => void }) {
   const { go } = useNav();
   const [caption, setCaption] = useState(photo.caption);
   const [moving, setMoving] = useState<"move" | "add" | null>(null);
   const [editing, setEditing] = useState(false);
   // Edit pressed: the fields and buttons that change the photo show (each photo opens read-only again)
-  const [changing, setChanging] = useState(false);
+  const [changing, setChanging] = useState(startEditing);
   const folders = useFolders();
   // every folder it's in, as "Trips / Porto", in name order
   const paths = folders ? photo.folderIds.map((id) => ({ id, path: pathOf(folders.folders, id) })).filter((x) => x.path.length)
@@ -94,7 +95,7 @@ export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; on
         <div className="font-medium">{photoDate(when(photo))}{photo.takenAt ? `, ${clockAt(photo.takenAt)}` : ""}</div>
         <div className="text-xs text-muted-foreground">{[photo.width && photo.height ? `${photo.width} × ${photo.height}` : "", photo.mine ? "" : t("From {x}", { x: photo.owner })].filter(Boolean).join(" · ")}</div>
         {photo.name && <div className="truncate text-xs text-muted-foreground" translate="no">{photo.name}</div>}</div>
-      {photo.mine && <Button size="sm" variant="outline" className="shrink-0" onClick={() => setChanging(true)}><Pencil />{t("Edit")}</Button>}</div>
+      {photo.mine && <Button size="sm" variant="outline" className="shrink-0" onClick={() => (onEdit ? onEdit() : setChanging(true))}><Pencil />{t("Edit")}</Button>}</div>
 
     {photo.caption && <p className="text-sm whitespace-pre-wrap" translate="no">{photo.caption}</p>}
 
@@ -117,7 +118,7 @@ export function PhotoDetails({ photo, onChanged, onDeleted }: { photo: Photo; on
 
   return <>
     <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">{photo.kind === "video" ? t("Edit video") : t("Edit photo")}</span>
-      <Button size="sm" onClick={() => { void saveCaption(); setEditingDate(null); setChanging(false); }}><Check />{t("Done")}</Button></div>
+      <Button size="sm" onClick={() => { void saveCaption(); setEditingDate(null); if (onDone) onDone(); else setChanging(false); }}><Check />{t("Done")}</Button></div>
 
     <div className="flex items-start gap-2 text-sm"><CalendarDays className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">

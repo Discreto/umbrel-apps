@@ -84,8 +84,8 @@ function WithMe({ folderId }: { folderId: string }) {
     {photos.length ? <PhotoGrid photos={photos} src={(p) => fileUrl(p.id, p.hasThumb ? "thumb" : "full", p.rev)} onOpen={setOpen}
       label={(p) => <span className="truncate" translate="no" title={p.owner}>{p.owner}</span>} />
       : <EmptyState icon={Images} title={t("This folder is empty")}>{inFolder?.canAdd ? t("Upload photos and videos into it, or wait for others to add some.") : t("Photos added to it later show here.")}</EmptyState>}
-    {open !== null && <Viewer photos={photos} start={open} src={(p) => fileUrl(p.id, "full", p.rev)} downloadHref={(p) => `${fileUrl(p.id, "full", p.rev)}&download=1`} onClose={() => setOpen(null)}>
-      {(p) => <PhotoDetails key={p.id} photo={p} onChanged={() => void load()} onDeleted={() => setOpen(null)} />}
+    {open !== null && <Viewer photos={photos} start={open} src={(p) => fileUrl(p.id, "full", p.rev)} downloadHref={(p) => `${fileUrl(p.id, "full", p.rev)}&download=1`} onClose={() => setOpen(null)} canEdit={(p) => p.mine}>
+      {(p, mode, setMode) => <PhotoDetails key={p.id} photo={p} startEditing={mode === "edit"} onEdit={() => setMode("edit")} onDone={() => setMode("info")} onChanged={() => void load()} onDeleted={() => setOpen(null)} />}
     </Viewer>}
   </div>;
 }

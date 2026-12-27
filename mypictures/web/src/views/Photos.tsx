@@ -195,8 +195,8 @@ export default function Photos({ id }: { id: string }) {
     {dialog === "delete" && folder && <FormPanel title={t("Delete this folder?")} description={t("What's in it moves up a level; no photo or video is deleted.")} onClose={() => setDialog(null)}
       footer={<><Button variant="ghost" onClick={() => setDialog(null)}>{t("Cancel")}</Button><Button variant="destructive" onClick={() => { setDialog(null); void deleteFolder(); }}><Trash2 />{t("Delete folder")}</Button></>}>{null}</FormPanel>}
     {dialog === "rename" && folder && <FolderNameDialog folder={folder} onClose={() => setDialog(null)} onDone={() => undefined} />}
-    {open !== null && <Viewer photos={photos} start={open} src={(p) => fileUrl(p.id, "full", p.rev)} downloadHref={(p) => `${fileUrl(p.id, "full", p.rev)}&download=1`} onClose={() => setOpen(null)}>
-      {(p) => <PhotoDetails key={p.id} photo={p} onChanged={load} onDeleted={() => { setOpen(null); photosChanged(); }} />}
+    {open !== null && <Viewer photos={photos} start={open} src={(p) => fileUrl(p.id, "full", p.rev)} downloadHref={(p) => `${fileUrl(p.id, "full", p.rev)}&download=1`} onClose={() => setOpen(null)} canEdit={(p) => p.mine}>
+      {(p, mode, setMode) => <PhotoDetails key={p.id} photo={p} startEditing={mode === "edit"} onEdit={() => setMode("edit")} onDone={() => setMode("info")} onChanged={load} onDeleted={() => { setOpen(null); photosChanged(); }} />}
     </Viewer>}
   </>;
 }

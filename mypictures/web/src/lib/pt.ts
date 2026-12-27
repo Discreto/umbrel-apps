@@ -335,4 +335,9 @@ export const PT: Record<string, string> = {
   "Folders others share with you now show on Folders and in the side panel, marked with who shared them.": "As pastas que outros partilham consigo aparecem agora em Pastas e no painel lateral, com o nome de quem as partilhou.",
   "Folders shows the folders shared with you below your own, marked with the name of who shared it. They're in the side panel too, under Shared with me.": "Pastas mostra as pastas partilhadas consigo por baixo das suas, cada uma com o nome de quem a partilhou. Também estão no painel lateral, em Partilhadas comigo.",
   "Install app on Android works when Umbrel's own login is on as well.": "Instalar app no Android também funciona com o início de sessão do Umbrel ligado.",
+  "Info": "Informações",
+  "Just the photo": "Só a fotografia",
+  "A photo or video opens full screen, with nothing else in the way.": "Uma fotografia ou vídeo abre em ecrã inteiro, sem mais nada à frente.",
+  "Opening a photo or video shows only it, full screen. The buttons sit in the top corner: Info (date, folders and details), Edit for your own, and Download.": "Ao abrir uma fotografia ou vídeo, vê só isso, em ecrã inteiro. Os botões ficam no canto superior: Informações (data, pastas e detalhes), Editar para as suas, e Transferir.",
+  "On a phone, swipe left or right for the next or previous one; Info and Edit open from the bottom.": "No telemóvel, deslize para a esquerda ou para a direita para ver a seguinte ou a anterior; Informações e Editar abrem a partir de baixo.",
 };
