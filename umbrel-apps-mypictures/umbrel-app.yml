@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyGallery
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mypictures/icon.svg
-version: "1.8.1"
+version: "1.9.0"
 tagline: Your photos and videos by month and folder, shared your way
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -23,7 +23,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  A folder's number now counts everything inside it, its subfolders included.
+  Favourites, archive, a trash you can restore from, On this day and search; fixes edited photos losing their edit after a restart.
 
 developer: MyGallery
 website: https://github.com/Discreto/umbrel-apps
