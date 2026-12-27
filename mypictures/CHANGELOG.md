@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.9.2 (2026-12-27)
+
+- Shared UI kit: `useUpdateCheck` in the app frame. On start, on focus and when the app comes back to the screen (and every 30 minutes) it fetches the page bypassing caches, compares the module script with the running one, and reloads once per new version.
 ## 1.9.1 (2026-12-27)
 
 - Release fix: the 1.9.0 pin pointed at the image built earlier the same day for the new look (tag 1.9.0 was reused), so favourites, archive, trash, "On this day", search and the subfolder counts never reached the device. No code change.
