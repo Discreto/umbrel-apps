@@ -6,7 +6,7 @@ import { AddMenu } from "@/components/add";
 import { EmptyState, Loading } from "@/components/kit/blocks";
 import { Flag, FlagStack } from "@/components/kit/flag";
 import { Counts, KindIcon, whenText } from "@/components/trip-bits";
-import { TripCover } from "@/components/trip-cover";
+import { PhotoCredit, TripCover } from "@/components/trip-cover";
 import { TripSettings } from "@/components/trip-settings";
 import { api, errorText } from "@/lib/api";
 import { money, moneyList } from "@/lib/expenses";
@@ -14,7 +14,7 @@ import { clock } from "@/lib/flights";
 import { locale, monthShort, plural, regionName, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
-import { dayHeading, daysUntil, deviceZone, entries, getTrip, KIND, listTrips, localDay, tripDates, tripDays, tripName, zoneLabel, type Entry, type Trip, type TripItem } from "@/lib/trips";
+import { dayHeading, daysUntil, deviceZone, entries, getTrip, useFinding, KIND, listTrips, localDay, tripDates, tripDays, tripName, zoneLabel, type Entry, type Trip, type TripItem } from "@/lib/trips";
 import { cn } from "@/lib/utils";
 
 const num = (n: number) => new Intl.NumberFormat(locale()).format(n);
@@ -25,9 +25,12 @@ export default function Trips({ past = false }: { past?: boolean }) {
   const [planned, setPlanned] = useState<Trip[] | null>(null), [over, setOver] = useState<Trip[] | null>(null);
   const [flown, setFlown] = useState<Flown | null>(null);
   const [showPast, setShowPast] = useState(past), [editing, setEditing] = useState<Trip | null>(null);
-  const load = () => {
+  const loadTrips = () => {
     void listTrips("upcoming").then(setPlanned, (e) => { notify(errorText(e), true); setPlanned([]); });
     void listTrips("past").then(setOver, () => setOver([]));
+  };
+  const load = () => {
+    loadTrips();
     void api<Flown>("GET", "/api/stats?year=all&scope=past").then(setFlown, () => setFlown(null));
   };
   useEffect(() => {
@@ -35,6 +38,7 @@ export default function Trips({ past = false }: { past?: boolean }) {
     window.addEventListener("flights-changed", load);
     return () => window.removeEventListener("flights-changed", load);
   }, []);
+  useFinding([...(planned ?? []), ...(over ?? [])].some((x) => x.finding), loadTrips);
   // the address follows the choice, so a reload or the back button shows the same list
   const pick = (p: boolean) => { setShowPast(p); history.replaceState(null, "", p ? "#past-trips" : "#trips"); };
 
@@ -80,6 +84,7 @@ function Hero({ trip, onEdit }: { trip: Trip; onEdit: () => void }) {
   const n = Object.values(trip.counts).reduce((x, y) => x + y, 0);
   return <section className="hero relative isolate flex min-h-[380px] flex-col justify-between gap-6 overflow-hidden rounded-[28px] p-4 text-white sm:min-h-[420px] sm:p-6">
     <TripCover trip={trip} className="-z-10" />
+    {trip.credit && <PhotoCredit credit={trip.credit} className="absolute right-4 bottom-0.5 left-4 z-10 truncate text-right text-[10px] text-white/70 sm:right-6 sm:bottom-1.5" />}
     <div className="flex items-start justify-between gap-3">
       <span className="eyebrow rounded-full bg-black/40 px-3 py-1.5 backdrop-blur-md">{started ? t("Happening now") : t("Up next")}</span>
       <button type="button" onClick={onEdit} aria-label={t("Trip settings")} title={t("Trip settings")} className="relative z-10 flex size-9 items-center justify-center rounded-full bg-black/40 backdrop-blur-md hover:bg-black/60"><Pencil className="size-4" /></button>

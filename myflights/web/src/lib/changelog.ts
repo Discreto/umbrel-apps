@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.3.0", date: "2026-12-27", title: "Map styles and trip photos",
+    summary: "Choose how your maps look, and see a photo of where each trip goes.",
+    items: [
+      "Settings → General → Maps and photos has six map styles: quiet, standard, humanitarian, cycling, topographic and satellite. Your choice applies to every map.",
+      "Each trip opens with a photo of its city, or of its country, from Wikimedia Commons. You can turn this off in the same place.",
+      "In Trip settings, pick another photo, search another place, upload your own or use a map instead.",
+    ],
+  },
+  {
     version: "2.2.1", date: "2026-12-27", title: "A new look",
     summary: "MyTrips is rebuilt around your next trip, with cover photos and a map.",
     items: [

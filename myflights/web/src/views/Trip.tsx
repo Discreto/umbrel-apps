@@ -7,7 +7,7 @@ import { FlightCard, StatusPill } from "@/components/flight-bits";
 import { EmptyState, Loading } from "@/components/kit/blocks";
 import { Flag } from "@/components/kit/flag";
 import { KindIcon, whenText } from "@/components/trip-bits";
-import { TripCover } from "@/components/trip-cover";
+import { PhotoCredit, TripCover } from "@/components/trip-cover";
 import { TripMap } from "@/components/trip-map";
 import { TripSettings } from "@/components/trip-settings";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { CATEGORIES, CATEGORY, money, moneyList, totals, type Expense } from "@/
 import { clock, when } from "@/lib/flights";
 import { dayShort, regionName, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
-import { dayHeading, entries, getTrip, KIND, localDay, moves, tripDates, tripName, type Entry, type Trip, type TripItem } from "@/lib/trips";
+import { dayHeading, entries, getTrip, useFinding, KIND, localDay, moves, tripDates, tripName, type Entry, type Trip, type TripItem } from "@/lib/trips";
 import { cn } from "@/lib/utils";
 
 type Tab = "plan" | "transport" | "bookings" | "costs";
@@ -141,6 +141,7 @@ export default function TripView({ id }: { id: string }) {
     return () => window.removeEventListener("flights-changed", load);
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const trip = data?.trip;
+  useFinding(!!trip?.finding, load);
   const lastZone = [...(data?.items ?? [])].reverse().find((i): i is Extract<TripItem, { type: "booking" }> => i.type === "booking")?.booking.start.tz;
   useAddInto(trip ? { tripId: trip.id, date: localDay(trip.start, trip.startOffset), zone: lastZone } : null);
   if (!data || !trip) return <Loading />;
@@ -154,6 +155,7 @@ export default function TripView({ id }: { id: string }) {
     {/* phone: the cover */}
     <section className="relative isolate flex min-h-52 flex-col justify-between overflow-hidden rounded-[28px] p-4 text-white lg:hidden">
       <TripCover trip={trip} className="-z-10" />
+      {trip.credit && <PhotoCredit credit={trip.credit} className="absolute right-4 bottom-0.5 left-4 truncate text-right text-[10px] text-white/70" />}
       <div className="flex justify-between">
         <button type="button" onClick={back} aria-label={t("Back to trips")} className="flex size-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-md"><ArrowLeft className="size-5" /></button>
         <button type="button" onClick={() => setSettings(true)} aria-label={t("Trip settings")} className="flex size-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-md"><Settings2 className="size-5" /></button>

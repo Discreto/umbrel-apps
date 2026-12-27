@@ -60,9 +60,18 @@ export const fakeFlights = async (url: string, init: { headers: Record<string, s
   if (!url.includes("/flights/number/KL1693/") || /\/KL1693\/20(1|2)\d-/.test(url)) return { status: 204, text: "" };
   return { status: 200, text: JSON.stringify(flightJson()) };
 };
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
+/** A fake Wikipedia and Wikimedia Commons: `photoState.answer` gives the JSON for an address; pictures are a tiny JPEG. */
+export const photoCalls: string[] = [];
+export const photoState: { answer: (url: URL) => unknown; status: number; picture: Buffer; retryAfter?: number } = { answer: () => ({}), status: 200, picture: JPEG };
+export const fakePhotos = async (url: string) => {
+  photoCalls.push(url);
+  const u = new URL(url);
+  return { status: photoState.status, retryAfter: photoState.retryAfter, body: u.host === "thumb.wikimedia.org" ? photoState.picture : Buffer.from(JSON.stringify(photoState.answer(u))) };
+};
 /** A fake tile server: a tiny PNG for any tile, counting calls. */
 export const tileCalls: string[] = [];
-export const fakeTiles = async (url: string) => { tileCalls.push(url); return { status: 200, body: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]) }; };
+export const fakeTiles = async (url: string) => { tileCalls.push(url); return url.endsWith(".jpg") ? { status: 200, body: JPEG } : { status: 200, body: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]) }; };
 /** A fake Google: OAuth token endpoint, calendar list and events, recording every call. */
 export const googleCalls: { method: string; url: string; body?: string; auth?: string }[] = [];
 export const googleState = { events: new Map<string, any>(), refreshOk: true, accessOk: true, writable: ["me@example.com", "family123@group.calendar.google.com"] };
@@ -94,6 +103,7 @@ export const notes: { url: string; headers: Record<string, string>; body: string
 export const fakeNotify = async (url: string, init: { headers: Record<string, string>; body: string }) => { notes.push({ url, headers: init.headers, body: init.body }); return { status: 200 }; };
 export function resetFakes() {
   Object.assign(flightState, { status: "Expected", depRevised: "", depActual: "", arrActual: "", gate: "", terminal: "2", belt: "", calls: 0, answer: 200 });
+  photoCalls.length = 0; Object.assign(photoState, { answer: () => ({}), status: 200, picture: JPEG, retryAfter: undefined });
   flightCalls.length = 0; notes.length = 0; googleCalls.length = 0; googleState.events.clear(); googleState.refreshOk = true; googleState.accessOk = true;
 }
 
@@ -101,7 +111,7 @@ export async function startApp(extra: Partial<AppOptions> = {}): Promise<TestApp
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "myflights-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
-  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, flightFetch: fakeFlights, notifyFetch: fakeNotify, tileFetch: fakeTiles, googleFetch: fakeGoogle, ...extra });
+  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, flightFetch: fakeFlights, notifyFetch: fakeNotify, tileFetch: fakeTiles, photoFetch: fakePhotos, googleFetch: fakeGoogle, ...extra });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });

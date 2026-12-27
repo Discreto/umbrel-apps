@@ -2,7 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
+import type { FetchBytes } from "./outbound.js";
 import { removeCover } from "./trips/covers.js";
+import { PhotoFinder } from "./trips/photos.js";
 import { PERSONAL_KEYS } from "./settings.js";
 import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
@@ -11,7 +13,7 @@ import { flightsRouter } from "./routes/flights.js";
 import { tripsRouter } from "./routes/trips.js";
 import { expensesRouter } from "./routes/expenses.js";
 import { statsRouter } from "./routes/stats.js";
-import { tilesRouter, type TileFetch } from "./routes/tiles.js";
+import { tilesRouter } from "./routes/tiles.js";
 import type { FlightFetch } from "./flights/aerodatabox.js";
 import type { NotifyFetch } from "./flights/notify.js";
 import { settingsRouter } from "./routes/settings.js";
@@ -30,7 +32,8 @@ export interface AppOptions {
   /** Where map tiles are cached (DATA_DIR). */
   dataDir: string;
   /** Outbound transports (tests pass fakes). */
-  tileFetch?: TileFetch;
+  tileFetch?: FetchBytes;
+  photoFetch?: FetchBytes;
   flightFetch?: FlightFetch;
   notifyFetch?: NotifyFetch;
   /** Google Calendar sync (index.ts shares it with the every-minute loop); tests pass a fake transport. */
@@ -87,7 +90,7 @@ export function createApp(opts: AppOptions): Express {
     next();
   });
   app.use("/api", flightsRouter(getDb, opts.settingsKey, opts.flightFetch, opts.notifyFetch));
-  app.use("/api", tripsRouter(getDb, opts.dataDir));
+  app.use("/api", tripsRouter(getDb, opts.dataDir, new PhotoFinder(getDb, opts.dataDir, opts.photoFetch)));
   app.use("/api", expensesRouter(getDb));
   app.use("/api", statsRouter(getDb));
   app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.dataDir, opts.notifyFetch));

@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { greatCircle, project, TILE } from "@/components/route-map";
 import { plural, t } from "@/lib/i18n";
+import { MapCredit, MapTiles } from "@/lib/maps";
 
 export interface MapAirport { iata: string; name: string; city: string; lat: number | null; lon: number | null; count: number }
 export interface MapRoute { a: string; b: string; count: number }
@@ -35,9 +36,6 @@ export function RoutesMap({ airports, routes }: { airports: MapAirport[]; routes
   const P = all.map((p) => project(p[0], p[1], z));
   const cx = (Math.min(...P.map((p) => p.x)) + Math.max(...P.map((p) => p.x))) / 2, cy = (Math.min(...P.map((p) => p.y)) + Math.max(...P.map((p) => p.y))) / 2;
   const n = 2 ** z, ox = cx - w / 2, oy = Math.max(0, Math.min(n * TILE - H, cy - H / 2));
-  const tiles: { key: string; src: string; left: number; top: number }[] = [];
-  for (let tx = Math.floor(ox / TILE); tx <= Math.floor((ox + w) / TILE); tx++) for (let ty = Math.max(0, Math.floor(oy / TILE)); ty <= Math.min(n - 1, Math.floor((oy + H) / TILE)); ty++)
-    tiles.push({ key: `${tx}/${ty}`, src: `/api/map-tiles/${z}/${((tx % n) + n) % n}/${ty}.png`, left: tx * TILE - ox, top: ty * TILE - oy });
   const xy = (lon: number, lat: number) => { const p = project(lon, lat, z); return { x: p.x - ox, y: p.y - oy }; };
   const maxRoute = Math.max(1, ...routes.map((r) => r.count)), maxAirport = Math.max(1, ...airports.map((a) => a.count));
   const dots = [...at.values()].sort((a, b) => a.count - b.count);
@@ -50,9 +48,9 @@ export function RoutesMap({ airports, routes }: { airports: MapAirport[]; routes
     boxes.push(p); labelled.add(a.iata);
   }
   return <figure className="flex flex-col gap-1.5">
-    <div ref={box} className="relative w-full overflow-hidden rounded-lg border bg-[#aad3df]" style={{ height: H }} role="img"
+    <div ref={box} className="relative w-full overflow-hidden rounded-lg border bg-[#dfe3e6] dark:bg-[#1c1d1f]" style={{ height: H }} role="img"
       aria-label={t("Map of {a} and {b}", { a: plural(routes.length, "{n} route", "{n} routes"), b: plural(at.size, "{n} airport", "{n} airports") })}>
-      {tiles.map((tl) => <img key={tl.key} src={tl.src} alt="" width={TILE} height={TILE} draggable={false} loading="lazy" className="pointer-events-none absolute max-w-none select-none dark:brightness-[.75] dark:contrast-[1.1]" style={{ left: tl.left, top: tl.top }} />)}
+      <MapTiles ox={ox} oy={oy} w={w} h={H} z={z} />
       <svg className="absolute inset-0 size-full" viewBox={`0 0 ${w} ${H}`}>
         {lines.sort((a, b) => a.r.count - b.r.count).map(({ r, pts }) => {
           const d = pts.map((p, i) => { const q = xy(p[0], p[1]); return `${i ? "L" : "M"}${q.x.toFixed(1)},${q.y.toFixed(1)}`; }).join(" ");
@@ -70,7 +68,7 @@ export function RoutesMap({ airports, routes }: { airports: MapAirport[]; routes
           </g>}
         </g>; })}
       </svg>
-      <span className="absolute right-1 bottom-1 rounded bg-white/80 px-1.5 text-[10px] text-neutral-700">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">OpenStreetMap</a></span>
+      <MapCredit />
     </div>
     <figcaption className="text-xs text-muted-foreground">{t("Thicker lines are routes you fly more often; bigger dots are airports you use more.")}</figcaption>
   </figure>;

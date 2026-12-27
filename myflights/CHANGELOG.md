@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0 (2026-12-27)
+
+- Map styles, chosen per person in Settings → General → Maps and photos and used by every map: quiet (the default), standard, humanitarian (OSM France), cycling (CyclOSM), topographic (OpenTopoMap) and satellite (EOX Sentinel-2 cloudless, non-commercial). `GET /api/map-tiles/:style/:z/:x/:y`, `GET|PUT /api/settings/maps`.
+- A trip without a cover gets a photo of its city, else its country, from Wikipedia / Wikimedia Commons, looked up by the Umbrel with the place name only and shown with its author and licence. On by default, per person.
+- Trip settings: choose from photos of the place or of any place typed, upload one, use a map, or go back to the automatic photo. `GET /api/trips/:id/cover/photos`, `POST /api/trips/:id/cover`; `DELETE` now goes back to automatic. Migration 13; covers already uploaded stay.
+- New outside connections: en.wikipedia.org, commons.wikimedia.org, thumb.wikimedia.org, upload.wikimedia.org, and the chosen map style's server. No new dependency.
+
 ## 2.2.1 (2026-12-27)
 
 - A trip's place (its default name, flag and map cover) is where the person stays, not the first airport: a change of planes on the way no longer counts. The first stop away from home longer than a day wins, else the longest one.
