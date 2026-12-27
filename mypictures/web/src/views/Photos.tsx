@@ -152,7 +152,10 @@ export default function Photos({ id }: { id: string }) {
 
   return <>
     <PageHeader title={title}
-      description={view === "folders" ? (folders ? plural(subfolders.length, "{n} folder", "{n} folders") : undefined) : data ? countText(data.total, videos) : undefined}
+      description={view === "folders" ? (folders ? plural(subfolders.length, "{n} folder", "{n} folders") : undefined)
+        // a folder with subfolders: how many, and everything inside it (each item once), like on its card
+        : folder && subfolders.length ? `${plural(subfolders.length, "{n} folder", "{n} folders")} · ${plural(folder.total ?? folder.count, "{n} item", "{n} items")}`
+        : data ? countText(data.total, videos) : undefined}
       action={<div className="flex flex-wrap gap-2">
         {photos.length > 0 && <Button variant="outline" onClick={() => setSelected(selected.size === photos.length ? new Set() : new Set(photos.map((p) => p.id)))}>{selected.size === photos.length ? t("Select none") : t("Select all")}</Button>}
         {(view === "folders" || folder) && <Button variant="outline" onClick={() => setDialog("new")}><FolderPlus />{t("New folder")}</Button>}
