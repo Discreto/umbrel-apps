@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { refreshDue } from "../server/src/flights/refresh.js";
-import { groups, homeOf, placeAllInTrips, type Item } from "../server/src/trips/group.js";
+import { destinationOf, groups, homeOf, placeAllInTrips, type Item } from "../server/src/trips/group.js";
 import { localToUtc, validZone } from "../server/src/trips/bookings.js";
 import { addPerson, Client, fakeFlights, fakeNotify, notes, resetFakes, setUp, startApp, type TestApp } from "./helpers.js";
 
@@ -38,6 +38,19 @@ describe("grouping into trips", () => {
   it("continues a trip from where the last flight landed (no home known)", () => {
     const list = [fl("a", "2030-05-01T08:00Z", "ams", "bkk"), fl("b", "2030-05-20T08:00Z", "bkk", "syd")];
     expect(ids(groups(list, null))).toEqual([["a", "b"]]);
+  });
+
+  it("names a trip after where you stay, not where you change planes", () => {
+    const leg = (at: string, hours: number, from: string, to: string): Item => ({ ...fl(at, at, from, to), end: D(at) + hours * 3600e3 });
+    const far = [leg("2030-01-22T08:40Z", 11, "ams", "los angeles"), leg("2030-01-23T04:00Z", 13, "los angeles", "auckland"),
+      leg("2030-02-15T01:15Z", 2, "queenstown", "auckland"), leg("2030-02-15T06:00Z", 12, "auckland", "los angeles"), leg("2030-02-15T21:00Z", 10, "los angeles", "ams")];
+    expect(destinationOf(far, "ams").city).toBe("auckland");
+    // the last flight home isn't in the app: still not the place passed on the way back
+    expect(destinationOf(far.slice(0, 4), "ams").city).toBe("auckland");
+    // one way with a change of planes, a day trip, and two long stops (the first one)
+    expect(destinationOf([leg("2030-01-22T08:00Z", 2, "lis", "ams"), leg("2030-01-22T12:00Z", 9, "ams", "new york")], "lis").city).toBe("new york");
+    expect(destinationOf([leg("2030-01-22T06:00Z", 1, "ams", "oslo"), leg("2030-01-22T18:00Z", 2, "oslo", "ams")], "ams").city).toBe("oslo");
+    expect(destinationOf([leg("2030-01-01T06:00Z", 2, "ams", "rome"), leg("2030-01-04T06:00Z", 2, "rome", "athens"), leg("2030-01-12T06:00Z", 3, "athens", "ams")], "ams").city).toBe("rome");
   });
 
   it("works out local times in a time zone, around a DST change too, and refuses unknown zones", () => {

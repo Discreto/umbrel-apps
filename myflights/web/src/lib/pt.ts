@@ -555,4 +555,5 @@ export const PT: Record<string, string> = {
   "Each trip has four parts: Plan, with the days next to a map of your flights, Transport, Bookings and Costs.": "Cada viagem tem quatro partes: Plano, com os dias ao lado de um mapa dos seus voos, Transporte, Reservas e Custos.",
   "Give a trip a cover photo in Trip settings. Without one, the cover is a map of where you land.": "Dê uma fotografia de capa a uma viagem em Definições da viagem. Sem ela, a capa é um mapa do sítio onde aterra.",
   "The menu is at the top, and on a phone at the bottom with a + to add a booking. Language, light or dark, Settings and Sign out are under your initial.": "O menu está em cima e, no telemóvel, em baixo, com um + para adicionar uma reserva. O idioma, o modo claro ou escuro, as Definições e Terminar sessão estão na sua inicial.",
+  "The flag and map of a trip now show where you stay, not where you change planes.": "A bandeira e o mapa de uma viagem mostram agora onde fica, e não onde muda de avião.",
 };
