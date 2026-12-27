@@ -351,4 +351,5 @@ export const PT: Record<string, string> = {
   "Folders show their name on their cover. The timeline and the full-screen photo stay as they were.": "As pastas mostram o nome na capa. A cronologia e a fotografia em ecrã inteiro ficam como estavam.",
   "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.": "O menu está no topo e, no telemóvel, em baixo, com um + para adicionar. O idioma, o modo claro ou escuro, as Definições e Terminar sessão estão na sua inicial.",
   "The side panel is a card of its own; the « button folds it away.": "O painel lateral é um cartão próprio; o botão « recolhe-o.",
+  "A folder's number now counts everything inside it, its subfolders included.": "O número de uma pasta conta agora tudo o que tem dentro, incluindo as subpastas.",
 };

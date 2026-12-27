@@ -171,4 +171,19 @@ describe("folder covers", () => {
     expect((await admin.put(`/api/folders/${f}/cover`, { ids: [inside, inside, inside, inside, inside] })).status).toBe(400);
     expect((await admin.put(`/api/folders/${f}/cover`, { ids: "x" })).status).toBe(400);
   });
+
+  it("a folder's total counts everything below it, each item once; count stays what it holds itself", async () => {
+    const { client } = await setUp(app);
+    const top = (await client.post("/api/folders", { name: "Wedding" })).data.id;
+    const a = (await client.post("/api/folders", { name: "Ceremony", parentId: top })).data.id;
+    const b = (await client.post("/api/folders", { name: "Party", parentId: top })).data.id;
+    const deep = (await client.post("/api/folders", { name: "Dance", parentId: b })).data.id;
+    const x = await upload(client, a); await upload(client, b); await upload(client, deep);
+    await client.post("/api/photos/folders", { ids: [x], folderId: b, add: true }); // in two subfolders: counts once
+    const f = (await client.get("/api/folders")).data.folders as { id: string; count: number; total: number }[];
+    const by = (id: string) => f.find((y) => y.id === id)!;
+    expect([by(top).count, by(top).total]).toEqual([0, 3]);
+    expect([by(b).count, by(b).total]).toEqual([2, 3]);
+    expect([by(a).total, by(deep).total]).toEqual([1, 1]);
+  });
 });
