@@ -18,6 +18,6 @@ export default function Wishlist() {
     <PageHeader title={t("Wishlist")} description={items ? plural(items.length, "{n} item you're still looking for.", "{n} items you're still looking for.") : undefined} />
     {items === null ? <Loading /> : !items.length ? <EmptyState icon={Heart} title={t("Nothing on the wishlist yet")}>{t("In a collection, switch to Wishlist and add what you're looking for. When you get it, untick the wishlist box.")}</EmptyState>
       : <PhotoGrid groups={[{ label: "", items }]} onOpen={setOpen} sub={(i) => i.collectionName} />}
-    {open && <ItemDialog item={open} collectionId={open.collectionId} collections={all} onClose={() => setOpen(null)} onSaved={() => { void load(); collectionsChanged(); }} />}
+    {open && <ItemDialog item={open} list={items ?? []} collectionId={open.collectionId} collections={all} onClose={() => setOpen(null)} onSaved={() => { void load(); collectionsChanged(); }} />}
   </>;
 }

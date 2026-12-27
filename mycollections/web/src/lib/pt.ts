@@ -737,4 +737,13 @@ export const PT: Record<string, string> = {
   "Each web page is cited once, its title is shown without its website twice, and with no source at all the value, rarity and catalogue stay Unknown.": "Cada página web é citada uma só vez, o título aparece sem repetir o site, e sem qualquer fonte o valor, a raridade e o catálogo ficam como Desconhecido.",
   "When no page names the item, Research identification is built from the maker and series (or the kind and its key inscription) instead of staying empty.": "Quando nenhuma página identifica o item, a Identificação pela pesquisa é feita a partir do fabricante e da série (ou do tipo e da inscrição principal) em vez de ficar vazia.",
   "Install MyCollections on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o MyCollections no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
+  "Info": "Info",
+  "Item {n} of {m}": "Item {n} de {m}",
+  "Jump to a group": "Saltar para um grupo",
+  "Items like MyGallery": "Itens como no MyGallery",
+  "A collection now looks like your photo gallery, and an item opens full screen on its photo.": "Uma coleção parece agora a sua galeria de fotografias, e um item abre em ecrã inteiro na sua fotografia.",
+  "Your items are shown like the photos in MyGallery: each in its own shape, in rows that fill the screen, by month, country or series.": "Os seus itens aparecem como as fotografias no MyGallery: cada um com a sua forma, em linhas que enchem o ecrã, por mês, país ou série.",
+  "A bar on the right jumps through the months and years, or through the countries.": "Uma barra à direita salta entre os meses e anos, ou entre os países.",
+  "An item opens full screen with only its photo: Info shows its details beside it, Edit opens the form, and a swipe or the arrow keys go to the next item.": "Um item abre em ecrã inteiro só com a fotografia: Info mostra os detalhes ao lado, Editar abre o formulário, e deslizar ou as setas passam ao item seguinte.",
+  "On a phone, the Edit item window no longer slides sideways when an item has a long catalogue link.": "No telemóvel, a janela Editar item já não desliza para o lado quando um item tem uma ligação de catálogo longa.",
 };

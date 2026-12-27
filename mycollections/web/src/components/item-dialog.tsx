@@ -36,11 +36,15 @@ const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ?
 
 type ItemDialogProps = { item: Item | null; collectionId: string; collections: Collection[]; fields?: FieldDef[]; wishlist?: boolean; onClose: () => void; onSaved: () => void };
 
-/** An item opens read-only (its photos and details); Edit shows the form. A new item goes straight to the form. */
-export function ItemDialog(props: ItemDialogProps) {
+/**
+ * An item opens read-only (its photos and details); Edit shows the form. A new item goes straight to the form.
+ * 1.23.0: `list` is what the item was opened from, in order, so the viewer can go to the next one.
+ */
+export function ItemDialog(props: ItemDialogProps & { list?: Item[] }) {
   const [editing, setEditing] = useState(!props.item);
-  if (props.item && !editing) return <ItemView item={props.item} collections={props.collections} fields={props.fields} onEdit={() => setEditing(true)} onClose={props.onClose} />;
-  return <ItemForm {...props} />;
+  const [item, setItem] = useState(props.item);
+  if (item && !editing) return <ItemView item={item} list={props.list} onMove={setItem} collections={props.collections} fields={props.fields} onEdit={() => setEditing(true)} onClose={props.onClose} />;
+  return <ItemForm {...props} item={item} collectionId={item?.collectionId ?? props.collectionId} />;
 }
 
 function ItemForm({ item, collectionId, collections, fields, wishlist = false, onClose, onSaved }: ItemDialogProps) {
@@ -179,11 +183,12 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
   };
 
   return <Dialog open onOpenChange={(o) => !o && onClose()}>
-    <DialogContent className="max-h-[92vh] gap-4 overflow-y-auto sm:max-w-3xl" onOpenAutoFocus={(e) => e.preventDefault()}>
+    {/* columns that can shrink (grid-cols-1, min-w-0): one long text, such as a catalogue link, must never make the window wider than the phone */}
+    <DialogContent className="max-h-[92vh] grid-cols-1 gap-4 overflow-x-hidden overflow-y-auto sm:max-w-3xl" onOpenAutoFocus={(e) => e.preventDefault()}>
       <DialogHeader><DialogTitle>{item ? t("Edit item") : f.wishlist ? t("Add to the wishlist") : t("Add an item")}</DialogTitle>
         <DialogDescription>{t("Start with a photo: the AI can then suggest the details.")}</DialogDescription></DialogHeader>
-      <div className="grid gap-5 md:grid-cols-[240px_1fr]">
-        <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-[240px_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-3">
           <div className="mx-auto grid w-full max-w-60 grid-cols-3 gap-2 sm:max-w-none">
             {photos.map((p, n) => <div key={p} draggable={photos.length > 1} onDragStart={(e) => { setDragging(p); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDragging("")}
               onDragOver={(e) => { if (dragging && dragging !== p) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (dragging && dragging !== p) moveTo(dragging, n); setDragging(""); }}
@@ -192,14 +197,14 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
                 <img src={photoUrl(p)} alt="" className={`pointer-events-none size-full ${n === 0 ? "object-contain" : "object-cover"}`} loading="lazy" draggable={false} /></button>
               <div className="pointer-events-none absolute inset-1 flex flex-col justify-between opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                 <div className="flex justify-between gap-1">
-                  <span>{n > 0 && <Button size="icon" variant="secondary" className="pointer-events-auto size-6" title={t("Make it the cover")} aria-label={t("Make it the cover")} onClick={() => moveTo(p, 0)}><Star /></Button>}</span>
-                  <span className="flex gap-1"><Button size="icon" variant="secondary" className="pointer-events-auto size-6" title={t("Edit photo")} aria-label={t("Edit photo")} disabled={busy !== ""} onClick={() => setEditing(p)}><Crop /></Button>
-                  <Button size="icon" variant={removing === p ? "destructive" : "secondary"} className="pointer-events-auto size-6" title={removing === p ? t("Click again to remove") : t("Remove photo")} aria-label={removing === p ? t("Click again to remove") : t("Remove photo")}
+                  <span>{n > 0 && <Button size="icon" variant="secondary" className={`pointer-events-auto ${n === 0 ? "size-6" : "size-5 [&_svg]:size-3"}`} title={t("Make it the cover")} aria-label={t("Make it the cover")} onClick={() => moveTo(p, 0)}><Star /></Button>}</span>
+                  <span className={`flex ${n === 0 ? "gap-1" : "gap-0.5"}`}><Button size="icon" variant="secondary" className={`pointer-events-auto ${n === 0 ? "size-6" : "size-5 [&_svg]:size-3"}`} title={t("Edit photo")} aria-label={t("Edit photo")} disabled={busy !== ""} onClick={() => setEditing(p)}><Crop /></Button>
+                  <Button size="icon" variant={removing === p ? "destructive" : "secondary"} className={`pointer-events-auto ${n === 0 ? "size-6" : "size-5 [&_svg]:size-3"}`} title={removing === p ? t("Click again to remove") : t("Remove photo")} aria-label={removing === p ? t("Click again to remove") : t("Remove photo")}
                     onClick={() => void removePhoto(p)} onBlur={() => setRemoving((x) => (x === p ? "" : x))}>{removing === p ? <Check /> : <X />}</Button></span>
                 </div>
                 {photos.length > 1 && <div className="flex justify-between gap-1">
-                  <span>{n > 0 && <Button size="icon" variant="secondary" className="pointer-events-auto size-6" title={t("Move earlier")} aria-label={t("Move earlier")} onClick={() => moveTo(p, n - 1)}><ChevronLeft /></Button>}</span>
-                  <span>{n < photos.length - 1 && <Button size="icon" variant="secondary" className="pointer-events-auto size-6" title={t("Move later")} aria-label={t("Move later")} onClick={() => moveTo(p, n + 1)}><ChevronRight /></Button>}</span>
+                  <span>{n > 0 && <Button size="icon" variant="secondary" className={`pointer-events-auto ${n === 0 ? "size-6" : "size-5 [&_svg]:size-3"}`} title={t("Move earlier")} aria-label={t("Move earlier")} onClick={() => moveTo(p, n - 1)}><ChevronLeft /></Button>}</span>
+                  <span>{n < photos.length - 1 && <Button size="icon" variant="secondary" className={`pointer-events-auto ${n === 0 ? "size-6" : "size-5 [&_svg]:size-3"}`} title={t("Move later")} aria-label={t("Move later")} onClick={() => moveTo(p, n + 1)}><ChevronRight /></Button>}</span>
                 </div>}
               </div>
             </div>)}
@@ -217,7 +222,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
               // this photo's turn here, but Ollama is busy with requests from the shared AI Queue (other apps)
               ? <p className="text-xs text-muted-foreground">{aiWait.shared.ahead === 1 ? t("Waiting for Ollama: 1 request is ahead of yours ({apps}).", { apps: aiWait.shared.apps.join(", ") }) : t("Waiting for Ollama: {n} requests are ahead of yours ({apps}).", { n: aiWait.shared.ahead, apps: aiWait.shared.apps.join(", ") })}</p>
               : STAGES[aiWait.stage ?? ""] && <p className="text-xs text-muted-foreground">{stageText(aiWait.stage ?? "", aiWait.step)}</p>}
-            {reading && <div className="flex flex-col gap-2 rounded-lg border bg-container-inset/60 p-2.5">
+            {reading && <div className="flex flex-col gap-2 rounded-lg border bg-container-inset/60 p-2.5 [&>label]:grid-cols-1">
               <Field label={t("Category")}><Input value={reading.category} maxLength={80} onChange={(e) => setReading({ ...reading, category: e.target.value })} /></Field>
               <Field label={t("Country or region")}><CountryField value={reading.country} onChange={(v) => setReading({ ...reading, country: v })} /></Field>
               <Field label={t("Inscriptions (one per line)")}><Textarea rows={3} className="min-h-0 resize-none" translate="no" value={reading.inscriptions} onChange={(e) => setReading({ ...reading, inscriptions: e.target.value })} /></Field>
@@ -229,7 +234,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
             {aiWait.elapsed > Math.max(300, (aiWait.expected ?? 0) * 1.5) && <p className="text-xs text-muted-foreground">{t("Ollama answers one app at a time, so this takes longer while another app is using it. It keeps working if you close this window, and Suggest from the photo rejoins it.")}</p>}<AiCountdown elapsed={aiWait.elapsed} expected={aiWait.expected} /></>}
             {aiError && <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-sm text-destructive"><TriangleAlert className="mt-0.5 size-4 shrink-0" /><span>{aiError}</span></div>}
         </div>
-        <div className="flex flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-5">
           {/* the details topic by topic, each under its heading (the same topics as the list's columns) */}
           <Group title={t(GROUPS[0]!.title)}>
             <Field label={t("Name")} className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name")(e.target.value)} maxLength={120} placeholder={t("e.g. Lisbon 2025")} autoFocus={!item} /></Field>
@@ -373,11 +378,11 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
         {r?.geminiLeft && <p className="text-xs text-muted-foreground">{t("Google searches left: {d} of {cd} today, {m} of {cm} this month (counted here)", { d: num(r.geminiLeft.day), cd: num(r.geminiLeft.capDay), m: num(r.geminiLeft.month), cm: num(r.geminiLeft.capMonth) })}</p>}</div>
       <Button size="icon" variant="ghost" className="size-7 shrink-0" onClick={onClose} title={t("Close")} aria-label={t("Close")}><X /></Button>
     </div>
-    {shown.length > 0 && <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
+    {shown.length > 0 && <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
       {shown.map(([g, rows], n) => <div key={g} className="contents">
         <dt className={`col-span-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase ${n ? "mt-2" : ""}`}>{t(g)}</dt>
         {rows.map(([k, v, src, raw]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt>
-          <dd className="min-w-0"><span translate={raw ? "no" : undefined}>{v}</span>{src && <span className="ml-1.5 text-muted-foreground" translate="no">· {src}</span>}</dd></div>)}
+          <dd className="min-w-0 break-words"><span translate={raw ? "no" : undefined}>{v}</span>{src && <span className="ml-1.5 text-muted-foreground" translate="no">· {src}</span>}</dd></div>)}
       </div>)}
     </dl>}
     {ratings.length > 0 && <div className="grid gap-2 sm:grid-cols-3">{ratings.map(([label, x]) => { const [word, cls] = LEVELS[x.level] ?? LEVELS.unverified!;
@@ -398,6 +403,6 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
 function Group({ title, three = false, children }: { title: string; three?: boolean; children: ReactNode }) {
   return <section className="flex flex-col gap-3" aria-label={title}>
     <h3 className="flex items-center gap-3 text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase">{title}<span className="h-px flex-1 bg-border" /></h3>
-    <FormGrid className={three ? "sm:grid-cols-3 lg:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-2"}>{children}</FormGrid>
+    <FormGrid className={`grid-cols-1 [&>label]:min-w-0 [&>label]:grid-cols-1 ${three ? "sm:grid-cols-3 lg:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-2"}`}>{children}</FormGrid>
   </section>;
 }
