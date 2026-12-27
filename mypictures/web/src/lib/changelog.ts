@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.8.0", date: "2026-12-27", title: "A timeline like a photo library",
+    summary: "Photos keep their own shape, grouped by day, with a date bar to jump through the years.",
+    items: [
+      "Photos and videos show in their own shape, in rows that fill the width, instead of square crops.",
+      "Each month is split by day, with the weekday and date above each day's photos.",
+      "A date bar on the right shows the years: tap or drag along it to jump to any month.",
+    ],
+  },
+  {
     version: "1.7.0", date: "2026-12-27", title: "Just the photo",
     summary: "A photo or video opens full screen, with nothing else in the way.",
     items: [

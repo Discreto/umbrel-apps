@@ -340,4 +340,10 @@ export const PT: Record<string, string> = {
   "A photo or video opens full screen, with nothing else in the way.": "Uma fotografia ou vídeo abre em ecrã inteiro, sem mais nada à frente.",
   "Opening a photo or video shows only it, full screen. The buttons sit in the top corner: Info (date, folders and details), Edit for your own, and Download.": "Ao abrir uma fotografia ou vídeo, vê só isso, em ecrã inteiro. Os botões ficam no canto superior: Informações (data, pastas e detalhes), Editar para as suas, e Transferir.",
   "On a phone, swipe left or right for the next or previous one; Info and Edit open from the bottom.": "No telemóvel, deslize para a esquerda ou para a direita para ver a seguinte ou a anterior; Informações e Editar abrem a partir de baixo.",
+  "Jump to a date": "Saltar para uma data",
+  "A timeline like a photo library": "Uma cronologia como numa fototeca",
+  "Photos keep their own shape, grouped by day, with a date bar to jump through the years.": "As fotografias mantêm a sua forma, agrupadas por dia, com uma barra de datas para saltar entre anos.",
+  "Photos and videos show in their own shape, in rows that fill the width, instead of square crops.": "Fotografias e vídeos aparecem com a sua forma, em filas que ocupam a largura toda, em vez de recortes quadrados.",
+  "Each month is split by day, with the weekday and date above each day's photos.": "Cada mês está dividido por dia, com o dia da semana e a data por cima das fotografias desse dia.",
+  "A date bar on the right shows the years: tap or drag along it to jump to any month.": "Uma barra de datas à direita mostra os anos: toque ou arraste ao longo dela para saltar para qualquer mês.",
 };

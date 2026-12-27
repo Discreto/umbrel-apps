@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0 (2026-12-27)
+
+- Timeline in justified rows: every photo and video keeps its shape (ratios capped at 3:1), full rows fill the width at about 220 px high (180 on medium screens, 110 on phones), the last row of a day keeps that height. Grouped by month, then by day ("Thu 24 Dec" / "quinta 24 de dez"). Folder and owner names sit over the bottom of the tile.
+- Date scrubber beside the photos when there's more than one month: years marked, a dot per month, sized by how many photos it has; tap or drag to jump to a month (its name shows beside the pointer). It stays in view while scrolling.
+- No server or API change.
 ## 1.7.0 (2026-12-27)
 
 - The viewer is full screen and shows only the photo or video. Top bar (over the picture): back on the left; Info, Edit (your own only) and Download on the right. Info and Edit open a panel on the right (desktop) or from the bottom (phone); I toggles Info. A new photo opens without Edit.
