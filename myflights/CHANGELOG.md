@@ -7,6 +7,10 @@
 - Trip settings: choose from photos of the place or of any place typed, upload one, use a map, or go back to the automatic photo. `GET /api/trips/:id/cover/photos`, `POST /api/trips/:id/cover`; `DELETE` now goes back to automatic. Migration 13; covers already uploaded stay.
 - New outside connections: en.wikipedia.org, commons.wikimedia.org, thumb.wikimedia.org, upload.wikimedia.org, and the chosen map style's server. No new dependency.
 
+## 2.2.2 (2026-12-27)
+
+- The frame, covers, figures and side widgets of MyTrips moved to the shared UI kit, so every app has the same look. No visible change, no server or API change.
+
 ## 2.2.1 (2026-12-27)
 
 - A trip's place (its default name, flag and map cover) is where the person stays, not the first airport: a change of planes on the way no longer counts. The first stop away from home longer than a day wins, else the longest one.

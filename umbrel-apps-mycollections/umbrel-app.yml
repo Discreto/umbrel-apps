@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.22.2"
+version: "1.25.0"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Install MyCollections on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.
+  When Google is paused or finds nothing, items are searched in the language of their own country and in Colnect, and Retry search tries again with one tap. Inscriptions are listed once, and the language of the text comes only from words you can read.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps

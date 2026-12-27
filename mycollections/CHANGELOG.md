@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.25.0 (2026-12-27)
+
+- When Google is paused or finds nothing, the search uses the language of the item's country: a sugar packet from Portugal is looked for as pacote de açúcar and saqueta de açúcar, and in Colnect.
+- Retry search: when Google asks for a pause, the result says until when, and one tap searches again after that.
+- Words already in a longer inscription are not listed again, and the language of the text comes only from words you can read, not from the brand's country.
+- A name taken from a web page is shown in the language of the app; the report keeps the page's own title apart from what is written on the item.
+- Server: `ai/research/language.ts` is new (`readableLanguage`, `withoutRepeats`, `countryLanguage`, `titleIn`, `kindIn`). `fallbackQueries` runs before two of the model's searches when grounding gives no usable page; `searchLanguage` replaces `o.language` in every search, and an issuer no longer overwrites the language of the text. `research.retryAt` and `googlePausedUntil` (GET /settings/ai) say when the pause ends; the pause stays out of `queries[]`.
+
+## 1.24.0 (2026-12-27)
+
+- The look of MyTrips, now in the shared UI kit: the menu in a bar at the top (a floating bar with + on a phone), the account menu, a side panel as a card that folds away, round cards, pill buttons and large covers.
+- The start screen opens with your largest collection behind its latest photo, then your figures.
+- Web app only: no server, API or data change.
+
+## 1.23.0 (2026-12-27)
+
+- Your items are shown like the photos in MyGallery: each in its own shape, in rows that fill the screen, by month, country or series.
+- A bar on the right jumps through the months and years, or through the countries.
+- An item opens full screen with only its photo: Info shows its details beside it, Edit opens the form, and a swipe or the arrow keys go to the next item.
+- On a phone, the Edit item window no longer slides sideways when an item has a long catalogue link.
+- Web: `PhotoGrid` lays items out in justified rows (`lib/photo-shape.ts`); each photo's shape is learnt as it loads and kept in this browser. `Scrubber` appears with three groups or more. `ItemView` is a full-screen viewer; zooming moved to `zoom-photo.tsx`, shared with `PhotoViewer`.
+- Item form: grid columns and fields may shrink (`grid-cols-1`, `min-w-0`), so long text can't widen the window; the buttons on small photo tiles fit inside them.
+- No server or API change.
+
 ## 1.22.2 (2026-12-27)
 
 - Installable on Android, like MyGallery: the web app manifest has PNG icons (192 and 512 px, plus maskable ones) and there is an Apple touch icon, so Chrome offers Install app and the home-screen icon fills its shape.

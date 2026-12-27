@@ -501,8 +501,6 @@ export const PT: Record<string, string> = {
   "Install MyTrips on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o MyTrips no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
   // 2.2.0: the new look and cover photos
   "Saved": "Guardado",
-  "Account and settings": "Conta e definições",
-  "Menu": "Menu",
   "Map of {x}": "Mapa de {x}",
   "Zoom in": "Aproximar",
   "Zoom out": "Afastar",

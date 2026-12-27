@@ -6,6 +6,7 @@
 import { Folder, FolderInput, FolderMinus, FolderPlus, ImageIcon, ImagePlus, Images, Link2, Loader2, MoreHorizontal, Pencil, Trash2, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FolderCard, FolderNameDialog, SharedMark, useFolders, useSharedFolders } from "@/components/folder-bits";
+import { useAddRequest } from "@/components/kit/app-shell";
 import { ConfirmButton, EmptyState, FormPanel, Loading, PageHeader } from "@/components/kit/blocks";
 import { FolderShareDialog, LinkDialog, MoveDialog, ShareDialog } from "@/components/photo-actions";
 import { Chip, PhotoGrid, Viewer } from "@/components/photo-bits";
@@ -74,6 +75,7 @@ export default function Photos({ id }: { id: string }) {
     photosChanged();
   };
 
+  useAddRequest(() => file.current?.click());
   const photos = data?.photos ?? [];
   const onToggle = (p: Photo, range: boolean) => {
     setSelected((s) => {
@@ -167,7 +169,7 @@ export default function Photos({ id }: { id: string }) {
       : <PhotoGrid photos={photos} src={(p) => fileUrl(p.id, p.hasThumb ? "thumb" : "full", p.rev)} selected={selected} onToggle={onToggle} onOpen={setOpen}
           label={here === "none" ? undefined : folderLabel} />}
 
-    {selected.size > 0 && <div className="sticky bottom-3 z-20 mt-4 flex justify-center">
+    {selected.size > 0 && <div className="sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 lg:bottom-3 mt-4 flex justify-center">
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border bg-popover p-1.5 shadow-lg">
         <span className="px-2 text-sm font-medium tabular-nums whitespace-nowrap">{plural(selected.size, "{n} selected", "{n} selected")}</span>
         {!foreign && <><Button size="sm" variant="ghost" onClick={() => setDialog("add")}><FolderPlus />{t("Add to folder")}</Button>

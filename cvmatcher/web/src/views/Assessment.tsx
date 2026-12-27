@@ -102,7 +102,7 @@ export default function Assessment({ id }: { id: string }) {
             {<YourRating assessmentId={a.id} c={c} onSaved={load} />}
           </div>)}
         </Section>
-        <Section title="CV text" description={<>Quotes the AI relied on are highlighted. Read from {a.candidate.fileName}.</>} className="xl:sticky xl:top-20">
+        <Section title="CV text" description={<>Quotes the AI relied on are highlighted. Read from {a.candidate.fileName}.</>} className="xl:sticky xl:top-0">
           <CvText text={a.candidate.cvText} criteria={r.criteria} />
         </Section>
       </div>

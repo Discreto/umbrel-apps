@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.9.0", date: "2026-12-27", title: "A new look",
+    summary: "The same look as MyTrips: a menu at the top, round cards and large covers.",
+    items: [
+      "Folders show their name on their cover. The timeline and the full-screen photo stay as they were.",
+      "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.",
+      "The side panel is a card of its own; the « button folds it away.",
+    ],
+  },
+  {
     version: "1.8.0", date: "2026-12-27", title: "A timeline like a photo library",
     summary: "Photos keep their own shape, grouped by day, with a date bar to jump through the years.",
     items: [

@@ -7,6 +7,35 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.25.0", date: "2026-12-27", title: "Searching the way local collectors do",
+    summary: "When Google is paused, items are searched in their own country's language, and you can retry with one tap.",
+    items: [
+      "When Google is paused or finds nothing, the search uses the language of the item's country: a sugar packet from Portugal is looked for as pacote de açúcar and saqueta de açúcar, and in Colnect.",
+      "Retry search: when Google asks for a pause, the result says until when, and one tap searches again after that.",
+      "Words already in a longer inscription are not listed again, and the language of the text comes only from words you can read, not from the brand's country.",
+      "A name taken from a web page is shown in the language of the app; the report keeps the page's own title apart from what is written on the item.",
+    ],
+  },
+  {
+    version: "1.24.0", date: "2026-12-27", title: "A new look",
+    summary: "The same look as MyTrips: a menu at the top, round cards and large covers.",
+    items: [
+      "The start screen opens with your largest collection behind its latest photo, then your figures.",
+      "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.",
+      "The side panel is a card of its own; the « button folds it away.",
+    ],
+  },
+  {
+    version: "1.23.0", date: "2026-12-27", title: "Items like MyGallery",
+    summary: "A collection now looks like your photo gallery, and an item opens full screen on its photo.",
+    items: [
+      "Your items are shown like the photos in MyGallery: each in its own shape, in rows that fill the screen, by month, country or series.",
+      "A bar on the right jumps through the months and years, or through the countries.",
+      "An item opens full screen with only its photo: Info shows its details beside it, Edit opens the form, and a swipe or the arrow keys go to the next item.",
+      "On a phone, the Edit item window no longer slides sideways when an item has a long catalogue link.",
+    ],
+  },
+  {
     version: "1.22.2", date: "2026-12-27", title: "Cut out with Google",
     summary: "Enhance photo can let Google find the item, so cut-outs stop losing parts of it, and fixing them works like PicsArt.",
     items: [

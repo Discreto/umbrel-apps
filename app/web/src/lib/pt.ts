@@ -647,4 +647,12 @@ export const PT: Record<string, string> = {
   "The Taxes Anthropic key also under Settings → APIs.": "A chave da Anthropic dos Impostos também em Definições → APIs.",
   "Settings → APIs: the Anthropic key that Taxes uses to read statements, in the same list as in the other apps. It is the same key as in Taxes → Settings.": "Definições → APIs: a chave da Anthropic que os Impostos usam para ler declarações, na mesma lista que nas outras apps. É a mesma chave que em Impostos → Definições.",
   "Install MyFinances on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o MyFinances no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
+  // 1.3.0: the look of MyTrips
+  "Spent this month": "Gasto este mês",
+  "Income before": "Rendimento anterior",
+  "The same look as MyTrips: a menu at the top, round cards and large covers.": "O mesmo aspeto do MyTrips: menu no topo, cartões arredondados e capas grandes.",
+  "A new look": "Um novo aspeto",
+  "Month opens with what you spent as a large cover, with your income and what is left over.": "O mês abre com o que gastou numa capa grande, com o seu rendimento e o que sobra.",
+  "The menu is at the top, and on a phone at the bottom. Language, light or dark, Settings and Sign out are under your initial.": "O menu está no topo e, no telemóvel, em baixo. O idioma, o modo claro ou escuro, as Definições e Terminar sessão estão na sua inicial.",
+  "The side panel is a card of its own; the « button folds it away.": "O painel lateral é um cartão próprio; o botão « recolhe-o.",
 };

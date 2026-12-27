@@ -66,18 +66,18 @@ export function SummaryPanel({ onNavigate }: { onNavigate: () => void }) {
   for (const v of list ?? []) { const x = valueOf(v); if (x !== null) totals.set(v.currency, (totals.get(v.currency) ?? 0) + x); }
   const soon = (list ?? []).filter((v) => v.daysLeft !== null && v.daysLeft <= 60);
   return <div className="flex flex-col gap-4">
-    <div><div className="text-sm text-muted-foreground">{t("Total value")}</div>
+    <div className="px-1"><div className="text-sm text-muted-foreground">{t("Total value")}</div>
       {totals.size ? [...totals].map(([c, x]) => <div key={c} className="privacy-sensitive text-2xl font-medium tabular-nums">{money(x, c)}</div>)
         : <div className="text-2xl font-medium">{list ? money(0, "EUR") : "…"}</div>}</div>
     <div className="flex flex-col gap-1">
-      <div className="px-3 text-xs font-medium text-muted-foreground uppercase">{t("Expiring soon")}</div>
+      <div className="eyebrow px-1 text-muted-foreground">{t("Expiring soon")}</div>
       {soon.length ? soon.map((v) => <button key={v.id} type="button" onClick={() => { go(`voucher/${v.id}`); onNavigate(); }}
-        className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-accent", view === "voucher" && id === v.id && "bg-accent")}>
+        className={cn("flex items-center gap-2.5 rounded-lg px-1 py-2 text-left hover:bg-accent", view === "voucher" && id === v.id && "bg-accent")}>
         <OrgBadge name={v.organisation} website={v.website} size="sm" />
         <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium" translate="no">{v.organisation}</div>
           <div className="privacy-sensitive truncate text-xs text-muted-foreground tabular-nums">{money(valueOf(v), v.currency) || v.title || " "}</div></div>
         <ExpiryPill v={v} />
-      </button>) : <p className="px-3 text-sm text-muted-foreground">{list ? t("Nothing expires in the next 60 days.") : "…"}</p>}
+      </button>) : <p className="px-1 text-sm text-muted-foreground">{list ? t("Nothing expires in the next 60 days.") : "…"}</p>}
     </div>
   </div>;
 }

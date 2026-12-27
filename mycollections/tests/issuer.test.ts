@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyIssuer, hostElsewhere, readObservation, readSynthesis, reportOf, marketsFor, rateVisual, relevance, type Source } from "../server/src/ai/research/pipeline.js";
+import { applyIssuer, hostElsewhere, readObservation, readSynthesis, reportOf, marketsFor, rateVisual, relevance, searchLanguage, type Source } from "../server/src/ai/research/pipeline.js";
 import { issuerOf } from "../server/src/ai/research/issuers.js";
 import { reportLinePt } from "../web/src/lib/report-pt.js";
 
@@ -21,7 +21,8 @@ describe("issuer's country, not the motif's (1.20.3)", () => {
     const o = mexico();
     expect(hostElsewhere("https://www.marktplaats.nl/q/vomar+voetbal", o)).toBe(true);   // the 1.20.2 drop
     applyIssuer(o);
-    expect(o).toMatchObject({ country: "Netherlands", motifCountry: "Mexico", language: "Dutch", readLanguage: "English", issuer: { name: "Vomar" } });
+    expect(o).toMatchObject({ country: "Netherlands", motifCountry: "Mexico", language: "English", issuer: { name: "Vomar" } });
+    expect(searchLanguage(o)).toBe("dutch");                                                 // searched as a Dutch item; the text's language stays as read (1.25.0)
     expect(hostElsewhere("https://www.marktplaats.nl/q/vomar+voetbal", o)).toBe(false);
     expect(hostElsewhere("https://www.lastdodo.nl/nl/areas/1134457-vomar-wk-2010-shirts", o)).toBe(false);
     expect(hostElsewhere("https://www.etsy.com/mx/market/vomar", o)).toBe(false);
@@ -65,11 +66,11 @@ describe("issuer's country, not the motif's (1.20.3)", () => {
     const en = reportOf(o, { searched: true, queries: [], sources: [], claims: [], disagreements: [], visual: rateVisual(o), historical: rateVisual(o), provenance: rateVisual(o), details: {}, prices: [], similar: [] }, "");
     expect(en).toContain("**Country shown:** Netherlands (the issuer, Vomar)");
     expect(en).toContain("**Country on the motif:** Mexico");
-    expect(en).toContain("**Language of the text:** Dutch (the issuer's; the photo was read as English)");
+    expect(en).toContain("**Language of the text:** English");
     const pt = en.split("\n").map((l) => reportLinePt(l)).join("\n");
     expect(pt).toContain("(do emissor, Vomar)");
     expect(pt).toContain("País no motivo");
-    expect(pt).toContain("(a do emissor; na fotografia leu-se inglês)");
+    expect(pt).toContain("**Língua do texto:** ");
   });
 
   it("rejects a SYNTH country that is only the motif's", () => {
