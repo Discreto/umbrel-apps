@@ -306,7 +306,6 @@ export const PT: Record<string, string> = {
   "On Shared, the name of the person who shared a photo is below it too.": "Em Partilhadas, o nome de quem partilhou uma fotografia também aparece por baixo dela.",
   // 1.3.0: folders first, folder covers
   "Use as cover": "Usar como capa",
-  "More": "Mais",
   "Choose up to 4 for the cover": "Escolha até 4 para a capa",
   "Folder cover set": "Capa da pasta definida",
   "The cover shows the latest photos again": "A capa volta a mostrar as fotografias mais recentes",
@@ -346,4 +345,10 @@ export const PT: Record<string, string> = {
   "Photos and videos show in their own shape, in rows that fill the width, instead of square crops.": "Fotografias e vídeos aparecem com a sua forma, em filas que ocupam a largura toda, em vez de recortes quadrados.",
   "Each month is split by day, with the weekday and date above each day's photos.": "Cada mês está dividido por dia, com o dia da semana e a data por cima das fotografias desse dia.",
   "A date bar on the right shows the years: tap or drag along it to jump to any month.": "Uma barra de datas à direita mostra os anos: toque ou arraste ao longo dela para saltar para qualquer mês.",
+  // 1.9.0: the look of MyTrips
+  "The same look as MyTrips: a menu at the top, round cards and large covers.": "O mesmo aspeto do MyTrips: menu no topo, cartões arredondados e capas grandes.",
+  "A new look": "Um novo aspeto",
+  "Folders show their name on their cover. The timeline and the full-screen photo stay as they were.": "As pastas mostram o nome na capa. A cronologia e a fotografia em ecrã inteiro ficam como estavam.",
+  "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.": "O menu está no topo e, no telemóvel, em baixo, com um + para adicionar. O idioma, o modo claro ou escuro, as Definições e Terminar sessão estão na sua inicial.",
+  "The side panel is a card of its own; the « button folds it away.": "O painel lateral é um cartão próprio; o botão « recolhe-o.",
 };

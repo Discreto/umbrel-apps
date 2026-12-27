@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n";
 import { CircleAlert, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
@@ -17,16 +17,19 @@ export function ConfirmButton({ onConfirm, children, confirmText = "Click again 
     onClick={() => (armed ? (setArmed(false), onConfirm()) : setArmed(true))} onBlur={() => setArmed(false)}>{armed ? t(confirmText) : children}</Button>;
 }
 
-/** KPI card: small grey label, big medium-weight number. */
-export function Stat({ label, value, hint, badge, className, valueClass }: { label: string; value: ReactNode; hint?: ReactNode; badge?: ReactNode; className?: string; valueClass?: string }) {
-  return <Card className={cn("@container/card gap-2 py-5", className)}>
-    <CardHeader className="gap-1.5">
-      <CardDescription>{label}</CardDescription>
-      <CardTitle className={cn("privacy-sensitive text-2xl leading-tight font-medium tabular-nums @[250px]/card:text-[1.75rem]", valueClass)}>{value}</CardTitle>
-      {badge && <CardAction>{badge}</CardAction>}
-    </CardHeader>
-    {hint !== undefined && <CardFooter className="text-sm text-muted-foreground"><div className="privacy-sensitive min-w-0">{hint}</div></CardFooter>}
+/** A figure: a small spaced label over a large number. `dark` makes one of a row stand out. */
+export function Stat({ label, value, hint, badge, className, valueClass, dark }: { label: string; value: ReactNode; hint?: ReactNode; badge?: ReactNode; className?: string; valueClass?: string; dark?: boolean }) {
+  return <Card className={cn("@container/card min-w-0 gap-1.5 p-4 sm:p-5", dark && "bg-neutral-900 text-white dark:bg-neutral-800", className)}>
+    <div className="flex min-h-5 items-center justify-between gap-2"><span className={cn("eyebrow min-w-0 truncate", dark ? "text-white/70" : "text-muted-foreground")} title={t(label)}>{label}</span>{badge && <span className="shrink-0">{badge}</span>}</div>
+    <div className={cn("privacy-sensitive text-2xl leading-tight font-semibold tracking-tight tabular-nums @[250px]/card:text-3xl", valueClass)}>{value}</div>
+    {hint !== undefined && <div className={cn("privacy-sensitive min-w-0 text-xs", dark ? "text-white/70" : "text-muted-foreground")}>{hint}</div>}
   </Card>;
+}
+
+/** A small card at the side of a start screen: an icon and a spaced label over its content. */
+export function Widget({ icon: I, title, action, children, className }: { icon: LucideIcon; title: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
+  return <section className={cn("flex min-w-0 flex-col gap-3 rounded-xl bg-card p-5 shadow-border-xs", className)}>
+    <div className="flex items-center justify-between gap-2"><h2 className="eyebrow flex min-w-0 items-center gap-2 text-muted-foreground"><I className="size-3.5 shrink-0" />{title}</h2>{action}</div>{children}</section>;
 }
 
 /** Card with a title row (and optional actions on the right). */
@@ -34,9 +37,9 @@ export function Section({ title, description, action, children, className, conte
   { title: ReactNode; description?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; contentClassName?: string }) {
   return <Card className={cn("min-w-0 gap-4", className)}>
     <CardHeader>
-      <CardTitle className="flex items-center gap-2 text-base">{title}</CardTitle>
-      {description && <CardDescription>{description}</CardDescription>}
-      {action && <CardAction className="flex items-center gap-2">{action}</CardAction>}
+      <CardTitle className="flex items-center gap-2 text-base font-semibold tracking-tight">{title}</CardTitle>
+      {description && <CardDescription className="col-span-full">{description}</CardDescription>}
+      {action && <CardAction className={cn("flex items-center gap-2", description && "row-span-1")}>{action}</CardAction>}
     </CardHeader>
     <CardContent className={contentClassName}>{children}</CardContent>
   </Card>;
@@ -56,11 +59,12 @@ export function FormPanel({ title, description, children, footer, onClose, dialo
   </Dialog>;
 }
 
-export function PageHeader({ title, description, action }: { title: ReactNode; description?: ReactNode; action?: ReactNode }) {
+/** A screen's title. `under`: it comes below a Hero (which has the screen's h1), so it is a smaller h2. */
+export function PageHeader({ title, description, action, under }: { title: ReactNode; description?: ReactNode; action?: ReactNode; under?: boolean }) {
   return <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-    <div className="space-y-1"><h1 className="text-xl font-medium lg:text-3xl">{title}</h1>
-      {description && <p className="max-w-3xl text-sm text-muted-foreground lg:text-base">{description}</p>}</div>
-    {action && <div className="flex items-center gap-2">{action}</div>}
+    <div className="space-y-1">{under ? <h2 className="text-lg font-semibold tracking-tight sm:text-xl">{title}</h2> : <h1 className="text-2xl lg:text-3xl">{title}</h1>}
+      {description && <p className={cn("max-w-3xl text-sm text-muted-foreground", !under && "lg:text-base")}>{description}</p>}</div>
+    {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
   </div>;
 }
 
@@ -85,7 +89,7 @@ export const CheckRow = ({ children, label, className }: { children: ReactNode; 
 /** Empty state inside a card: icon tile, title, one line of text, optional actions. */
 export function EmptyState({ icon: I, title, children, action, className }: { icon: LucideIcon; title: ReactNode; children?: ReactNode; action?: ReactNode; className?: string }) {
   return <div className={cn("flex flex-col items-center gap-3 px-4 py-10 text-center", className)}>
-    <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"><I className="size-5" /></div>
+    <div className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"><I className="size-5" /></div>
     <div className="font-medium">{title}</div>
     {children && <p className="max-w-md text-sm text-muted-foreground">{children}</p>}
     {action && <div className="mt-1 flex flex-wrap justify-center gap-2">{action}</div>}
@@ -100,10 +104,10 @@ const NOTICE = {
 /** One-line (or short) notice with an icon, used for hints, warnings and errors on a page. */
 export function Notice({ tone = "info", title, children, action, className }: { tone?: keyof typeof NOTICE; title?: ReactNode; children?: ReactNode; action?: ReactNode; className?: string }) {
   const { I, cls } = NOTICE[tone];
-  return <div role={tone === "error" ? "alert" : "note"} className={cn("flex items-start gap-3 rounded-xl border px-4 py-3 text-sm", cls, className)}>
+  return <div role={tone === "error" ? "alert" : "note"} className={cn("flex flex-wrap items-start gap-3 rounded-xl border px-4 py-3 text-sm sm:flex-nowrap", cls, className)}>
     <I className="mt-0.5 size-4 shrink-0" />
-    <div className="min-w-0 flex-1">{title && <div className="font-medium">{title}</div>}{children && <div className={cn(title && "text-muted-foreground")}>{children}</div>}</div>
-    {action && <div className="shrink-0">{action}</div>}
+    <div className="min-w-0 flex-1 basis-3/4 sm:basis-0">{title && <div className="font-medium">{title}</div>}{children && <div className={cn(title && "text-muted-foreground")}>{children}</div>}</div>
+    {action && <div className="ml-7 shrink-0 sm:ml-0">{action}</div>}
   </div>;
 }
 

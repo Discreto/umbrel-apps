@@ -2,7 +2,8 @@
    Look and feel: the design tokens (gray ramp, surface/container colours, shadow-border cards, Geist)
    are mapped onto shadcn/ui's variables so the shadcn components follow them. Light and dark mode
    follow the system unless you pick one. Neutral throughout: primary buttons are black (light) or
-   white (dark); green and red only for good and bad numbers.
+   white (dark); green and red only for good and bad numbers. Round cards, pill buttons, small spaced
+   labels and photo covers (the look first made for MyTrips).
    Imported by each app's globals.css right after tailwindcss. */
 @custom-variant dark (&:is(.dark *));
 
@@ -84,9 +85,9 @@
 
 @theme inline {
   --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 22px;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -131,6 +132,9 @@
 @utility shadow-border-lg { box-shadow: 0px 12px 16px -4px var(--shadow-color), 0px 0px 0px 1px var(--shadow-ring); }
 @utility shadow-border-xl { box-shadow: 0px 20px 24px -4px var(--shadow-color), 0px 0px 0px 1px var(--shadow-ring); }
 
+/* small spaced capitals: the label above a figure or a group */
+@utility eyebrow { font-size: 11px; line-height: 1rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; }
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -169,3 +173,11 @@ html:not(.privacy-mode) .privacy-sensitive { transition: filter 0.2s ease; }
 /* No awkward line breaks: headings balance their lines, paragraphs avoid a lonely last word. */
 h1, h2, h3, h4, [data-slot="card-title"], [data-slot="dialog-title"] { text-wrap: balance; }
 p, li, dd, [data-slot="card-description"], [data-slot="dialog-description"] { text-wrap: pretty; }
+
+/* Pills and round corners. Outside a layer, so these win over the utilities inside the shared components. */
+[data-slot="button"], .segmented, .segmented > button, [data-slot="tabs-list"], [data-slot="tabs-trigger"] { border-radius: 9999px; }
+[data-slot="toggle-group"] { border-radius: 9999px; }
+[data-slot="toggle-group-item"]:first-child { border-start-start-radius: 9999px; border-end-start-radius: 9999px; }
+[data-slot="toggle-group-item"]:last-child { border-start-end-radius: 9999px; border-end-end-radius: 9999px; }
+[data-slot="dialog-content"] { border-radius: 28px; }
+h1 { font-weight: 600; letter-spacing: -0.02em; }

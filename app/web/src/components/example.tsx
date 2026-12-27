@@ -47,7 +47,7 @@ export function ExampleBanner() {
   if (!useExampleActive()) return null;
   return <div className="example-banner mb-6 flex flex-wrap items-center gap-3 rounded-xl bg-card px-4 py-3 text-sm shadow-border-xs">
     <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#875bf7]/12 text-[#875bf7]"><FlaskConical className="size-4" /></span>
-    <div className="min-w-0 flex-1"><div className="font-medium">You're looking at example data</div>
+    <div className="min-w-0 flex-1 basis-2/3 sm:basis-0"><div className="font-medium">You're looking at example data</div>
       <div className="text-muted-foreground">Nothing here is real. Remove it before you upload your own bank files.</div></div>
     <RemoveExampleButton />
   </div>;

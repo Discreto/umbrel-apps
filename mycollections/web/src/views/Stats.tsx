@@ -24,8 +24,8 @@ export default function StatsView() {
   return <>
     <PageHeader title={t("Statistics")} description={t("How your collections add up.")} />
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label={t("Items")} value={s.owned} /><Stat label={t("On the wishlist")} value={s.wished} />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <Stat dark label={t("Items")} value={s.owned} /><Stat label={t("On the wishlist")} value={s.wished} />
         <Stat label={t("Spent")} value={euros(s.spentCents) || "€ 0"} /><Stat label={t("Photos")} value={s.photos} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">

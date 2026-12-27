@@ -1,6 +1,7 @@
 /** Pieces shared by the screens: a collection's cover, an item card, and the side panel. */
 import { Copy, FolderOpen, Heart, Package, Plus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { requestAdd } from "@/components/kit/app-shell";
 import { Button } from "@/components/ui/button";
 import { listCollections, euros, photoUrl, type Collection, type Item } from "@/lib/collections";
 import { plural, t } from "@/lib/i18n";
@@ -64,7 +65,7 @@ export function CollectionsPanel({ onNavigate }: { onNavigate: () => void }) {
   }, []);
   const total = (list ?? []).reduce((a, c) => a + c.owned, 0);
   return <div className="flex flex-col gap-4">
-    <div><div className="text-sm text-muted-foreground">{t("Your collections")}</div>
+    <div className="px-1"><div className="text-sm text-muted-foreground">{t("Your collections")}</div>
       <div className="text-2xl font-medium tabular-nums">{list ? `${list.length} · ${plural(total, "{n} item", "{n} items")}` : "…"}</div></div>
     <div className="flex flex-col gap-2.5">
       {(list ?? []).map((c) => <button key={c.id} type="button" onClick={() => { go(`collection/${c.id}`); onNavigate(); }}
@@ -73,7 +74,7 @@ export function CollectionsPanel({ onNavigate }: { onNavigate: () => void }) {
         <div className="flex items-center justify-between gap-2 px-3 py-2 text-sm"><span className="truncate font-medium" translate="no">{c.name}</span><span className="text-muted-foreground tabular-nums">{c.owned}</span></div>
       </button>)}
     </div>
-    <Button variant="outline" onClick={() => { go("collections"); onNavigate(); window.dispatchEvent(new Event("new-collection")); }}><Plus />{t("New collection")}</Button>
+    <Button variant="outline" onClick={() => { go("collections"); onNavigate(); requestAdd(); }}><Plus />{t("New collection")}</Button>
   </div>;
 }
 

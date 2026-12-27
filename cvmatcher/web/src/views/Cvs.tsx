@@ -1,15 +1,18 @@
 /** Home: your CVs (view, download, rename, delete, add) and the jobs you selected. Every selected job, and
  *  the job feed, checks all of your CVs. */
-import { Check, Download, Eye, FileText, Loader2, Pencil, Upload, X } from "lucide-react";
+import { BriefcaseBusiness, Check, Download, Eye, FileText, Loader2, Pencil, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Cover, Hero, HeroCell } from "@/components/kit/cover";
 import { ConfirmButton, ErrorText, Loading, PageHeader, Section } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CvDialog } from "@/components/cv-view";
 import { SelectedJobs } from "./Jobs";
-import { jobsChanged } from "@/components/jobs-sidebar";
+import { jobsChanged, type JobItem } from "@/components/jobs-sidebar";
 import { api, errorText, uploadCv } from "@/lib/api";
 import { dayLabel } from "@/lib/format";
+import { t } from "@/lib/i18n";
+import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 
 interface Cv { id: string; label: string; fileName: string; fileType: string; truncated: boolean; createdAt: number }
@@ -30,7 +33,28 @@ function Name({ cv, onSaved }: { cv: Cv; onSaved: () => Promise<void> }) {
   </div>;
 }
 
+/** The selected job your CVs fit best. */
+function BestMatch({ j }: { j: JobItem }) {
+  const { go } = useNav();
+  const b = j.best!;
+  return <Hero className="mb-6" cover={<Cover hue={215} icon={BriefcaseBusiness} />} label={t("Best match")}
+    kicker={<span className="truncate" translate="no">{[j.company, j.location].filter(Boolean).join(" · ")}</span>} title={j.title} translateTitle={false} titleClass="text-3xl sm:text-4xl"
+    onOpen={() => go(`assessment/${b.assessmentId}`)}>
+    <HeroCell label={t("Match")} value={`${b.score}%`} />
+    <HeroCell label={t("Requirements")} value={b.met} unit={t("of {n} met", { n: b.total })} />
+    <HeroCell label={t("Best CV")} value={<span translate="no">{b.cvLabel}</span>} className="hidden sm:flex" />
+  </Hero>;
+}
+
 export default function Cvs() {
+  const [best, setBest] = useState<JobItem | null>(null);
+  useEffect(() => {
+    // the list has the best match first
+    const load = () => void api<{ jobs: JobItem[] }>("GET", "/api/jobs?limit=1&offset=0").then((r) => setBest(r.jobs[0]?.best ? r.jobs[0] : null), () => setBest(null));
+    load();
+    window.addEventListener("jobs-changed", load);
+    return () => window.removeEventListener("jobs-changed", load);
+  }, []);
   const [viewing, setViewing] = useState("");
   const [list, setList] = useState<Cv[] | null>(null);
   const [label, setLabel] = useState("");
@@ -55,7 +79,7 @@ export default function Cvs() {
   const showForm = adding || (list !== null && !list.length);
 
   return <>
-    <PageHeader title="Home" description="Your CVs and the jobs you selected. Upload each CV once: the job feed and every selected job check all of them." />
+    {best ? <BestMatch j={best} /> : <PageHeader title="Home" description="Your CVs and the jobs you selected. Upload each CV once: the job feed and every selected job check all of them." />}
     {viewing && <CvDialog cvId={viewing} onClose={() => setViewing("")} />}
     <div className="flex flex-col gap-4">
       <Section title="Your CVs" description="Rename a CV with the pencil. Deleting a CV also deletes its assessments and tips for every job."

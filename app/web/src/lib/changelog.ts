@@ -9,6 +9,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.3.0", date: "2026-12-27", title: "A new look",
+    summary: "The same look as MyTrips: a menu at the top, round cards and large covers.",
+    items: [
+      "Month opens with what you spent as a large cover, with your income and what is left over.",
+      "The menu is at the top, and on a phone at the bottom. Language, light or dark, Settings and Sign out are under your initial.",
+      "The side panel is a card of its own; the « button folds it away.",
+    ],
+  },
+  {
     version: "1.2.2", date: "2026-12-27", title: "Simpler Settings",
     summary: "Settings is split into four tabs: General, Connections, Account and Data.",
     items: [

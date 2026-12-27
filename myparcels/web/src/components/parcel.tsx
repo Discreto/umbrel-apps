@@ -31,11 +31,9 @@ const TONE: Record<string, string> = {
   good: "bg-positive/10 text-positive",
   bad: "bg-negative/10 text-negative",
 };
-const EDGE: Record<string, string> = { muted: "border-t-border", info: "border-t-blue-500", warn: "border-t-amber-400", good: "border-t-positive", bad: "border-t-negative" };
 
 export const statusLabel = (s: string) => STATUS[s]?.[0] ?? s;
 export const statusTone = (s: string) => STATUS[s]?.[1] ?? "muted";
-export const statusEdge = (s: string) => EDGE[statusTone(s)]!;
 
 export function StatusChip({ status, className }: { status: string; className?: string }) {
   return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", TONE[statusTone(status)], className)}>{statusLabel(status)}</span>;

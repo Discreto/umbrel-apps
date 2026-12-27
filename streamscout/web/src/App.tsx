@@ -15,14 +15,13 @@ import Search from "./views/Search";
 import Settings from "./views/Settings";
 
 const NAV: NavEntry[] = [{ id: "home", label: "Home", icon: House }, { id: "search", label: "Search", icon: SearchIcon }, { id: "watchlist", label: "Watch list", icon: Bookmark }, { id: "library", label: "Watched", icon: ListChecks }];
-const TITLES: Record<string, string> = { home: "Home", search: "Search", watchlist: "Watch list", library: "Watched list", settings: "Settings", whatsnew: "What's new" };
 const SCREENS: Record<View, () => React.JSX.Element | null> = { home: Home, search: Search, watchlist: WatchList, library: Library, settings: Settings, whatsnew: WhatsNewPage };
 
 function Shell() {
   const { view, go, nonce } = useNav();
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const Screen = SCREENS[view];
-  return <AppShell nav={NAV} view={view} go={go} titles={TITLES} onSignOut={() => void signOut()}
+  return <AppShell nav={NAV} view={view} go={go} user={user} onSignOut={() => void signOut()}
     sidebar={{ label: "Your setup", render: (close) => <SetupSidebar onNavigate={close} /> }}>
     <Screen key={`${view}-${nonce}`} />
   </AppShell>;

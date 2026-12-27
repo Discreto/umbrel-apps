@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "2.2.1", date: "2026-12-27", title: "A new look",
+    version: "2.2.2", date: "2026-12-27", title: "A new look",
     summary: "MyTrips is rebuilt around your next trip, with cover photos and a map.",
     items: [
       "The start screen opens with your next trip as a large cover, then your figures, your other trips and what comes next.",

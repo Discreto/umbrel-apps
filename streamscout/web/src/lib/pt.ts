@@ -340,4 +340,12 @@ export const PT: Record<string, string> = {
   "Your data sources and keys under Settings → APIs.": "As suas fontes de dados e chaves em Definições → APIs.",
   "Settings → APIs: TMDB, MDBList, OMDb and Streaming Availability in one list, the same as in the other apps. Add an API picks from the services StreamScout can use; each key is saved or removed on its own.": "Definições → APIs: TMDB, MDBList, OMDb e Streaming Availability numa só lista, igual às outras apps. Adicionar uma API escolhe entre os serviços que o StreamScout pode usar; cada chave é guardada ou removida por si.",
   "Install StreamScout on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o StreamScout no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
+  // 2.18.0: the look of MyTrips
+  "Today's pick": "Sugestão de hoje",
+  "Year": "Ano",
+  "The same look as MyTrips: a menu at the top, round cards and large covers.": "O mesmo aspeto do MyTrips: menu no topo, cartões arredondados e capas grandes.",
+  "A new look": "Um novo aspeto",
+  "The start screen opens with one of today's picks as a large cover.": "O ecrã inicial abre com uma das sugestões de hoje numa capa grande.",
+  "The menu is at the top, and on a phone at the bottom. Language, light or dark, Settings and Sign out are under your initial.": "O menu está no topo e, no telemóvel, em baixo. O idioma, o modo claro ou escuro, as Definições e Terminar sessão estão na sua inicial.",
+  "The side panel is a card of its own; the « button folds it away.": "O painel lateral é um cartão próprio; o botão « recolhe-o.",
 };

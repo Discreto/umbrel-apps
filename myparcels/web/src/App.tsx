@@ -1,6 +1,6 @@
 import { Archive as ArchiveIcon, Package } from "lucide-react";
-import { LanguageProvider } from "@/lib/i18n";
-import { AppShell, type NavEntry } from "@/components/kit/app-shell";
+import { LanguageProvider, t } from "@/lib/i18n";
+import { AddButton, AppShell, requestAdd, type NavEntry } from "@/components/kit/app-shell";
 import { WhatsNewPage } from "@/components/kit/whats-new";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthGate, useAuth } from "./lib/auth";
@@ -14,16 +14,15 @@ import Parcels from "./views/Parcels";
 import Settings from "./views/Settings";
 
 const NAV: NavEntry[] = [{ id: "parcels", label: "Packages", icon: Package }, { id: "archive", label: "Archive", icon: ArchiveIcon }];
-const TITLES: Record<string, string> = { parcels: "Your packages", parcel: "Package", archive: "Archive", settings: "Settings", whatsnew: "What's new" };
 const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { parcels: Parcels, parcel: ParcelView, archive: Archive, settings: Settings, whatsnew: WhatsNewPage };
 
 function Shell() {
   const { view, id, go, nonce } = useNav();
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const { crumbs } = useCrumbState();
   const Screen = SCREENS[view];
-  return <AppShell nav={NAV} view={view} go={go} titles={TITLES} crumbs={view === "parcel" ? crumbs ?? [] : undefined}
-    activeNav={view === "parcel" ? "parcels" : undefined} onSignOut={() => void signOut()}>
+  return <AppShell nav={NAV} view={view} go={go} crumbs={view === "parcel" ? crumbs ?? [] : undefined}
+    activeNav={view === "parcel" ? "parcels" : undefined} user={user} onSignOut={() => void signOut()} add={<AddButton label={t("Add a package")} onClick={() => { go("parcels"); requestAdd(); }} />}>
     <Screen key={`${view}-${id}-${nonce}`} id={id} />
   </AppShell>;
 }

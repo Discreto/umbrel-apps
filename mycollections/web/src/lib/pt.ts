@@ -737,4 +737,14 @@ export const PT: Record<string, string> = {
   "Each web page is cited once, its title is shown without its website twice, and with no source at all the value, rarity and catalogue stay Unknown.": "Cada página web é citada uma só vez, o título aparece sem repetir o site, e sem qualquer fonte o valor, a raridade e o catálogo ficam como Desconhecido.",
   "When no page names the item, Research identification is built from the maker and series (or the kind and its key inscription) instead of staying empty.": "Quando nenhuma página identifica o item, a Identificação pela pesquisa é feita a partir do fabricante e da série (ou do tipo e da inscrição principal) em vez de ficar vazia.",
   "Install MyCollections on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o MyCollections no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
+  // 1.24.0: the look of MyTrips
+  "Largest collection": "Maior coleção",
+  "in {n} collection": "em {n} coleção",
+  "in {n} collections": "em {n} coleções",
+  "still looking for": "ainda à procura",
+  "The same look as MyTrips: a menu at the top, round cards and large covers.": "O mesmo aspeto do MyTrips: menu no topo, cartões arredondados e capas grandes.",
+  "A new look": "Um novo aspeto",
+  "The start screen opens with your largest collection behind its latest photo, then your figures.": "O ecrã inicial abre com a sua maior coleção, com a fotografia mais recente, seguida dos seus números.",
+  "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.": "O menu está no topo e, no telemóvel, em baixo, com um + para adicionar. O idioma, o modo claro ou escuro, as Definições e Terminar sessão estão na sua inicial.",
+  "The side panel is a card of its own; the « button folds it away.": "O painel lateral é um cartão próprio; o botão « recolhe-o.",
 };

@@ -1,24 +1,8 @@
-/* MyTrips stylesheet: Tailwind and the shared tokens and components (theme.css, the same in every app of the
-   store), then MyTrips' own look: rounder cards, pill buttons, small spaced labels and photo covers. */
+/* MyTrips stylesheet: Tailwind and the shared look and feel (theme.css, the same in every app of the
+   store). Put app-only rules below. */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./theme.css";
-
-@theme inline {
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 22px;
-}
-
-/* On a computer-sized screen only the content area scrolls: the page itself never does, so there is one
-   scrollbar and the menu stays still. The frame fills the window even where "svh" comes out shorter than
-   the visible window (some browsers, zoom levels and touch laptops). */
-
-/* outside a layer, so these win over the utilities inside the shared components */
-[data-slot="button"], .segmented, .segmented > button, [data-slot="tabs-list"], [data-slot="tabs-trigger"] { border-radius: 9999px; }
-h1 { font-weight: 600; letter-spacing: -0.02em; }
-
-@utility eyebrow { font-size: 11px; line-height: 1rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; }
 
 /* maps are calm backgrounds here: nearly grey in light mode, turned dark in dark mode */
 .map-tiles { filter: saturate(0.35) brightness(1.03); }
