@@ -23,8 +23,10 @@ import { canAddTo, canSee, folderMap, inFolders, ownFoldersOf, sharedFolderIds, 
 
 const idsSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).min(1).max(500);
 const MAX_PHOTOS = 200_000;
+/** How long something stays in the trash before it is deleted for good. */
+export const TRASH_DAYS = 30;
 
-export interface PhotoRow { id: string; owner_id: string; stored_name: string; thumb_name: string | null; mime: string; size: number; width: number | null; height: number | null; taken_at: number | null; uploaded_at: number; original_name: string; caption: string; kind: string; duration: number | null; edited_name: string | null; edit_json: string }
+export interface PhotoRow { id: string; owner_id: string; stored_name: string; thumb_name: string | null; mime: string; size: number; width: number | null; height: number | null; taken_at: number | null; uploaded_at: number; original_name: string; caption: string; kind: string; duration: number | null; edited_name: string | null; edit_json: string; archived_at: number | null; trashed_at: number | null }
 
 /** The type from the first bytes; anything else is refused [A05-6]. */
 export function imageType(b: Buffer): "image/jpeg" | "image/png" | "image/webp" | null {
@@ -90,7 +92,8 @@ export function removeOrphans(db: DB, dataDir: string, now = Date.now()): number
   const dir = path.join(dataDir, "photos");
   let names: string[];
   try { names = fs.readdirSync(dir); } catch { return 0; }
-  const used = new Set((db.prepare("SELECT stored_name, thumb_name FROM photos").all() as { stored_name: string; thumb_name: string | null }[]).flatMap((x) => [x.stored_name, x.thumb_name]));
+  // an edited version is in use too (before 1.9.0 it was missed here and removed a day after it was saved)
+  const used = new Set((db.prepare("SELECT stored_name, thumb_name, edited_name FROM photos").all() as { stored_name: string; thumb_name: string | null; edited_name: string | null }[]).flatMap((x) => [x.stored_name, x.thumb_name, x.edited_name]));
   let n = 0;
   for (const name of names) {
     if (!/^[0-9a-f]{32}\.bin$/.test(name) || used.has(name)) continue;
@@ -99,10 +102,19 @@ export function removeOrphans(db: DB, dataDir: string, now = Date.now()): number
   return n;
 }
 
+/** Deletes for good what has been in the trash longer than TRASH_DAYS (files too). */
+export function emptyOldTrash(db: DB, dataDir: string, now = Date.now()): number {
+  const old = db.prepare("SELECT id, stored_name, thumb_name, edited_name FROM photos WHERE trashed_at IS NOT NULL AND trashed_at < ?").all(now - TRASH_DAYS * 86400e3) as { id: string; stored_name: string; thumb_name: string | null; edited_name: string | null }[];
+  if (!old.length) return 0;
+  tx(db, () => { for (const p of old) db.prepare("DELETE FROM photos WHERE id = ?").run(p.id); });
+  fileStore(dataDir).remove(old.flatMap((p) => [p.stored_name, p.thumb_name, p.edited_name]));
+  return old.length;
+}
+
 /** Photos shared with you directly or through a shared folder, newest first (never your own). */
 function sharedWithMe(db: DB, userId: string): PhotoRow[] {
   const folders = [...sharedFolderIds(db, userId)];
-  const direct = db.prepare("SELECT p.* FROM photos p JOIN photo_access a ON a.photo_id = p.id WHERE a.user_id = ? AND p.owner_id <> ?").all(userId, userId) as unknown as PhotoRow[];
+  const direct = db.prepare("SELECT p.* FROM photos p JOIN photo_access a ON a.photo_id = p.id WHERE a.user_id = ? AND p.owner_id <> ? AND p.trashed_at IS NULL").all(userId, userId) as unknown as PhotoRow[];
   const viaFolders = folders.length ? db.prepare(`SELECT * FROM photos WHERE owner_id <> ? AND ${inFolders(folders.length)}`).all(userId, ...folders) as unknown as PhotoRow[] : [];
   const all = new Map([...direct, ...viaFolders].map((p) => [p.id, p]));
   return [...all.values()].sort((a, b) => (b.taken_at ?? b.uploaded_at) - (a.taken_at ?? a.uploaded_at));
@@ -112,6 +124,9 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
   const r = Router();
   const store = fileStore(dataDir);
   setTimeout(() => { try { removeOrphans(getDb(), dataDir); } catch { /* next start */ } }, 30_000).unref();
+  const clearTrash = () => { try { emptyOldTrash(getDb(), dataDir); } catch { /* next hour */ } };
+  setTimeout(clearTrash, 60_000).unref();
+  setInterval(clearTrash, 60 * 60_000).unref();
   const uploadLimit = rateLimit("photo-upload", 2000, 60 * 60_000);
   const me = (res: Response) => String(res.locals.userId);
   /** The photo when you may see it (yours, or shared with you); otherwise 404. */
@@ -128,7 +143,9 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     return p;
   };
   /** `folderIds`: the folders it's in, only for your own (someone else's folders stay theirs). */
-  const view = (db: DB, p: PhotoRow, userId: string, ownerName: (id: string) => string, folderIds?: string[]) => ({
+  const favouritesOf = (db: DB, userId: string) => new Set((db.prepare("SELECT photo_id FROM photo_favourites WHERE user_id = ?").all(userId) as { photo_id: string }[]).map((r) => r.photo_id));
+  const view = (db: DB, p: PhotoRow, userId: string, ownerName: (id: string) => string, folderIds?: string[], favs?: Set<string>) => ({
+    favourite: (favs ?? favouritesOf(db, userId)).has(p.id), archived: p.owner_id === userId && !!p.archived_at, trashedAt: p.owner_id === userId ? p.trashed_at : null,
     id: p.id, mine: p.owner_id === userId, owner: ownerName(p.owner_id), takenAt: p.taken_at, uploadedAt: p.uploaded_at, width: p.width, height: p.height,
     caption: p.caption, name: p.original_name, year: yearOf(p), folderIds: p.owner_id === userId ? folderIds ?? ownFoldersOf(db, p.id, userId) : [], hasThumb: !!p.thumb_name, kind: p.kind === "video" ? "video" : "photo", duration: p.duration, edited: !!p.edited_name, rev: (p.edited_name ?? p.stored_name).slice(0, 8) + (p.thumb_name ?? "").slice(0, 8), edit: p.owner_id === userId && p.edit_json ? JSON.parse(p.edit_json) : null,
   });
@@ -270,30 +287,44 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
 
   /**
    * Yours ("mine") or shared with you ("shared"), newest first, paged. Of yours: one folder ("folder=<id>"),
-   * those in no folder ("folder=none"), or all; and one year ("year=2024"). Also the years there are.
+   * those in no folder ("folder=none"), or all (the timeline: not what you archived); and one year ("year=2024").
+   * Or a list: "list=favourites" (yours and shared ones you marked), "list=archive", "list=trash" (yours, last
+   * deleted first). "q=" keeps those whose name, caption, tags or folder contain it. Also the years there are.
    */
   r.get("/photos", (req, res) => {
     const db = getDb();
     const userId = me(res);
     const scope = req.query.scope === "shared" ? "shared" : "mine";
+    const list = ["favourites", "archive", "trash"].includes(String(req.query.list)) ? String(req.query.list) : "";
     const limit = Math.min(1000, Math.max(1, Number(req.query.limit) || 200)), offset = Math.max(0, Number(req.query.offset) || 0);
-    let rows = (scope === "mine"
-      ? db.prepare("SELECT * FROM photos WHERE owner_id = ? ORDER BY COALESCE(taken_at, uploaded_at) DESC").all(userId)
+    const favs = favouritesOf(db, userId);
+    let rows = (list === "trash" ? db.prepare("SELECT * FROM photos WHERE owner_id = ? AND trashed_at IS NOT NULL ORDER BY trashed_at DESC").all(userId)
+      : list === "favourites" ? (db.prepare("SELECT p.* FROM photo_favourites v JOIN photos p ON p.id = v.photo_id WHERE v.user_id = ? AND p.trashed_at IS NULL ORDER BY COALESCE(p.taken_at, p.uploaded_at) DESC").all(userId) as unknown as PhotoRow[]).filter((p) => canSee(db, p, userId))
+      : list === "archive" ? db.prepare("SELECT * FROM photos WHERE owner_id = ? AND archived_at IS NOT NULL AND trashed_at IS NULL ORDER BY COALESCE(taken_at, uploaded_at) DESC").all(userId)
+      : scope === "mine" ? db.prepare("SELECT * FROM photos WHERE owner_id = ? AND trashed_at IS NULL ORDER BY COALESCE(taken_at, uploaded_at) DESC").all(userId)
       : sharedWithMe(db, userId)) as unknown as PhotoRow[];
-    const folder = String(req.query.folder ?? "");
+    const folder = list ? "" : String(req.query.folder ?? "");
     const mineIn = scope === "mine" ? folderMap(db, userId) : new Map<string, string[]>();
-    const newestFirst = (list: PhotoRow[]) => list.sort((a, b) => (b.taken_at ?? b.uploaded_at) - (a.taken_at ?? a.uploaded_at));
+    const newestFirst = (l: PhotoRow[]) => l.sort((a, b) => (b.taken_at ?? b.uploaded_at) - (a.taken_at ?? a.uploaded_at));
     // a folder shared with you: everything in it and below it, also what you (or others) added to it
     if (scope === "shared" && folder) {
       if (!sharedFolderIds(db, userId).has(folder)) throw notFound();
       const inside = subtree(db, folder);
       rows = newestFirst(db.prepare(`SELECT * FROM photos WHERE ${inFolders(inside.length)}`).all(...inside) as unknown as PhotoRow[]);
     }
+    if (scope === "mine" && !list && !folder) rows = rows.filter((p) => !p.archived_at);
     if (scope === "mine" && folder === "none") rows = rows.filter((p) => !mineIn.has(p.id));
     else if (scope === "mine" && folder) {
       if (!db.prepare("SELECT 1 FROM folders WHERE id = ? AND owner_id = ?").get(folder, userId)) throw notFound();
       // yours, and what people you let add to it put there
       rows = newestFirst(db.prepare(`SELECT * FROM photos WHERE ${inFolders(1)}`).all(folder) as unknown as PhotoRow[]);
+    }
+    const q = String(req.query.q ?? "").trim().toLocaleLowerCase().slice(0, 100);
+    if (q) {
+      const tags = new Map<string, string>();
+      for (const t of db.prepare("SELECT photo_id, tag FROM photo_tags").all() as { photo_id: string; tag: string }[]) tags.set(t.photo_id, `${tags.get(t.photo_id) ?? ""} ${t.tag}`);
+      const folderNames = new Map((db.prepare("SELECT id, name FROM folders WHERE owner_id = ?").all(userId) as { id: string; name: string }[]).map((f) => [f.id, f.name]));
+      rows = rows.filter((p) => [p.original_name, p.caption, tags.get(p.id) ?? "", ...(mineIn.get(p.id) ?? []).map((f) => folderNames.get(f) ?? "")].join(" ").toLocaleLowerCase().includes(q));
     }
     const years = new Map<string, number>();
     for (const p of rows) years.set(yearOf(p), (years.get(yearOf(p)) ?? 0) + 1);
@@ -302,9 +333,30 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     const names = new Map((db.prepare("SELECT id, username FROM users").all() as { id: string; username: string }[]).map((u) => [u.id, u.username]));
     res.json({
       total: rows.length,
-      photos: rows.slice(offset, offset + limit).map((p) => view(db, p, userId, (id) => names.get(id) ?? "", mineIn.get(p.id) ?? [])),
+      photos: rows.slice(offset, offset + limit).map((p) => view(db, p, userId, (id) => names.get(id) ?? "", mineIn.get(p.id) ?? [], favs)),
       years: [...years.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([y, count]) => ({ year: y, count })),
     });
+  });
+  /**
+   * "On this day": your photos and videos (not archived) taken on this day and month in earlier years, grouped by
+   * how many years ago. `day=MM-DD` is the viewer's today (their time zone); `year` their current year.
+   */
+  r.get("/photos/memories", (req, res) => {
+    const db = getDb();
+    const userId = me(res);
+    // checked by value, not by a pattern: "MM-DD" with a real month and day, and a four-digit year
+    const raw = String(req.query.day ?? "").slice(0, 5), [mm, dd] = [Number(raw.slice(0, 2)), Number(raw.slice(3, 5))];
+    const day = raw.length === 5 && raw[2] === "-" && Number.isInteger(mm) && Number.isInteger(dd) && mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31
+      ? `${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}` : new Date().toISOString().slice(5, 10);
+    const y = Number(req.query.year);
+    const thisYear = Number.isInteger(y) && y >= 1900 && y <= 9999 ? y : new Date().getUTCFullYear();
+    const rows = db.prepare("SELECT * FROM photos WHERE owner_id = ? AND trashed_at IS NULL AND archived_at IS NULL AND taken_at IS NOT NULL AND strftime('%m-%d', taken_at / 1000, 'unixepoch') = ? ORDER BY taken_at")
+      .all(userId, day) as unknown as PhotoRow[];
+    const favs = favouritesOf(db, userId), mineIn = folderMap(db, userId);
+    const names = new Map((db.prepare("SELECT id, username FROM users").all() as { id: string; username: string }[]).map((u) => [u.id, u.username]));
+    const groups = new Map<number, PhotoRow[]>();
+    for (const p of rows) { const ago = thisYear - new Date(p.taken_at!).getUTCFullYear(); if (ago > 0 && ago <= 100) groups.set(ago, [...(groups.get(ago) ?? []), p]); }
+    res.json({ memories: [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([yearsAgo, ps]) => ({ yearsAgo, photos: ps.slice(0, 200).map((p) => view(db, p, userId, (id) => names.get(id) ?? "", mineIn.get(p.id) ?? [], favs)) })) });
   });
   r.get("/photos/:id", (req, res) => {
     const db = getDb();
@@ -371,13 +423,57 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
     });
     res.json({ ok: true, changed: photos.length });
   });
+  /** Mark or unmark favourites: yours, or anything shared with you (each person has their own). */
+  r.post("/photos/favourite", (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ ids: idsSchema, on: z.boolean() }).strict(), req.body);
+    const photos = b.ids.map((id) => visible(db, id, me(res)));
+    tx(db, () => {
+      for (const p of photos) {
+        if (b.on) db.prepare("INSERT OR IGNORE INTO photo_favourites (user_id, photo_id, added_at) VALUES (?, ?, ?)").run(me(res), p.id, Date.now());
+        else db.prepare("DELETE FROM photo_favourites WHERE user_id = ? AND photo_id = ?").run(me(res), p.id);
+      }
+    });
+    res.json({ ok: true });
+  });
+  /** Archive yours (off the timeline; still in folders, shares and links) or bring them back. */
+  r.post("/photos/archive", (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ ids: idsSchema, on: z.boolean() }).strict(), req.body);
+    const photos = b.ids.map((id) => owned(req, res, db, id));
+    tx(db, () => { for (const p of photos) db.prepare("UPDATE photos SET archived_at = ? WHERE id = ?").run(b.on ? p.archived_at ?? Date.now() : null, p.id); });
+    res.json({ ok: true });
+  });
+  /**
+   * Delete yours: into the trash (hidden from everyone else, deleted for good after TRASH_DAYS), or, with
+   * `forever`, for good now (only what is already in the trash).
+   */
   r.post("/photos/delete", (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ ids: idsSchema, forever: z.boolean().optional() }).strict(), req.body);
+    const photos = b.ids.map((id) => owned(req, res, db, id));
+    if (b.forever) {
+      if (photos.some((p) => !p.trashed_at)) throw new HttpError(400, "bad_request", "Move it to the trash first.");
+      tx(db, () => { for (const p of photos) db.prepare("DELETE FROM photos WHERE id = ?").run(p.id); });
+      store.remove(photos.flatMap((p) => [p.stored_name, p.thumb_name, p.edited_name]));
+    } else tx(db, () => { for (const p of photos) db.prepare("UPDATE photos SET trashed_at = ? WHERE id = ?").run(p.trashed_at ?? Date.now(), p.id); });
+    logSecurityEvent(db, "delete", ctx(req, res), { what: "photos", count: photos.length, forever: !!b.forever });
+    res.json({ ok: true, deleted: photos.length });
+  });
+  r.post("/photos/restore", (req, res) => {
     const db = getDb();
     const b = parseBody(z.object({ ids: idsSchema }).strict(), req.body);
     const photos = b.ids.map((id) => owned(req, res, db, id));
+    tx(db, () => { for (const p of photos) db.prepare("UPDATE photos SET trashed_at = NULL WHERE id = ?").run(p.id); });
+    res.json({ ok: true, restored: photos.length });
+  });
+  /** Everything in your trash, deleted for good now. */
+  r.post("/photos/empty-trash", (req, res) => {
+    const db = getDb();
+    const photos = db.prepare("SELECT * FROM photos WHERE owner_id = ? AND trashed_at IS NOT NULL").all(me(res)) as unknown as PhotoRow[];
     tx(db, () => { for (const p of photos) db.prepare("DELETE FROM photos WHERE id = ?").run(p.id); });
     store.remove(photos.flatMap((p) => [p.stored_name, p.thumb_name, p.edited_name]));
-    logSecurityEvent(db, "delete", ctx(req, res), { what: "photos", count: photos.length });
+    logSecurityEvent(db, "delete", ctx(req, res), { what: "trash", count: photos.length, forever: true });
     res.json({ ok: true, deleted: photos.length });
   });
 

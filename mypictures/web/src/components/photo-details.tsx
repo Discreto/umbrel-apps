@@ -1,6 +1,6 @@
 /** The side of the viewer: date, caption, folders, who it is shared with. Read first; when the photo is yours,
  *  Edit shows the fields and buttons that change it. */
-import { CalendarDays, Check, ChevronDown, Crop, Folder as FolderIcon, FolderInput, FolderPlus, Info, Pencil, Trash2, Users, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Crop, Folder as FolderIcon, FolderInput, FolderPlus, Info, Pencil, RotateCcw, Trash2, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ConfirmButton } from "@/components/kit/blocks";
 import { photoDate } from "@/components/photo-bits";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorText } from "@/lib/api";
-import { t } from "@/lib/i18n";
+import { plural, t } from "@/lib/i18n";
 import { pathOf, setInFolder, when, type Photo } from "@/lib/photos";
 import { folderPath, useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
@@ -160,8 +160,11 @@ export function PhotoDetails({ photo, onChanged, onDeleted, startEditing = false
     </div>}
 
     <div className="mt-auto border-t pt-3">
-      <ConfirmButton confirmText={photo.kind === "video" ? t("Delete this video?") : t("Delete this photo?")} onConfirm={async () => {
-        try { await api("POST", "/api/photos/delete", { ids: [photo.id] }); notify(photo.kind === "video" ? t("Video deleted") : t("Photo deleted")); onDeleted(); } catch (e) { notify(errorText(e), true); }
-      }}><Trash2 />{photo.kind === "video" ? t("Delete video") : t("Delete photo")}</ConfirmButton></div>
+      {photo.trashedAt ? <Button variant="outline" onClick={async () => {
+        try { await api("POST", "/api/photos/restore", { ids: [photo.id] }); notify(plural(1, "{n} restored", "{n} restored")); onDeleted(); } catch (e) { notify(errorText(e), true); }
+      }}><RotateCcw />{t("Restore")}</Button>
+      : <ConfirmButton confirmText={t("Move it to the trash? You can restore it for 30 days.")} onConfirm={async () => {
+        try { await api("POST", "/api/photos/delete", { ids: [photo.id] }); notify(plural(1, "{n} moved to the trash", "{n} moved to the trash")); onDeleted(); } catch (e) { notify(errorText(e), true); }
+      }}><Trash2 />{photo.kind === "video" ? t("Delete video") : t("Delete photo")}</ConfirmButton>}</div>
   </>;
 }

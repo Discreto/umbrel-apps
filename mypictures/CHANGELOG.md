@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.0 (2026-12-27)
+
+- Favourites: each person marks their own (`photo_favourites`), also on photos shared with them; `list=favourites`.
+- Archive (`photos.archived_at`): off the timeline, still in folders, shares and links; `list=archive`.
+- Trash (`photos.trashed_at`): delete moves to the trash, hidden from everyone but the owner (folders, shares, links, counts, covers); restore, delete for good, empty; deleted for good after 30 days (hourly sweep).
+- "On this day" (`GET /api/photos/memories`) and search (`q=` on name, caption, tags, folder names) on Photos.
+- Fixed: the leftover-file sweep at start-up removed edited versions older than a day.
 ## 1.8.1 (2026-12-27)
 
 - A folder's number (side panel and folder cards) counts everything in it and its subfolders, each item once; a folder holding only subfolders no longer shows 0. `GET /api/folders` adds `total` per folder; `count` (items directly in it) is unchanged.

@@ -1,7 +1,7 @@
-/** Hash navigation (start: #folders): #photos, #folders, #folder/<id> (or #folder/none), #shared, #shared/<folder id>, #settings, #whatsnew. Share links (#s/<token>) are handled in App. */
+/** Hash navigation (start: #folders): #photos, #folders, #folder/<id> (or #folder/none), #shared, #shared/<folder id>, #favourites, #archive, #trash, #settings, #whatsnew. Share links (#s/<token>) are handled in App. */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-export type View = "photos" | "folders" | "folder" | "shared" | "settings" | "whatsnew";
+export type View = "photos" | "folders" | "folder" | "shared" | "favourites" | "archive" | "trash" | "settings" | "whatsnew";
 interface Route { view: View; id: string }
 interface Nav extends Route { go: (path: string) => void; nonce: number }
 
@@ -14,7 +14,7 @@ export function parse(hash: string): Route {
   const a = slash < 0 ? raw : raw.slice(0, slash), b = slash < 0 ? "" : raw.slice(slash + 1);
   if (a === "folder" && /^([0-9a-f-]{36}|none)$/.test(b)) return { view: "folder", id: b };
   if (a === "shared" && /^[0-9a-f-]{36}$/.test(b)) return { view: "shared", id: b };
-  if (a === "shared" || a === "photos" || a === "settings" || a === "whatsnew") return { view: a, id: "" };
+  if (a === "shared" || a === "photos" || a === "favourites" || a === "archive" || a === "trash" || a === "settings" || a === "whatsnew") return { view: a, id: "" };
   return { view: "folders", id: "" };
 }
 export const folderPath = (id: string | null) => `folder/${id ?? "none"}`;

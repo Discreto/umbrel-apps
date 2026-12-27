@@ -1,5 +1,5 @@
 /** Shared photo pieces: the month-grouped grid, the full-size viewer, and the year chips. */
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Download, Film, Info, Pencil, Play, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Download, Film, Heart, Info, Pencil, Play, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -7,7 +7,7 @@ import { locale, monthText, t } from "@/lib/i18n";
 import { clockOf } from "@/lib/photos";
 import { cn } from "@/lib/utils";
 
-export interface GridPhoto { id: string; takenAt: number | null; uploadedAt?: number; caption?: string; kind?: "photo" | "video"; duration?: number | null; hasThumb?: boolean }
+export interface GridPhoto { id: string; takenAt: number | null; uploadedAt?: number; caption?: string; kind?: "photo" | "video"; duration?: number | null; hasThumb?: boolean; favourite?: boolean }
 const whenOf = (p: GridPhoto) => p.takenAt ?? p.uploadedAt ?? 0;
 
 /** "1 August 2025" (photo dates are kept as the camera's local time, in UTC). */
@@ -104,6 +104,7 @@ export function PhotoGrid<P extends GridPhoto & { width?: number | null; height?
                     {onToggle && <span className={cn("pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-black/40 to-transparent opacity-0 transition-opacity group-hover:opacity-100", selecting && "opacity-100")} />}
                     {p.kind === "video" && <span className="pointer-events-none absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
                       {clockOf(p.duration ?? null)}<Play className="size-3 fill-current" /></span>}
+                    {p.favourite && <Heart aria-label={t("Favourite")} className={cn("pointer-events-none absolute right-1.5 size-4 fill-white text-white drop-shadow", p.kind === "video" ? "top-8" : "top-1.5")} />}
                     {note && <span className="pointer-events-none absolute inset-x-0 bottom-0 flex min-w-0 items-end bg-gradient-to-t from-black/60 to-transparent px-1.5 pt-4 pb-1 text-[11px] leading-4 text-white">{note}</span>}
                     {onToggle && <button type="button" aria-pressed={on} aria-label={on ? t("Unselect") : t("Select")} onClick={(e) => onToggle(p, e.shiftKey)}
                       className={cn("absolute top-1.5 left-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white/90 shadow transition-opacity",
@@ -161,8 +162,10 @@ function Scrubber({ months }: { months: [string, number][] }) {
  * Full screen, only the photo or video (like a phone's gallery): back, and in the top corner Info and Edit (your own),
  * which open the details beside it (below it on a phone), and Download. Swipe or arrow keys for the next one; I for Info.
  */
-export function Viewer<P extends GridPhoto>({ photos, start, src, downloadHref, onClose, canEdit, children }:
+export function Viewer<P extends GridPhoto>({ photos, start, src, downloadHref, onClose, canEdit, onFavourite, children }:
   { photos: P[]; start: number; src: (p: P) => string; downloadHref?: (p: P) => string | null; onClose: () => void; canEdit?: (p: P) => boolean;
+    /** a heart in the corner: mark or unmark the photo as a favourite */
+    onFavourite?: (p: P, on: boolean) => void;
     children?: (p: P, mode: "info" | "edit", setMode: (m: "info" | "edit") => void) => ReactNode }) {
   const [i, setI] = useState(start);
   const [panel, setPanel] = useState<"info" | "edit" | null>(null);
@@ -198,6 +201,8 @@ export function Viewer<P extends GridPhoto>({ photos, start, src, downloadHref, 
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/60 to-transparent px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-6">
           <Button size="icon" variant="ghost" className={cn("pointer-events-auto", round)} aria-label={t("Close")} title={t("Close")} onClick={onClose}><ArrowLeft /></Button>
           <div className="pointer-events-auto flex gap-1">
+            {onFavourite && <Button size="icon" variant="ghost" className={round} aria-pressed={!!p.favourite} aria-label={p.favourite ? t("Remove from favourites") : t("Add to favourites")}
+              title={p.favourite ? t("Remove from favourites") : t("Add to favourites")} onClick={() => onFavourite(p, !p.favourite)}><Heart className={cn(p.favourite && "fill-current")} /></Button>}
             {children && <Button size="icon" variant="ghost" className={cn(round, panel === "info" && "bg-white/20")} aria-pressed={panel === "info"} aria-label={t("Info")} title={t("Info")} onClick={() => toggle("info")}><Info /></Button>}
             {children && canEdit?.(p) && <Button size="icon" variant="ghost" className={cn(round, panel === "edit" && "bg-white/20")} aria-pressed={panel === "edit"} aria-label={t("Edit")} title={t("Edit")} onClick={() => toggle("edit")}><Pencil /></Button>}
             {dl && <Button size="icon" variant="ghost" className={round} asChild><a href={dl} download aria-label={t("Download")} title={t("Download")}><Download /></a></Button>}

@@ -1,5 +1,5 @@
 /** Folder pieces: the card (cover of its latest items), the side-panel tree, the folder picker and the name dialog. */
-import { ChevronRight, Folder as FolderIcon, FolderInput, Images, Loader2, Share2, Users } from "lucide-react";
+import { Archive, ChevronRight, Folder as FolderIcon, FolderInput, Heart, Images, Loader2, Share2, Trash2, Users } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { ErrorText, Field, FormPanel } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
@@ -107,6 +107,11 @@ export function FoldersPanel({ onNavigate }: { onNavigate: () => void }) {
     <div className="flex flex-col gap-0.5">
       {row(<span className="flex items-center gap-2"><Images className="size-4" />{t("All photos and videos")}</span>, view === "photos", () => go("photos"), total)}
       {(data?.notInFolder ?? 0) > 0 && row(<span className="flex items-center gap-2"><FolderInput className="size-4" />{t("Not in a folder")}</span>, view === "folder" && id === "none", () => go(folderPath(null)), data?.notInFolder)}
+    </div>
+    <div className="flex flex-col gap-0.5"><div className="eyebrow px-1 pb-1 text-muted-foreground">{t("Library")}</div>
+      {row(<span className="flex items-center gap-2"><Heart className="size-4" />{t("Favourites")}</span>, view === "favourites", () => go("favourites"))}
+      {row(<span className="flex items-center gap-2"><Archive className="size-4" />{t("Archive")}</span>, view === "archive", () => go("archive"))}
+      {row(<span className="flex items-center gap-2"><Trash2 className="size-4" />{t("Trash")}</span>, view === "trash", () => go("trash"))}
     </div>
     {folders.length > 0 && <div className="flex flex-col gap-0.5"><div className="eyebrow px-1 pb-1 text-muted-foreground">{t("Folders")}</div>{branch(null, 0)}</div>}
     {shared.length > 0 && <div className="flex flex-col gap-0.5"><div className="eyebrow px-1 pb-1 text-muted-foreground">{t("Shared with me")}</div>
