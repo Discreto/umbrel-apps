@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { LANGS, setLang, t, useLang, type Lang } from "@/lib/i18n";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { useUpdateCheck } from "./update-check";
 import { WhatsNewButton } from "./whats-new";
 
 export interface NavEntry { id: string; label: string; icon: LucideIcon }
@@ -131,6 +132,8 @@ const PHONE_TABS = 4;
 
 export function AppShell({ nav, view, go, crumbs, activeNav, user, onSignOut, sidebar, actions, add, wide, banner, children }: AppShellProps) {
   const home = nav[0]!;
+  // an update installed on the server loads without having to clear anything
+  useUpdateCheck();
   const sidebarKey = `${APP.id}-sidebar`;
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(sidebarKey) !== "0"; } catch { return true; } });
   const [drawer, setDrawer] = useState(false);

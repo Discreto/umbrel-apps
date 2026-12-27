@@ -396,4 +396,5 @@ export const PT: Record<string, string> = {
   "Photos shows \"On this day\": what you took on this day in earlier years.": "Fotos mostra \"Neste dia\": o que tirou neste dia em anos anteriores.",
   "Search your photos by name, caption, tag or folder.": "Pesquise as suas fotografias por nome, legenda, etiqueta ou pasta.",
   "Fixed: an edited photo could lose its edit after the app restarted.": "Corrigido: uma fotografia editada podia perder a edição depois de a app reiniciar.",
+  "After an update, the app loads the new version on its own the next time you open it.": "Depois de uma atualização, a app carrega a nova versão sozinha da próxima vez que a abrir.",
 };
