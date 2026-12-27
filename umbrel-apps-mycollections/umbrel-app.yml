@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.23.0"
+version: "1.24.0"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Your items are shown like the photos in MyGallery, each in its own shape, with a bar to jump through months or countries. An item opens full screen on its photo, with Info and Edit. On a phone, the Edit item window no longer slides sideways.
+  The same look as MyTrips: the menu at the top (at the bottom on a phone), round cards, and Settings, language and Sign out under your initial. The start screen opens with your largest collection behind its latest photo.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
