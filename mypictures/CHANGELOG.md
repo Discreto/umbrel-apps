@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.9.3 (2026-12-27)
+
+- A folder with subfolders shows "N folders · M items" under its name (everything inside, each item once) instead of "0 photos" when nothing is directly in it.
 ## 1.9.2 (2026-12-27)
 
 - Shared UI kit: `useUpdateCheck` in the app frame. On start, on focus and when the app comes back to the screen (and every 30 minutes) it fetches the page bypassing caches, compares the module script with the running one, and reloads once per new version.

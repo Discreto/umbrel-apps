@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.9.2", date: "2026-12-27", title: "Favourites, archive, trash and a new look",
+    version: "1.9.3", date: "2026-12-27", title: "Favourites, archive, trash and a new look",
     summary: "More of a photo library: favourites, an archive, a trash you can restore from, \"On this day\" and search. And the same look as MyTrips.",
     items: [
       "Tap the heart on a photo to make it a favourite, also on photos shared with you. Favourites, Archive and Trash are in the side panel.",
