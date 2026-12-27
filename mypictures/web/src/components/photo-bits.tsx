@@ -3,7 +3,7 @@ import { ArrowLeft, Check, ChevronLeft, ChevronRight, Download, Film, Info, Penc
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { monthText, t } from "@/lib/i18n";
+import { locale, monthText, t } from "@/lib/i18n";
 import { clockOf } from "@/lib/photos";
 import { cn } from "@/lib/utils";
 
@@ -22,44 +22,141 @@ function groups<P extends GridPhoto>(photos: P[]): [string, P[]][] {
   return [...m.entries()];
 }
 
-/** Photos by month. In select mode a click toggles; otherwise it opens the photo. */
-export function PhotoGrid<P extends GridPhoto>({ photos, src, selected, onToggle, onOpen, label }:
+/** The day a photo was taken, for its group's heading: "Sat 24 Dec" / "sáb., 24 de dez." (camera time, kept in UTC). */
+const dayText = (ms: number) => {
+  const d = new Date(ms), o = { timeZone: "UTC" } as const;
+  const wd = d.toLocaleDateString(locale(), { ...o, weekday: "short" }), mon = d.toLocaleDateString(locale(), { ...o, month: "short" }).replace(/\.$/, "");
+  return locale() === "pt-PT" ? `${wd} ${d.getUTCDate()} de ${mon}` : `${wd} ${d.getUTCDate()} ${mon}`;
+};
+const dayKey = (p: GridPhoto) => new Date(whenOf(p)).toISOString().slice(0, 10);
+
+/** The width of an element, kept up to date. */
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.floor(e!.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
+
+/**
+ * Justified rows: each photo keeps its shape, every full row fills the width at about `target` px high; the last
+ * row keeps the target height. Shapes are capped (very wide or tall photos would make rows unusable).
+ */
+function justify<P extends GridPhoto & { width?: number | null; height?: number | null }>(list: P[], width: number, target: number, gap: number) {
+  const ratio = (p: P) => (p.width && p.height ? Math.min(3, Math.max(1 / 3, p.width / p.height)) : 1);
+  const rows: { items: { p: P; w: number }[]; h: number }[] = [];
+  let row: P[] = [], sum = 0;
+  const flush = (last: boolean) => {
+    if (!row.length) return;
+    const free = width - gap * (row.length - 1);
+    const h = last ? Math.min(target, free / sum) : free / sum;
+    rows.push({ h, items: row.map((p) => ({ p, w: ratio(p) * h })) });
+    row = []; sum = 0;
+  };
+  for (const p of list) {
+    row.push(p); sum += ratio(p);
+    if (sum * target + gap * (row.length - 1) >= width) flush(false);
+  }
+  flush(true);
+  return rows;
+}
+
+/**
+ * The timeline: photos in their own shapes in justified rows, by month and then by day, with a date scrubber on the
+ * right to jump through months. In select mode a click toggles; otherwise it opens the photo.
+ */
+export function PhotoGrid<P extends GridPhoto & { width?: number | null; height?: number | null }>({ photos, src, selected, onToggle, onOpen, label }:
   { photos: P[]; src: (p: P) => string; selected?: Set<string>; onToggle?: (p: P, range: boolean) => void; onOpen: (index: number) => void; label?: (p: P) => ReactNode }) {
   const index = new Map(photos.map((p, i) => [p.id, i]));
-  // a line below each tile (e.g. its folders), kept on every tile so the rows line up; left out when no tile has one
-  const labels = label ? new Map(photos.map((p) => [p.id, label(p)])) : null;
-  const withLabels = !!labels && [...labels.values()].some((x) => x !== null && x !== undefined && x !== false);
   const selecting = !!selected && selected.size > 0;
-  return <div className="flex flex-col gap-6">
-    {groups(photos).map(([month, list]) => <section key={month} className="flex flex-col gap-2">
-      <h2 className="flex items-center gap-2 text-sm font-medium">{monthText(month)}<span className="font-normal text-muted-foreground tabular-nums">{list.length}</span></h2>
-      <div className={cn("grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8", withLabels && "gap-y-2")}>
-        {list.map((p) => {
-          const on = !!selected?.has(p.id);
-          return <div key={p.id} className="flex min-w-0 flex-col gap-1">
-          <div className="group relative aspect-square overflow-hidden rounded-md bg-muted">
-            <button type="button" className="block size-full" aria-label={p.caption || t("Open photo")}
-              onClick={(e) => (selecting && onToggle ? onToggle(p, e.shiftKey) : onOpen(index.get(p.id)!))}>
-              {p.kind === "video" && p.hasThumb === false
-                ? <span className={cn("flex size-full items-center justify-center bg-neutral-800 text-white/70 transition-transform", on && "scale-90 rounded-md")}><Film className="size-8" /></span>
-                : <img src={src(p)} alt="" loading="lazy" decoding="async" className={cn("size-full object-cover transition-transform", on && "scale-90 rounded-md")} />}
-            </button>
-            {p.kind === "video" && <span className="pointer-events-none absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
-              <Play className="size-3 fill-current" />{clockOf(p.duration ?? null)}</span>}
-            {onToggle && <button type="button" aria-pressed={on} aria-label={on ? t("Unselect") : t("Select")} onClick={(e) => onToggle(p, e.shiftKey)}
-              className={cn("absolute top-1.5 left-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white/90 shadow transition-opacity",
-                on ? "bg-primary text-primary-foreground opacity-100" : "bg-black/20 opacity-0 group-hover:opacity-100 focus-visible:opacity-100", selecting && "opacity-100")}>
-              {on && <Check className="size-3.5" />}</button>}
-          </div>
-          {withLabels && <div className="flex h-4 min-w-0 items-center px-0.5 text-xs leading-4 text-muted-foreground">{labels!.get(p.id)}</div>}
-          </div>;
-        })}
-      </div>
-    </section>)}
+  const [box, width] = useWidth<HTMLDivElement>();
+  const phone = width > 0 && width < 640;
+  const target = phone ? 110 : width < 1100 ? 180 : 220, gap = 4;
+  const months = groups(photos);
+  return <div className="flex gap-2">
+    <div ref={box} className="flex min-w-0 flex-1 flex-col gap-6">
+      {width > 0 && months.map(([month, list]) => {
+        const days = new Map<string, P[]>();
+        for (const p of list) days.set(dayKey(p), [...(days.get(dayKey(p)) ?? []), p]);
+        return <section key={month} id={`m-${month}`} className="flex scroll-mt-20 flex-col gap-3">
+          <h2 className="flex items-center gap-2 text-base font-medium">{monthText(month)}<span className="text-sm font-normal text-muted-foreground tabular-nums">{list.length}</span></h2>
+          {[...days.entries()].map(([day, dayList]) => <div key={day} className="flex flex-col gap-1.5">
+            <h3 className="text-xs font-medium text-muted-foreground">{dayText(whenOf(dayList[0]!))}</h3>
+            <div className="flex flex-col" style={{ gap }}>
+              {justify(dayList, width, target, gap).map((r, ri) => <div key={ri} className="flex" style={{ gap, height: r.h }}>
+                {r.items.map(({ p, w }) => {
+                  const on = !!selected?.has(p.id);
+                  const note = label?.(p);
+                  return <div key={p.id} className={cn("group relative shrink-0 overflow-hidden bg-muted transition-[padding]", on && "bg-primary/15 p-2")} style={{ width: w }}>
+                    <button type="button" className="block size-full" aria-label={p.caption || t("Open photo")}
+                      onClick={(e) => (selecting && onToggle ? onToggle(p, e.shiftKey) : onOpen(index.get(p.id)!))}>
+                      {p.kind === "video" && p.hasThumb === false
+                        ? <span className={cn("flex size-full items-center justify-center bg-neutral-800 text-white/70", on && "rounded-md")}><Film className="size-8" /></span>
+                        : <img src={src(p)} alt="" loading="lazy" decoding="async" className={cn("size-full object-cover", on && "rounded-md")} />}
+                    </button>
+                    {/* a soft shade at the top so the select circle shows on light photos */}
+                    {onToggle && <span className={cn("pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-black/40 to-transparent opacity-0 transition-opacity group-hover:opacity-100", selecting && "opacity-100")} />}
+                    {p.kind === "video" && <span className="pointer-events-none absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
+                      {clockOf(p.duration ?? null)}<Play className="size-3 fill-current" /></span>}
+                    {note && <span className="pointer-events-none absolute inset-x-0 bottom-0 flex min-w-0 items-end bg-gradient-to-t from-black/60 to-transparent px-1.5 pt-4 pb-1 text-[11px] leading-4 text-white">{note}</span>}
+                    {onToggle && <button type="button" aria-pressed={on} aria-label={on ? t("Unselect") : t("Select")} onClick={(e) => onToggle(p, e.shiftKey)}
+                      className={cn("absolute top-1.5 left-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white/90 shadow transition-opacity",
+                        on ? "bg-primary text-primary-foreground opacity-100" : "bg-black/20 opacity-0 group-hover:opacity-100 focus-visible:opacity-100", selecting && "opacity-100")}>
+                      {on && <Check className="size-3.5" />}</button>}
+                  </div>;
+                })}
+              </div>)}
+            </div>
+          </div>)}
+        </section>;
+      })}
+    </div>
+    {months.length > 1 && <Scrubber months={months.map(([m, l]) => [m, l.length])} />}
   </div>;
 }
 
-/** Full size, with previous/next (arrow keys) and a side area for details. */
+/**
+ * The date scrubber on the right edge: years marked along it, each month a share of its height by how many photos it
+ * has. Point, tap or drag to jump to a month; the month under the pointer shows beside it.
+ */
+function Scrubber({ months }: { months: [string, number][] }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<{ y: number; month: string } | null>(null);
+  const total = months.reduce((a, [, n]) => a + n, 0);
+  // where each month starts along the bar, 0..1 (a month gets at least a sliver)
+  const weights = months.map(([, n]) => Math.max(n, total / 200));
+  const sumW = weights.reduce((a, b) => a + b, 0);
+  const starts: number[] = [];
+  weights.reduce((acc, w) => { starts.push(acc / sumW); return acc + w; }, 0);
+  const monthAt = (clientY: number) => {
+    const r = bar.current!.getBoundingClientRect();
+    const f = Math.min(0.9999, Math.max(0, (clientY - r.top) / r.height));
+    let i = 0;
+    while (i + 1 < starts.length && starts[i + 1]! <= f) i++;
+    return { y: clientY - r.top, month: months[i]![0] };
+  };
+  const jump = (clientY: number) => { const h = monthAt(clientY); setHover(h); document.getElementById(`m-${h.month}`)?.scrollIntoView({ block: "start" }); };
+  const years = months.map(([m], i) => ({ y: m.slice(0, 4), at: starts[i]! })).filter((x, i, a) => i === 0 || a[i - 1]!.y !== x.y);
+  // a column beside the photos; the bar inside stays in view while the page scrolls
+  return <div className="w-8 shrink-0"><div ref={bar} role="slider" aria-label={t("Jump to a date")} aria-valuemin={0} aria-valuemax={months.length - 1} tabIndex={0}
+    className="sticky top-4 h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] cursor-ns-resize touch-none select-none lg:h-[calc(100dvh-4rem)]"
+    onPointerMove={(e) => { if (e.buttons) jump(e.clientY); else if (e.pointerType === "mouse") setHover(monthAt(e.clientY)); }}
+    onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); jump(e.clientY); }}
+    onPointerUp={(e) => { if (e.pointerType !== "mouse") setTimeout(() => setHover(null), 800); }}
+    onPointerLeave={() => setHover(null)}>
+    <span className="absolute inset-y-0 right-3.5 w-px bg-border" />
+    {months.map(([m], i) => <span key={m} className="absolute right-3 size-[3px] rounded-full bg-muted-foreground/50" style={{ top: `${starts[i]! * 100}%` }} />)}
+    {years.map((x) => <span key={x.y} className="absolute right-0 -translate-y-1/2 rounded bg-background px-0.5 text-[10px] leading-none font-medium text-muted-foreground tabular-nums" style={{ top: `${x.at * 100}%` }}>{x.y}</span>)}
+    {hover && <span className="pointer-events-none absolute right-9 z-10 -translate-y-1/2 rounded-md bg-popover px-2 py-1 text-xs font-medium whitespace-nowrap shadow-md" style={{ top: hover.y }}>{monthText(hover.month)}</span>}
+  </div></div>;
+}
+
 /**
  * Full screen, only the photo or video (like a phone's gallery): back, and in the top corner Info and Edit (your own),
  * which open the details beside it (below it on a phone), and Download. Swipe or arrow keys for the next one; I for Info.
