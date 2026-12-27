@@ -268,7 +268,7 @@ describe("collections, items and photos", () => {
     expect(s).not.toHaveProperty("descriptionEn");
     expect(s).not.toHaveProperty("descriptionPt");
     expect(chats.some((b) => /catalogue description/.test(b.messages[0].content))).toBe(false);
-    expect(s).toMatchObject({ name: "Rio 2016 volunteer lanyard", category: "lanyard", condition: "very good" });
+    expect(s).toMatchObject({ name: "Fita Rio 2016 volunteer", category: "lanyard", condition: "very good" });
     expect(s).not.toHaveProperty("confidence");                                         // the three ratings say it (1.5.0)
     expect(s).not.toHaveProperty("region");
     expect(s).not.toHaveProperty("tags");                                               // tags are gone (1.2.2); the category has its own field

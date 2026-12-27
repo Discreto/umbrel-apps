@@ -13,6 +13,7 @@ import { photoFiles } from "../photos/files.js";
 import { readSearch, saveSearch, SEARCH_PROVIDERS } from "../ai/research/search.js";
 import { API_IDS, API_KEYS, apiKey, keyFits, readApis, saveApiKey, type ApiId } from "../apis.js";
 import { AI_PROVIDERS, checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, TEXT_MODELS, VISION_MODELS, type AiFetch } from "../ai.js";
+import { groundedPaused } from "../ai/chat.js";
 import { ollamaRoute } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
 import { checkLensKey, checkSerpKey } from "../ai/research/lens.js";
@@ -37,7 +38,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const ai = readAi(getDb(), settingsKey);
     // whether Ollama calls go through the shared AI Queue app (ai/queue.ts)
     const queue = ai.provider === "ollama" && (await ollamaRoute(ai.ollamaUrl, DEFAULT_OLLAMA_URL, { model: ai.ollamaModel }, aiFetch ?? longFetch)).queued;
-    res.json({ ...ai, queue, confirmReading: getSetting(getDb(), "confirm_reading")?.value === "1", visionModels: VISION_MODELS, textModels: TEXT_MODELS, claudeModels: CLAUDE_MODELS, geminiModels: GEMINI_MODELS, pulls: pullStatus(), geminiUsage: readUsage(getDb()), /** 1.22.0: Cut out with Google can be offered */ geminiKeySet: !!apiKey(getDb(), settingsKey, "gemini") });
+    res.json({ ...ai, queue, confirmReading: getSetting(getDb(), "confirm_reading")?.value === "1", visionModels: VISION_MODELS, textModels: TEXT_MODELS, claudeModels: CLAUDE_MODELS, geminiModels: GEMINI_MODELS, pulls: pullStatus(), geminiUsage: readUsage(getDb()), /** 1.25.0: Google asked to slow down: when it can be searched again (ms), else null */ googlePausedUntil: groundedPaused()?.until ?? null, /** 1.22.0: Cut out with Google can be offered */ geminiKeySet: !!apiKey(getDb(), settingsKey, "gemini") });
   });
   r.get("/settings/ai/models", async (_req, res) => {
     const list = await ollamaModels(getDb(), settingsKey, aiFetch);

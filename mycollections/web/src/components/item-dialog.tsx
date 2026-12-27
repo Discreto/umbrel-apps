@@ -15,6 +15,7 @@ import { PhotoEditor } from "@/components/photo-editor";
 import { PhotoEnhancer } from "@/components/photo-enhancer";
 import { PhotoViewer } from "@/components/photo-viewer";
 import { ItemView } from "@/components/item-view";
+import { RetrySearch } from "@/components/retry-search";
 import { Report } from "@/components/report";
 import { CountryField } from "@/components/country-field";
 import { catalogueCode, catalogueName } from "@/lib/catalogue";
@@ -67,6 +68,8 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
   const [viewing, setViewing] = useState<number | null>(null);
   const [busy, setBusy] = useState(""), [error, setError] = useState(""), [aiError, setAiError] = useState("");
   const [suggestion, setSuggestion] = useState<{ s: Suggestion; model: string; provider: string } | null>(null);
+  // 1.25.0: until when Google asked not to be searched (null: it can be), for Retry search
+  const [pausedUntil, setPausedUntil] = useState<number | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
 
@@ -215,7 +218,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
           {photos.length > 1 && <p className="text-xs text-muted-foreground">{t("Drag a photo, or use its arrows, to change the order. The first is the cover.")}</p>}
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => void addPhotos(e.target.files)} />
           <Button variant="outline" disabled={!photos.length || busy !== ""} onClick={() => void suggest()}><Sparkles />{t("Suggest from the photo")}</Button>
-          <GoogleLeft tick={busy === "ai" ? -1 : suggestion ? 1 : 0} />
+          <GoogleLeft tick={busy === "ai" ? -1 : suggestion ? 1 : 0} onPaused={setPausedUntil} />
           {busy === "ai" && aiWait && <>{aiWait.stage === "queued" && (aiWait.ahead ?? 0) > 0
               ? <p className="text-xs text-muted-foreground">{aiWait.ahead === 1 ? t("Waiting in line: 1 photo is ahead of yours.") : t("Waiting in line: {n} photos are ahead of yours.", { n: aiWait.ahead ?? 0 })}</p>
               : aiWait.shared && aiWait.shared.ahead > 0
@@ -312,6 +315,8 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
           setSuggestion(null);
           notify(t("Replaced with what the AI found: check the details, then Save."));
         }} onAgain={() => void suggest()} onClose={() => setSuggestion(null)} />}
+      {/* a kept report from a search Google paused: one tap to search again (1.25.0) */}
+      {aiReport.includes("**Google Search through Gemini:** paused until") && !suggestion && busy !== "ai" && photos.length > 0 && <RetrySearch until={pausedUntil} onRetry={() => void suggest()} disabled={busy !== ""} />}
       {aiReport && !suggestion && <details className="group rounded-lg border p-3">
         <summary className="cursor-pointer text-sm font-medium select-none">{t("AI report")}</summary>
         <div className="mt-3 max-h-96 overflow-y-auto pr-1"><Report text={aiReport} pt={lang === "pt-PT"} dictionary={translateShown} /></div>
@@ -337,16 +342,16 @@ const LEVELS: Record<string, [string, string]> = {
 /** What the AI found: the key facts, three confidence ratings, both descriptions and the whole report; "Use it" fills the form (nothing is saved until Save). */
 /** Google searches left (1.21.0): Google has no API for what's left, so this is the app's own count, shown
  *  next to Suggest from the photo while Gemini searches Google. Read again after each suggestion. */
-function GoogleLeft({ tick }: { tick: number }) {
+function GoogleLeft({ tick, onPaused }: { tick: number; onPaused: (until: number | null) => void }) {
   const [u, setU] = useState<{ day: number; month: number } | null>(null);
   useEffect(() => {
     if (tick < 0) return;
     let live = true;
-    api<{ provider: string; googleSearch: boolean; geminiUsage?: { left: { day: number; month: number } } }>("GET", "/api/settings/ai")
-      .then((a) => { if (live) setU(a.provider === "gemini" && a.googleSearch && a.geminiUsage ? a.geminiUsage.left : null); })
+    api<{ provider: string; googleSearch: boolean; googlePausedUntil?: number | null; geminiUsage?: { left: { day: number; month: number } } }>("GET", "/api/settings/ai")
+      .then((a) => { if (!live) return; onPaused(a.googlePausedUntil ?? null); setU(a.provider === "gemini" && a.googleSearch && a.geminiUsage ? a.geminiUsage.left : null); })
       .catch(() => { if (live) setU(null); });
     return () => { live = false; };
-  }, [tick]);
+  }, [tick, onPaused]);
   if (!u) return null;
   return <p className="text-xs text-muted-foreground">{t("Google searches left (an estimate, counted by this app): {d} today, {m} this month.", { d: num(u.day), m: num(u.month) })}{" "}
     <a href="https://aistudio.google.com/usage?timeRange=last-28-days&tab=rate-limit" target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-primary underline underline-offset-2">{t("Check in Google AI Studio")}</a></p>;
@@ -385,7 +390,9 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
           <dd className="min-w-0 break-words"><span translate={raw ? "no" : undefined}>{v}</span>{src && <span className="ml-1.5 text-muted-foreground" translate="no">· {src}</span>}</dd></div>)}
       </div>)}
     </dl>}
-    {ratings.length > 0 && <div className="grid gap-2 sm:grid-cols-3">{ratings.map(([label, x]) => { const [word, cls] = LEVELS[x.level] ?? LEVELS.unverified!;
+    {r?.retryAt !== undefined && <RetrySearch until={r.retryAt} onRetry={onAgain} />}
+    {ratings.length > 0 && <div className="grid gap-2 sm:grid-cols-3">{ratings.map(([label, x]) => { // not checked because Google was paused isn't "Unverified": the search can still be done (1.25.0)
+      const [word, cls] = r?.retryAt !== undefined && x.level === "unverified" ? ["Search paused", "bg-amber-500/15 text-amber-700 dark:text-amber-400"] : LEVELS[x.level] ?? LEVELS.unverified!;
       return <div key={label} className="flex flex-col gap-1 rounded-md bg-card/60 p-2.5">
         <span className="text-xs whitespace-nowrap text-muted-foreground">{label}</span>
         <span className={`self-start rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${cls}`}>{t(word)}</span>

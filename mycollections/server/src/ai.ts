@@ -132,7 +132,8 @@ export interface Suggestion {
   report: string;
   /** the research's three confidence ratings and what it found (research/pipeline.ts) */
   research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number; /** "off", "failed" or "N pages" (no content) */ imageSearch?: string;
-    /** 1.20.6: with Gemini, the Google searches left today and this month (counted here, against the owner's caps) */ geminiLeft?: { day: number; month: number; capDay: number; capMonth: number } };
+    /** 1.20.6: with Gemini, the Google searches left today and this month (counted here, against the owner's caps) */ geminiLeft?: { day: number; month: number; capDay: number; capMonth: number };
+    /** 1.25.0: Google asked to slow down during this run: when it can be searched again (ms) */ retryAt?: number };
 }
 
 /**

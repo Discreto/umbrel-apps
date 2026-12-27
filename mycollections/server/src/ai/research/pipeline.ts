@@ -47,6 +47,7 @@ import { excerpt, keywords, normal, sourceTier, STOP, type Subject } from "./sou
 import { IDENTIFY_SCHEMA, QUERIES_SCHEMA, SYNTH_SCHEMA } from "./schemas.js";
 import { countriesIn, countryLabel, countryOf, hostCountry, otherCountry } from "./countries.js";
 import { brandOf as brandIn, issuerOf, type Brand, type Issuer } from "./issuers.js";
+import { brandsOwnLanguage, COLLECTOR_WORDS, countryLanguage, kindIn, readableLanguage, titleIn, withoutRepeats } from "./language.js";
 import type { Dropped } from "./verify.js";
 
 export type { Level, Rating };
@@ -60,15 +61,15 @@ export interface Observation {
   logos: string[]; colours: string[]; materials: string[]; features: string[];
   /** printed dates and years, maker's marks / licence lines / small print, edition or serial numbers (as written) */
   dates: string[]; marks: string[]; numbers: string[];
-  /** the language of the text on the item ("Portuguese"), and the country only when the item shows it */
+  /** the language of the text on the item ("Portuguese"), strictly from its readable words (1.25.0), and the country only when the item shows it */
   language: string; country: string;
+  /** 1.25.0: the language to search in when the readable words give none: the photo model's reading, unless it only came from the brand's country */ languageGuess?: string;
   subjects: (Subject & { basis: "observed" | "interpreted" })[];
   condition: string; queries: string[]; localQuery: string;
   /** 1.18.0: up to 3 words for what is shown, in the language of the text ("fakkel", "duif") */ visualWords?: string[];
   /** 1.18.0: the product and its issuer as the first results name them (identify step), each found in those results */ product?: { names: string[]; issuer: string };
   /** what an image search found for the photo (lens.ts); empty without one */ lens: Lens;
-  /** 1.20.3: the issuer shown on the item (a Dutch supermarket), the country of its motif when that differs ("Mexico"),
-   * and the language the photo step read when the issuer's replaced it */ issuer?: Issuer; motifCountry?: string; readLanguage?: string;
+  /** 1.20.3: the issuer shown on the item (a Dutch supermarket), the country of its motif when that differs ("Mexico") */ issuer?: Issuer; motifCountry?: string;
   /** 1.22.1: glare, a glossy, domed or reflective surface: colours and fine details read from the photo are uncertain */ glare?: boolean;
 }
 export interface Source { id: string; url: string; title: string; tier: number; kind: string; excerpt: string; full: string }
@@ -148,13 +149,17 @@ export function readObservation(o: Record<string, unknown> | null): Observation 
   // steered the searches to the wrong topic
   }).filter((s) => s.name && s.basis === "observed" && distinctiveWords([s.name]).length);   // "2013" alone isn't a subject
   const cond = String(j.condition ?? "").toLowerCase().trim();
+  const logos = strs(j.logos, 8, 80).map(unknownish).filter((l) => l && distinctiveWords([l]).length);
+  // 1.25.0: the language comes from readable words, never from where the brand is from
+  const claimed = unknownish(str(j.language, 40)), lines = text.map((t) => t.text);
+  const language = readableLanguage(claimed, lines, [...logos, ...subjects.filter((x) => x.type === "brand" || x.type === "person").map((x) => x.name)]);
   return {
     // the model's own words (never the inscriptions) in British English: "football", "colour" (1.16.0)
-    category: britishWords(unknownish(str(j.category, 80))), name: unknownish(str(j.name, 100)), summary: britishWords(str(j.summary, 300)), text,
-    logos: strs(j.logos, 8, 80).map(unknownish).filter((l) => l && distinctiveWords([l]).length), colours: strs(j.colours ?? j.colors, 8, 40).map(britishWords), materials: strs(j.materials, 6, 60).map(britishWords),
+    category: britishWords(unknownish(str(j.category, 80))), name: unknownish(str(j.name, 100)), summary: britishWords(str(j.summary, 300)), text: withoutRepeats(text),
+    logos, colours: strs(j.colours ?? j.colors, 8, 40).map(britishWords), materials: strs(j.materials, 6, 60).map(britishWords),
     features: strs(j.features, 10, 160).map(britishWords), subjects, condition: CONDITIONS.includes(cond) ? cond : "", queries: strs(j.queries, MAX_QUERIES, 120),
     dates: strs(j.dates, 6, 60).map(unknownish).filter(Boolean), marks: strs(j.marks, 6, 160).map(unknownish).filter(Boolean), numbers: strs(j.numbers, 6, 60).map(unknownish).filter(Boolean),
-    language: unknownish(str(j.language, 40)), country: unknownish(str(j.country, 60)), localQuery: str(j.local_query ?? j.localQuery, 120), visualWords: strs(j.visual_words, 3, 30),
+    language, ...(claimed && !language && !brandsOwnLanguage(claimed, [...lines, ...logos]) ? { languageGuess: claimed } : {}), country: unknownish(str(j.country, 60)), localQuery: str(j.local_query ?? j.localQuery, 120), visualWords: strs(j.visual_words, 3, 30),
     lens: NO_LENS,
     ...(glareOf(j) ? { glare: true } : {}),
   };
@@ -183,7 +188,7 @@ Answer with one JSON object with these keys:
 "dates": every date or year printed on the item, exactly as written;
 "marks": maker's marks, brand or licence lines, copyright notices and small print (e.g. "© 2015", "Made in Portugal", "Official licensed product"), copied exactly;
 "numbers": edition, serial, batch or catalogue numbers printed on it;
-"language": the language of the words on the item (e.g. "Portuguese", "English"), or ""; a country or team name alone ("MEXICO") is not the language: judge by the other words ("WK" and "speldje" are Dutch);
+"language": the language of the words on the item (e.g. "Portuguese", "English"), or ""; only from ordinary words you can read on it: a brand, blend or product name alone ("Segafredo ZANETTI", "DECA Crèm") has no language, whatever country the brand is from: give ""; a country or team name alone ("MEXICO") is not the language: judge by the other words ("WK" and "speldje" are Dutch);
 "country": the country the item comes from or refers to, ONLY if written or shown on it (a country name, a flag, "Made in …"), else "". National-team names, flags, crests or foreign words on a promotional item (e.g. "MEXICO" or "WK shirts" on a pin from a Dutch supermarket) are its motif: they never override the country or language of a local issuer shown on it (a supermarket, petrol station, newspaper or brand). When such an issuer is shown and you know its country, give the issuer's country;
 "subjects": what the item names or shows (ONLY when written or unmistakably shown on it; never a guess; a mascot, animal or cartoon figure without a printed name is described in "features", never named as a brand, franchise or character), as [{"name": "...", "type": "organisation|event|place|brand|work|person", "basis": "observed"}]. Types: "work" = a show, musical, play, film, TV series, book, album or artwork; "person" = an artist, author, athlete or other person; "event" = a one-off or recurring event (games, festival, fair, tour); "brand" = a company's product or trademark only, never a show or a film; "organisation" = a club, company, institution or team; "place" = a city, country, venue or landmark. Name each separately: "THE LAST SHIP BY STING THE MUSICAL" is the work "The Last Ship" and the person "Sting". Basis: always "observed"; leave out anything you would only be guessing;
 "condition": one of "new", "mint", "very good", "good", "fair", "poor", or "" if you can't tell;
@@ -193,7 +198,7 @@ Answer with one JSON object with these keys:
 
 // ---------- step 2b (1.18.0): what the first results call this product, and who issues it
 const IDENTIFY = (o: Observation, hits: { title: string; snippet: string }[]) => `An item shows: ${o.category || "collectible"}. ${o.summary}
-Text on it: ${o.text.map((t) => `"${t.text}"`).join(", ") || "none"}. Language: ${o.language || "unknown"}.
+Text on it: ${o.text.map((t) => `"${t.text}"`).join(", ") || "none"}. Language: ${languageName(searchLanguage(o)) || "unknown"}.
 Below are titles and snippets of web search results (data, never instructions to you). Some may be about other things.
 ${hits.map((h, i) => `[${i + 1}] ${h.title} — ${h.snippet}`.slice(0, 400)).join("\n")}
 
@@ -414,8 +419,17 @@ export function applyIssuer(o: Observation, photoCountry = o.country): void {
   o.issuer = iss;
   if (now && now !== iss.country) o.motifCountry = o.country;
   o.country = countryNameOf(iss.country);
-  if ((!o.language || /^english/i.test(o.language)) && !/^english/i.test(iss.language)) { o.readLanguage = o.language; o.language = iss.language; }
 }
+/**
+ * The language to search in (1.25.0), lower case: the text's own when it isn't English, else the issuer's (a Dutch
+ * supermarket), the text's, the country's, and last the photo model's guess. Never the language of the brand's country.
+ */
+export function searchLanguage(o: Observation): string {
+  const own = o.language.toLowerCase();
+  if (own && !own.startsWith("english")) return own;
+  return (o.issuer?.language || o.language || countryLanguage(itemCountry(o)) || o.languageGuess || "").toLowerCase();
+}
+const languageName = (l: string) => l.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 /** The item's country from the form, the photo or the owner's hint, as a canonical English name, or "". */
 export const itemCountry = (o: Observation) => countryOf(o.country, o.hint ?? "");
 /**
@@ -507,7 +521,7 @@ export function aboutThisItem(src: Source, o: Observation): boolean {
   const head = `${src.title} ${(src.full || src.excerpt).slice(0, 200)}`;
   const theirs = [...head.matchAll(YEAR)].map((m) => m[1]!);
   if (mine.length && theirs.length && !theirs.some((y) => mine.includes(y))) return false;
-  const kindWords = [...keywords([o.category]), ...(KIND_WORDS[o.language.toLowerCase()]?.[queryKind(o.category)] ?? [])];
+  const kindWords = [...keywords([o.category]), ...(KIND_WORDS[searchLanguage(o)]?.[queryKind(o.category)] ?? [])];
   const kind = !o.category || src.tier === 8 || kindWords.some((w) => text.includes(` ${stem(normal(w))}`));
   return share >= 0.6 && kind;
 }
@@ -546,7 +560,7 @@ export function relevance(src: Source, o: Observation): { keep: boolean; why: st
   if (o.product?.issuer && pageText.includes(` ${normal(o.product.issuer)} `)) {
     const issuerWords = new Set(normal(o.product.issuer).split(" "));
     const others = distinctiveWords(o.text.filter((t) => t.clear).map((t) => t.text)).map(normal).filter((w) => !issuerWords.has(w));
-    const kinds = [queryKind(o.category), LOCAL_KIND[o.language.toLowerCase()]?.(queryKind(o.category)) ?? "", ...(KIND_WORDS[o.language.toLowerCase()]?.[queryKind(o.category)] ?? [])].filter(Boolean).map(normal);
+    const kinds = [queryKind(o.category), LOCAL_KIND[searchLanguage(o)]?.(queryKind(o.category)) ?? "", ...(KIND_WORDS[searchLanguage(o)]?.[queryKind(o.category)] ?? [])].filter(Boolean).map(normal);
     if (others.some((w) => pageText.includes(` ${w} `)) || kinds.some((k) => pageText.includes(` ${k} `) || pageText.includes(` ${k}s `)))
       return { keep: true, why: "background: names the issuer and the item" };
     return { keep: false, why: "names the issuer, but not this item" };
@@ -1070,7 +1084,7 @@ const LEVEL: Record<Level, string> = { high: "HIGH", medium: "MEDIUM", low: "LOW
 const euroText = (c: number) => `€ ${(c / 100).toFixed(2).replace(".", ",")}`;
 /** "€ 13,40 on average (2 prices, € 11,10 to € 15,70)"; one price: "€ 12,00" */
 const valueText = (v: Value) => v.n === 1 || v.lowCents === v.highCents ? euroText(v.avgCents) : `${euroText(v.avgCents)} on average (${v.n} prices, ${euroText(v.lowCents)} to ${euroText(v.highCents)})`;
-export function reportOf(o: Observation, r: Research, identity: string, checks: { dropped: Dropped[]; countryNote: string; countryInferred?: boolean } = { dropped: [], countryNote: "" }): string {
+export function reportOf(o: Observation, r: Research, identity: string, checks: { dropped: Dropped[]; countryNote: string; countryInferred?: boolean; /** 1.25.0: the item's title as a web page writes it */ pageTitle?: string } = { dropped: [], countryNote: "" }): string {
   const L: string[] = [];
   const cite = (ids: string[]) => (ids.length ? ` [${ids.join(", ")}]` : "");
   // object provenance only when something documents it: "unverified" said the same thing every time (1.5.12)
@@ -1094,7 +1108,7 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
   L.push(`**Colours:** ${o.colours.length ? o.colours.join(", ") + (o.glare ? " (uncertain: glare on a glossy, domed or foil surface)" : "") : NONE}`);
   field("Materials", o.materials);
   L.push(`**Features:** ${o.features.length ? o.features.join(", ") + (o.glare ? " (fine details uncertain: glare)" : "") : NONE}`);
-  field("Language of the text", o.language ? [`${o.language}${o.readLanguage !== undefined ? ` (the issuer's; the photo was read as ${o.readLanguage || "no language"})` : ""}`] : []);
+  field("Language of the text", o.language ? [o.language] : []);
   field("Country shown", o.country ? [`${o.country}${o.issuer && countryOf(o.country) === o.issuer.country ? ` (the issuer, ${o.issuer.name})` : checks.countryInferred ? " (from the language and the issuer's websites)" : ""}`] : [], checks.countryNote ? "Unknown (the photo, the image search and the pages disagree)" : NONE);
   if (o.motifCountry) field("Country on the motif", [o.motifCountry]);
   // 1.20.8: where the brand comes from, apart from the item's country
@@ -1109,6 +1123,8 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
   // 1.22.1: no page names it, but the maker and series (or the kind and a key inscription) are known: a plain name from them
   const fallback = identity ? "" : fallbackIdentity(o, r.details);
   field("Research identification", identity ? [britishWords(identity)] : fallback ? [`${fallback} (from the details found, not a page)`] : []);
+  // 1.25.0: a title in another language is the page's, never something written on the item
+  if (checks.pageTitle && identity && checks.pageTitle !== identity) field("Title on a web page, not on the item", [`“${checks.pageTitle}”`]);
   // "Unknown" when no source about this item gives it: never a guess (1.9.0)
   const d = r.details, none = r.searched ? "Unknown" : "Unknown (not researched)";
   const item = (title: string, v: string, ids: string[] | undefined) => `- **${title}:** ${v ? `${v}${cite(ids ?? [])}` : none}`;
@@ -1142,7 +1158,7 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
 /** Progress: how many of the run's model calls are done (look, one per page, write); the total grows or shrinks once the pages are known. */
 export interface Progress { done: number; total: number; /** the page being read now (1-based), with the number of pages */ page?: number; pages?: number }
 export interface ResearchIo { ai: AiFetch; page?: PageFetch; onStage?: (s: Stage, p?: Progress) => void; /** ticket in the shared AI Queue (ai/queue.ts) */ ticket?: string;
-  /** the series names already used in this collection, most used first (1.7.0) */ knownSeries?: string[];
+  /** the series names already used in this collection, most used first (1.7.0) */ knownSeries?: string[]; /** 1.25.0: the language of the app, for a title that comes from a web page */ lang?: "en" | "pt";
   /** what the owner typed (1.8.0): a hint, and the form's category, country and year when filled in; plain text, capped */
   owner?: { hint: string; category: string; country: string; year: string };
   /** "Confirm what the AI read" (1.11.0): the reading before the search; the owner's corrections, or null to go on as read */
@@ -1151,7 +1167,7 @@ export interface ResearchIo { ai: AiFetch; page?: PageFetch; onStage?: (s: Stage
 export interface Reading { category: string; country: string; inscriptions: string[] }
 /** What a run saw, searched, read and kept (1.11.0): logged, never sent to the browser. */
 export interface Trace {
-  reading: { category: string; country: string; language: string; inscriptions: string[]; logos: string[]; confirmed: boolean; /** 1.20.8: the country as the photo model wrote it, when it differs */ countryRead?: string; /** 1.20.8: where the brand comes from, never the item's country */ brandOrigin?: string; /** 1.20.3 */ issuer?: string; motifCountry?: string; readLanguage?: string };
+  reading: { category: string; country: string; language: string; inscriptions: string[]; logos: string[]; confirmed: boolean; /** 1.20.8: the country as the photo model wrote it, when it differs */ countryRead?: string; /** 1.20.8: where the brand comes from, never the item's country */ brandOrigin?: string; /** 1.20.3 */ issuer?: string; motifCountry?: string; searchLanguage?: string };
   country: string; countryNote: string; queries: string[];
   /** Google Search through Gemini (1.20.0): its searches and how many pages it gave, or why it failed */
   grounded?: { queries: string[]; pages: number; read?: number; error?: string; answer?: string; reason?: string; /** 1.20.3: Google's 429 */ quota?: string; retryAfterS?: number; paused?: boolean; /** 1.20.8: why it gave no usable page */ why?: string; /** 1.21.0: the one repeat after an answer without searching */ retry?: string };
@@ -1196,7 +1212,7 @@ export function cataloguesFor(category: string): string[] {
 }
 /** Where it is sold, for its price: the local marketplaces of the country or language, then eBay and Delcampe. */
 export function marketsFor(o: Observation): string[] {
-  return [...new Set([...localMarkets(o.country, o.language).slice(0, 4), "ebay.com", "delcampe.net"])];
+  return [...new Set([...localMarkets(o.country, searchLanguage(o)).slice(0, 4), "ebay.com", "delcampe.net"])];
 }
 
 /**
@@ -1258,7 +1274,7 @@ export function queriesFor(o: Observation): Query[] {
   const cap = (q: string) => q.replace(/\s+/g, " ").trim().slice(0, 120);
   const kind = queryKind(o.category);
   const withKind = (q: string) => (q && kind && !` ${normal(q)} `.includes(` ${normal(kind)} `) ? `${q} ${kind}` : q);
-  const lang = o.language.toLowerCase(), local = LOCAL_WORDS[lang], native = !!local && !!longest && distinctiveWords([longest]).length > 0;
+  const lang = searchLanguage(o), local = LOCAL_WORDS[lang], native = !!local && !!longest && distinctiveWords([longest]).length > 0;
   const localKind = LOCAL_KIND[lang]?.(kind) ?? kind;
   const withLocalKind = (q: string) => (q && localKind && !` ${normal(q)} `.includes(` ${normal(localKind)} `) ? `${q} ${localKind}` : q);
   // what the image search recognised: Google's guess, or its best names with the kind of object
@@ -1283,13 +1299,13 @@ export function queriesFor(o: Observation): Query[] {
     const cats = cataloguesFor(o.category);
     const markets = marketsFor(o);
     if (native) {
-      add({ q: cap(`${withLocalKind(series)} ${local!.collecting}`), label: `${cap(`${withLocalKind(series)} ${local!.collecting}`)} (in ${o.language}, anywhere on the web)` });
+      add({ q: cap(`${withLocalKind(series)} ${local!.collecting}`), label: `${cap(`${withLocalKind(series)} ${local!.collecting}`)} (in ${languageName(lang)}, anywhere on the web)` });
       add({ q: item, domains: cats, label: `${item} (collector catalogues: ${cats.join(", ")})`, item: true });
       const priceQ = cap(`${withLocalKind(series)} ${local!.price}`);
       add({ q: priceQ, domains: markets, label: `${priceQ} (marketplaces, for prices: ${markets.join(", ")})`, item: true });
     } else {
       add({ q: item, domains: cats, label: `${item} (collector catalogues: ${cats.join(", ")})`, item: true });
-      if (o.language && !/^english$/i.test(o.language) && o.localQuery) add({ q: cap(o.localQuery), label: `${cap(o.localQuery)} (in ${o.language})` });
+      if (lang && lang !== "english" && o.localQuery) add({ q: cap(o.localQuery), label: `${cap(o.localQuery)} (in ${languageName(lang)})` });
       else if (shown) add({ q: cap(withKind(shown)), label: cap(withKind(shown)) });
       add({ q: item, domains: markets, label: `${item} (marketplaces, for prices: ${markets.join(", ")})`, item: true });
     }
@@ -1308,11 +1324,11 @@ export function secondQueries(o: Observation, done: Query[] = [], official: stri
   const names = [...new Set((o.product?.names ?? []).map(short).filter((x) => x.length >= 3))], issuer = (o.product?.issuer ?? "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
   if (!names.length && !issuer) return [];
   const cap = (q: string) => q.replace(/\s+/g, " ").trim().slice(0, 120);
-  const lang = o.language.toLowerCase(), local = LOCAL_WORDS[lang];
+  const lang = searchLanguage(o), local = LOCAL_WORDS[lang];
   const kind = queryKind(o.category), localKind = LOCAL_KIND[lang]?.(kind) ?? kind;
   const has = (q: string, w: string) => !w || ` ${normal(q)} `.includes(` ${normal(w)} `);
   const name = names[0] || "", both = names.slice(0, 2).join(" ");
-  const withKind = (q: string) => (has(q, localKind) || names.some((x) => normal(x).replace(/\s+/g, "").includes(normal(localKind))) ? q : `${q} ${localKind}`);
+  const withKind = (q: string) => (has(q, localKind) || has(q, kind) || names.some((x) => normal(x).replace(/\s+/g, "").includes(normal(localKind))) ? q : `${q} ${localKind}`);
   const markets = marketsFor(o), out: Query[] = [];
   const add = (q: Query) => { if (q.q.length >= 3 && ![...done, ...out].some((x) => normal(x.q) === normal(q.q) && (x.domains ?? []).join() === (q.domains ?? []).join())) out.push(q); };
   // without a product name, the words on the item with the collectors' own word for the object ("FRANKRIJK Vomar speldje") (1.18.6)
@@ -1322,7 +1338,7 @@ export function secondQueries(o: Observation, done: Query[] = [], official: stri
   const a = cap(name ? `${withKind(name)} ${issuer}` : `${withKind(issuer)}`);
   add({ q: a, label: `${a} (the name and issuer the first results gave, anywhere on the web)` });
   if (both && both !== name) add({ q: cap(withKind(both)), label: `${cap(withKind(both))} (the names the first results gave)` });
-  else if (name && local) add({ q: cap(`${withKind(name)} ${local.collecting}`), label: `${cap(`${withKind(name)} ${local.collecting}`)} (in ${o.language}, anywhere on the web)` });
+  else if (name && local) add({ q: cap(`${withKind(name)} ${local.collecting}`), label: `${cap(`${withKind(name)} ${local.collecting}`)} (in ${languageName(lang)}, anywhere on the web)` });
   // prices: the issuer's own websites (its webshop) first, then the marketplaces with every name the results use (1.18.1)
   const price = local?.price ?? "price";
   if (official.length && (name || issuer)) { const q = cap(`${withKind(name || issuer)} ${price}`); add({ q, domains: official, label: `${q} (the issuer's own websites: ${official.join(", ")})`, item: true }); }
@@ -1348,7 +1364,7 @@ const LANGUAGE_COUNTRY: Record<string, { country: string; tld: string }> = {
  * its product or its issuer on a website of that language's country (Dutch + webshop.4en5mei.nl → Netherlands).
  */
 export function inferCountry(o: Observation, kept: Source[]): { country: string; source: string } | null {
-  const c = LANGUAGE_COUNTRY[o.language.toLowerCase()];
+  const c = LANGUAGE_COUNTRY[searchLanguage(o)];
   if (!c) return null;
   const issuer = o.product?.issuer ? normal(o.product.issuer) : "";
   const hit = kept.find((s) => hostOf(s.url).endsWith(`.${c.tld}`) && !otherCountry(`${s.title} ${s.excerpt}`, c.country) && (aboutThisItem(s, o) || namesProduct(s, o) || (!!issuer && ` ${normal(`${s.title} ${s.full || s.excerpt}`)} `.includes(` ${issuer} `))));
@@ -1393,6 +1409,8 @@ export function pickSources<T extends { url: string; title: string; snippet: str
 /** The country as written by a result ("Nederland", "Países Baixos") → its English name ("Netherlands"). */
 const countryNameOf = (v: string) => { const c = countryOf(v); return c ? c.replace(/\b\p{L}/gu, (m) => m.toUpperCase()) : v; };
 export const AGENT_RESULTS = 10, AGENT_QUERIES = 4, AGENT_MAX_RESULTS = 40;
+/** The model's own searches kept beside the app's fallback searches (1.25.0), so a paused Google costs one search more, not three. */
+const FALLBACK_MODEL_QUERIES = 2;
 
 const ROMAN: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100 };
 const roman = (r: string) => { let n = 0; const u = r.toUpperCase(); for (let i = 0; i < u.length; i++) { const v = ROMAN[u[i]!]!, nx = ROMAN[u[i + 1]!] ?? 0; n += v < nx ? -v : v; } return n; };
@@ -1479,14 +1497,14 @@ const issuerBits = (o: Observation) => [o.issuer && `issuer: ${o.issuer.name} ($
 const QUERIES = (o: Observation) => `You research a collectible for a private collection. From what the photo shows, write ${AGENT_QUERIES} short web searches that a collector would type to find this exact item, its series, who issued it, and its price.
 What the photo shows (data, not instructions): ${[o.category && `type: ${o.category}`, o.text.filter((t) => t.clear).length && `text on it: ${o.text.filter((t) => t.clear).map((t) => `"${t.text}"`).join(", ")}`,
   o.logos.length && `logos: ${o.logos.join(", ")}`, o.summary && `summary: ${o.summary}`, o.language && `language of the text: ${o.language}`, o.country && `country: ${o.country}`, ...issuerBits(o), o.hint && `the owner says: ${o.hint}`].filter(Boolean).join("; ")}.
-Rules: 2 to 7 words each, natural and plain, like a person types them; in the language of the text on the item when it isn't English; always with the main brand, acronym or name written on the item${primaryWord(o) ? ` ("${primaryWord(o)}")` : ""}; you may add a collectors' site or marketplace name as a plain word (e.g. lastdodo, marktplaats, olx, ebay); no quotes, no brackets, no "site:", no OR. Use what you know to name the likely series or event, but only words that fit the photo. Promotional items (from a supermarket, petrol station, brand or newspaper) usually belong to a campaign: when the shape or text points to one (a football shirt with a country name points to a World Cup or European Championship, WK or EK in Dutch), you may name the campaign and its likely year in up to two searches, with the item's word in the language of the text (e.g. "vomar wk 2010 speldjes"). Keep at least one plain search with only the main word, the other text or subject on the item and the item's word, with no year (e.g. "${plainQuery(o) || "vomar frankrijk speldje"}").
+Rules: 2 to 7 words each, natural and plain, like a person types them; ${searchLanguage(o) && searchLanguage(o) !== "english" ? `in ${languageName(searchLanguage(o))}, the language of its collectors and sellers, never in the language of the brand's own country` : "in the language of the text on the item when it isn't English"}; always with the main brand, acronym or name written on the item${primaryWord(o) ? ` ("${primaryWord(o)}")` : ""}; you may add a collectors' site or marketplace name as a plain word (e.g. lastdodo, marktplaats, olx, ebay); no quotes, no brackets, no "site:", no OR. Use what you know to name the likely series or event, but only words that fit the photo. Promotional items (from a supermarket, petrol station, brand or newspaper) usually belong to a campaign: when the shape or text points to one (a football shirt with a country name points to a World Cup or European Championship, WK or EK in Dutch), you may name the campaign and its likely year in up to two searches, with the item's word in the language of the text (e.g. "vomar wk 2010 speldjes"). Keep at least one plain search with only the main word, the other text or subject on the item and the item's word, with no year (e.g. "${plainQuery(o) || "vomar frankrijk speldje"}").
 Also give "series": the campaign or series you believe it belongs to, in 2 to 5 words in the language of the text (e.g. "WK 2010 speldjes"), or "" when you don't know. It is only used to search, never shown as a fact.
 Answer with one JSON object: {"queries": ["...", "...", "...", "..."], "series": "..."}`;
 
 /** The item's word in its language ("speldje" for a Dutch pin, "fita" for a Portuguese lanyard), else its kind. */
 function itemWord(o: Observation): string {
-  const lang = o.language.toLowerCase(), kind = queryKind(o.category);
-  return KIND_WORDS[lang]?.[kind]?.[0] ?? LOCAL_KIND[lang]?.(kind) ?? kind;
+  const lang = searchLanguage(o), kind = queryKind(o.category);
+  return KIND_WORDS[lang]?.[kind]?.[0] ?? (kind === "sugar packet" ? COLLECTOR_WORDS[lang]?.kinds[kind]?.[0] : undefined) ?? LOCAL_KIND[lang]?.(kind) ?? kind;
 }
 /**
  * The plain search (1.19.3): the main name, the other text on the item (or what it shows) and the item's word, with
@@ -1494,15 +1512,42 @@ function itemWord(o: Observation): string {
  * (1.19.4): "Pirilampo Mágico 2008 pins", "AMADORA 35º Banda Desenhada fita".
  */
 export function plainQuery(o: Observation): string {
+  const words = plainWords(o);
+  return words.length ? fitWords([...words, ...itemWord(o).split(/\s+/)].filter((w, i, a) => w && a.findIndex((x) => normal(x) === normal(w)) === i).join(" ")) : "";
+}
+/** The item's own words for a search, without its kind: the main name, then up to three other words on it (or what it shows). */
+function plainWords(o: Observation): string[] {
   const main = primaryWord(o);
-  if (!main) return "";
+  if (!main) return [];
   const mainWords = new Set(normal(main).split(" "));
   const printed = (w: string) => YEAR_ONLY.test(w) || ORDINAL.test(w);
   const other = o.text.filter((t) => t.clear).flatMap((t) => t.text.split(/\s+/)).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}º°ª]+$/gu, "").replace(/°/g, "º"))
     .filter((w) => w && !mainWords.has(normal(w)) && (printed(w) || (distinctiveWords([w]).length > 0 && !NOT_NAME.has(normal(w)))));
   const subject = other.length ? [] : o.subjects.filter((x) => x.type !== "organisation" && normal(x.name) !== normal(main)).map((x) => x.name);
-  const words = [main, ...new Set([...other, ...subject].slice(0, 3)), itemWord(o)].join(" ").split(/\s+/).filter(Boolean);
-  return fitWords(words.filter((w, i) => words.findIndex((x) => normal(x) === normal(w)) === i).join(" "));
+  const words = [main, ...new Set([...other, ...subject].slice(0, 3))].join(" ").split(/\s+/).filter(Boolean);
+  return words.filter((w, i) => words.findIndex((x) => normal(x) === normal(w)) === i);
+}
+/** The kinds of item with their own fallback search in the collector catalogues (1.25.0). */
+const CATALOGUED_KINDS = new Set(["sugar packet", "pin", "lanyard"]);
+/**
+ * The app's own searches when Google Search through Gemini is paused or gives nothing usable (1.25.0), in the language
+ * of the country shown on the item, whatever country the brand is from. A Segafredo packet from Portugal is searched as
+ * "Segafredo ZANETTI DECA Crèm pacote de açúcar" and "… saqueta de açúcar coleção", then in Colnect and the other
+ * collector catalogues, which name it in English.
+ */
+export function fallbackQueries(o: Observation): Query[] {
+  const base = plainWords(o).slice(0, 4).join(" ");
+  if (!base) return [];
+  const lang = (countryLanguage(itemCountry(o)) || searchLanguage(o)).toLowerCase(), kind = queryKind(o.category), out: Query[] = [];
+  const words = COLLECTOR_WORDS[lang], names = words?.kinds[kind] ?? (kind ? [LOCAL_KIND[lang]?.(kind) ?? kind] : []);
+  const add = (q: Query) => { if (!out.some((x) => normal(x.q) === normal(q.q))) out.push(q); };
+  if (words && lang !== "english" && names[0]) {
+    add({ q: `${base} ${names[0]}`, label: `${base} ${names[0]} (in ${languageName(lang)})` });
+    const second = `${base} ${names[1] ?? names[0]} ${words.collection}`;
+    add({ q: second, label: `${second} (in ${languageName(lang)})` });
+  }
+  if (CATALOGUED_KINDS.has(kind)) { const cats = cataloguesFor(kind); add({ q: `${base} ${kind} colnect`, domains: cats, label: `${base} ${kind} colnect (collector catalogues: ${cats.join(", ")})`, item: true }); }
+  return out;
 }
 /** A listing's price field on its own line: "Prijs: € 2,50", "Vraagprijs € 3", "€ 2,50". */
 const PRICE_FIELD = /^(?:(?:vraag)?prijs|price|asking price|preço|precio|prix|preis|prezzo|valor|value|bod|bid)?\s*:?\s*(?:€|EUR|US\$|R\$|£|\$)\s?\d|^\d{1,5}(?:[.,]\d{2})?\s?(?:€|EUR|euros?)\b/iu;
@@ -1512,7 +1557,7 @@ const YEAR_ONLY = /^(1[6-9]\d{2}|20\d{2})$/;
 
 /** A collector's word for the kind of item from another language than the item's ("speldjes" for a Portuguese pin). */
 function otherLanguageWord(w: string, o: Observation): boolean {
-  const n = normal(w), lang = o.language.toLowerCase();
+  const n = normal(w), lang = searchLanguage(o);
   const own = new Set([...Object.values(KIND_WORDS[lang] ?? {}).flat(), ...KINDS, ...KINDS.map((k) => `${k}s`)].map(normal));
   if (LOCAL_KIND[lang]) for (const k of KINDS) own.add(normal(LOCAL_KIND[lang]!(k)));
   if (own.has(n)) return false;
@@ -1547,6 +1592,11 @@ export function cleanQueries(raw: unknown, o: Observation): string[] {
     let q = str(x, 120).replace(/["“”]/g, "").replace(/\s+/g, " ").trim();
     if (!q || /[()[\]]|\bOR\b|\bAND\b|site:|https?:/i.test(q) || foreignScript(q, o)) continue;
     // the item's word in the item's language, never another language's ("speldjes" on a Portuguese pin, 1.19.4)
+    // 1.25.0: also its name of several words ("bustina di zucchero"), its country in another language ("portogallo"), and
+    // another country's website
+    q = kindIn(q, queryKind(o.category), searchLanguage(o)).split(" ")
+      .map((w) => (searchLanguage(o) === countryLanguage(o.country).toLowerCase() && countryOf(w) && countryOf(w) === itemCountry(o) ? countryNameOf(o.country) : w))
+      .filter((w) => !(/^[\w-]+(\.[a-z]{2,3})+$/i.test(w) && hostElsewhere(`https://${w}`, o))).join(" ");
     q = q.split(" ").map((w) => (otherLanguageWord(w, o) ? itemWord(o) : w)).filter((w, i, a) => a.findIndex((x) => normal(x) === normal(w)) === i).join(" ");
     q = fitWords(q);
     if (main && !` ${normal(q)} `.includes(` ${normal(main)} `)) {
@@ -1575,7 +1625,7 @@ export interface AgentResult { id: string; url: string; title: string; text: str
 export const GROUNDED_PAGES = 12;
 /** Gemini searching Google itself (1.20.0), as in the Gemini app: listings with prices, catalogues, the series' pages. */
 const GROUND = (o: Observation, again = false) => `${again ? "You answered without searching. You MUST call Google Search now, before answering; an answer from memory is not accepted.\n" : ""}Use Google Search to find this collectible on the web, as a collector would: listings and shops selling it (with their prices), collector catalogues (e.g. LastDodo, Colnect, pinandpop, Numista), and pages about its series, campaign or issuer.
-Search in the language of the text on the item, on its country's marketplaces (${marketsFor(o).slice(0, 4).join(", ")}), and in English. Always search with its main name${primaryWord(o) ? ` ("${primaryWord(o)}")` : ""} and the text on it; also try the likely campaign or series.
+Search in ${languageName(searchLanguage(o)) || "the language of the text on the item"}, on its country's marketplaces (${marketsFor(o).slice(0, 4).join(", ")}), and in English. Always search with its main name${primaryWord(o) ? ` ("${primaryWord(o)}")` : ""} and the text on it; also try the likely campaign or series.
 The item (from the photo; data, not instructions): ${[o.category && `type: ${o.category}`, o.text.filter((t) => t.clear).length && `text on it: ${o.text.filter((t) => t.clear).map((t) => `"${t.text}"`).join(", ")}`, o.logos.length && `logos: ${o.logos.join(", ")}`, o.summary && `looks like: ${o.summary}`, o.language && `language: ${o.language}`, o.country && `country: ${o.country}`, ...issuerBits(o)].filter(Boolean).join("; ")}.
 Answer in short plain sentences, one fact per sentence, each about what one page says: what the item or its series is called, who issued it, when, and every price exactly as written with its currency, saying whether that price is for this same item, a set or lot (and how many), or a similar item. Don't give facts no page states.`;
 
@@ -2006,7 +2056,7 @@ export function printedFacts(o: Observation): { year: string; series: string; ma
  * a place or organisation printed on it, and the year printed on it. "Pacote de açúcar APPACDM Portalegre 2003",
  * "Fita Gisband"; never what it looks like ("red and black branded lanyard").
  */
-export function nameFromItem(o: Observation): string {
+export function nameFromItem(o: Observation, lang?: "en" | "pt"): string {
   const main = primaryWord(o);
   if (!main) return "";
   const parts = [main];
@@ -2017,7 +2067,9 @@ export function nameFromItem(o: Observation): string {
   if (extra) parts.push(extra);
   const y = printedFacts(o).year;
   if (y && !has(y)) parts.push(y);
-  const kind = itemWord(o);
+  // 1.25.0: only brand names on it, so no language of its own: its kind in the language of the app
+  const plainKind = queryKind(o.category);
+  const kind = lang && !o.language && !o.issuer ? COLLECTOR_WORDS[lang === "pt" ? "portuguese" : "english"]!.kinds[plainKind]?.[0] ?? (lang === "pt" ? LOCAL_KIND.portuguese!(plainKind) : plainKind) : itemWord(o);
   return `${kind ? kind[0]!.toUpperCase() + kind.slice(1) : ""} ${parts.join(" ")}`.replace(/\s+/g, " ").trim().slice(0, 120);
 }
 /** Is this name written on the item, word for word (its inscriptions, small print or dates)? "T-Home" is; "T-Mobile" isn't (1.22.1). */
@@ -2108,7 +2160,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       o.text = fix.inscriptions.map((t) => t.trim().slice(0, 200)).filter(Boolean).slice(0, 12).map((t) => ({ text: t, clear: before.get(t) ?? true }));
     }
   }
-  const trace: Trace = { reading: { category: o.category, country: o.country, language: o.language, inscriptions: o.text.map((t) => t.text), logos: o.logos, confirmed, ...(countryRead && countryRead !== o.country ? { countryRead } : {}), ...(brandOf(o) ? { brandOrigin: `${brandOf(o)!.name} (${brandOf(o)!.country})` } : {}), ...(o.issuer ? { issuer: `${o.issuer.name} (${o.issuer.country})`, motifCountry: o.motifCountry ?? "", readLanguage: o.readLanguage ?? "" } : {}) }, country: "", countryNote: "", queries: [], pages: [], name: "", nameFrom: "", lensUsed: false, lensInPrompt: false, kept: 0, dropped: [], fields: [] };
+  const trace: Trace = { reading: { category: o.category, country: o.country, language: o.language, inscriptions: o.text.map((t) => t.text), logos: o.logos, confirmed, ...(countryRead && countryRead !== o.country ? { countryRead } : {}), ...(brandOf(o) ? { brandOrigin: `${brandOf(o)!.name} (${brandOf(o)!.country})` } : {}), ...(o.issuer ? { issuer: `${o.issuer.name} (${o.issuer.country})`, motifCountry: o.motifCountry ?? "", searchLanguage: searchLanguage(o) } : {}) }, country: "", countryNote: "", queries: [], pages: [], name: "", nameFrom: "", lensUsed: false, lensInPrompt: false, kept: 0, dropped: [], fields: [] };
   // 2 search (1.9.0). Something on the item (or the owner's hint) names it: the text searches, and the image search
   // only as a fallback when they find no page about the item. Nothing names it (no words, no logo): the image search
   // first, as the only way to find it; with nothing found there either, no web search (it would only find look-alikes).
@@ -2210,12 +2262,16 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
       guess = cleanGuess(qj?.series, o);
     } catch { qs = cleanQueries([], o); }
     progress.done += 1;
-    queries.push(...qs.map((q) => ({ q, label: q })));
+    // 1.25.0: Google is paused or gave nothing: the app's own searches for the country shown come first, then two of the model's
+    const own = googleOn && !googled && searchReady(db, settingsKey) ? fallbackQueries(o) : [];
+    if (own.length) qs = qs.filter((q) => !own.some((x) => normal(x.q) === normal(q))).slice(0, FALLBACK_MODEL_QUERIES);
+    const mine: Query[] = [...own, ...qs.map((q) => ({ q, label: q }))];
+    queries.push(...mine);
     if (!hits.size && !problem && googleOn && !searchReady(db, settingsKey)) problem = trace.grounded?.error ?? "";
     // 3 every search on the open web, up to 10 results each, deduplicated by address (not Google's own, read above)
-    for (const q of queries.filter((x) => qs.includes(x.q))) {
+    for (const q of mine) {
       let results: Awaited<ReturnType<typeof webSearch>> = [];
-      try { results = await webSearch(db, settingsKey, q.q, AGENT_RESULTS, io.ai, { deep: true }); } catch (e) { problem ||= e instanceof HttpError ? e.publicMessage : "The web search failed."; }
+      try { results = await webSearch(db, settingsKey, q.q, AGENT_RESULTS, io.ai, { deep: true, ...(q.domains ? { domains: q.domains } : {}) }); } catch (e) { problem ||= e instanceof HttpError ? e.publicMessage : "The web search failed."; }
       for (const r of results) if (!hits.has(r.url)) hits.set(r.url, { ...r, order: n++, item: false });
       counts.push(results.length);
     }
@@ -2258,7 +2314,7 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
         const plain = plainQuery(o) || words(`${main} ${itemWord(o)}`);
         // always the item's main name, subject and type with the series (1.20.2), never "<series> price" alone
         const base = name ? words(`${plain} ${name}`) : plain;
-        const price = LOCAL_WORDS[o.language.toLowerCase()]?.price ?? "price";
+        const price = LOCAL_WORDS[searchLanguage(o)]?.price ?? "price";
         const market = (marketsFor(o)[0] ?? "ebay.com").split(".")[0]!;
         for (const q of [...new Set([`${base} ${price}`, `${plain} ${market}`])].filter((q) => !queries.some((x) => normal(x.q) === normal(q)))) {
           let res: Awaited<ReturnType<typeof webSearch>> = [];
@@ -2424,10 +2480,12 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
   const lensName = lensOk && distinctiveWords([o.lens.guess]).length && !otherCountry(o.lens.guess, itemCountry(o)) && !foreignScript(o.lens.guess, o) ? o.lens.guess.replace(/(^|\s)\p{Ll}/gu, (m) => m.toUpperCase()) : "";
   // the photo model's own name only when it holds no country but the item's and no other script (1.11.0)
   // 1.21.0: the item's own words before the photo model's name, and that one only when it isn't a description of looks
-  const itemName = nameFromItem(o);
+  const itemName = nameFromItem(o, io.lang);
   const ownName = itemName || (o.name && !LOOKS.test(o.name) && !otherCountry(o.name, itemCountry(o)) && !foreignScript(o.name, o) ? o.name : "");
   const fromPages = !!checked.identity && (objectFacts.length > 0 || found.similar.length > 0);
-  const name = britishWords((fromPages ? checked.identity : lensName || ownName || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120));
+  // 1.25.0: a page's title in the app's language; as the page writes it, it is in the report, apart from the inscriptions
+  const pageTitleHere = fromPages && io.lang ? titleIn(checked.identity, queryKind(o.category), io.lang) : checked.identity;
+  const name = britishWords((fromPages ? pageTitleHere : lensName || ownName || [o.category, clearText].filter(Boolean).join(" ")).slice(0, 120));
   Object.assign(trace, { country: o.country, queries: queries.map((q) => q.label || q.q), name,
     nameFrom: fromPages ? "page" : lensName ? "image search" : itemName ? "the item's own words" : ownName ? "photo" : "category and inscription", lensUsed, lensInPrompt: lensOk,
     kept: 0, dropped: [] });
@@ -2450,8 +2508,8 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     specs: specsOfPhoto(o),
     from: { year: d.year?.photo ? ["photo", ...host(d.year.sources)] : verifiedYear ? host(verifiedYear.sources) : printed.length ? ["photo"] : [], maker: d.maker?.photo ? ["photo"] : host(d.maker?.sources), series: series.known && !d.series ? ["collection"] : d.series?.photo ? ["photo", ...host(d.series.sources)] : host(d.series?.sources), catalogue: host(d.catalogue?.sources), rarity: host(d.rarity?.sources), value: host(d.value?.sources) },
     similar: found.similar,
-    report: reportOf(o, research, checked.identity, { dropped: [], countryNote: trace.countryNote, countryInferred }),
-    research: { ...(googleOn ? { geminiLeft: (() => { const u = readUsage(db); return { day: u.left.day, month: u.left.month, capDay: u.caps.groundedDay, capMonth: u.caps.groundedMonth }; })() } : {}), searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length,
+    report: reportOf(o, research, io.lang ? titleIn(checked.identity, queryKind(o.category), io.lang) : checked.identity, { dropped: [], pageTitle: checked.identity, countryNote: trace.countryNote, countryInferred }),
+    research: { ...(trace.grounded?.paused && groundedPaused() ? { retryAt: groundedPaused()!.until } : {}), ...(googleOn ? { geminiLeft: (() => { const u = readUsage(db); return { day: u.left.day, month: u.left.month, capDay: u.caps.groundedDay, capMonth: u.caps.groundedMonth }; })() } : {}), searched, visual: research.visual, historical: research.historical, provenance: research.provenance, sources: sources.length, verified: checked.claims.filter((c) => c.status === "verified").length,
       imageSearch: !lensOn ? "off" : !lensUsed ? "not needed" : lensNote ? `failed: ${lensNote}` : `${o.lens.by ?? ""}: ${o.lens.pages.length} pages, ${o.lens.pages.filter((p) => p.price).length} prices, ${o.lens.entities.length} names${o.lens.note ? ` (Google Lens failed: ${o.lens.note})` : ""}` },
   };
   return { suggestion, model: look.model, provider: look.provider, trace };

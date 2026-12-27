@@ -30,7 +30,7 @@ export interface Suggestion {
   /** the whole report (markdown as plain text) */
   report: string;
   /** the research's three confidence ratings (high, medium, low, unverified) with their reasons */
-  research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number; geminiLeft?: { day: number; month: number; capDay: number; capMonth: number } };
+  research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number; geminiLeft?: { day: number; month: number; capDay: number; capMonth: number }; /** 1.25.0: Google was paused in this run; when it can be searched again (ms) */ retryAt?: number };
 }
 export const HOW = [["", "—"], ["bought", "Bought"], ["gift", "Gift"], ["traded", "Traded"], ["found", "Found"], ["made", "Made"], ["event", "Event / giveaway"], ["other", "Other"]] as const;
 /** What each condition and rarity means, shown under the choice (1.8.0). */
