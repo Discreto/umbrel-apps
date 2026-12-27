@@ -11,10 +11,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Router } from "express";
-import { fetchBytes, USER_AGENT, type FetchBytes } from "../outbound.js";
+import { fetchBytes, APP_AGENT, type FetchBytes } from "../outbound.js";
 import { HttpError, notFound } from "../security/http.js";
 import { rateLimit } from "../security/ratelimit.js";
-import { pictureType } from "../trips/covers.js";
+import { pictureType, sendPicture } from "../trips/covers.js";
 
 type Address = (z: number, x: number, y: number) => string;
 const osm: Address = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
@@ -48,7 +48,7 @@ export function tilesRouter(dataDir: string, fetcher: FetchBytes = fetchBytes): 
       let p = inflight.get(file);
       if (!p) {
         p = (async () => {
-          const out = await fetcher(address(z, x, y), { headers: { "User-Agent": USER_AGENT, Accept: "image/png,image/jpeg" }, redirect: "error", signal: AbortSignal.timeout(10_000) }, MAX_BYTES);
+          const out = await fetcher(address(z, x, y), { headers: { "User-Agent": APP_AGENT, Accept: "image/png,image/jpeg" }, redirect: "error", signal: AbortSignal.timeout(10_000) }, MAX_BYTES);
           if (out.status !== 200 || !pictureType(out.body)) throw new HttpError(502, "tile_failed", "The map couldn't be loaded.");
           fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
           fs.writeFileSync(file, out.body, { mode: 0o600 });
@@ -58,10 +58,7 @@ export function tilesRouter(dataDir: string, fetcher: FetchBytes = fetchBytes): 
       }
       try { tile = await p; } catch (e) { throw e instanceof HttpError ? e : new HttpError(502, "tile_failed", "The map couldn't be loaded."); }
     }
-    res.setHeader("Content-Type", pictureType(tile) ?? "image/png");
-    res.setHeader("Cache-Control", "private, max-age=604800");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.send(tile);
+    if (!sendPicture(res, tile, 7 * 86400)) throw new HttpError(502, "tile_failed", "The map couldn't be loaded.");
   });
   return r;
 }

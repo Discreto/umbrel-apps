@@ -20,4 +20,4 @@ export const fetchBytes: FetchBytes = async (url, init, max) => {
 };
 
 /** Who is asking, as the map and photo services want it: the app and its public source, nothing about its owner. */
-export const USER_AGENT = "MyTrips/2 (self-hosted Umbrel app; https://github.com/Discreto/umbrel-apps)";
+export const APP_AGENT = "MyTrips/2 (self-hosted Umbrel app; https://github.com/Discreto/umbrel-apps)";

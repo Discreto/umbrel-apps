@@ -5,6 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import type { Response } from "express";
 import type { DB } from "../db.js";
 import { newId } from "../security/crypto.js";
 
@@ -22,6 +23,18 @@ export function pictureType(b: Buffer): "image/jpeg" | "image/png" | "image/webp
   if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
   if (b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") return "image/webp";
   return null;
+}
+
+/** Answers with a picture, as the type its own bytes say and never anything else: what isn't a JPEG, PNG or WebP is not
+ *  sent (false), so no text or markup can leave this way [A05-3]. */
+export function sendPicture(res: Response, body: Buffer, keepSeconds: number): boolean {
+  const type = pictureType(body);
+  if (!type) return false;
+  res.setHeader("Content-Type", type);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", `private, max-age=${keepSeconds}`);
+  res.send(body);
+  return true;
 }
 
 /** Saves a photo and answers its new id (a temporary file, then a rename: never half a photo) [A10-4]. */

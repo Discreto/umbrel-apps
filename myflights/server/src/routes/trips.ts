@@ -26,7 +26,7 @@ import type { FlightRow } from "../flights/store.js";
 import { BOOKING_COLUMNS, bookingColumns, bookingSchema, bookingView, plain, type BookingRow } from "../trips/bookings.js";
 import { destinationOf, homeOf, items, placeInTrips, type Item } from "../trips/group.js";
 import { expenseView, lastCurrency, totals, tripExpenses } from "../expenses/store.js";
-import { pictureType, readCover, removeCover, saveCover, sweepCovers } from "../trips/covers.js";
+import { pictureType, readCover, removeCover, saveCover, sendPicture, sweepCovers } from "../trips/covers.js";
 import type { Photo, PhotoFinder, Place } from "../trips/photos.js";
 import { readMaps } from "../settings.js";
 import { rateLimit } from "../security/ratelimit.js";
@@ -127,11 +127,8 @@ export function tripsRouter(getDb: () => DB, dataDir: string, photos: PhotoFinde
   /** The trip's cover photo. The browser asks with ?v=<cover id>, so an answer can be kept until the photo changes. */
   r.get("/trips/:id/cover", (req, res) => {
     const t = loadTrip(getDb(), res, idParam(req, "id"));
-    const body = t.cover ? readCover(dataDir, t.cover) : null, type = body && pictureType(body);
-    if (!body || !type) throw notFound();
-    res.setHeader("Content-Type", type);
-    res.setHeader("Cache-Control", "private, max-age=604800");
-    res.send(body);
+    const body = t.cover ? readCover(dataDir, t.cover) : null;
+    if (!body || !sendPicture(res, body, 7 * 86400)) throw notFound();
   });
 
   r.put("/trips/:id/cover", rateLimit("trip-cover", 30, 10 * 60_000), (req, res) => {
@@ -162,10 +159,7 @@ export function tripsRouter(getDb: () => DB, dataDir: string, photos: PhotoFinde
   const listed = (v: unknown): Photo => { const p = /^\d{1,12}$/.test(String(v)) ? photos.known(Number(v)) : undefined; if (!p) throw notFound(); return p; };
   r.get("/trips/:id/cover/photos/:photo", rateLimit("trip-photo", 300, 10 * 60_000), async (req, res) => {
     loadTrip(getDb(), res, idParam(req, "id"));
-    const body = await service(photos.small(listed(req.params.photo)));
-    res.setHeader("Content-Type", pictureType(body)!);
-    res.setHeader("Cache-Control", "private, max-age=86400");
-    res.send(body);
+    if (!sendPicture(res, await service(photos.small(listed(req.params.photo))), 86400)) throw notFound();
   });
 
   /** The cover: one of the listed photos, or the map. */

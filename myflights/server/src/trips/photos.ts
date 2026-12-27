@@ -17,7 +17,7 @@
  *   person's trip (404), filling the disk (one photo per trip).
  */
 import type { DB } from "../db.js";
-import { fetchBytes, USER_AGENT, type FetchBytes } from "../outbound.js";
+import { fetchBytes, APP_AGENT, type FetchBytes } from "../outbound.js";
 import { logError } from "../security/log.js";
 import { pictureType, removeCover, saveCover } from "./covers.js";
 
@@ -85,7 +85,7 @@ export class PhotoFinder {
   private async bytes(url: string, accept: string, max: number): Promise<Buffer> {
     const host = new URL(url).host, until = this.quiet.get(host) ?? 0;
     if (Date.now() < until) throw new Busy(until);
-    const out = await this.get(url, { headers: { "User-Agent": USER_AGENT, Accept: accept }, redirect: "error", signal: AbortSignal.timeout(10_000) }, max);
+    const out = await this.get(url, { headers: { "User-Agent": APP_AGENT, Accept: accept }, redirect: "error", signal: AbortSignal.timeout(10_000) }, max);
     if (out.status === 429) throw this.hush(host, Math.min(600, Math.max(5, out.retryAfter ?? (PICTURES.includes(host) ? 8 : 60))));
     if (out.status !== 200) throw new Error(`photo service answered ${out.status}`);
     return out.body;
