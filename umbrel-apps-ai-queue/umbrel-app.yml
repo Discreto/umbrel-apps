@@ -3,7 +3,7 @@ id: umbrel-apps-ai-queue
 category: ai
 name: AI Queue
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-ai-queue/icon.svg
-version: "1.0.0"
+version: "1.0.1"
 tagline: One line for Ollama, shared by your apps
 description: >-
   Ollama answers one request at a time. When several apps use it (CV Matcher, MyCollections and any later app),
@@ -21,7 +21,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal)
 releaseNotes: >-
-  First release: one shared line for Ollama, with each app's place in it.
+  Install AI Queue on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.
 
 developer: AI Queue
 website: https://github.com/Discreto/umbrel-apps
