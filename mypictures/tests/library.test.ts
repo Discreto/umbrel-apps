@@ -129,6 +129,8 @@ describe("search and memories", () => {
     await upload(client, { "x-taken-at": String(Date.UTC(2026, 11, 27, 8)) }); // this year
     const m = (await client.get("/api/photos/memories?day=12-27&year=2026")).data.memories as { yearsAgo: number; photos: { id: string }[] }[];
     expect(m.map((g) => [g.yearsAgo, g.photos.map((p) => p.id)])).toEqual([[2, [old]], [6, [older]]]);
+    // anything odd in day or year falls back to today, never an error
+    for (const q of ["day=13-40&year=2026", "day=x&year=abc", "day=12-27-extra&year=99999"]) expect((await client.get(`/api/photos/memories?${q}`)).status).toBe(200);
     // archived ones stay out
     await client.post("/api/photos/archive", { ids: [old], on: true });
     expect((await client.get("/api/photos/memories?day=12-27&year=2026")).data.memories.length).toBe(1);

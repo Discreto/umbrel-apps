@@ -344,8 +344,12 @@ export function photosRouter(getDb: () => DB, dataDir: string, maxVideoBytes = M
   r.get("/photos/memories", (req, res) => {
     const db = getDb();
     const userId = me(res);
-    const day = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(req.query.day)) ? String(req.query.day) : new Date().toISOString().slice(5, 10);
-    const thisYear = /^\d{4}$/.test(String(req.query.year)) ? Number(req.query.year) : new Date().getUTCFullYear();
+    // checked by value, not by a pattern: "MM-DD" with a real month and day, and a four-digit year
+    const raw = String(req.query.day ?? "").slice(0, 5), [mm, dd] = [Number(raw.slice(0, 2)), Number(raw.slice(3, 5))];
+    const day = raw.length === 5 && raw[2] === "-" && Number.isInteger(mm) && Number.isInteger(dd) && mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31
+      ? `${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}` : new Date().toISOString().slice(5, 10);
+    const y = Number(req.query.year);
+    const thisYear = Number.isInteger(y) && y >= 1900 && y <= 9999 ? y : new Date().getUTCFullYear();
     const rows = db.prepare("SELECT * FROM photos WHERE owner_id = ? AND trashed_at IS NULL AND archived_at IS NULL AND taken_at IS NOT NULL AND strftime('%m-%d', taken_at / 1000, 'unixepoch') = ? ORDER BY taken_at")
       .all(userId, day) as unknown as PhotoRow[];
     const favs = favouritesOf(db, userId), mineIn = folderMap(db, userId);
