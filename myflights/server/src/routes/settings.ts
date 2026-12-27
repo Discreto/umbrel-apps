@@ -9,7 +9,8 @@ import { isAdmin, requireAdmin, requireRecentAuth } from "../security/auth.js";
 import { pagination, parseBody } from "../validation.js";
 import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 import { checkNtfyServer, sendNote, TOPIC_RE, type NotifyFetch } from "../flights/notify.js";
-import { readSettings, saveAutoCheck, saveKey, saveNtfyToken, saveOptions } from "../settings.js";
+import { MAP_STYLES } from "./tiles.js";
+import { readSettings, saveAutoCheck, saveKey, saveNtfyToken, saveMaps, readMaps, saveOptions } from "../settings.js";
 
 export function settingsRouter(getDb: () => DB, settingsKey: Buffer, dataDir: string, notifyFetch?: NotifyFetch): Router {
   const r = Router();
@@ -72,6 +73,16 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, dataDir: st
     const pt = readSettings(db, res.locals.userId).lang === "pt";
     await sendNote(db, settingsKey, res.locals.userId, { title: "MyTrips", message: pt ? "As notificações funcionam. Vai recebê-las aqui quando um voo mudar e antes de cada reserva." : "Notifications work. You'll get them here when a flight changes and before each booking.", tags: ["airplane"] }, notifyFetch, true);
     res.json({ ok: true });
+  });
+
+  // ---- Maps and trip photos: each person's own
+  r.get("/settings/maps", (_req, res) => { res.json(readMaps(getDb(), res.locals.userId)); });
+  r.put("/settings/maps", (req, res) => {
+    const db = getDb();
+    const b = parseBody(z.object({ style: z.enum(MAP_STYLES), autoPhotos: z.boolean() }).strict(), req.body);
+    tx(db, () => saveMaps(db, res.locals.userId, b));
+    logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["map_style", "auto_photos"] });
+    res.json(readMaps(db, res.locals.userId));
   });
 
   // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.

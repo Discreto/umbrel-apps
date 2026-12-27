@@ -17,6 +17,7 @@ import { notify } from "@/lib/toast";
 import { CalendarSettings } from "@/components/calendar";
 import { GoogleCalendarSettings } from "@/components/google-calendar";
 import { EmailImportSettings } from "@/components/email-import";
+import { MapSettings } from "@/components/map-settings";
 import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PocketIdSettings } from "@/components/sso";
@@ -60,7 +61,7 @@ export default function Settings() {
   const { isAdmin } = useAuth();
   const fs = useFlightSettings();
   return <SettingsPage
-    app={<>{isAdmin && fs.s && <FlightData fs={{ ...fs, s: fs.s }} />}<EmailImportSettings /><GoogleCalendarSettings /><CalendarSettings /></>}
+    app={<>{isAdmin && fs.s && <FlightData fs={{ ...fs, s: fs.s }} />}<MapSettings /><EmailImportSettings /><GoogleCalendarSettings /><CalendarSettings /></>}
     notifications={fs.s && <FlightNotifications fs={{ ...fs, s: fs.s }} />}
     apis={isAdmin && <ApiSettings onChange={() => void fs.load()} />}
     people={<PeopleSettings />}

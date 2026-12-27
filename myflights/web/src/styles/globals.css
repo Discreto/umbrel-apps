@@ -4,8 +4,9 @@
 @import "tw-animate-css";
 @import "./theme.css";
 
-/* maps are calm backgrounds here: nearly grey in light mode, turned dark in dark mode */
-.map-tiles { filter: saturate(0.35) brightness(1.03); }
-.dark .map-tiles { filter: invert(1) hue-rotate(180deg) saturate(0.35) brightness(0.9); }
-html:not(.dark) figure img[src^="/api/map-tiles/"] { filter: saturate(0.35); }
-.cover-map { filter: saturate(0.6) brightness(0.8); }
+/* the quiet map is nearly grey in light mode and turned dark in dark mode; the others keep their colours */
+.map-quiet { filter: saturate(0.35) brightness(1.03); }
+.dark .map-quiet { filter: invert(1) hue-rotate(180deg) saturate(0.35) brightness(0.9); }
+.dark .map-colour { filter: brightness(0.8); }
+.cover-map > .map-quiet { filter: saturate(0.6) brightness(0.8); }
+.cover-map > .map-colour { filter: brightness(0.85); }

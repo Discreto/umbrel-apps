@@ -1,5 +1,6 @@
 // Product settings: flight data (RapidAPI key for AeroDataBox), notifications (ntfy) and how often flights are checked.
 import { deleteSetting, getSetting, setSetting, type DB } from "./db.js";
+import { MAP_STYLES } from "./routes/tiles.js";
 import { decrypt, encrypt } from "./security/crypto.js";
 
 export interface FlightSettings {
@@ -16,7 +17,7 @@ const month = (now = Date.now()) => new Date(now).toISOString().slice(0, 7);
 
 /** The flight-data key, automatic checks and the call count are the same for everyone (an admin sets them);
  *  notifications are each person's own: settings rows "<name>:<user id>". */
-export const PERSONAL_KEYS = ["ntfy_server", "ntfy_topic", "ntfy_token", "ntfy_token_hint", "delay_minutes", "notify_gate", "notify_reminder", "lang"] as const;
+export const PERSONAL_KEYS = ["ntfy_server", "ntfy_topic", "ntfy_token", "ntfy_token_hint", "delay_minutes", "notify_gate", "notify_reminder", "lang", "map_style", "auto_photos"] as const;
 const own = (name: string, owner: string | null) => (owner ? `${name}:${owner}` : `${name}:-`);
 
 export function readSettings(db: DB, owner: string | null = null): FlightSettings {
@@ -58,6 +59,17 @@ export function saveOptions(db: DB, owner: string, o: { ntfyServer: string; ntfy
   setSetting(db, own("notify_gate", owner), o.notifyGate ? "1" : "0");
   setSetting(db, own("notify_reminder", owner), o.notifyReminder ? "1" : "0");
   setSetting(db, own("lang", owner), o.lang);
+}
+
+export type MapStyle = (typeof MAP_STYLES)[number];
+/** How this person's maps look, and whether trips get a photo of the place by themselves. */
+export function readMaps(db: DB, owner: string): { style: MapStyle; autoPhotos: boolean } {
+  const s = getSetting(db, own("map_style", owner))?.value;
+  return { style: MAP_STYLES.find((x) => x === s) ?? "quiet", autoPhotos: getSetting(db, own("auto_photos", owner))?.value !== "0" };
+}
+export function saveMaps(db: DB, owner: string, o: { style: MapStyle; autoPhotos: boolean }) {
+  setSetting(db, own("map_style", owner), o.style);
+  setSetting(db, own("auto_photos", owner), o.autoPhotos ? "1" : "0");
 }
 
 export function countCall(db: DB, now = Date.now()) {

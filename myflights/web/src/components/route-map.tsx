@@ -7,6 +7,7 @@ import { Plane } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { when, type Flight } from "@/lib/flights";
 import { t } from "@/lib/i18n";
+import { MapCredit, MapTiles } from "@/lib/maps";
 
 export const rad = (d: number) => (d * Math.PI) / 180, deg = (r: number) => (r * 180) / Math.PI;
 export const TILE = 256;
@@ -56,10 +57,7 @@ export function RouteMap({ f }: { f: Flight }) {
   }
   const P = pts.map((p) => project(p[0], p[1], z));
   const cx = (Math.min(...P.map((p) => p.x)) + Math.max(...P.map((p) => p.x))) / 2, cy = (Math.min(...P.map((p) => p.y)) + Math.max(...P.map((p) => p.y))) / 2;
-  const ox = cx - w / 2, oy = cy - H / 2, n = 2 ** z;
-  const tiles: { key: string; src: string; left: number; top: number }[] = [];
-  for (let tx = Math.floor(ox / TILE); tx <= Math.floor((ox + w) / TILE); tx++) for (let ty = Math.max(0, Math.floor(oy / TILE)); ty <= Math.min(n - 1, Math.floor((oy + H) / TILE)); ty++)
-    tiles.push({ key: `${tx}/${ty}`, src: `/api/map-tiles/${z}/${((tx % n) + n) % n}/${ty}.png`, left: tx * TILE - ox, top: ty * TILE - oy });
+  const ox = cx - w / 2, oy = cy - H / 2;
   const xy = (i: number) => ({ x: P[i]!.x - ox, y: P[i]!.y - oy });
   const line = (from: number, to: number) => P.slice(from, to + 1).map((_, k) => { const p = xy(from + k); return `${k ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join(" ");
   const dep = when(f.dep), arr = when(f.arr);
@@ -69,8 +67,8 @@ export function RouteMap({ f }: { f: Flight }) {
   const angle = deg(Math.atan2(next.y - here.y, next.x - here.x));
   const a = xy(0), b = xy(P.length - 1);
   return <figure className="flex flex-col gap-1.5">
-    <div ref={box} className="relative w-full overflow-hidden rounded-lg border bg-[#aad3df]" style={{ height: H }} role="img" aria-label={t("Route from {a} to {b}", { a: f.dep.iata, b: f.arr.iata })}>
-      {tiles.map((tl) => <img key={tl.key} src={tl.src} alt="" width={TILE} height={TILE} draggable={false} loading="lazy" className="pointer-events-none absolute max-w-none select-none dark:brightness-[.75] dark:contrast-[1.1]" style={{ left: tl.left, top: tl.top }} />)}
+    <div ref={box} className="relative w-full overflow-hidden rounded-lg border bg-[#dfe3e6] dark:bg-[#1c1d1f]" style={{ height: H }} role="img" aria-label={t("Route from {a} to {b}", { a: f.dep.iata, b: f.arr.iata })}>
+      <MapTiles ox={ox} oy={oy} w={w} h={H} z={z} />
       <svg className="absolute inset-0 size-full" viewBox={`0 0 ${w} ${H}`}>
         <path d={line(0, P.length - 1)} fill="none" stroke="#1e293b" strokeOpacity={0.55} strokeWidth={2} strokeDasharray="6 5" />
         {frac > 0 && <path d={line(0, at)} fill="none" stroke="#2563eb" strokeWidth={3.5} strokeLinecap="round" />}
@@ -81,7 +79,7 @@ export function RouteMap({ f }: { f: Flight }) {
         </g>)}
         {flying && <g transform={`translate(${here.x},${here.y}) rotate(${angle + 45})`}><circle r={13} fill="#2563eb" fillOpacity={0.18} /><Plane x={-10} y={-10} width={20} height={20} fill="#2563eb" stroke="#1e3a8a" /></g>}
       </svg>
-      <span className="absolute right-1 bottom-1 rounded bg-white/80 px-1.5 text-[10px] text-neutral-700">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">OpenStreetMap</a></span>
+      <MapCredit />
     </div>
     {flying && <figcaption className="text-xs text-muted-foreground">{t("Estimated position from the times, not live tracking.")}</figcaption>}
   </figure>;

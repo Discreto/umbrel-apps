@@ -1,5 +1,6 @@
 /** MyTrips on the client: trips, bookings that aren't flights, their kinds, and API calls. */
 import { BedDouble, Bus, CarFront, MapPin, Plane, Ship, Ticket, TrainFront, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { api } from "./api";
 import { dateText, dayShort, monthShort, t } from "./i18n";
 import type { Expense, Money } from "./expenses";
@@ -18,6 +19,8 @@ export interface Trip {
   startOffset: number | null; endOffset: number | null; counts: Record<string, number>; spent: Money[]; needsConfirm: number; over: boolean; now: boolean;
   /** the cover photo's id (null = none) and the flights' airports in order, for the map */
   cover: string | null; legs: Leg[];
+  /** where the cover comes from, the photographer (photos from Wikimedia Commons), and whether one is being looked for */
+  coverKind: "auto" | "chosen" | "own" | "map"; credit: { author: string; license: string; licenseUrl: string | null; page: string } | null; finding: boolean;
 }
 export interface Stop { iata: string; lat: number; lon: number }
 export interface Leg { from: Stop; to: Stop & { city: string } }
@@ -40,6 +43,17 @@ export const moves = (k: Kind) => k === "train" || k === "bus" || k === "ferry" 
 
 export const listTrips = (scope: "upcoming" | "past" = "upcoming") => api<{ trips: Trip[] }>("GET", `/api/trips?scope=${scope}`).then((r) => r.trips);
 export const getTrip = (id: string) => api<{ trip: Trip; items: TripItem[]; expenses: Expense[]; currency: string }>("GET", `/api/trips/${encodeURIComponent(id)}`);
+
+/** While the Umbrel looks for cover photos, asks again every few seconds (for five minutes at most). */
+export function useFinding(finding: boolean, again: () => void) {
+  const tries = useRef(0), latest = useRef(again);
+  latest.current = again;
+  useEffect(() => {
+    if (!finding) { tries.current = 0; return; }
+    const h = setInterval(() => { if (tries.current++ < 75) latest.current(); }, 4000);
+    return () => clearInterval(h);
+  }, [finding]);
+}
 
 /** What a trip is called: its own name, else where it goes. */
 export const tripName = (trip: Pick<Trip, "name" | "destination">) => trip.name || trip.destination.city || t("Trip");

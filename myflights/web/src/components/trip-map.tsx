@@ -4,7 +4,7 @@ import { LocateFixed, Minus, Plus } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { greatCircle, project, TILE } from "@/components/route-map";
 import { t } from "@/lib/i18n";
-import { MAX_ZOOM, tilesFor } from "@/lib/tiles";
+import { MapCredit, MapTiles, MAX_ZOOM } from "@/lib/maps";
 import type { Leg } from "@/lib/trips";
 import { useSize } from "@/lib/use-size";
 import { cn } from "@/lib/utils";
@@ -42,8 +42,7 @@ export function TripMap({ legs, inset = 0, className }: { legs: Leg[]; inset?: n
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { px: e.clientX, py: e.clientY, x: at.x, y: at.y }; }}
         onPointerMove={(e) => { const d = drag.current; if (d) setMoved({ z: at.z, x: d.x - (e.clientX - d.px) / size, y: Math.max(0, Math.min(1, d.y - (e.clientY - d.py) / size)) }); }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
-        <div className="map-tiles pointer-events-none absolute inset-0">{tilesFor(ox, oy, w, h, at.z).map((x) =>
-          <img key={x.key} src={x.src} alt="" width={TILE} height={TILE} draggable={false} className="absolute max-w-none select-none" style={{ left: x.left, top: x.top }} />)}</div>
+        <MapTiles ox={ox} oy={oy} w={w} h={h} z={at.z} />
         <svg className="pointer-events-none absolute inset-0 size-full">
           {lines.map((pts, i) => <path key={i} fill="none" stroke="#3b82f6" strokeWidth={3} strokeLinecap="round"
             d={pts.map((p, k) => { const q = xy(p[0], p[1]); return `${k ? "L" : "M"}${q.x.toFixed(1)},${q.y.toFixed(1)}`; }).join(" ")} />)}
@@ -60,7 +59,7 @@ export function TripMap({ legs, inset = 0, className }: { legs: Leg[]; inset?: n
         {moved && <MapButton label={t("Show the whole route")} onClick={() => setMoved(null)}><LocateFixed /></MapButton>}
       </div>
     </>}
-    <span className="absolute right-2 bottom-2 rounded-full bg-white/85 px-2 py-0.5 text-[10px] text-neutral-700">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">OpenStreetMap</a></span>
+    <MapCredit />
   </div>;
 }
 

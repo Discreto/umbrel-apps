@@ -34,7 +34,7 @@ key and your ntfy settings.
 
 ## Map tiles (0.2.0)
 
-- `GET /api/map-tiles/:z/:x/:y` (session + CSRF guard): z 0-10, x/y inside the grid, all three integers only;
+- (2.3.0 adds the style to the path, see "Map styles and photos of places".) `GET /api/map-tiles/:z/:x/:y` (session + CSRF guard): z 0-10, x/y inside the grid, all three integers only;
   fetched from the fixed host tile.openstreetmap.org with a descriptive User-Agent (OSM policy), redirects
   refused, 10 s timeout, 512 KB cap, PNG checked by its bytes; cached under DATA_DIR/tiles/<z>/<x>/<y>.png
   (path from the integers only, 0600) for 30 days; 600 requests per minute per user. The browser never
@@ -202,3 +202,23 @@ key and your ntfy settings.
   - A crash while saving: written to a temporary file and renamed, then the trip points to it; a file nothing points to
     is swept at the next start [A10-4].
 - Logged: `settings_change` with the trip id when a photo is set or removed, never anything about the photo [A09-2].
+
+## Map styles and photos of places (2.3.0)
+
+- Entry points: `GET /api/map-tiles/:style/:z/:x/:y`, `GET|PUT /api/settings/maps`, `GET /api/trips/:id/cover/photos[?q=]`,
+  `GET /api/trips/:id/cover/photos/:photo`, `POST /api/trips/:id/cover`. All behind the session and CSRF middleware; trips
+  are loaded with their owner, so someone else's is 404 [A01-2, A01-5]. Settings are each person's own.
+- Trust boundary: the tile servers, Wikipedia and Wikimedia Commons. The browser never talks to them (CSP stays 'self').
+  A style is a name from a fixed list that picks a fixed host. Photo addresses come from Commons' answer and must be https
+  on thumb.wikimedia.org or upload.wikimedia.org; redirects are refused, 10 s, size caps (tiles 512 KB, JSON 2 MB,
+  photos 3 MB) [A01-4, A06-3]. The browser can only name a photo by the number of one already listed.
+- Content: tiles and photos are checked by their first bytes and served as that type with nosniff [A05-6]. Author and
+  licence are stripped to plain text, length-limited and rendered by React; links only to Commons and Creative Commons.
+- Data that leaves: the city and country name, or the words typed in the photo search (letters, digits and simple
+  punctuation; search operators are removed). Never dates, flights, names or the person's address. It is on by default
+  and can be turned off in Settings.
+- Abuse cases: SSRF (above), flooding Wikimedia (one request at a time, its Retry-After respected, answers kept, rate limits
+  per address), filling the disk (one photo per trip; tiles only for the zooms and styles people look at), a photo
+  found late replacing the person's own choice (the update only applies to automatic covers).
+- Satellite tiles (EOX, CC BY-NC-SA 4.0) are for non-commercial use.
+- No new dependency. Migration 13 adds columns only.

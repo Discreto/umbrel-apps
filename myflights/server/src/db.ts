@@ -272,6 +272,18 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
     version: 12,
     sql: "ALTER TABLE trips ADD COLUMN cover TEXT NOT NULL DEFAULT '';",
   },
+  {
+    // 2.3.0: where a cover comes from: "auto" (a photo of the place, looked for by the app), "chosen" (one the person
+    // picked from the list), "own" (uploaded) or "map"; its credit (JSON); and the place it was last looked for, and when
+    version: 13,
+    sql: `
+      ALTER TABLE trips ADD COLUMN cover_kind TEXT NOT NULL DEFAULT 'auto';
+      ALTER TABLE trips ADD COLUMN cover_credit TEXT NOT NULL DEFAULT '';
+      ALTER TABLE trips ADD COLUMN cover_place TEXT NOT NULL DEFAULT '';
+      ALTER TABLE trips ADD COLUMN cover_tried INTEGER NOT NULL DEFAULT 0;
+      UPDATE trips SET cover_kind = 'own' WHERE cover <> '';
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {
