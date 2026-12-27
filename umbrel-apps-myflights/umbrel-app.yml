@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyTrips
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
-version: "2.1.1"
+version: "2.2.0"
 tagline: Your trips, with delays and reminders on your phone
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -31,7 +31,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Install MyTrips on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.
+  A new look around your next trip: a large cover with your own photo or a map, each trip in Plan, Transport, Bookings and Costs, and on a phone a bar with + to add a booking. Your trips, flights, expenses and settings stay as they are.
 
 developer: MyTrips
 website: https://github.com/Discreto/umbrel-apps
