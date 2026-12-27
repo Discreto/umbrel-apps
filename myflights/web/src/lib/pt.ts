@@ -498,4 +498,5 @@ export const PT: Record<string, string> = {
   "Expenses: add what you spend on a trip, or on one flight or booking in it, in any currency. Each trip shows its total per currency.": "Despesas: adicione o que gasta numa viagem, ou num voo ou reserva dela, em qualquer moeda. Cada viagem mostra o total por moeda.",
   "Forward a booking e-mail and its total price is added to the trip. Prices in the e-mails MyTrips already kept are added too.": "Reencaminhe o e-mail de uma reserva e o preço total é adicionado à viagem. Os preços dos e-mails que o MyTrips já guardou também são adicionados.",
   "When an e-mail isn't clear about the price, the amount waits for you to confirm it.": "Quando um e-mail não é claro quanto ao preço, o valor fica à espera da sua confirmação.",
+  "Install MyTrips on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o MyTrips no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
 };

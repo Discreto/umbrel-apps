@@ -646,4 +646,5 @@ export const PT: Record<string, string> = {
   "The outside services MyFinances can use. Keys are stored encrypted on your Umbrel and never shown again.": "Os serviços externos que o MyFinances pode usar. As chaves são guardadas encriptadas no seu Umbrel e nunca voltam a ser mostradas.",
   "The Taxes Anthropic key also under Settings → APIs.": "A chave da Anthropic dos Impostos também em Definições → APIs.",
   "Settings → APIs: the Anthropic key that Taxes uses to read statements, in the same list as in the other apps. It is the same key as in Taxes → Settings.": "Definições → APIs: a chave da Anthropic que os Impostos usam para ler declarações, na mesma lista que nas outras apps. É a mesma chave que em Impostos → Definições.",
+  "Install MyFinances on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o MyFinances no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
 };

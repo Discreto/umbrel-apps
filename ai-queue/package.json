@@ -1,6 +1,6 @@
 {
   "name": "ai-queue",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "One shared line for Ollama on Umbrel: apps queue their AI requests and can see who is ahead.",
   "type": "module",

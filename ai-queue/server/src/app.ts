@@ -41,7 +41,7 @@ export const validLabel = (s: string) => only(s, 1, 40, (c) => c.toLowerCase() !
 export const validModel = (s: string) => only(s, 1, 122, (c) => ALNUM.includes(c) || "._-/:".includes(c)) && ALNUM.includes(s[0]!) && s.split(":").length <= 2;
 
 const SECURITY_HEADERS: Record<string, string> = {
-  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
   "x-content-type-options": "nosniff",
   "referrer-policy": "same-origin",
   "x-frame-options": "SAMEORIGIN",
@@ -57,6 +57,13 @@ const STATIC: Record<string, { file: string; type: string }> = {
   "/status.js": { file: "status.js", type: "text/javascript; charset=utf-8" },
   "/status.css": { file: "status.css", type: "text/css; charset=utf-8" },
   "/icon.svg": { file: "icon.svg", type: "image/svg+xml" },
+  // what a phone needs to install the page as an app
+  "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json" },
+  "/icon-192.png": { file: "icon-192.png", type: "image/png" },
+  "/icon-512.png": { file: "icon-512.png", type: "image/png" },
+  "/icon-maskable-192.png": { file: "icon-maskable-192.png", type: "image/png" },
+  "/icon-maskable-512.png": { file: "icon-maskable-512.png", type: "image/png" },
+  "/apple-touch-icon.png": { file: "apple-touch-icon.png", type: "image/png" },
 };
 
 function send(res: http.ServerResponse, status: number, body: unknown, type = "application/json; charset=utf-8"): void {

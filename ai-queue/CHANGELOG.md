@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 (2026-12-27)
+
+- The page can be installed on a phone (Chrome on Android: ⋮ menu, Install app): it has a web app manifest, PNG icons and an Apple touch icon. They join the fixed list of files served; the page's policy allows its own manifest (`manifest-src 'self'`).
+
 ## 1.0.0 (2026-12-10)
 
 - First release: an Ollama-compatible front door that puts every app's AI requests in one line. POST /api/chat, /api/generate, /api/embed and /api/embeddings wait their turn and go to Ollama one at a time; /api/tags, /api/show, /api/ps, /api/version and /api/pull pass straight through; Ollama's other routes (delete, copy, create, push) are refused.

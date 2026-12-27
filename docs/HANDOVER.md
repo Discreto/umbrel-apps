@@ -28,6 +28,11 @@ only a name, logo and Launch URL. A new app gets a tile by adding it there.
 
 ## Shared pieces
 
+- **Installing on a phone**: each app has `manifest.webmanifest` with PNG icons from `node scripts/make-app-icons.mjs <public folder>` (run it
+  again when an icon changes) and links it with `crossorigin="use-credentials"`, or Umbrel's login page answers instead.
+  `tests/installable.test.ts` checks it. To test in Chromium use Playwright's `channel: "chromium"`: the default headless
+  build reports no install errors for any page. The dashboard gets its missing app name from a small Cloudflare Worker
+  (`scripts/dashboard-install/`).
 - **UI kit**: `app/web/src/components/kit`, `components/ui`, `lib/i18n.tsx` (the kit's own Portuguese) are the
   source; `node scripts/sync-ui-kit.mjs` copies them into every app. Never edit an app's copy of the kit.
 - **Portuguese (pt-PT)**: each app's `web/src/lib/pt.ts` maps English text → European Portuguese. The DOM

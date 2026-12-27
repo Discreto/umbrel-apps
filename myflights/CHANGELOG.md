@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1 (2026-12-27)
+
+- Installable on Android, like MyGallery: the web app manifest has PNG icons (192 and 512 px, plus maskable ones) and there is an Apple touch icon, so Chrome offers Install app and the home-screen icon fills its shape.
+- The manifest link has `crossorigin="use-credentials"`: with "Require Umbrel login" on, Chrome otherwise gets Umbrel's login page instead of the manifest and says the app cannot be installed.
+- No server or API change.
+
 ## 2.1.0 (2026-12-22)
 
 - Expenses: what a trip cost, on the trip as a whole or on one flight or booking in it (`/api/expenses`, migration 11). Amount in any currency (kept as a whole number of its smallest unit), category, date, description and note. Totals are per currency; nothing is converted, so no exchange-rate service is called. The trips list, the trip, flight and booking screens show them.

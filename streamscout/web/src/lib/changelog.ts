@@ -8,12 +8,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "2.17.1", date: "2026-12-11", title: "Simpler Settings",
+    version: "2.17.2", date: "2026-12-27", title: "Simpler Settings",
     summary: "Settings is split into four tabs: General, Connections, Account and Data.",
     items: [
       "Settings has four tabs: General for what the app does, Connections for APIs, Pocket ID and the public address, Account for your password, devices and people, and Data for the activity log and your data.",
       "Signed-in devices fold into one line with how many there are; open it to see the list.",
       "The activity log has its own section under Data and shows 10 events at a time.",
+      "Install StreamScout on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.",
     ],
   },
   {

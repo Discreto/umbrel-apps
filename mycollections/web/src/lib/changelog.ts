@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.22.1", date: "2026-12-22", title: "Cut out with Google",
+    version: "1.22.2", date: "2026-12-27", title: "Cut out with Google",
     summary: "Enhance photo can let Google find the item, so cut-outs stop losing parts of it, and fixing them works like PicsArt.",
     items: [
       "Cut out with Google: in Enhance photo, choose With Google and your Gemini finds the item, so the cut-out follows its outline instead of taking parts of it away. The photo is sent to Google, as the enhancer says; On this Umbrel works as before and is used whenever Google can't help.",
@@ -19,6 +19,7 @@ export const RELEASES: Release[] = [
       "Colours read through glare on glossy, domed or foil items are marked as uncertain and not filled in.",
       "Each web page is cited once, its title is shown without its website twice, and with no source at all the value, rarity and catalogue stay Unknown.",
       "When no page names the item, Research identification is built from the maker and series (or the kind and its key inscription) instead of staying empty.",
+      "Install MyCollections on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.",
     ],
   },
   {

@@ -7,12 +7,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "2.1.0", date: "2026-12-22", title: "Trip expenses",
+    version: "2.1.1", date: "2026-12-27", title: "Trip expenses",
     summary: "What each trip cost, with the price of your bookings read from their e-mails.",
     items: [
       "Expenses: add what you spend on a trip, or on one flight or booking in it, in any currency. Each trip shows its total per currency.",
       "Forward a booking e-mail and its total price is added to the trip. Prices in the e-mails MyTrips already kept are added too.",
       "When an e-mail isn't clear about the price, the amount waits for you to confirm it.",
+      "Install MyTrips on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.",
     ],
   },
   {
