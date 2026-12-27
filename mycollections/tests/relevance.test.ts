@@ -298,7 +298,7 @@ describe("Rio 2016 lanyard (1.18.4): clean price search, no owner notes or listi
   it("searches prices with a short name, without brackets or OR", () => {
     const q = secondQueries({ ...o, product: { names: ["Rio 2016 summer Olympics Lanyard (green)", "Official Rio 2016 Olympics Staff Lanyard"], issuer: "Atos" } });
     const price = q.find((x) => x.item)!.q;
-    expect(price).toBe("Rio 2016 summer Olympics Lanyard price");
+    expect(price).toBe("Rio 2016 summer Olympics Lanyard preço");
     expect(q.every((x) => !x.q.includes("(") && !x.q.includes(" OR "))).toBe(true);
   });
 

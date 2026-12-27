@@ -27,7 +27,7 @@ const LABELS: Record<string, string> = {
   "Numbers": "Números", "Logos": "Logótipos", "Colours": "Cores", "Materials": "Materiais", "Features": "Características",
   "Language of the text": "Língua do texto", "Country shown": "País indicado no item", "Country on the motif": "País no motivo", "Brand from": "Origem da marca", "Shown on the item": "Indicado no item",
   "Possible interpretation, not shown on the item": "Interpretação possível, não indicada no item", "Research identification": "Identificação pela pesquisa", "Image search found": "A pesquisa por imagem encontrou",
-  "Recognised, not written on the item": "Reconhecido, não escrito no item",
+  "Recognised, not written on the item": "Reconhecido, não escrito no item", "Title on a web page, not on the item": "Título numa página web, não no item",
   "Year or period": "Ano ou período", "Maker or issuer": "Fabricante ou emissor", "Series or edition": "Série ou edição",
   "Catalogue reference": "Referência de catálogo", "Rarity": "Raridade", "Value": "Valor", "Searched for": "Pesquisas feitas",
   "Other prices seen (not used: another currency, or not a sold listing or price guide)": "Outros preços encontrados (não usados: outra moeda, ou não é uma venda concluída nem um guia de preços)",

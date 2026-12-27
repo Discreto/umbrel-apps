@@ -7,7 +7,7 @@
 import { normal } from "./sources.js";
 
 const COUNTRIES: Record<string, string[]> = {
-  portugal: ["portugal", "portuguese", "português", "portuguesa", "portugués", "portugiesisch", "portugees"],
+  portugal: ["portugal", "portogallo", "portugália", "portuguese", "português", "portuguesa", "portugués", "portugiesisch", "portugees"],
   spain: ["spain", "spanish", "espanha", "espanhol", "espanhola", "españa", "espana", "español", "española", "espagne", "spanien", "spanje", "spagna"],
   france: ["france", "french", "frança", "francês", "francia", "francés", "frankreich", "frankrijk", "francese"],
   germany: ["germany", "german", "alemanha", "alemão", "alemania", "alemán", "allemagne", "deutschland", "duitsland", "germania", "ddr"],

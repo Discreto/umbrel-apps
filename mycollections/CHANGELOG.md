@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.25.0 (2026-12-27)
+
+- When Google is paused or finds nothing, the search uses the language of the item's country: a sugar packet from Portugal is looked for as pacote de açúcar and saqueta de açúcar, and in Colnect.
+- Retry search: when Google asks for a pause, the result says until when, and one tap searches again after that.
+- Words already in a longer inscription are not listed again, and the language of the text comes only from words you can read, not from the brand's country.
+- A name taken from a web page is shown in the language of the app; the report keeps the page's own title apart from what is written on the item.
+- Server: `ai/research/language.ts` is new (`readableLanguage`, `withoutRepeats`, `countryLanguage`, `titleIn`, `kindIn`). `fallbackQueries` runs before two of the model's searches when grounding gives no usable page; `searchLanguage` replaces `o.language` in every search, and an issuer no longer overwrites the language of the text. `research.retryAt` and `googlePausedUntil` (GET /settings/ai) say when the pause ends; the pause stays out of `queries[]`.
+
 ## 1.24.0 (2026-12-27)
 
 - The look of MyTrips, now in the shared UI kit: the menu in a bar at the top (a floating bar with + on a phone), the account menu, a side panel as a card that folds away, round cards, pill buttons and large covers.

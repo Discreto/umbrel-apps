@@ -67,8 +67,9 @@ describe("Gemini as the AI (1.14.0)", () => {
     expect(JSON.stringify((calls.filter((c) => (c.body as any).tools)[1]!.body as any).contents)).toContain("You MUST call Google Search now");
     const searches = aiCalls.filter((x) => x.url === "https://api.tavily.com/search").map((x) => x.body as any);
     // the model's searches, cleaned: always with "RIO", never brackets or OR; no site lists
-    expect(searches.map((x) => x.query)).toEqual(["Rio 2016 lanyard Acme", "RIO olympic volunteer lanyard", "Rio 2016 lanyard colnect"]);
-    expect(searches.every((x) => !x.include_domains && x.max_results === 10)).toBe(true);
+    expect(searches.map((x) => x.query)).toEqual(["RIO 2016 lanyard colnect", "Rio 2016 lanyard Acme", "RIO olympic volunteer lanyard"]);   // 1.25.0: Google gave nothing, so the app's catalogue search comes first
+    expect(searches[0]!.include_domains).toContain("colnect.com");
+    expect(searches.slice(1).every((x) => !x.include_domains && x.max_results === 10)).toBe(true);
     const s = r.data.suggestion;
     expect(s).toMatchObject({ year: "2016", maker: "Acme", series: "", rarity: "", catalogueRef: "Colnect 412345", country: "Brazil" });   // rarity from one website only stays in the report (1.21.0)
     expect(s.valueLowCents).toBe(450);                                                    // € 99 is far from the others
@@ -147,6 +148,12 @@ describe("Gemini as the AI (1.14.0)", () => {
     expect(aiCalls.some((c) => isGemini(c.url) && (c.body as any).tools)).toBe(false);
     expect(again.data.suggestion.report).toContain("**Google Search through Gemini:** paused until");
     expect(groundedPaused()).not.toBeNull();
+    // 1.25.0: the pause is a status with its end, never one of the searches, and the app knows when to offer Retry search
+    expect(again.data.suggestion.report.match(/\*\*Searched for:\*\* .*/)?.[0] ?? "").not.toContain("paused");
+    expect(again.data.suggestion.research.retryAt).toBe(groundedPaused()!.until);
+    expect((await client.get("/api/settings/ai")).data.googlePausedUntil).toBe(groundedPaused()!.until);
+    resetGroundPause();
+    expect((await client.get("/api/settings/ai")).data.googlePausedUntil).toBeNull();
   });
 
   it("waits and tries again when Gemini is rate-limited, then says so clearly when it stays busy", async () => {
