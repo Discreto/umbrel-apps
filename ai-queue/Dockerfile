@@ -14,7 +14,7 @@ FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production \
     PORT=8080
 WORKDIR /app
-# No runtime dependencies at all: only the compiled server and the page's three files.
+# No runtime dependencies at all: only the compiled server and the page's own files.
 COPY --from=build --chown=root:root /src/package.json ./package.json
 COPY --from=build --chown=root:root /src/server/dist ./server/dist
 COPY --from=build --chown=root:root /src/server/public ./server/public

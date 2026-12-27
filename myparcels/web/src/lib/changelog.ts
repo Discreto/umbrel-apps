@@ -7,10 +7,11 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.4.0", date: "2026-12-16", title: "See it first, then Edit",
+    version: "1.4.1", date: "2026-12-27", title: "See it first, then Edit",
     summary: "A package's details are shown first; Edit shows the fields.",
     items: [
       "A package shows what it is, the shop, carrier, tracking number and your postcode as text. Edit shows the fields, with Save, Cancel and Delete.",
+      "Install MyParcels on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.",
     ],
   },
   {

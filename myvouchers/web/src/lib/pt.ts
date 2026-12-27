@@ -246,4 +246,5 @@ export const PT: Record<string, string> = {
   "Organisations by expiry date": "Organizações por data de validade",
   "When grouped by organisation, put the organisation whose voucher expires first at the top.": "Ao agrupar por organização, coloque no topo a organização cujo vale expira primeiro.",
   "By organisation, you can now order the organisations by expiry date (the voucher that expires first leads) instead of A–Z; the archive by most recent. Remembered in this browser.": "Por organização, pode agora ordenar as organizações por data de validade (à frente a do vale que expira primeiro) em vez de A–Z; o arquivo pelas mais recentes. Fica guardado neste navegador.",
+  "Install MyVouchers on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o MyVouchers no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
 };

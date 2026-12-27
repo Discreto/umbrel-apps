@@ -205,4 +205,5 @@ export const PT: Record<string, string> = {
   "A package's details are shown first; Edit shows the fields.": "Os detalhes de uma encomenda aparecem primeiro; Editar mostra os campos.",
   "A package shows what it is, the shop, carrier, tracking number and your postcode as text. Edit shows the fields, with Save, Cancel and Delete.": "Uma encomenda mostra o que é, a loja, a transportadora, o número de seguimento e o seu código postal como texto. Editar mostra os campos, com Guardar, Cancelar e Eliminar.",
   "See it first, then Edit": "Ver primeiro, depois Editar",
+  "Install MyParcels on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o MyParcels no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
 };

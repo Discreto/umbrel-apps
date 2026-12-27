@@ -179,12 +179,16 @@ test("the UI's static files are served with the right types, the font included",
   const css = await (await fetch(env.base + assets.find((a) => a.endsWith(".css")))).text();
   const font = css.match(/url\((\/assets\/geist-variable[^)]*\.woff2)\)/);
   assert.ok(font, "the stylesheet bundles the Geist font");
-  for (const [p, type] of [["/", /text\/html/], ...assets.map((a) => [a, a.endsWith(".js") ? /javascript/ : /css/]), [font[1], /^font\/woff2$/], ["/theme-init.js", /javascript/], ["/icon.svg", /svg/], ["/manifest.webmanifest", /manifest/]]) {
+  for (const [p, type] of [["/", /text\/html/], ...assets.map((a) => [a, a.endsWith(".js") ? /javascript/ : /css/]), [font[1], /^font\/woff2$/], ["/theme-init.js", /javascript/], ["/icon.svg", /svg/], ["/manifest.webmanifest", /manifest/], ...["icon-192", "icon-512", "icon-maskable-192", "icon-maskable-512", "apple-touch-icon"].map((n) => [`/${n}.png`, /^image\/png$/])]) {
     const r = await fetch(env.base + p);
     assert.equal(r.status, 200, p);
     assert.match(r.headers.get("content-type"), type, p);
     assert.equal(r.headers.get("x-content-type-options"), "nosniff", p);
   }
+  // Android only offers "Install app" when the manifest names icons that exist, and gets past Umbrel's login with the visitor's cookies
+  assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest" crossorigin="use-credentials">/);
+  const manifest = await (await fetch(env.base + "/manifest.webmanifest")).json();
+  for (const i of manifest.icons) assert.equal((await fetch(env.base + i.src)).headers.get("content-type"), i.type, i.src);
   assert.ok(!/<script>[^<]/.test(html), "no inline scripts (CSP script-src 'self')");
   assert.equal((await fetch(env.base + "/assets/../server/app.js")).status, 404, "no path traversal through the static map");
   assert.equal((await fetch(env.base + "/assets/../../package.json")).status, 404, "no path traversal through the static map");

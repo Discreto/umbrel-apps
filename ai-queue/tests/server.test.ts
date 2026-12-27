@@ -67,6 +67,21 @@ describe("AI Queue server", () => {
     expect(ollama.seen).toEqual([]);
   });
 
+  it("serves what a phone needs to install the page, and no other file", async () => {
+    const page = await fetch(`${base}/`);
+    expect(await page.text()).toContain('<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">');
+    expect(page.headers.get("content-security-policy")).toContain("manifest-src 'self'");
+    const manifest = await (await fetch(`${base}/manifest.webmanifest`)).json() as { icons: { src: string; sizes: string; type: string }[] };
+    expect(manifest.icons.map((i) => i.sizes)).toEqual(expect.arrayContaining(["192x192", "512x512"]));
+    for (const i of manifest.icons) {
+      const r = await fetch(base + i.src);
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toBe(i.type);
+    }
+    expect((await fetch(`${base}/icon-513.png`)).status).toBe(404);
+    expect((await fetch(`${base}/..%2fpackage.json`)).status).toBe(404);
+  });
+
   it("slows down an address after many bad tokens (429)", async () => {
     for (let i = 0; i < 30; i++) await fetch(`${base}/api/tags`, { headers: { authorization: "Bearer x.y" } });
     expect((await fetch(`${base}/api/tags`, auth("a") as RequestInit)).status).toBe(429);

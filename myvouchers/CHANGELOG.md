@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 (2026-12-27)
+
+- Installable on Android, like MyGallery: the web app manifest has PNG icons (192 and 512 px, plus maskable ones) and there is an Apple touch icon, so Chrome offers Install app and the home-screen icon fills its shape.
+- The manifest link has `crossorigin="use-credentials"`: with "Require Umbrel login" on, Chrome otherwise gets Umbrel's login page instead of the manifest and says the app cannot be installed.
+- No server or API change.
+
 ## 1.5.0 (2026-12-18)
 
 - By organisation: the organisations can be ordered A–Z (as before, the default) or by expiry date, so the one whose
