@@ -69,6 +69,9 @@ export default function CollectionView({ id }: { id: string }) {
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
   const fold = (k: string) => setFolded((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const [open, setOpen] = useState<Item | "new" | null>(null);
+  // what the item was opened from, in the order shown: the item viewer goes to the next one in it (1.23.0)
+  const [openList, setOpenList] = useState<Item[]>([]);
+  const show = (i: Item, list: Item[]) => { setOpenList(list); setOpen(i); };
   const [renaming, setRenaming] = useState(false), [newName, setNewName] = useState("");
   const [columnsOpen, setColumnsOpen] = useState(false);
   const load = useCallback(async () => {
@@ -123,16 +126,17 @@ export default function CollectionView({ id }: { id: string }) {
       {!items.length ? <EmptyState icon={wish ? Heart : Package} title={q || picked ? t("Nothing matches") : wish ? t("Nothing on the wishlist yet") : t("No items yet")}
           action={!q && !picked ? <Button onClick={() => setOpen("new")}><Plus />{wish ? t("Add to the wishlist") : t("Add an item")}</Button> : undefined}>
           {wish ? t("Keep track of what you're still looking for, with a photo.") : t("Add the first one with a photo; the AI can suggest its description.")}</EmptyState>
-        : mode === "albums" ? <Albums items={items} at={at} setAt={setAt} onOpen={setOpen} />
+        : mode === "albums" ? <Albums items={items} at={at} setAt={setAt} onOpen={show} />
         : (() => {
           const series = bySeries ? seriesGroups(items) : [];
           const grouped = series.some((g) => g.key);
-          if (mode === "list") return <ItemTable d={shown} groups={grouped ? series : null} folded={folded} onFold={fold} onOpen={setOpen} />;
+          const inOrder = grouped ? series.flatMap((g) => (folded.has(g.key) ? [] : g.items)) : items;
+          if (mode === "list") return <ItemTable d={shown} groups={grouped ? series : null} folded={folded} onFold={fold} onOpen={(i) => show(i, inOrder)} />;
           if (!grouped) return <PhotoGrid groups={sort === "country" ? countryGroups(items, lang, t("No country")).map((g) => ({ ...g, icon: g.code ? <Flag code={g.code} name={g.label} size="sm" /> : undefined }))
-            : groupItems(items, sort, monthText, t("No date"))} onOpen={setOpen} />;
+            : groupItems(items, sort, monthText, t("No date")).map((g) => ({ ...g, mark: g.items[0]!.acquiredOn.slice(0, 4) }))} onOpen={show} />;
           return <div className="flex flex-col gap-3">{series.map((g) => <section key={g.key || "alone"} className="flex flex-col gap-2">
             <SeriesHeader g={g} open={!folded.has(g.key)} onFold={() => fold(g.key)} />
-            {!folded.has(g.key) && <PhotoGrid groups={[{ label: "", items: g.items }]} onOpen={setOpen} />}
+            {!folded.has(g.key) && <PhotoGrid groups={[{ label: "", items: g.items }]} onOpen={(i) => show(i, inOrder)} />}
           </section>)}</div>;
         })()}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4 text-sm">
@@ -144,7 +148,7 @@ export default function CollectionView({ id }: { id: string }) {
         }}><Trash2 />{t("Delete collection")}</ConfirmButton>
       </div>
     </div>
-    {open && <ItemDialog item={open === "new" ? null : open} collectionId={id} collections={all} fields={d.collection.fields} wishlist={wish} onClose={() => setOpen(null)} onSaved={changed} />}
+    {open && <ItemDialog item={open === "new" ? null : open} list={openList} collectionId={id} collections={all} fields={d.collection.fields} wishlist={wish} onClose={() => setOpen(null)} onSaved={changed} />}
     {columnsOpen && <ColumnsDialog collection={d.collection} onClose={() => setColumnsOpen(false)} onChanged={(c) => setD((x) => (x ? { ...x, collection: c } : x))} />}
   </>;
 }
@@ -154,7 +158,7 @@ export default function CollectionView({ id }: { id: string }) {
  * the items in no series; inside a series, its items. With one maker only (or none), its series show straight away;
  * a maker whose items have no series opens on its items. A path above says where you are and goes back.
  */
-function Albums({ items, at, setAt, onOpen }: { items: Item[]; at: { maker: string | null; series: string | null }; setAt: (x: { maker: string | null; series: string | null }) => void; onOpen: (i: Item) => void }) {
+function Albums({ items, at, setAt, onOpen }: { items: Item[]; at: { maker: string | null; series: string | null }; setAt: (x: { maker: string | null; series: string | null }) => void; onOpen: (i: Item, list: Item[]) => void }) {
   const makers = makerAlbums(items, locale());
   const single = makers.length <= 1;
   const maker = single ? makers[0] : makers.find((m) => m.key === at.maker);

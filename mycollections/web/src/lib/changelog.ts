@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.23.0", date: "2026-12-27", title: "Items like MyGallery",
+    summary: "A collection now looks like your photo gallery, and an item opens full screen on its photo.",
+    items: [
+      "Your items are shown like the photos in MyGallery: each in its own shape, in rows that fill the screen, by month, country or series.",
+      "A bar on the right jumps through the months and years, or through the countries.",
+      "An item opens full screen with only its photo: Info shows its details beside it, Edit opens the form, and a swipe or the arrow keys go to the next item.",
+      "On a phone, the Edit item window no longer slides sideways when an item has a long catalogue link.",
+    ],
+  },
+  {
     version: "1.22.2", date: "2026-12-27", title: "Cut out with Google",
     summary: "Enhance photo can let Google find the item, so cut-outs stop losing parts of it, and fixing them works like PicsArt.",
     items: [
