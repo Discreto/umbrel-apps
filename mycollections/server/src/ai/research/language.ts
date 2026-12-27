@@ -65,14 +65,18 @@ export const COLLECTOR_WORDS: Record<string, { collection: string; kinds: Record
   english: { collection: "collection", kinds: { "sugar packet": ["sugar packet", "sugar sachet", "sugar packets"], pin: ["pin"], lanyard: ["lanyard"] } },
 };
 
-const escape = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Finds a phrase as whole words, whatever its case. */
-const whole = (phrase: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(phrase)}(?![\\p{L}\\p{N}])`, "iu");
+const split = (x: string) => x.split(" ").filter(Boolean);
+/** Puts `to` in place of a phrase, compared word by word whatever its case or accents; null when the text doesn't hold it. */
+function swap(text: string, phrase: string, to: string): string | null {
+  const words = split(text), want = split(phrase).map(normal);
+  const at = words.findIndex((_, i) => want.every((w, k) => i + k < words.length && normal(words[i + k]!) === w));
+  return at < 0 ? null : [...words.slice(0, at), ...split(to), ...words.slice(at + want.length)].join(" ");
+}
 /** The first name of this kind of object in another language than `lang` that the text holds, or "". */
 function foreignKind(text: string, kind: string, lang: string): string {
   const own = new Set((COLLECTOR_WORDS[lang]?.kinds[kind] ?? []).map(normal));
   return Object.entries(COLLECTOR_WORDS).filter(([l]) => l !== lang).flatMap(([, x]) => x.kinds[kind] ?? [])
-    .filter((p) => !own.has(normal(p))).sort((a, b) => b.length - a.length).find((p) => whole(p).test(text)) ?? "";
+    .filter((p) => !own.has(normal(p))).sort((a, b) => b.length - a.length).find((p) => swap(text, p, "") !== null) ?? "";
 }
 /**
  * A title from a web page in the language of the app (1.25.0): "sobre de azúcar Segafredo Zanetti" is "Segafredo Zanetti
@@ -83,7 +87,7 @@ export function titleIn(title: string, kind: string, lang: "en" | "pt"): string 
   const l = lang === "pt" ? "portuguese" : "english", to = COLLECTOR_WORDS[l]?.kinds[kind]?.[0];
   const from = to ? foreignKind(title, kind, l) : "";
   if (!to || !from) return title;
-  const rest = title.replace(whole(from), " ").replace(/\s+/g, " ").replace(/^[\s,:–-]+|[\s,:–-]+$/g, "").trim();
+  const rest = (swap(title, from, "") ?? title).replace(/^[\s,:–-]+|[\s,:–-]+$/g, "").trim();
   if (!rest) return title;
   return lang === "pt" ? `${to[0]!.toUpperCase()}${to.slice(1)} ${rest}` : `${rest[0]!.toUpperCase()}${rest.slice(1)} ${to}`;
 }
@@ -91,7 +95,7 @@ export function titleIn(title: string, kind: string, lang: "en" | "pt"): string 
 export function kindIn(query: string, kind: string, lang: string): string {
   const to = COLLECTOR_WORDS[lang]?.kinds[kind]?.[0], from = to ? foreignKind(query, kind, lang) : "";
   // the English name stays: catalogues use it in every country
-  return to && from && !COLLECTOR_WORDS.english!.kinds[kind]!.some((x) => normal(x) === normal(from)) ? query.replace(whole(from), to).replace(/\s+/g, " ").trim() : query;
+  return to && from && !COLLECTOR_WORDS.english!.kinds[kind]!.some((x) => normal(x) === normal(from)) ? swap(query, from, to) ?? query : query;
 }
 
 /**
