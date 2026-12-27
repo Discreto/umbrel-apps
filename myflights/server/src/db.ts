@@ -267,6 +267,11 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       ALTER TABLE email_imports ADD COLUMN cost_checked INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    // 2.2.0: a trip's cover photo (trips/covers.ts): the photo's file id, "" = none
+    version: 12,
+    sql: "ALTER TABLE trips ADD COLUMN cover TEXT NOT NULL DEFAULT '';",
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

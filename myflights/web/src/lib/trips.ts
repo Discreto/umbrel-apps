@@ -3,7 +3,7 @@ import { BedDouble, Bus, CarFront, MapPin, Plane, Ship, Ticket, TrainFront, Uten
 import { api } from "./api";
 import { dateText, dayShort, monthShort, t } from "./i18n";
 import type { Expense, Money } from "./expenses";
-import type { Flight } from "./flights";
+import { when, type Flight } from "./flights";
 
 export type Kind = "hotel" | "car" | "train" | "bus" | "ferry" | "restaurant" | "activity" | "other";
 export const KINDS: Kind[] = ["hotel", "car", "train", "bus", "ferry", "restaurant", "activity", "other"];
@@ -16,7 +16,11 @@ export interface Booking {
 export interface Trip {
   id: string; name: string; note: string; destination: { city: string; country: string }; start: number; end: number;
   startOffset: number | null; endOffset: number | null; counts: Record<string, number>; spent: Money[]; needsConfirm: number; over: boolean; now: boolean;
+  /** the cover photo's id (null = none) and the flights' airports in order, for the map */
+  cover: string | null; legs: Leg[];
 }
+export interface Stop { iata: string; lat: number; lon: number }
+export interface Leg { from: Stop; to: Stop & { city: string } }
 export type TripItem = { type: "flight"; start: number; flight: Flight } | { type: "booking"; start: number; booking: Booking };
 
 /** Each kind: icon, name, and what its start, end and places are called in the form and on the timeline. */
@@ -56,6 +60,9 @@ export const dayHeading = (day: string, year = false) => {
   const d = new Date(`${day}T12:00:00Z`);
   return `${dayShort(d.getUTCDay())} ${d.getUTCDate()} ${monthShort(d.getUTCMonth())}${year ? ` ${d.getUTCFullYear()}` : ""}`;
 };
+/** How many days a trip takes, first and last included. */
+export const tripDays = (trip: Pick<Trip, "start" | "end" | "startOffset" | "endOffset">) =>
+  Math.round((Date.parse(localDay(trip.end, trip.endOffset)) - Date.parse(localDay(trip.start, trip.startOffset))) / 86400e3) + 1;
 /** Days from now until a moment, for "in 12 days". */
 export const daysUntil = (ms: number, now = Date.now()) => Math.ceil((ms - now) / 86400e3);
 
@@ -68,4 +75,19 @@ export function zoneLabel(tz: string, date = new Date()): string {
     const name = new Intl.DateTimeFormat("en-GB", { timeZone: tz, timeZoneName: "shortOffset" }).formatToParts(date).find((p) => p.type === "timeZoneName")?.value ?? "";
     return name.replace("GMT", "UTC") || "UTC";
   } catch { return ""; }
+}
+
+/** One line of the timeline: a flight, or a booking's start or end (a hotel's check-out, a car's drop-off). */
+export type Entry = { key: string; day: string; at: number; offset: number | null } & ({ type: "flight"; flight: Flight } | { type: "booking"; edge: "start" | "end"; booking: Booking });
+export function entries(items: TripItem[]): Entry[] {
+  const out: Entry[] = [];
+  for (const i of items) {
+    if (i.type === "flight") { const f = i.flight, at = when(f.dep) ?? i.start; out.push({ key: f.id, type: "flight", flight: f, at, offset: f.dep.offset, day: localDay(at, f.dep.offset) }); continue; }
+    const b = i.booking;
+    out.push({ key: `${b.id}-start`, type: "booking", edge: "start", booking: b, at: b.start.at, offset: b.start.offset, day: localDay(b.start.at, b.start.offset) });
+    // a stay or a rental shows again on the day it ends
+    if (b.end && (b.kind === "hotel" || b.kind === "car") && localDay(b.end.at, b.end.offset) !== localDay(b.start.at, b.start.offset))
+      out.push({ key: `${b.id}-end`, type: "booking", edge: "end", booking: b, at: b.end.at, offset: b.end.offset, day: localDay(b.end.at, b.end.offset) });
+  }
+  return out.sort((a, b) => a.at - b.at);
 }

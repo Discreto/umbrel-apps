@@ -181,3 +181,24 @@ key and your ntfy settings.
 - Abuse cases: IDOR (owner on every query), overflow or rounding (integers, capped), markup in a description (refused,
   and React escapes), a deleted cost coming back (each e-mail is read for a cost only once).
 - Logged: expense added/edited/deleted with ids and category only, never amounts or descriptions [A09-2].
+
+## Trip cover photos and the new look (2.2.0)
+
+- Entry points: `PUT|GET|DELETE /api/trips/:id/cover`, behind the session and CSRF middleware like every other route;
+  nothing new is public. Trips also carry the airports of their flights (already stored) so the screens can draw the
+  route. The look itself is browser code only. No new outbound connection: photos come from the person's device, and
+  maps use the existing `/api/map-tiles`.
+- Trust boundary: the browser. The upload is untrusted bytes; the trip is looked up with `owner_id`, so someone else's
+  trip or photo is a 404 [A01-2].
+- Data: one photo per trip, which may show people or places. The browser shrinks it to 1600 px and saves it anew as
+  JPEG before sending, which also drops the camera's metadata (GPS position).
+- Abuse cases and mitigations:
+  - A file that isn't a picture (HTML, SVG with script): only JPEG, PNG and WebP by their first bytes, never by the
+    name or the content type sent; served with the type from those bytes, `nosniff` and the app's CSP [A05-6].
+  - Path traversal: the file name on disk is a random UUID made by the server, kept in the database and checked again
+    before use; nothing from the request is in a path [A01-6].
+  - Filling the disk: 3 MB per photo, one per trip (the old one is removed), 30 uploads per 10 minutes per person
+    [A06-2, A06-3]. Photos whose trip is gone are swept on deletion and at start-up.
+  - A crash while saving: written to a temporary file and renamed, then the trip points to it; a file nothing points to
+    is swept at the next start [A10-4].
+- Logged: `settings_change` with the trip id when a photo is set or removed, never anything about the photo [A09-2].
