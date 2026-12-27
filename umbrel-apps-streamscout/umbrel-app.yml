@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.17.1"
+version: "2.17.2"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,7 +23,7 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  Settings keeps the same size on every tab, so switching tabs no longer moves the page.
+  Install StreamScout on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
