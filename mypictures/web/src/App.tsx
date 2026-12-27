@@ -16,7 +16,7 @@ import Shared from "./views/Shared";
 
 // Folders first: the app opens on them (the logo goes there too)
 const NAV: NavEntry[] = [{ id: "folders", label: "Folders", icon: Folder }, { id: "photos", label: "Photos", icon: Images }, { id: "shared", label: "Shared", icon: Share2 }];
-const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { photos: Photos, folders: Photos, folder: Photos, shared: Shared, settings: Settings, whatsnew: WhatsNewPage };
+const SCREENS: Record<View, (p: { id: string }) => React.JSX.Element | null> = { photos: Photos, folders: Photos, folder: Photos, favourites: Photos, archive: Photos, trash: Photos, shared: Shared, settings: Settings, whatsnew: WhatsNewPage };
 
 function Shell() {
   const { view, id, go, nonce } = useNav();

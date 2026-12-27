@@ -176,11 +176,13 @@ describe("other people's photos", () => {
     expect(denied.n).toBeGreaterThan(0);
   });
 
-  it("deleting a photo removes its files", async () => {
+  it("deleting a photo moves it to the trash; deleting it from there removes its files", async () => {
     const { client } = await setUp(app);
     const id = (await upload(client, JPEG)).data.id;
     const row = app.db.prepare("SELECT stored_name FROM photos").get() as { stored_name: string };
     expect((await client.post("/api/photos/delete", { ids: [id] })).status).toBe(200);
+    expect(fs.existsSync(path.join(app.dataDir, "photos", row.stored_name))).toBe(true);
+    expect((await client.post("/api/photos/delete", { ids: [id], forever: true })).status).toBe(200);
     expect(fs.existsSync(path.join(app.dataDir, "photos", row.stored_name))).toBe(false);
   });
 });

@@ -9,7 +9,7 @@ import { PhotoGrid, Viewer } from "@/components/photo-bits";
 import { PhotoDetails } from "@/components/photo-details";
 import { api, errorText } from "@/lib/api";
 import { dateText, plural, t } from "@/lib/i18n";
-import { IMAGE_TYPES, VIDEO_TYPES, fileUrl, listPhotos, uploadPhoto, uploadVideo, type Link, type Photo } from "@/lib/photos";
+import { IMAGE_TYPES, VIDEO_TYPES, fileUrl, listPhotos, setFavourite, uploadPhoto, uploadVideo, type Link, type Photo } from "@/lib/photos";
 
 import { notify } from "@/lib/toast";
 import { useNav } from "@/lib/router";
@@ -84,7 +84,8 @@ function WithMe({ folderId }: { folderId: string }) {
     {photos.length ? <PhotoGrid photos={photos} src={(p) => fileUrl(p.id, p.hasThumb ? "thumb" : "full", p.rev)} onOpen={setOpen}
       label={(p) => <span className="truncate" translate="no" title={p.owner}>{p.owner}</span>} />
       : <EmptyState icon={Images} title={t("This folder is empty")}>{inFolder?.canAdd ? t("Upload photos and videos into it, or wait for others to add some.") : t("Photos added to it later show here.")}</EmptyState>}
-    {open !== null && <Viewer photos={photos} start={open} src={(p) => fileUrl(p.id, "full", p.rev)} downloadHref={(p) => `${fileUrl(p.id, "full", p.rev)}&download=1`} onClose={() => setOpen(null)} canEdit={(p) => p.mine}>
+    {open !== null && <Viewer photos={photos} start={open} src={(p) => fileUrl(p.id, "full", p.rev)} downloadHref={(p) => `${fileUrl(p.id, "full", p.rev)}&download=1`} onClose={() => setOpen(null)} canEdit={(p) => p.mine}
+      onFavourite={(p, on) => { setPhotos((l) => l?.map((x) => (x.id === p.id ? { ...x, favourite: on } : x)) ?? l); setFavourite([p.id], on).catch((e) => notify(errorText(e), true)); }}>
       {(p, mode, setMode) => <PhotoDetails key={p.id} photo={p} startEditing={mode === "edit"} onEdit={() => setMode("edit")} onDone={() => setMode("info")} onChanged={() => void load()} onDeleted={() => setOpen(null)} />}
     </Viewer>}
   </div>;

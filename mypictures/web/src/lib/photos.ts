@@ -4,6 +4,7 @@ import { api, request } from "./api";
 export interface Photo {
   id: string; mine: boolean; owner: string; takenAt: number | null; uploadedAt: number; width: number | null; height: number | null;
   caption: string; name: string; folderIds: string[]; year: string; hasThumb: boolean; edited: boolean; rev: string; edit: { rotate: 0 | 90 | 180 | 270; crop: { x: number; y: number; w: number; h: number } | null; origW?: number; origH?: number } | null; kind: "photo" | "video"; duration: number | null;
+  favourite: boolean; archived: boolean; trashedAt: number | null;
 }
 export interface YearCount { year: string; count: number }
 export interface Folder { id: string; parentId: string | null; name: string; count: number; /** with everything in its subfolders (each item once) */ total?: number; subfolders: number; covers: string[]; coverChosen?: boolean; sharedWith?: number }
@@ -26,12 +27,24 @@ export const when = (p: Pick<Photo, "takenAt" | "uploadedAt">) => p.takenAt ?? p
 export const photosChanged = () => window.dispatchEvent(new Event("photos-changed"));
 
 /** Yours (all, one folder, or "none": not in a folder), or shared with you; optionally one year. */
-export const listPhotos = (q: { scope?: "mine" | "shared"; folder?: string; year?: string } = {}) => {
+export type PhotoList = "favourites" | "archive" | "trash";
+export const listPhotos = (q: { scope?: "mine" | "shared"; folder?: string; year?: string; list?: PhotoList; q?: string } = {}) => {
   const s = new URLSearchParams({ scope: q.scope ?? "mine", limit: "1000" });
+  if (q.list) s.set("list", q.list);
+  if (q.q) s.set("q", q.q);
   if (q.folder) s.set("folder", q.folder);
   if (q.year) s.set("year", q.year);
   return api<{ total: number; photos: Photo[]; years: YearCount[] }>("GET", `/api/photos?${s}`);
 };
+/** "On this day": your photos from this day in earlier years, by how many years ago (today in this device's time zone). */
+export const listMemories = () => {
+  const d = new Date();
+  const s = new URLSearchParams({ day: `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, year: String(d.getFullYear()) });
+  return api<{ memories: { yearsAgo: number; photos: Photo[] }[] }>("GET", `/api/photos/memories?${s}`);
+};
+/** Mark or unmark as favourites (yours or shared with you). */
+export const setFavourite = (ids: string[], on: boolean) => api("POST", "/api/photos/favourite", { ids, on });
+export const setArchived = (ids: string[], on: boolean) => api("POST", "/api/photos/archive", { ids, on });
 export const listFolders = () => api<{ folders: Folder[]; notInFolder: number; total: number }>("GET", "/api/folders");
 /** Up to 4 photos as a folder's cover, in order; [] goes back to its latest ones. */
 export const setCover = (folderId: string, ids: string[]) => api("PUT", `/api/folders/${encodeURIComponent(folderId)}/cover`, { ids });

@@ -37,14 +37,16 @@ export function folderMap(db: DB, ownerId: string): Map<string, string[]> {
  */
 export function chosenCovers(db: DB, folderId: string): string[] {
   const ids = subtree(db, folderId);
-  return (db.prepare(`SELECT c.photo_id FROM folder_covers c WHERE c.folder_id = ? AND EXISTS (SELECT 1 FROM photo_folders pf WHERE pf.photo_id = c.photo_id
+  return (db.prepare(`SELECT c.photo_id FROM folder_covers c JOIN photos p ON p.id = c.photo_id WHERE c.folder_id = ? AND p.trashed_at IS NULL AND EXISTS (SELECT 1 FROM photo_folders pf WHERE pf.photo_id = c.photo_id
     AND pf.folder_id IN (${ids.map(() => "?").join(",")})) ORDER BY c.position`).all(folderId, ...ids) as { photo_id: string }[]).map((r) => r.photo_id);
 }
 /** SQL that is true when photo `p` is in one of the given folders (one `?` per folder). */
-export const inFolders = (n: number, alias = "photos") => `EXISTS (SELECT 1 FROM photo_folders pf WHERE pf.photo_id = ${alias}.id AND pf.folder_id IN (${Array.from({ length: n }, () => "?").join(",")}))`;
+export const inFolders = (n: number, alias = "photos") => `${alias}.trashed_at IS NULL AND EXISTS (SELECT 1 FROM photo_folders pf WHERE pf.photo_id = ${alias}.id AND pf.folder_id IN (${Array.from({ length: n }, () => "?").join(",")}))`;
 
-export function canSee(db: DB, p: { id: string; owner_id: string }, userId: string): boolean {
+export function canSee(db: DB, p: { id: string; owner_id: string; trashed_at?: number | null }, userId: string): boolean {
   if (p.owner_id === userId) return true;
+  // in the owner's trash: nobody else sees it (it comes back for them if it's restored)
+  if (p.trashed_at) return false;
   if (db.prepare("SELECT 1 FROM photo_access WHERE photo_id = ? AND user_id = ?").get(p.id, userId)) return true;
   const mine = foldersOf(db, p.id);
   if (!mine.length) return false;

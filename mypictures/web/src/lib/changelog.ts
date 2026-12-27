@@ -7,9 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.9.0", date: "2026-12-27", title: "A new look",
-    summary: "The same look as MyTrips: a menu at the top, round cards and large covers.",
+    version: "1.9.0", date: "2026-12-27", title: "Favourites, archive, trash and a new look",
+    summary: "More of a photo library: favourites, an archive, a trash you can restore from, \"On this day\" and search. And the same look as MyTrips.",
     items: [
+      "Tap the heart on a photo to make it a favourite, also on photos shared with you. Favourites, Archive and Trash are in the side panel.",
+      "Archive takes photos off the timeline; they stay in their folders and shares.",
+      "Delete now moves things to the trash. Only you see them there; restore them within 30 days, or they are deleted for good.",
+      "Photos shows \"On this day\": what you took on this day in earlier years.",
+      "Search your photos by name, caption, tag or folder.",
+      "Fixed: an edited photo could lose its edit after the app restarted.",
       "Folders show their name on their cover. The timeline and the full-screen photo stay as they were.",
       "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.",
       "The side panel is a card of its own; the « button folds it away.",

@@ -38,7 +38,7 @@ export function foldersRouter(getDb: () => DB): Router {
   r.get("/folders", (_req, res) => {
     const db = getDb();
     const rows = db.prepare("SELECT * FROM folders WHERE owner_id = ? ORDER BY name COLLATE NOCASE").all(me(res)) as unknown as FolderRow[];
-    const counts = new Map((db.prepare("SELECT pf.folder_id, COUNT(*) AS n FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id WHERE f.owner_id = ? GROUP BY pf.folder_id").all(me(res)) as { folder_id: string; n: number }[]).map((x) => [x.folder_id, x.n]));
+    const counts = new Map((db.prepare("SELECT pf.folder_id, COUNT(*) AS n FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id JOIN photos p ON p.id = pf.photo_id WHERE f.owner_id = ? AND p.trashed_at IS NULL GROUP BY pf.folder_id").all(me(res)) as { folder_id: string; n: number }[]).map((x) => [x.folder_id, x.n]));
     // a folder holding only subfolders shows pictures from them
     const covers = (id: string, depth = 0): string[] => {
       if (depth === 0) { const chosen = chosenCovers(db, id); if (chosen.length) return chosen; }
@@ -49,11 +49,11 @@ export function foldersRouter(getDb: () => DB): Router {
       return own.slice(0, 4);
     };
     // in none of your own folders (something you added to a folder shared with you still counts here)
-    const loose = (db.prepare("SELECT COUNT(*) AS n FROM photos p WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id WHERE pf.photo_id = p.id AND f.owner_id = p.owner_id)").get(me(res)) as { n: number }).n;
-    const total = (db.prepare("SELECT COUNT(*) AS n FROM photos WHERE owner_id = ?").get(me(res)) as { n: number }).n;
+    const loose = (db.prepare("SELECT COUNT(*) AS n FROM photos p WHERE owner_id = ? AND trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id WHERE pf.photo_id = p.id AND f.owner_id = p.owner_id)").get(me(res)) as { n: number }).n;
+    const total = (db.prepare("SELECT COUNT(*) AS n FROM photos WHERE owner_id = ? AND trashed_at IS NULL").get(me(res)) as { n: number }).n;
     // how many different items each folder holds with everything below it (an item in two subfolders counts once)
     const members = new Map<string, string[]>();
-    for (const m of db.prepare("SELECT pf.folder_id, pf.photo_id FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id WHERE f.owner_id = ?").all(me(res)) as { folder_id: string; photo_id: string }[])
+    for (const m of db.prepare("SELECT pf.folder_id, pf.photo_id FROM photo_folders pf JOIN folders f ON f.id = pf.folder_id JOIN photos p ON p.id = pf.photo_id WHERE f.owner_id = ? AND p.trashed_at IS NULL").all(me(res)) as { folder_id: string; photo_id: string }[])
       members.set(m.folder_id, [...(members.get(m.folder_id) ?? []), m.photo_id]);
     const below = new Map<string, Set<string>>();
     const gather = (id: string, depth = 0): Set<string> => {

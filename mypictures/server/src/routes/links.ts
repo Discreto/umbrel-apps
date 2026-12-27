@@ -31,7 +31,7 @@ function linkPhotos(db: DB, l: Pick<LinkRow, "id" | "folder_id">): PhotoRow[] {
     const ids = subtree(db, l.folder_id);
     return db.prepare(`SELECT * FROM photos WHERE ${inFolders(ids.length)} ORDER BY COALESCE(taken_at, uploaded_at) DESC LIMIT 5000`).all(...ids) as unknown as PhotoRow[];
   }
-  return db.prepare("SELECT p.* FROM share_link_photos s JOIN photos p ON p.id = s.photo_id WHERE s.link_id = ? ORDER BY s.position").all(l.id) as unknown as PhotoRow[];
+  return db.prepare("SELECT p.* FROM share_link_photos s JOIN photos p ON p.id = s.photo_id WHERE s.link_id = ? AND p.trashed_at IS NULL ORDER BY s.position").all(l.id) as unknown as PhotoRow[];
 }
 
 export function linksRouter(getDb: () => DB): Router {
@@ -54,8 +54,8 @@ export function linksRouter(getDb: () => DB): Router {
       if (!f || f.owner_id !== me(res)) throw notFound();
     } else if (!b.ids.length) throw new HttpError(400, "bad_request", "Choose photos or a folder to share.");
     const photos = b.folderId ? [] : b.ids.map((id) => {
-      const p = db.prepare("SELECT id, owner_id FROM photos WHERE id = ?").get(id) as { id: string; owner_id: string } | undefined;
-      if (!p || p.owner_id !== me(res)) throw notFound();
+      const p = db.prepare("SELECT id, owner_id, trashed_at FROM photos WHERE id = ?").get(id) as { id: string; owner_id: string; trashed_at: number | null } | undefined;
+      if (!p || p.owner_id !== me(res) || p.trashed_at) throw notFound();
       return p.id;
     });
     const pw = b.password?.trim() ? b.password : null;
@@ -157,7 +157,7 @@ export function publicLinksRouter(getDb: () => DB, dataDir: string, settingsKey:
     if (!unlocked(l, req.query.a)) throw notFound();
     const photoId = idParam(req, "photoId");
     const p = l.folder_id ? linkPhotos(db, l).find((x) => x.id === photoId)
-      : db.prepare("SELECT p.* FROM share_link_photos s JOIN photos p ON p.id = s.photo_id WHERE s.link_id = ? AND p.id = ?").get(l.id, photoId) as PhotoRow | undefined;
+      : db.prepare("SELECT p.* FROM share_link_photos s JOIN photos p ON p.id = s.photo_id WHERE s.link_id = ? AND p.id = ? AND p.trashed_at IS NULL").get(l.id, photoId) as PhotoRow | undefined;
     if (!p) throw notFound();
     const download = req.query.download === "1";
     if (download && !l.allow_download) throw notFound();

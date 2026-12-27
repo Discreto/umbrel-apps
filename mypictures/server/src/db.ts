@@ -203,6 +203,21 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
     version: 9,
     sql: `ALTER TABLE folder_access ADD COLUMN can_add INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    // 1.9.0: favourites (each person their own, also of photos shared with them), archive and trash (the owner's)
+    version: 10,
+    sql: `
+      CREATE TABLE photo_favourites (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, photo_id)
+      );
+      ALTER TABLE photos ADD COLUMN archived_at INTEGER;
+      ALTER TABLE photos ADD COLUMN trashed_at INTEGER;
+      CREATE INDEX photos_trashed ON photos(trashed_at);
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {
