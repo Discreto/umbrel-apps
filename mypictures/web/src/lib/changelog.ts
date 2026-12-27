@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.7.0", date: "2026-12-27", title: "Just the photo",
+    summary: "A photo or video opens full screen, with nothing else in the way.",
+    items: [
+      "Opening a photo or video shows only it, full screen. The buttons sit in the top corner: Info (date, folders and details), Edit for your own, and Download.",
+      "On a phone, swipe left or right for the next or previous one; Info and Edit open from the bottom.",
+    ],
+  },
+  {
     version: "1.6.0", date: "2026-12-22", title: "Shared folders next to yours",
     summary: "Folders others share with you now show on Folders and in the side panel, marked with who shared them.",
     items: [

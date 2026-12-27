@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0 (2026-12-27)
+
+- The viewer is full screen and shows only the photo or video. Top bar (over the picture): back on the left; Info, Edit (your own only) and Download on the right. Info and Edit open a panel on the right (desktop) or from the bottom (phone); I toggles Info. A new photo opens without Edit.
+- Phones: swipe sideways (when not zoomed in) for the next or previous item; the arrow and zoom buttons show only on larger screens (pinch and double-tap still zoom).
+- No server or API change.
 ## 1.6.0 (2026-12-22)
 
 - Folders shared with you show on Folders below your own folders, under a "Shared with me" heading, each marked with the share icon and the name of who shared it, and in the side panel under "Shared with me". Opening one goes to it on Shared (new address `#shared/<folder id>`, so the back button works).

@@ -1,5 +1,5 @@
 /** Shared photo pieces: the month-grouped grid, the full-size viewer, and the year chips. */
-import { Check, ChevronLeft, ChevronRight, Download, Film, Play, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Download, Film, Info, Pencil, Play, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -60,38 +60,61 @@ export function PhotoGrid<P extends GridPhoto>({ photos, src, selected, onToggle
 }
 
 /** Full size, with previous/next (arrow keys) and a side area for details. */
-export function Viewer<P extends GridPhoto>({ photos, start, src, downloadHref, onClose, children }:
-  { photos: P[]; start: number; src: (p: P) => string; downloadHref?: (p: P) => string | null; onClose: () => void; children?: (p: P) => ReactNode }) {
+/**
+ * Full screen, only the photo or video (like a phone's gallery): back, and in the top corner Info and Edit (your own),
+ * which open the details beside it (below it on a phone), and Download. Swipe or arrow keys for the next one; I for Info.
+ */
+export function Viewer<P extends GridPhoto>({ photos, start, src, downloadHref, onClose, canEdit, children }:
+  { photos: P[]; start: number; src: (p: P) => string; downloadHref?: (p: P) => string | null; onClose: () => void; canEdit?: (p: P) => boolean;
+    children?: (p: P, mode: "info" | "edit", setMode: (m: "info" | "edit") => void) => ReactNode }) {
   const [i, setI] = useState(start);
+  const [panel, setPanel] = useState<"info" | "edit" | null>(null);
   const p = photos[Math.min(i, photos.length - 1)];
+  const go = (d: number) => setI((x) => Math.min(photos.length - 1, Math.max(0, x + d)));
+  // a new photo opens without Edit (Info stays open if it was)
+  useEffect(() => { setPanel((m) => (m === "edit" ? "info" : m)); }, [i]);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest("input, textarea")) return;
-      if (e.key === "ArrowRight") setI((x) => Math.min(photos.length - 1, x + 1));
-      if (e.key === "ArrowLeft") setI((x) => Math.max(0, x - 1));
+      if ((e.target as HTMLElement)?.closest("input, textarea, select")) return;
+      if (e.key === "ArrowRight") go(1);
+      if (e.key === "ArrowLeft") go(-1);
+      if ((e.key === "i" || e.key === "I") && children) setPanel((m) => (m ? null : "info"));
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [photos.length]);
+  }, [photos.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!p) return null;
   const dl = downloadHref?.(p);
+  const round = "rounded-full text-white hover:bg-white/15 hover:text-white";
+  const toggle = (m: "info" | "edit") => setPanel((cur) => (cur === m ? null : m));
   return <Dialog open onOpenChange={(o) => !o && onClose()}>
-    <DialogContent showCloseButton={false} className="flex h-[94vh] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw] lg:flex-row" onOpenAutoFocus={(e) => e.preventDefault()}>
+    <DialogContent showCloseButton={false} className="flex h-[100dvh] max-h-none w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-black p-0 shadow-none sm:max-w-none lg:flex-row"
+      onOpenAutoFocus={(e) => e.preventDefault()}>
       <DialogTitle className="sr-only">{p.caption || t("Photo")}</DialogTitle>
       <DialogDescription className="sr-only">{photoDate(whenOf(p))}</DialogDescription>
       <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black">
         {p.kind === "video"
           ? <video key={p.id} src={src(p)} controls autoPlay playsInline preload="metadata" className="max-h-full max-w-full" />
-          : <ZoomImage key={p.id} src={src(p)} alt={p.caption ?? ""} />}
-        {i > 0 && <Button size="icon" variant="secondary" className="absolute left-2 rounded-full opacity-80" aria-label={t("Previous")} onClick={() => setI(i - 1)}><ChevronLeft /></Button>}
-        {i < photos.length - 1 && <Button size="icon" variant="secondary" className="absolute right-2 rounded-full opacity-80" aria-label={t("Next")} onClick={() => setI(i + 1)}><ChevronRight /></Button>}
-        <div className="absolute top-2 right-2 flex gap-1">
-          {dl && <Button size="icon" variant="secondary" className="rounded-full opacity-80" asChild><a href={dl} download aria-label={t("Download")} title={t("Download")}><Download /></a></Button>}
-          <Button size="icon" variant="secondary" className="rounded-full opacity-80" aria-label={t("Close")} onClick={onClose}><X /></Button>
+          : <ZoomImage key={p.id} src={src(p)} alt={p.caption ?? ""} onSwipe={go} />}
+        {i > 0 && <Button size="icon" variant="ghost" className={cn("absolute left-3 hidden bg-black/30 sm:flex", round)} aria-label={t("Previous")} onClick={() => go(-1)}><ChevronLeft /></Button>}
+        {i < photos.length - 1 && <Button size="icon" variant="ghost" className={cn("absolute right-3 hidden bg-black/30 sm:flex", round)} aria-label={t("Next")} onClick={() => go(1)}><ChevronRight /></Button>}
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/60 to-transparent px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-6">
+          <Button size="icon" variant="ghost" className={cn("pointer-events-auto", round)} aria-label={t("Close")} title={t("Close")} onClick={onClose}><ArrowLeft /></Button>
+          <div className="pointer-events-auto flex gap-1">
+            {children && <Button size="icon" variant="ghost" className={cn(round, panel === "info" && "bg-white/20")} aria-pressed={panel === "info"} aria-label={t("Info")} title={t("Info")} onClick={() => toggle("info")}><Info /></Button>}
+            {children && canEdit?.(p) && <Button size="icon" variant="ghost" className={cn(round, panel === "edit" && "bg-white/20")} aria-pressed={panel === "edit"} aria-label={t("Edit")} title={t("Edit")} onClick={() => toggle("edit")}><Pencil /></Button>}
+            {dl && <Button size="icon" variant="ghost" className={round} asChild><a href={dl} download aria-label={t("Download")} title={t("Download")}><Download /></a></Button>}
+          </div>
         </div>
-        <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-2.5 py-0.5 text-xs text-white tabular-nums">{i + 1} / {photos.length}</span>
+        <span className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-2.5 py-0.5 text-xs text-white tabular-nums">{i + 1} / {photos.length}</span>
       </div>
-      {children && <aside className="flex max-h-[38vh] w-full shrink-0 flex-col gap-4 overflow-y-auto border-t p-4 lg:max-h-none lg:w-80 lg:border-t-0 lg:border-l">{children(p)}</aside>}
+      {children && panel && <aside className="relative flex max-h-[55dvh] w-full shrink-0 flex-col gap-4 overflow-y-auto rounded-t-2xl bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:max-h-none lg:w-96 lg:rounded-none">
+        {panel === "info" && <div className="-mb-2 flex items-center justify-between gap-2">
+          <span className="text-sm font-medium">{t("Info")}</span>
+          <Button size="icon" variant="ghost" className="size-8" aria-label={t("Close")} onClick={() => setPanel(null)}><X /></Button>
+        </div>}
+        <div key={`${p.id}-${panel}`} className="flex flex-col gap-4">{children(p, panel, setPanel)}</div>
+      </aside>}
     </DialogContent>
   </Dialog>;
 }
@@ -100,7 +123,7 @@ export function Viewer<P extends GridPhoto>({ photos, start, src, downloadHref, 
  * A photo you can zoom into: mouse wheel or pinch to zoom (up to 8×), double-click or double-tap to jump
  * between fit and 3×, drag to move around while zoomed, and + / − / fit buttons.
  */
-export function ZoomImage({ src, alt }: { src: string; alt: string }) {
+export function ZoomImage({ src, alt, onSwipe }: { src: string; alt: string; onSwipe?: (direction: 1 | -1) => void }) {
   const [z, setZ] = useState({ s: 1, x: 0, y: 0 });
   const box = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -150,6 +173,11 @@ export function ZoomImage({ src, alt }: { src: string; alt: string }) {
       pointers.current.delete(e.pointerId);
       if (pointers.current.size < 2) pinch.current = null;
       const moved = drag.current && Math.hypot(e.clientX - drag.current.x, e.clientY - drag.current.y) > 6;
+      // not zoomed in: a sideways swipe goes to the next or previous one
+      if (drag.current && z.s === 1 && onSwipe && !pinch.current) {
+        const dx = e.clientX - drag.current.x, dy = e.clientY - drag.current.y;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) onSwipe(dx < 0 ? 1 : -1);
+      }
       drag.current = null;
       if (e.pointerType === "touch" && !moved) {
         const now = Date.now();
@@ -160,7 +188,7 @@ export function ZoomImage({ src, alt }: { src: string; alt: string }) {
     onDoubleClick={(e) => { if (z.s > 1) setZ({ s: 1, x: 0, y: 0 }); else zoomAt(3, e.clientX, e.clientY); }}>
     <img src={src} alt={alt} draggable={false} className="max-h-full max-w-full object-contain will-change-transform"
       style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, transition: drag.current || pinch.current ? "none" : "transform 120ms ease-out" }} />
-    <div className="absolute bottom-2 left-2 flex gap-1" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+    <div className="absolute bottom-3 left-3 hidden gap-1 sm:flex" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       <Button size="icon" variant="secondary" className="size-8 rounded-full opacity-80" aria-label={t("Zoom out")} disabled={z.s <= 1} onClick={() => zoomAt(1 / 1.6)}><ZoomOut /></Button>
       <Button size="icon" variant="secondary" className="size-8 rounded-full opacity-80" aria-label={t("Zoom in")} disabled={z.s >= 8} onClick={() => zoomAt(1.6)}><ZoomIn /></Button>
       {z.s > 1 && <Button size="sm" variant="secondary" className="h-8 rounded-full opacity-80 tabular-nums" onClick={() => setZ({ s: 1, x: 0, y: 0 })}>{Math.round(z.s * 100)}% · {t("Fit")}</Button>}
