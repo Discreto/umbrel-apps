@@ -7,13 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "2.2.0", date: "2026-12-27", title: "A new look",
+    version: "2.2.1", date: "2026-12-27", title: "A new look",
     summary: "MyTrips is rebuilt around your next trip, with cover photos and a map.",
     items: [
       "The start screen opens with your next trip as a large cover, then your figures, your other trips and what comes next.",
       "Each trip has four parts: Plan, with the days next to a map of your flights, Transport, Bookings and Costs.",
       "Give a trip a cover photo in Trip settings. Without one, the cover is a map of where you land.",
       "The menu is at the top, and on a phone at the bottom with a + to add a booking. Language, light or dark, Settings and Sign out are under your initial.",
+      "The flag and map of a trip now show where you stay, not where you change planes.",
     ],
   },
   {

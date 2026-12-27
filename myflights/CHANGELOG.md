@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1 (2026-12-27)
+
+- A trip's place (its default name, flag and map cover) is where the person stays, not the first airport: a change of planes on the way no longer counts. The first stop away from home longer than a day wins, else the longest one.
+
 ## 2.2.0 (2026-12-27)
 
 - New look, inspired by the travel planner TREK (own code; none of TREK's code, pictures or logo is used): a bar at the top instead of the icon rail, a floating bar with + on phones, rounder cards, pill buttons and calm maps.

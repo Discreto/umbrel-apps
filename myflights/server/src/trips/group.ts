@@ -82,16 +82,23 @@ export function groups(sorted: Item[], home: string | null): Item[][] {
   return out;
 }
 
-/** Where a trip goes: the city of the first place a flight lands that isn't home, else the first booking's city (a
+/** Where a trip goes: the city of the first place away from home the person flies to and stays over a day (a change
+ *  of planes isn't where the trip goes; when no stop is that long, the longest one), else the first booking's city (a
  *  hotel's first), else the airport code where a flight lands (away from home first). */
 export function destinationOf(list: Item[], home: string | null): { city: string; country: string } {
   const flights = list.filter((i) => i.type === "flight");
-  const away = flights.filter((f) => f.to && f.to !== home);
-  const named = away.find((f) => f.city);
-  if (named) return { city: named.city, country: named.country };
+  const stops = flights.map((f, i) => {
+    const next = flights[i + 1];
+    // nothing flies on from the last place: that is where the trip ends up, unless it was only passed on the way back
+    const stay = next ? next.start - f.end : flights.slice(0, i).some((x) => x.to === f.to || x.from === f.to) ? 0 : Infinity;
+    return { f, stay };
+  }).filter(({ f }) => f.to && f.to !== home);
+  const named = stops.filter(({ f }) => f.city);
+  const main = named.find((x) => x.stay > DAY) ?? named.reduce<(typeof named)[number] | undefined>((a, x) => (!a || x.stay > a.stay ? x : a), undefined);
+  if (main) return { city: main.f.city, country: main.f.country };
   const b = list.find((i) => i.type === "booking" && i.kind === "hotel" && i.city) ?? list.find((i) => i.type === "booking" && i.city);
   if (b) return { city: b.city, country: b.country };
-  const f = away.find((x) => x.code) ?? flights.find((x) => x.city || x.code);
+  const f = stops.find(({ f: x }) => x.code)?.f ?? flights.find((x) => x.city || x.code);
   return f ? { city: f.city || f.code || "", country: f.country } : { city: "", country: "" };
 }
 
