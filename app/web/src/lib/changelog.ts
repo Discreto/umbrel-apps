@@ -9,6 +9,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.9.0", date: "2026-12-28", title: "Tags",
+    summary: "Label transactions across categories and see what each label cost.",
+    items: [
+      "Open a transaction to give it one or more tags, such as Holiday 2027. Search or filter first and Tag all does them all at once.",
+      "Overview shows what each tag cost in the period. Tags on the Transactions page renames, recolours and deletes them.",
+    ],
+  },
+  {
     version: "1.8.0", date: "2026-12-28", title: "Cash flow",
     summary: "See who paid you and where the money went.",
     items: [

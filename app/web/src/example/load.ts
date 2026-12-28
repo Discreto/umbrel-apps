@@ -62,6 +62,8 @@ export async function loadExample() {
   }
   await json("POST", "/goals", { name: "New kitchen", targetCents: 3000000, targetDate: `${year + 1}-09-01`, account: "Spaarrekening" });
   await json("POST", "/goals", { name: "Trip to Japan", targetCents: 600000, targetDate: `${year + 2}-04-01`, savedCents: 215000 });
+  for (const [name, color, words] of [["Commute", "#1570ef", ["NS Groep", "GVB"]], ["Eating out", "#f79009", ["Restaurant Moeders", "Cafe de Jaren", "Thuisbezorgd"]], ["New flat", "#12b76a", ["IKEA", "Coolblue"]]] as const) {
+    const { id } = await json("POST", "/tags", { name, color });
+    for (const q of words) await json("POST", "/transactions/tag", { tagId: id, add: true, filter: { q } });
+  }
 }
-
-

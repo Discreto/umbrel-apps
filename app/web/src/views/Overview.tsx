@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { CashFlowSection } from "@/components/cashflow";
 import { GoalsSection } from "@/components/goals";
 import { NetWorthSection } from "@/components/networth";
+import { TagSection } from "@/components/tags";
 import { MonthView } from "./month";
 
 // remembered while the app is open
@@ -193,6 +194,7 @@ function Period({ years }: { years: string[] }) {
       <GoalsSection />
       <CashFlowSection start={s.start} end={s.end} onPick={toTx} />
       <BreakdownAndLedger s={s} />
+      <TagSection start={s.start} end={s.end} onOpen={(id) => toTx({ tag: String(id) })} />
       <Section title="Spending per month" description="Stacked by category, with income as a line"><MonthChart s={s} /></Section>
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title="By category" description={s.byCategory.some((c) => c.children.length) ? "Open a category with › to see its split" : undefined}>

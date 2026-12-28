@@ -105,6 +105,17 @@ export const transactions = sqliteTable("transactions", {
   hash: text("hash").notNull().unique(),
 }, (t) => [index("ix_transactions_date").on(t.date), index("ix_transactions_account").on(t.account)]);
 
+/** Your own labels on transactions, next to the category. A transaction can have several. */
+export const tags = sqliteTable("tags", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  color: text("color").notNull(),
+});
+export const transactionTags = sqliteTable("transaction_tags", {
+  transactionId: integer("transaction_id").notNull().references(() => transactions.id, { onDelete: "cascade" }),
+  tagId: integer("tag_id").notNull().references(() => tags.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.transactionId, t.tagId] }), index("ix_transaction_tags_tag").on(t.tagId)]);
+
 export const accounts = sqliteTable("accounts", {
   account: text("account").primaryKey(),
   name: text("name").notNull().default(""),
