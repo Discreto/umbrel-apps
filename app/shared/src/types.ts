@@ -36,6 +36,7 @@ export interface Category {
   fixed: boolean;             // fixed costs are left out of holiday totals
   icon: string;
   parentId: number | null;    // e.g. Energy belongs to Utilities
+  budgetCents: number | null; // per month, main expense categories only
 }
 
 export interface Rule {

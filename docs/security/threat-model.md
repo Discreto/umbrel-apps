@@ -81,3 +81,10 @@ Status of every CLAUDE.md rule is in [compliance.md](compliance.md).
   - The ntfy address, topic and token are never in `GET /api/settings` or the exports; the token is encrypted at rest and only shown as "saved".
   - Exchange rates: one fixed https address (European Central Bank) through the same checked fetch as logos; only three-letter codes with a positive number are taken from the answer; nothing about the person is sent.
   - Website links: http(s) only, without credentials, opened with `noopener noreferrer`.
+
+### 10. Budgets per category (new in 1.5.0)
+- **Entry points:** `PUT /api/budgets`; `GET /api/month` also returns the budgets.
+- **Trust boundary:** behind the session and CSRF checks like every route; nothing is sent anywhere.
+- **Data:** one amount per category, in the person's own database.
+- **Abuse cases:** changing someone else's budgets, malformed amounts or ids, a half-saved form.
+- **Mitigations:** only the signed-in person's database is open during a request; ids must be existing main spending categories; whole cents from 0 to 1,000,000 euros; everything is checked before one transaction saves it.

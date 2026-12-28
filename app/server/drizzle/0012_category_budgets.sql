@@ -1,0 +1,1 @@
+ALTER TABLE `categories` ADD `budget_cents` integer;

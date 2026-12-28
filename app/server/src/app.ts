@@ -4,7 +4,7 @@
  */
 import {
   ALL_PERIODS, ImportError, NeedsMapping, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, looksLikeIban, normIban, centsToDecimal, cleanDomain, countryList,
-  defaultRange, detectCountries, isValidDomain, mortgageOverview, monthReport, transferSuggestions, netWorth, parseBankFile,
+  defaultRange, detectCountries, isValidDomain, mortgageOverview, monthReport, monthBudgets, transferSuggestions, netWorth, parseBankFile,
   rulePattern, transactionHash, tripRemoved, tripSpending, tripSuggestions, tripTotals,
   type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule,
   type Transaction, type TransactionView, type Trip,
@@ -345,7 +345,24 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
   });
   app.put("/categories/:id", async (c) => {
     const id = idParam(c);
-    db.update(S.categories).set(categoryValues(await body(c), id)).where(eq(S.categories.id, id)).run();
+    const v = categoryValues(await body(c), id);
+    // only main expense categories have a budget
+    db.update(S.categories).set(v.parentId !== null || v.kind !== "expense" ? { ...v, budgetCents: null } : v).where(eq(S.categories.id, id)).run();
+    return c.json({ ok: true });
+  });
+  /** Monthly budgets: { budgets: { "<category id>": cents, or null for none } }. All of them are saved, or none. */
+  app.put("/budgets", async (c) => {
+    const b = (await body(c)).budgets;
+    if (!b || typeof b !== "object" || Array.isArray(b)) throw bad("No budgets given");
+    const cats = new Map(allCategories().map((x) => [String(x.id), x]));
+    const list = Object.entries(b).map(([id, v]) => {
+      const cat = cats.get(id), cents = optCents(v, "Budget");
+      if (!cat) throw bad("Unknown category");
+      if (cat.kind !== "expense" || cat.parentId !== null) throw bad("Only main spending categories can have a budget");
+      if (cents !== null && (cents < 0 || cents > 100_000_000)) throw bad("Budget: 0 to 1,000,000 euros");
+      return [cat.id, cents] as const;
+    });
+    db.transaction((tx) => { for (const [id, budgetCents] of list) tx.update(S.categories).set({ budgetCents }).where(eq(S.categories.id, id)).run(); });
     return c.json({ ok: true });
   });
   app.delete("/categories/:id", (c) => {
@@ -843,7 +860,8 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     const months = [...new Set(v.map((t) => t.date.slice(0, 7)))].sort();
     const month = q && /^\d{4}-(0[1-9]|1[0-2])$/.test(q) ? q : months.includes(lastFull) ? lastFull : months.at(-1) ?? lastFull;
     const dismissed = new Set(jsonList(getSettings().transfer_dismissed));
-    return c.json({ ...monthReport(v, allCategories(), month), transferSuggestions: transferSuggestions(v, dismissed), ownNames: ownNames() });
+    const through = month === today().slice(0, 7) ? v.reduce((m, t) => (t.date > m ? t.date : m), "") || null : null;
+    return c.json({ ...monthReport(v, allCategories(), month), budgets: monthBudgets(v, allCategories(), month), through, transferSuggestions: transferSuggestions(v, dismissed), ownNames: ownNames() });
   });
   /** "Not between my accounts": don't suggest this counterparty as a transfer again. */
   app.post("/transfers/dismiss", async (c) => {
@@ -917,7 +935,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
       return toCsv(["id", "date", "account", "amount", "amount_cents", "currency", "counterparty", "counter_iban", "description", "category", "country", "trip_id", "transfer_id", "balance_cents", "note"],
         v.map((t) => [t.id, t.date, t.account, centsToDecimal(t.amountCents), t.amountCents, t.currency, t.counterparty, t.counterIban, t.description, t.category ?? "", t.effCountry, t.tripId ?? "", t.transferId ?? "", t.balanceCents ?? "", t.note]));
     },
-    categories: () => toCsv(["id", "name", "color", "kind", "fixed", "icon", "parent_id"], allCategories().map((x) => [x.id, x.name, x.color, x.kind, x.fixed, x.icon, x.parentId ?? ""])),
+    categories: () => toCsv(["id", "name", "color", "kind", "fixed", "icon", "parent_id", "budget_cents"], allCategories().map((x) => [x.id, x.name, x.color, x.kind, x.fixed, x.icon, x.parentId ?? "", x.budgetCents ?? ""])),
     rules: () => toCsv(["id", "pattern", "category_id", "direction", "priority", "builtin", "no_card"], allRules().map((r) => [r.id, r.pattern, r.categoryId, r.direction, r.priority, r.builtin, r.noCard])),
     accounts: () => toCsv(["account", "name", "kind", "balance", "balance_cents", "balance_date", "balance_source", "hidden"],
       accountsList().map((a) => [a.account, a.name, a.kind, a.balanceCents === null ? "" : centsToDecimal(a.balanceCents), a.balanceCents ?? "", a.balanceDate ?? "", a.balanceSource ?? "", a.hidden])),

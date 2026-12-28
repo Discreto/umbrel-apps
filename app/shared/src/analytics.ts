@@ -206,6 +206,17 @@ export interface MonthReport {
   transfersCents: Cents; count: number; uncategorized: number;
 }
 
+export interface CategoryBudget {
+  id: number; name: string; color: string; icon: string;
+  budgetCents: Cents | null; spentCents: Cents;
+  /** average per month over the (up to three) months before with bank data; null: none */ usualCents: Cents | null;
+}
+export interface MonthBudgets {
+  /** every main expense category: the ones with a budget first, the most used up on top */ items: CategoryBudget[];
+  /** together, for the categories with a budget */ budgetCents: Cents; spentCents: Cents;
+  /** spent on everything without a budget, uncategorised payments included */ otherCents: Cents;
+}
+
 const lastDay = (ym: string) => `${ym}-${String(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate()).padStart(2, "0")}`;
 const prevMonth = (ym: string) => { const t = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 2; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
 
@@ -224,4 +235,22 @@ export function monthReport(views: TransactionView[], categories: Category[], mo
     categories: now.byCategory.slice(0, 8).map((c) => ({ id: c.id, name: c.name, color: c.color, icon: c.icon, amountCents: c.amountCents, prevCents: prevBy.get(c.name) ?? 0 })),
     payments, transfersCents: now.transfersCents, count: now.count, uncategorized: now.uncategorized,
   };
+}
+
+/** Each main expense category's budget next to what was spent in a month (its sub-categories included). */
+export function monthBudgets(views: TransactionView[], categories: Category[], month: string): MonthBudgets {
+  const spentIn = (ym: string) => new Map(buildSummary(views, categories, `${ym}-01`, lastDay(ym)).byCategory.map((c) => [c.id, c.amountCents]));
+  const now = spentIn(month), withData = new Set(views.map((t) => t.date.slice(0, 7)));
+  const before: string[] = [];
+  for (let m = prevMonth(month), k = 0; k < 3; m = prevMonth(m), k++) if (withData.has(m)) before.push(m);
+  const past = before.map(spentIn);
+  const used = (i: CategoryBudget) => (i.budgetCents ? i.spentCents / i.budgetCents : i.spentCents > 0 ? Infinity : 0);
+  const items = categories.filter((c) => c.kind === "expense" && c.parentId === null).map((c): CategoryBudget => ({
+    id: c.id, name: c.name, color: c.color, icon: c.icon, budgetCents: c.budgetCents, spentCents: now.get(c.id) ?? 0,
+    usualCents: past.length ? Math.round(past.reduce((a, p) => a + (p.get(c.id) ?? 0), 0) / past.length) : null,
+  })).sort((a, b) => Number(b.budgetCents !== null) - Number(a.budgetCents !== null)
+    || (a.budgetCents !== null && used(a) !== used(b) ? (used(b) > used(a) ? 1 : -1) : 0)
+    || b.spentCents - a.spentCents || (b.usualCents ?? 0) - (a.usualCents ?? 0) || a.name.localeCompare(b.name));
+  const set = items.filter((i) => i.budgetCents !== null), spentCents = set.reduce((a, i) => a + i.spentCents, 0);
+  return { items, budgetCents: set.reduce((a, i) => a + i.budgetCents!, 0), spentCents, otherCents: [...now.values()].reduce((a, v) => a + v, 0) - spentCents };
 }
