@@ -9,6 +9,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.6.0", date: "2026-12-28", title: "Savings goals",
+    summary: "Set what you want to save and by when, and see what it takes per month.",
+    items: [
+      "Home → Overview shows each goal with what is saved and what it takes per month to be there in time.",
+      "A goal can follow the balance of a savings account, or an amount you enter yourself.",
+      "When the account's bank files are in the app, it also says when you'll get there at the pace of the last months.",
+    ],
+  },
+  {
     version: "1.5.0", date: "2026-12-28", title: "Budgets per category",
     summary: "Set what you want to spend per category each month, and see what is left.",
     items: [

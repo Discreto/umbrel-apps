@@ -21,6 +21,7 @@ import { monthsShort } from "@/lib/format";
 import { monthShort } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { cn } from "@/lib/utils";
+import { GoalsSection } from "@/components/goals";
 import { MonthView } from "./month";
 
 // remembered while the app is open
@@ -186,6 +187,7 @@ function Period({ years }: { years: string[] }) {
       {s.uncategorized > 0 && <Alert className="flex items-center border-amber-500/40 [&>svg]:text-amber-500"><TriangleAlert />
         <AlertDescription className="flex-1 text-foreground"><span><b>{s.uncategorized}</b> transactions in this period have no category yet.</span></AlertDescription>
         <Button size="sm" variant="outline" className="ml-auto" onClick={() => toTx({ category: "none" })}>Categorize</Button></Alert>}
+      <GoalsSection />
       <BreakdownAndLedger s={s} />
       <Section title="Spending per month" description="Stacked by category, with income as a line"><MonthChart s={s} /></Section>
       <div className="grid gap-4 lg:grid-cols-2">

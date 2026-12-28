@@ -54,6 +54,9 @@ export async function loadExample() {
   for (const a of [{ account: "NL11INGB0001234567", name: "Joint account", kind: "bank" }, { account: "Revolut", name: "Revolut", kind: "bank" },
     { account: "Spaarrekening", name: "Savings", kind: "savings", manualBalanceCents: 2640000 }, { account: "Broker", name: "Investments", kind: "investment", manualBalanceCents: 1825000 }])
     await json("PUT", "/accounts", { manualBalanceCents: null, hidden: false, ...a });
+  const year = new Date().getFullYear();
+  await json("POST", "/goals", { name: "New kitchen", targetCents: 3000000, targetDate: `${year + 1}-09-01`, account: "Spaarrekening" });
+  await json("POST", "/goals", { name: "Trip to Japan", targetCents: 600000, targetDate: `${year + 2}-04-01`, savedCents: 215000 });
 }
 
 
