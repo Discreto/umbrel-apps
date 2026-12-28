@@ -5,11 +5,12 @@
  * on the 1st. Kept in the settings table, so a restart doesn't lose them [U-04].
  *
  * The owner sets the caps (by default 1,500 searches a day and 5,000 a month). Once one is reached, Google Search
- * through Gemini isn't asked until the count resets; the app's own web search runs instead. A request Google refused
- * with 429 isn't counted: it used no quota.
+ * through Gemini isn't asked until the count resets; the app's own web search runs instead. Only completed searches
+ * count against the caps (1.25.1): the ones Google refused (429) and the ones that failed are counted on their own.
  */
 import { z } from "zod";
 import { getSetting, setSetting, tx, type DB } from "../db.js";
+import type { GoogleRefusal } from "./gemini.js";
 
 export const DEFAULT_CAPS = { groundedDay: 1500, groundedMonth: 5000 } as const;
 export const capsSchema = z.object({
@@ -18,10 +19,11 @@ export const capsSchema = z.object({
 }).strict();
 export type Caps = z.infer<typeof capsSchema>;
 
-interface Counts { day: string; month: string; all: { day: number; month: number }; grounded: { day: number; month: number } }
+interface Counts { day: string; month: string; all: { day: number; month: number }; grounded: { day: number; month: number }; refused: { day: number; month: number }; failed: { day: number; month: number } }
 export interface Usage {
   all: { day: number; month: number };
-  grounded: { day: number; month: number };
+  /** Google searches completed */ grounded: { day: number; month: number };
+  /** 1.25.1: Google searches refused with 429, and the ones that failed otherwise; neither uses the caps */ refused: { day: number; month: number }; failed: { day: number; month: number };
   caps: Caps;
   left: { day: number; month: number };
   /** when the counts reset (ISO times) */ resets: { day: string; month: string };
@@ -43,7 +45,7 @@ function pacificMidnight(y: number, m: number, d: number): Date {
   return new Date(Date.UTC(y, m - 1, d) + pacificOffset(guess) * 60_000);
 }
 
-const fresh = (now: Date): Counts => { const day = pacificDate(now); return { day, month: day.slice(0, 7), all: { day: 0, month: 0 }, grounded: { day: 0, month: 0 } }; };
+const fresh = (now: Date): Counts => { const day = pacificDate(now); return { day, month: day.slice(0, 7), all: { day: 0, month: 0 }, grounded: { day: 0, month: 0 }, refused: { day: 0, month: 0 }, failed: { day: 0, month: 0 } }; };
 /** The counts for now: yesterday's day count or last month's month count start again at 0. */
 function current(db: DB, now: Date): Counts {
   const f = fresh(now);
@@ -51,9 +53,8 @@ function current(db: DB, now: Date): Counts {
   try { c = JSON.parse(getSetting(db, "gemini_usage")?.value ?? "{}") as Partial<Counts>; } catch { /* unreadable: start again */ }
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const sameMonth = c.month === f.month, sameDay = sameMonth && c.day === f.day;
-  return { ...f,
-    all: { day: sameDay ? n(c.all?.day) : 0, month: sameMonth ? n(c.all?.month) : 0 },
-    grounded: { day: sameDay ? n(c.grounded?.day) : 0, month: sameMonth ? n(c.grounded?.month) : 0 } };
+  const of = (k: "all" | "grounded" | "refused" | "failed") => ({ day: sameDay ? n(c[k]?.day) : 0, month: sameMonth ? n(c[k]?.month) : 0 });
+  return { ...f, all: of("all"), grounded: of("grounded"), refused: of("refused"), failed: of("failed") };
 }
 
 export function readCaps(db: DB): Caps {
@@ -62,7 +63,18 @@ export function readCaps(db: DB): Caps {
 }
 export const saveCaps = (db: DB, caps: Caps) => setSetting(db, "gemini_caps", JSON.stringify(caps));
 
-/** One Gemini request sent (and not refused with 429); grounded = with Google Search. */
+/** A Google search Google refused (429) or that failed (1.25.1): counted apart, never against the caps. */
+export function countFailedSearch(db: DB, what: "refused" | "failed", now = new Date()): void {
+  tx(db, () => { const c = current(db, now); c[what].day++; c[what].month++; setSetting(db, "gemini_usage", JSON.stringify(c)); });
+}
+
+/** Google's last refusal of a search (1.25.1), kept until a search works again or the key or model changes. */
+export const saveRefusal = (db: DB, r: GoogleRefusal | null) => { if (r || getSetting(db, "gemini_refusal")?.value) setSetting(db, "gemini_refusal", r ? JSON.stringify(r) : ""); };
+export function readRefusal(db: DB): GoogleRefusal | null {
+  try { return JSON.parse(getSetting(db, "gemini_refusal")?.value || "null") as GoogleRefusal | null; } catch { return null; }
+}
+
+/** One Gemini request sent (and not refused with 429); grounded = Google was searched. */
 export function countGemini(db: DB, grounded: boolean, now = new Date()): void {
   tx(db, () => {
     const c = current(db, now);
@@ -77,7 +89,7 @@ export function readUsage(db: DB, now = new Date()): Usage {
   const [y, m, d] = c.day.split("-").map(Number) as [number, number, number];
   const tomorrow = new Date(Date.UTC(y, m - 1, d + 1)), nextMonth = new Date(Date.UTC(y, m, 1));
   return {
-    all: c.all, grounded: c.grounded, caps,
+    all: c.all, grounded: c.grounded, refused: c.refused, failed: c.failed, caps,
     left: { day: Math.max(0, caps.groundedDay - c.grounded.day), month: Math.max(0, caps.groundedMonth - c.grounded.month) },
     resets: {
       day: pacificMidnight(tomorrow.getUTCFullYear(), tomorrow.getUTCMonth() + 1, tomorrow.getUTCDate()).toISOString(),

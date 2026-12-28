@@ -1,4 +1,6 @@
 /** Settings: the AI behind "Suggest from the photo" (with its web research), then the shared sections in the kit's tabs and order (SettingsPage). */
+import { GoogleAnswer, GoogleBlocked } from "@/components/google-refusal";
+import type { GoogleRefusal } from "@/lib/collections";
 import { ChevronDown, Download, HardDrive, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type ComponentProps } from "react";
 import { RecoveryCodes } from "@/components/kit/auth";
@@ -66,7 +68,7 @@ function AdminSettings(shared: ComponentProps<typeof SettingsPage>) {
 interface Ai { provider: "ollama" | "anthropic" | "gemini"; geminiModel: string; geminiModels: string[]; queue?: boolean; confirmReading?: boolean; googleSearch?: boolean; ollamaUrl: string; ollamaModel: string; ollamaTextModel: string; claudeModel: string; keySet: boolean; keyHint: string;
   visionModels: { name: string; size: string; note: string }[]; textModels: { name: string; size: string; note: string }[]; claudeModels: string[]; pulls: { model: string; status: string; percent: number | null; error: string }[];
   /** 1.20.6: Gemini requests counted on this Umbrel, and the caps on Google searches */
-  geminiUsage?: { all: { day: number; month: number }; grounded: { day: number; month: number }; caps: { groundedDay: number; groundedMonth: number }; left: { day: number; month: number }; resets: { day: string; month: string } } }
+  geminiUsage?: { all: { day: number; month: number }; grounded: { day: number; month: number }; refused: { day: number; month: number }; failed: { day: number; month: number }; caps: { groundedDay: number; groundedMonth: number }; left: { day: number; month: number }; resets: { day: string; month: string } }; googleRefusal?: GoogleRefusal | null }
 type AiChoice = Pick<Ai, "provider" | "ollamaUrl" | "ollamaModel" | "ollamaTextModel" | "claudeModel" | "geminiModel">;
 interface Search { provider: SearchProvider; ready: Exclude<SearchProvider, "none">[] }
 interface ModelRow { name: string; size: string; note: string }
@@ -203,7 +205,7 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
         <button type="button" aria-pressed={!!ai.googleSearch} onClick={() => void saveGoogle(true)}>On</button>
       </div>
       <p className="text-sm text-muted-foreground">When on, Gemini searches Google itself, as in the Gemini app, and the app reads and checks the pages it finds. Google gives 5,000 of these searches a month free, then bills them to your Gemini key. Off uses the web search below.</p>
-      {ai.geminiUsage && <GeminiUsage usage={ai.geminiUsage} onSaved={() => void load()} />}
+      {ai.geminiUsage && <GeminiUsage usage={ai.geminiUsage} refusal={ai.googleRefusal ?? null} onSaved={() => void load()} />}
     </div> : <div className={row}>
       <Field label="Model" className="max-w-md" hint={apis?.anthropic?.keySet ? `Anthropic key saved (${apis.anthropic.keyHint}) in Connections → APIs.` : "Add your Anthropic key in Connections → APIs."}>
         <select className="h-9 rounded-md border bg-transparent px-3 text-sm" disabled={busy} value={f.claudeModel} onChange={(e) => void save({ claudeModel: e.target.value })}>{ai.claudeModels.map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>
@@ -319,7 +321,7 @@ function YourData() {
  * what the app sent against the owner's caps (by default 1,500 Google searches a day, 5,000 a month), reset at
  * midnight Pacific Time and on the 1st. Past a cap, Google isn't asked until it resets. AI Studio has the real numbers.
  */
-function GeminiUsage({ usage, onSaved }: { usage: NonNullable<Ai["geminiUsage"]>; onSaved: () => void }) {
+function GeminiUsage({ usage, refusal, onSaved }: { usage: NonNullable<Ai["geminiUsage"]>; refusal: GoogleRefusal | null; onSaved: () => void }) {
   const [day, setDay] = useState(String(usage.caps.groundedDay)), [month, setMonth] = useState(String(usage.caps.groundedMonth));
   const [busy, setBusy] = useState(false);
   useEffect(() => { setDay(String(usage.caps.groundedDay)); setMonth(String(usage.caps.groundedMonth)); }, [usage.caps.groundedDay, usage.caps.groundedMonth]);
@@ -337,10 +339,13 @@ function GeminiUsage({ usage, onSaved }: { usage: NonNullable<Ai["geminiUsage"]>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5"><span className="whitespace-nowrap">{t("Google searches left")}</span>
         <span className="whitespace-nowrap"><b>{num(usage.left.day)}</b> {t("of {n} today", { n: num(usage.caps.groundedDay) })}</span>
         <span className="whitespace-nowrap"><b>{num(usage.left.month)}</b> {t("of {n} this month", { n: num(usage.caps.groundedMonth) })}</span></div>
+      {([["Searches completed", usage.grounded], ["Refused by Google", usage.refused], ["Failed", usage.failed]] as const).map(([k, n]) => <div key={k} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-muted-foreground">
+        <span className="whitespace-nowrap">{t(k)}</span><span className="whitespace-nowrap">{t("{n} today", { n: num(n.day) })}</span><span className="whitespace-nowrap">{t("{n} this month", { n: num(n.month) })}</span></div>)}
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-muted-foreground"><span className="whitespace-nowrap">{t("All Gemini requests sent")}</span>
         <span className="whitespace-nowrap">{t("{n} today", { n: num(usage.all.day) })}</span>
         <span className="whitespace-nowrap">{t("{n} this month", { n: num(usage.all.month) })}</span></div>
     </div>
+    {refusal && (refusal.kind === "blocked" ? <GoogleBlocked r={refusal} /> : <GoogleAnswer r={refusal} />)}
     <p className="text-xs text-muted-foreground">{t("Counted here, as Google's API doesn't report the quota left. Resets {d} (midnight Pacific Time) and {m}.", { d: at(usage.resets.day), m: at(usage.resets.month) })}{" "}
       <a href="https://aistudio.google.com/usage?timeRange=last-28-days&tab=rate-limit" target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">{t("Usage and rate limits in Google AI Studio")}</a></p>
     <div className="flex flex-wrap items-end gap-2">

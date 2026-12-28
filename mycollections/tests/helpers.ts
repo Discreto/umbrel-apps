@@ -1,3 +1,4 @@
+import { groundPacing } from "../server/src/ai/chat.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -94,7 +95,9 @@ export const SERPAPI_TEST_KEY = "a".repeat(64);
 export const VISION_TEST_KEY = `AIza${"t".repeat(35)}`;
 /** Gemini (1.14.0): the test key works; any other is "API key not valid". `busy` 429s come before an answer. */
 export const GEMINI_TEST_KEY = `AIza${"g".repeat(35)}`;
-export const fakeGemini = { busy: 0, retryAfter: "" as string, /** Google Search grounding (1.20.0): the pages it gives, or none */ grounded: false, /** 1.20.3: the Google Search tool answers 429 with Google's quota details */ groundQuota: false, /** 1.22.0: Gemini's answer to "Cut out with Google" */ mask: JSON.stringify([{ box_2d: [230, 300, 770, 700], mask: [[300, 230], [700, 230], [700, 770], [300, 770]], label: "pin" }]) };
+// no waiting between Google searches in tests (1.25.1)
+groundPacing.gapMs = 0; groundPacing.secondMs = 0;
+export const fakeGemini = { busy: 0, retryAfter: "" as string, /** Google Search grounding (1.20.0): the pages it gives, or none */ grounded: false, /** 1.20.3: the Google Search tool answers 429 with Google's quota details */ groundQuota: false, /** 1.25.1: the 429 bodies the Google Search tool gives next, one per call (the last one stays when `groundStuck`) */ groundErrors: [] as unknown[], groundStuck: false, /** 1.22.0: Gemini's answer to "Cut out with Google" */ mask: JSON.stringify([{ box_2d: [230, 300, 770, 700], mask: [[300, 230], [700, 230], [700, 770], [300, 770]], label: "pin" }]) };
 export const fakeAi: typeof fetch = async (input, init) => {
   const url = String(input);
   const body = init?.body instanceof FormData ? {} : JSON.parse(String(init?.body ?? "{}"));
@@ -163,6 +166,7 @@ export const fakeAi: typeof fetch = async (input, init) => {
     const parts = body.contents[0].parts as { text?: string; inlineData?: unknown }[];
     // Google Search grounding (1.20.0): Google's redirect addresses, one direct address, and the parts each supports
     if (Array.isArray(body.tools) && body.tools.some((t: Record<string, unknown>) => "google_search" in t)) {
+      if (fakeGemini.groundErrors.length) { const error = fakeGemini.groundStuck ? fakeGemini.groundErrors[0] : fakeGemini.groundErrors.shift(); return new Response(JSON.stringify({ error }), { status: 429 }); }
       if (fakeGemini.groundQuota) return new Response(JSON.stringify({ error: { code: 429, message: "Resource exhausted", status: "RESOURCE_EXHAUSTED", details: [
         { "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaMetric: "generativelanguage.googleapis.com/search_grounding_requests", quotaId: "SearchGroundingRequestsPerDayPerProjectPerModel" }] },
         { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "37s" }] } }), { status: 429 });

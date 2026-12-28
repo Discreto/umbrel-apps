@@ -10,7 +10,7 @@ import { apiKey } from "../apis.js";
 import { HttpError } from "../security/http.js";
 import { GeminiRateLimit, geminiChat, geminiGrounded, type Grounded, type Schema } from "./gemini.js";
 import { logInfo } from "../security/log.js";
-import { capReached, countGemini } from "./usage.js";
+import { capReached, countFailedSearch, countGemini, readUsage, saveRefusal } from "./usage.js";
 
 const ANTHROPIC = "https://api.anthropic.com";
 
@@ -39,51 +39,79 @@ const tidy = (s: string) => s.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/
 
 const anthropicKey = (db: DB, settingsKey: Buffer) => apiKey(db, settingsKey, "anthropic");
 
-/** The model's text answer. Throws a clear HttpError when the AI isn't set up, can't be reached or fails. */
 /**
- * Google Search through Gemini (1.20.0): null unless the AI is Gemini, "Search with Google" is on and a key is saved.
- * Errors are thrown as clear HttpErrors; the caller falls back to the web search service.
+ * Pacing of Google Search through Gemini (1.25.1): at least `gapMs` between two searches (a batch of scans doesn't
+ * burst), and one more try after a short limit, `secondMs` × the wait Google asks for (`defaultS` when it doesn't say),
+ * when that is at most `maxS`. Tests set the waits to 0.
  */
+export const groundPacing = { gapMs: 4000, secondMs: 1000, defaultS: 30, maxS: 60 };
+let nextSlot = 0;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits for this search's turn. */
+async function groundTurn(): Promise<void> {
+  const at = Math.max(Date.now(), nextSlot);
+  nextSlot = at + groundPacing.gapMs;
+  if (at > Date.now()) await sleep(at - Date.now());
+}
 /**
- * After a 429 on Google Search through Gemini (1.20.3), the step is paused for this many seconds at least, or as long
- * as Google asks; an hour when a daily quota ran out. Kept in memory: a restart clears it.
+ * The pause after a short limit that a second try didn't clear (a minute, or as long as Google asks) or after a daily
+ * quota (until Google resets it). A block (limit 0, plan, billing) sets no pause: no time would be true, and asking once
+ * per scan costs nothing and notices by itself when it is solved. Kept in memory: a restart clears it.
  */
-export const GROUND_COOLDOWN = { minS: 300, dailyS: 3600 };
+export const GROUND_COOLDOWN = { minS: 60 };
 const groundPause = { until: 0, why: "" };
-/** Clears the pause (tests). */
-export const resetGroundPause = () => { groundPause.until = 0; groundPause.why = ""; };
+/** Clears the pause (tests, and a new key or model). */
+export const resetGroundPause = () => { groundPause.until = 0; groundPause.why = ""; nextSlot = 0; };
 /** The pause on Google Search through Gemini after a 429, or null when it may run. */
 export function groundedPaused(now = Date.now()): { until: number; why: string } | null {
   return groundPause.until > now ? { ...groundPause } : null;
 }
+/** Throws when Google Search may not be asked now: Google's pause, or a cap the owner set (1.20.6). */
+function mayGround(db: DB): void {
+  const paused = groundedPaused();
+  if (paused) throw new HttpError(503, "ground_paused", `paused until ${new Date(paused.until).toISOString().slice(11, 16)} UTC after ${paused.why}`);
+  const cap = capReached(db);
+  if (cap) throw new HttpError(503, "ground_capped", `Google Search through Gemini wasn't asked: ${cap}`);
+}
+/**
+ * Google Search through Gemini (1.20.0): null unless the AI is Gemini, "Search with Google" is on and a key is saved.
+ * The only place that sends the google_search tool. Errors are thrown as clear HttpErrors; the caller falls back to
+ * the web search service.
+ */
 export async function groundedSearch(db: DB, settingsKey: Buffer, prompt: string, fetcher: AiFetch): Promise<Grounded | null> {
   const s = readAi(db, settingsKey);
   if (s.provider !== "gemini" || !s.googleSearch) return null;
   const key = apiKey(db, settingsKey, "gemini");
   if (!key) return null;
-  const paused = groundedPaused();
-  if (paused) throw new HttpError(503, "ground_paused", `paused until ${new Date(paused.until).toISOString().slice(11, 16)} UTC after ${paused.why}`);
-  // the owner's own limits (1.20.6): past one, Google isn't asked until it resets
-  const cap = capReached(db);
-  if (cap) throw new HttpError(503, "ground_capped", `Google Search through Gemini wasn't asked: ${cap}`);
-  try {
-    const g = await geminiGrounded(key, s.geminiModel, { prompt, maxTokens: 3000 }, fetcher);
-    countGemini(db, true);
-    return g;
-  } catch (e) {
-    // a request Google answered (with an error other than 429) still counts
-    if (!(e instanceof GeminiRateLimit) && e instanceof HttpError && !["ai_unreachable", "ai_timeout", "ai_model_missing"].includes(e.code)) countGemini(db, true);
-    if (e instanceof GeminiRateLimit) {
-      const wait = Math.max(GROUND_COOLDOWN.minS, e.retryAfterS, e.daily ? GROUND_COOLDOWN.dailyS : 0);
-      groundPause.until = Date.now() + wait * 1000;
-      groundPause.why = e.daily ? "a daily quota ran out" : "a rate limit";
-      // what Google said about the quota, so the owner can see which one (no key, no user data) [A09-2]
-      logInfo("grounding_rate_limited", { model: s.geminiModel, quota: e.quota || "not given", message: e.detail || "not given", daily: e.daily, retryAfterSeconds: e.retryAfterS || null, pausedSeconds: wait });
+  for (let attempt = 0; ; attempt++) {
+    mayGround(db);
+    await groundTurn();
+    mayGround(db);   // another scan may have been refused while this one waited
+    try {
+      const g = await geminiGrounded(key, s.geminiModel, { prompt, maxTokens: 3000 }, fetcher);
+      // an answer from memory, without searching, is a Gemini request but not a Google search
+      countGemini(db, g.metadata || g.chunks.length > 0);
+      saveRefusal(db, null);
+      return g;
+    } catch (e) {
+      if (!(e instanceof GeminiRateLimit)) { countFailedSearch(db, "failed"); throw e; }
+      countFailedSearch(db, "refused");
+      saveRefusal(db, { at: Date.now(), model: s.geminiModel, ...e.info });
+      const wait = e.retryAfterS || groundPacing.defaultS;
+      const again = e.kind === "minute" && attempt === 0 && wait <= groundPacing.maxS;
+      const until = again || e.kind === "blocked" ? 0 : e.kind === "daily" ? Date.parse(readUsage(db).resets.day) : Date.now() + Math.max(GROUND_COOLDOWN.minS, e.retryAfterS) * 1000;
+      // Google's answer, so the owner can see which quota (no key, no project, no user data) [A09-2]
+      const { body, quota, message, retryAfterS, ...said } = e.info;
+      logInfo("grounding_rate_limited", { model: s.geminiModel, ...said, quota: quota || "not given", message: message || "not given", retryAfterSeconds: retryAfterS, action: again ? "try again" : until ? "pause" : "blocked", pausedSeconds: until ? Math.round((until - Date.now()) / 1000) : 0, googleError: body });
+      if (until) { groundPause.until = until; groundPause.why = e.kind === "daily" ? "a daily quota ran out" : "a rate limit"; }
+      if (!again) throw e;
+      // the other scans wait as well, then this one asks again
+      nextSlot = Math.max(nextSlot, Date.now() + wait * groundPacing.secondMs);
     }
-    throw e;
   }
 }
 
+/** The model's text answer. Throws a clear HttpError when the AI isn't set up, can't be reached or fails. */
 export async function chat(db: DB, settingsKey: Buffer, req: ChatRequest, fetcher: AiFetch): Promise<{ text: string; model: string; provider: "ollama" | "anthropic" | "gemini" }> {
   const s = readAi(db, settingsKey);
   const images = req.images ?? [];
