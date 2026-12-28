@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.25.1"
+version: "1.26.0"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  When Google blocks the search (no quota, plan or billing), the app now says so and shows Google's answer, instead of a time to retry that never works. Short limits are waited out during the scan, and refused searches are counted apart.
+  Sugar packets from Portugal are looked for in collectors' sites and Iberian marketplaces, and year, series, catalogue reference and value come only from pages that name what is written on the item. Other items of the same brand are listed as similar.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
