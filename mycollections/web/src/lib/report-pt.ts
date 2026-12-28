@@ -44,6 +44,7 @@ const KINDS: Record<string, string> = {
 };
 /** Whole lines, and reasons after " – ". */
 const SENTENCES: Record<string, string> = {
+  "The pages it cites name the brand, not this item's own inscription.": "As páginas que cita nomeiam a marca, não a inscrição própria deste item.",
   "No summary.": "Sem resumo.",
   "Nothing verified.": "Nada verificado.",
   "No evidence connects this exact object to its subject. Its origin and official status are unverified.": "Nenhuma prova liga este objeto em concreto ao seu tema. A origem e o estatuto oficial não estão verificados.",
@@ -166,6 +167,6 @@ function reportLinePtOf(line: string, dictionary?: (s: string) => string | null)
   const cut = line.startsWith("- ") ? line.lastIndexOf(" – ") : -1;
   const head = cut > 0 ? line.slice(0, cut) : "", tail = cut > 0 ? line.slice(cut + 3) : "";
   let out = tail && (SENTENCES[tail.trim()] || patterned(tail)) ? `${head} – ${reason(tail)}` : line;
-  out = out.replace(" (said by 2 or more shops or listings)", " (dito por 2 ou mais lojas ou anúncios)").replace(/^- Year: /, "- Ano: ").replace(/^- Series: /, "- Série: ").replace(/ \(printed on the item\)/g, " (impresso no item)");
+  out = out.replace(" (said by 2 or more shops or listings)", " (dito por 2 ou mais lojas ou anúncios)").replace(" (general brand or product context, not this exact item)", " (contexto geral da marca ou do produto, não deste item exato)").replace(/^- Year: /, "- Ano: ").replace(/^- Series: /, "- Série: ").replace(/ \(printed on the item\)/g, " (impresso no item)");
   return out;
 }

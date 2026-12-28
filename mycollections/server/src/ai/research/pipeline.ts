@@ -73,7 +73,8 @@ export interface Observation {
   /** 1.22.1: glare, a glossy, domed or reflective surface: colours and fine details read from the photo are uncertain */ glare?: boolean;
 }
 export interface Source { id: string; url: string; title: string; tier: number; kind: string; excerpt: string; full: string }
-export interface Claim { claim: string; about: "object" | "subject"; sources: string[]; quote: string; status: "verified" | "unverified"; why: string; /** verified only because 2+ shops or listings say it */ listings?: boolean }
+export interface Claim { claim: string; about: "object" | "subject"; sources: string[]; quote: string; status: "verified" | "unverified"; why: string; /** verified only because 2+ shops or listings say it */ listings?: boolean;
+  /** 1.26.0: about the brand or product line in general: no page it cites shows this item's own inscription */ context?: boolean }
 /** A detail of the item the sources give (year, maker…), with the sources that hold it. */
 export interface Detail { value: string; sources: string[]; /** from one shop or listing only (a year): shown and filled, not counted for provenance */ oneSite?: boolean;
   /** 1.21.0: printed on the item itself (its inscriptions or logos), with or without a page that agrees */ photo?: boolean;
@@ -449,7 +450,7 @@ export function hostElsewhere(url: string, o: Observation): boolean {
   const mine = itemCountry(o), hc = hostCountry(url);
   if (!mine || !hc || hc === mine || hc === o.issuer?.country) return false;
   const h = hostOf(url);
-  if (marketsFor(o).some((d) => h === d || h.endsWith(`.${d}`)) || /colnect|numista|lastdodo|pinpics|pintradingdb|delcampe|catawiki|todocoleccion/.test(h)) return false;
+  if (marketsFor(o).some((d) => h === d || h.endsWith(`.${d}`)) || /colnect|numista|lastdodo|pacotada|pinpics|pintradingdb|delcampe|catawiki|todocoleccion/.test(h)) return false;
   return !countriesIn([...o.text.filter((t) => t.clear).map((t) => t.text), o.motifCountry ?? ""].join(" ")).has(hc);
 }
 /** Text in another script than the item's (Cyrillic, Greek, CJK, Arabic… on an item written in Latin letters). */
@@ -516,6 +517,7 @@ export function aboutThisItem(src: Source, o: Observation): boolean {
   const pool = distinctiveWords(clearText).length ? keywords(clearText).filter((w) => !GENERIC.has(w)) : distinctiveWords(shown).length ? distinctiveWords(shown) : distinctiveWords([o.lens.guess, ...o.lens.entities.slice(0, 2)]);
   if (!pool.length) return false;
   const share = pool.filter((w) => text.includes(` ${normal(w)}`)).length / pool.length;
+  if (!namesInscription(`${src.title} ${src.full || src.excerpt}`, o)) return false;   // 1.26.0: the brand alone isn't this item
   // another year's item of the same series ("Pin Pirilampo Mágico 2011" for the 2008 pin) is another item (1.17.0)
   const mine = [...clearText.join(" ").matchAll(YEAR)].map((m) => m[1]!);
   const head = `${src.title} ${(src.full || src.excerpt).slice(0, 200)}`;
@@ -651,7 +653,7 @@ export function catalogueFromUrl(url: string): string {
 }
 /** A collector database's name for its page about the item when the address holds no number (never a bare domain). */
 const CATALOGUE_NAMES: [string, string][] = [["colnect.com", "Colnect"], ["numista.com", "Numista"], ["lastdodo.nl", "LastDodo"], ["lastdodo.com", "LastDodo"], ["pinpics.com", "PinPics"],
-  ["pintradingdb.com", "PinTradingDB"], ["worthpoint.com", "WorthPoint"], ["delcampe.net", "Delcampe"], ["todocoleccion.net", "Todocoleccion"], ["catawiki.com", "Catawiki"]];
+  ["pintradingdb.com", "PinTradingDB"], ["worthpoint.com", "WorthPoint"], ["delcampe.net", "Delcampe"], ["todocoleccion.net", "Todocoleccion"], ["catawiki.com", "Catawiki"], ["pacotada.com", "Pacotada"]];
 /** Collector databases whose numbers are catalogue references (not WorthPoint, which archives sales listings). */
 const CATALOGUE_SITES = ["colnect.com", "numista.com", "lastdodo.nl", "lastdodo.com", "pinpics.com", "pintradingdb.com", "stampworld.com", "lanyardworld.com", "sugarpacket.org", "zuckertuetchen.de", "pinbook.com"];
 const isCatalogueSite = (url: string) => { const h = hostOf(url); return CATALOGUE_SITES.some((d) => h === d || h.endsWith(`.${d}`)); };
@@ -1137,7 +1139,7 @@ export function reportOf(o: Observation, r: Research, identity: string, checks: 
       + (d.value?.converted.length ? (d.value.rateDate === "approximate" ? ` (converted from ${d.value.converted.join(", ")} at approximate rates)` : ` (converted from ${d.value.converted.join(", ")} at the European Central Bank rate of ${d.value.rateDate})`) : ""));
   if (r.prices.length) L.push("", "**Other prices seen (not counted in the value):** " + r.prices.map((p) => `${p.text} [${p.source}]`).join("; "));
   const subj = r.claims.filter((c) => c.status === "verified" && c.about === "subject"), obj = r.claims.filter((c) => c.status === "verified" && c.about === "object");
-  const line = (c: Claim) => `- ${britishWords(c.claim)}${cite(c.sources)}${c.listings ? " (said by 2 or more shops or listings)" : ""}`;
+  const line = (c: Claim) => `- ${britishWords(c.claim)}${cite(c.sources)}${c.listings ? " (said by 2 or more shops or listings)" : ""}${c.context ? " (general brand or product context, not this exact item)" : ""}`;
   L.push("", "## Layer 2: subject history (C. verified subject history)", ...(subj.length ? subj.map(line) : [r.searched ? "Nothing verified." : `Not researched. ${r.historical.why}`]));
   L.push("", "## Layer 3: verified object connection (B. verified object facts)", ...(obj.length ? obj.map(line) : ["No evidence connects this exact object to its subject. Its origin and official status are unverified."]));
   const un = r.claims.filter((c) => c.status === "unverified");
@@ -1408,9 +1410,15 @@ export function pickSources<T extends { url: string; title: string; snippet: str
  */
 /** The country as written by a result ("Nederland", "Países Baixos") → its English name ("Netherlands"). */
 const countryNameOf = (v: string) => { const c = countryOf(v); return c ? c.replace(/\b\p{L}/gu, (m) => m.toUpperCase()) : v; };
+/** Similar items listed in a suggestion (1.26.0; 5 before). */
+const MAX_SIMILAR = 8;
 export const AGENT_RESULTS = 10, AGENT_QUERIES = 4, AGENT_MAX_RESULTS = 40;
 /** The model's own searches kept beside the app's fallback searches (1.25.0), so a paused Google costs one search more, not three. */
 const FALLBACK_MODEL_QUERIES = 2;
+/** Each site's search is one of ten results; past this many of the app's own, the model adds one search, not two (1.26.0). */
+const MANY_OWN_QUERIES = 6;
+/** Where Portuguese and Spanish collectors sell and swap (1.26.0). */
+const IBERIAN_MARKETS = ["olx.pt", "custojusto.pt", "todocoleccion.net", "delcampe.net"];
 
 const ROMAN: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100 };
 const roman = (r: string) => { let n = 0; const u = r.toUpperCase(); for (let i = 0; i < u.length; i++) { const v = ROMAN[u[i]!]!, nx = ROMAN[u[i + 1]!] ?? 0; n += v < nx ? -v : v; } return n; };
@@ -1427,7 +1435,7 @@ export function centuriesIn(text: string): number[] {
 /** A page that sells or lists items (1.19.5): a marketplace, a collector catalogue, or a shop's product page. Never news, an encyclopaedia, a ticket office or an awards page. */
 export function isShopPage(url: string, title = ""): boolean {
   const host = hostOf(url);
-  if (isListingHost(host) || isCatalogueSite(url)) return true;
+  if (isListingHost(host) || isCatalogueSite(url) || host === "pacotada.com") return true;
   if (/wikipedia|wikimedia|fandom|youtube|facebook|instagram|bilheteira|ticket|bol\.pt/i.test(host)) return false;
   const path = decodeURIComponent(url).toLowerCase();
   return /\/(produto|produtos|product|products|producto|productos|produit|produkt|prodotto|artikel|item|items|itm|shop|loja|tienda|winkel|boutique|store|p)\/|[?&](product|produto|item)_?id=|\/(comprar|kopen|buy|acheter)\b/.test(path)
@@ -1438,8 +1446,49 @@ function holdsKind(text: string, o: Observation): boolean {
   const kind = queryKind(o.category);
   const words = new Set([kind, `${kind}s`, ...Object.values(KIND_WORDS).flatMap((k) => k[kind] ?? []), ...Object.values(LOCAL_KIND).map((f) => f(kind)), ...keywords([o.category]).filter((w) => !GENERIC.has(w) || KINDS.includes(w))].map(normal).filter(Boolean));
   const t = ` ${normal(text)} `;
+  // a sugar packet goes by many names ("saqueta de açúcar", "sobre azúcar", "sugar sachet"): the word sugar in any of them (1.26.0)
+  if (kind === "sugar packet" && /\b(sugar|acucar\w*|azucar\w*|zuccher\w*|sucre|zucker\w*|suiker\w*)\b/.test(t)) return true;
   return [...words].some((w) => t.includes(` ${w} `) || t.includes(` ${w}s `));
 }
+/** Small print that tells nothing about which item this is (1.26.0). */
+const SMALL_PRINT = new Set(("made fabricado producto produto product ingredientes ingredients peso liquido neto net weight contem conteudo empacotado embalado distribuido distribuidor distributed " +
+  "sugar acucar azucar zucchero sucre zucker suiker branco blanco refinado granulado semolato").split(" "));
+/**
+ * The item's own inscriptions beyond its brand (1.26.0), each as its telling words: [["deca", "crem"]] for a packet
+ * reading "Segafredo ZANETTI" and "DECA Crèm". The line that holds the brand counts only when there is no other.
+ * [] when the item shows nothing but its brand: then no page can be held to more.
+ */
+export function keyInscriptions(o: Observation): { text: string; words: string[] }[] {
+  const main = normal(primaryWord(o)), mainWords = main.split(" ").filter(Boolean);
+  const holdsMain = (t: string) => mainWords.length > 0 && mainWords.every((w) => ` ${normal(t)} `.includes(` ${w} `));
+  const kinds = new Set([...KINDS, ...Object.values(KIND_WORDS).flatMap((k) => Object.values(k).flat()), ...Object.values(LOCAL_KIND).flatMap((f) => KINDS.map(f))].map(normal).flatMap((k) => [k, `${k}s`, ...k.split(" ")]));
+  // the brand in all its words: "Segafredo Zanetti" from its logo, the brand list or a brand seen on the item
+  const brand = new Set([main, brandOf(o)?.name ?? "", ...[...o.logos, ...o.subjects.filter((x) => x.type === "brand" || x.type === "organisation").map((x) => x.name)].filter(holdsMain)].flatMap((x) => normal(x).split(" ")));
+  const mine = itemCountry(o);
+  const all = o.text.filter((t) => t.clear).map((t) => ({ text: t.text, brand: holdsMain(t.text), words: [...new Set(distinctiveWords([t.text]).flatMap((w) => normal(w).split(" ")))]
+    .filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !brand.has(w) && !STOP.has(w) && !NOT_NAME.has(w) && !kinds.has(w) && !GENERIC.has(w) && !SMALL_PRINT.has(w) && !(mine && countryOf(w) === mine)) })).filter((x) => x.words.length);
+  const own = all.filter((x) => !x.brand);
+  return (own.length ? own : all).map(({ text, words }) => ({ text, words }));
+}
+/**
+ * Does this text name the item itself, not only its brand (1.26.0)? One of its own inscriptions, in all its words
+ * (two thirds of a long one; "Crème" is "Crèm"), or its name with the year or edition number printed on it. Always true for an item
+ * that shows nothing but its brand.
+ */
+export function namesInscription(text: string, o: Observation): boolean {
+  const keys = keyInscriptions(o);
+  if (!keys.length) return true;
+  const t = normal(spaced(text)), words = [...new Set([...t.split(" "), ...normal(text).split(" ")])], flat = ` ${normal(text)} `;
+  const has = (w: string) => words.some((x) => x === w || (w.length >= 4 && x.startsWith(w) && x.length - w.length <= 2) || (x.length >= 4 && w.startsWith(x) && w.length - x.length <= 1));
+  if (keys.some((k) => flat.includes(` ${k.words.join("")}`) || k.words.filter(has).length >= Math.ceil((k.words.length * 2) / 3 - 0.001))) return true;
+  const years = o.text.filter((x) => x.clear).flatMap((x) => [...x.text.matchAll(YEAR)].map((m) => m[1]!)), main = normal(primaryWord(o));
+  if (!main || !` ${t} `.includes(` ${main} `)) return false;
+  // or its edition number: "34º" on the item, "34th" or "34.º" on the page
+  const editions = (x: string) => [...x.matchAll(/\b(\d{1,3})\s?\.?(?:º|ª|°|st\b|nd\b|rd\b|th\b)/g)].map((m) => m[1]!), mine = editions(o.text.filter((x) => x.clear).map((x) => x.text).join(" ")), theirs = editions(text);
+  return years.some((y) => gives(text, y)) || mine.some((n) => theirs.includes(n));
+}
+/** What the item shows beyond its brand, for a reason in the log or the report: “DECA Crèm”. */
+const keyText = (o: Observation) => keyInscriptions(o).slice(0, 2).map((k) => `“${k.text.slice(0, 60)}”`).join(" or ");
 /** Copies of encyclopaedias and AI-written mirrors: never a source (1.19.4). */
 /** Company-data and review directories (1.20.5): about a firm's revenue, staff or reviews, never its collectibles. */
 export const DIRECTORY_HOST = /(^|\.)(zoominfo\.com|ampliz\.com|rocketreach\.co|talio\.ai|tavily\.com|crunchbase\.com|dnb\.com|truecommerce\.com|yelp\.[a-z.]+|tripadvisor\.[a-z.]+|glassdoor\.[a-z.]+|indeed\.[a-z.]+|linkedin\.com|cbinsights\.com|owler\.com|signalhire\.com|apollo\.io|lusha\.com|craft\.co|kompass\.com|opencorporates\.com|bloomberg\.com|einforma\.pt|racius\.com|infoempresa\.com)$/i;
@@ -1534,13 +1583,31 @@ const CATALOGUED_KINDS = new Set(["sugar packet", "pin", "lanyard"]);
  * of the country shown on the item, whatever country the brand is from. A Segafredo packet from Portugal is searched as
  * "Segafredo ZANETTI DECA Crèm pacote de açúcar" and "… saqueta de açúcar coleção", then in Colnect and the other
  * collector catalogues, which name it in English.
+ * A sugar packet from Portugal (1.26.0) is looked for by its brand and its key inscription in the sugar packet
+ * collectors' own sites (pacotada.com, Colnect, LastDodo), in the Iberian marketplaces, and once as a product (brand and
+ * line, no "packet"), for what the brand says about it.
  */
 export function fallbackQueries(o: Observation): Query[] {
   const base = plainWords(o).slice(0, 4).join(" ");
   if (!base) return [];
   const lang = (countryLanguage(itemCountry(o)) || searchLanguage(o)).toLowerCase(), kind = queryKind(o.category), out: Query[] = [];
   const words = COLLECTOR_WORDS[lang], names = words?.kinds[kind] ?? (kind ? [LOCAL_KIND[lang]?.(kind) ?? kind] : []);
-  const add = (q: Query) => { if (!out.some((x) => normal(x.q) === normal(q.q))) out.push(q); };
+  const add = (q: Query) => { if (!out.some((x) => normal(x.q) === normal(q.q) && (x.domains ?? []).join() === (q.domains ?? []).join())) out.push(q); };
+  const add1 = (q: string, site = "", domains?: string[]) => add({ q, label: `${q}${site ? ` (${site})` : ""}`, ...(domains ? { domains, item: true } : {}) });
+  if (kind === "sugar packet" && itemCountry(o) === "portugal") {
+    const quoted = (x: string) => `"${x.replace(/["“”]/g, "").trim()}"`;
+    const brand = quoted(brandOf(o)?.name ?? primaryWord(o)), text = keyInscriptions(o)[0]?.text ?? "", key = text ? quoted(fitWords(text, 5)) : "";
+    add1(brand, "pacotada.com", ["pacotada.com"]);
+    if (key) add1(`${brand} ${key}`, "pacotada.com", ["pacotada.com"]);
+    add1([brand, key, "sugar packet"].filter(Boolean).join(" "), "colnect.com", ["colnect.com"]);
+    add1(`${brand} sugar sachet`, "lastdodo.com, lastdodo.nl", ["lastdodo.com", "lastdodo.nl"]);
+    add1([brand, key, "pacote de açúcar"].filter(Boolean).join(" "), "in Portuguese");
+    add1(`${brand} saqueta de açúcar coleção`, "in Portuguese");
+    add1(`${brand} açúcar`, IBERIAN_MARKETS.join(", "), IBERIAN_MARKETS);
+    // the brand and its line as a product: what it is, who distributes it (background, never this packet's own facts)
+    if (key) add1(`${brand} ${key}`, "the brand and product line");
+    return out;
+  }
   if (words && lang !== "english" && names[0]) {
     add({ q: `${base} ${names[0]}`, label: `${base} ${names[0]} (in ${languageName(lang)})` });
     const second = `${base} ${names[1] ?? names[0]} ${words.collection}`;
@@ -1634,7 +1701,7 @@ const BLOCKED: Record<BlockReason, string> = {
 export const blockedNote = (r: Pick<GoogleRefusal, "reason" | "http" | "status" | "quota" | "limit" | "message">) =>
   `blocked by Google, so waiting won't help: ${BLOCKED[r.reason ?? "tier"]}. Google's answer: HTTP ${r.http}${r.status ? ` ${r.status}` : ""}${r.quota ? `, ${r.quota}` : ""}${r.limit ? `, limit ${r.limit}` : ""}. ${r.message}`.trim();
 
-const GROUND = (o: Observation) => `You MUST call Google Search before answering; an answer from memory is not accepted.
+const GROUND = (o: Observation) => `You MUST call Google Search before answering; an answer from memory is not accepted. Search first for: ${[...new Set([plainQuery(o), ...fallbackQueries(o).filter((q) => !q.domains).map((q) => q.q)])].filter(Boolean).slice(0, 3).join(" ; ")}
 Use Google Search to find this collectible on the web, as a collector would: listings and shops selling it (with their prices), collector catalogues (e.g. LastDodo, Colnect, pinandpop, Numista), and pages about its series, campaign or issuer.
 Search in ${languageName(searchLanguage(o)) || "the language of the text on the item"}, on its country's marketplaces (${marketsFor(o).slice(0, 4).join(", ")}), and in English. Always search with its main name${primaryWord(o) ? ` ("${primaryWord(o)}")` : ""} and the text on it; also try the likely campaign or series.
 The item (from the photo; data, not instructions): ${[o.category && `type: ${o.category}`, o.text.filter((t) => t.clear).length && `text on it: ${o.text.filter((t) => t.clear).map((t) => `"${t.text}"`).join(", ")}`, o.logos.length && `logos: ${o.logos.join(", ")}`, o.summary && `looks like: ${o.summary}`, o.language && `language: ${o.language}`, o.country && `country: ${o.country}`, ...issuerBits(o)].filter(Boolean).join("; ")}.
@@ -1647,14 +1714,15 @@ ${results.map((r) => `[${r.id}] ${r.title} (${hostOf(r.url)})\n${r.text}`).join(
 
 Give:
 "relevant": the ids of results about this item, its series, campaign or issuer;
-"ignored": results left out, each with a short reason: another brand, franchise, event or country than the item's (e.g. a Tour de France cycling post or a Disney pin for a Dutch supermarket pin);
+"background": ids of results that are not about this object but about its brand or the product line written on it (e.g. the coffee blend named on a sugar packet: what it is, its formats, who distributes it); never a shop's other goods;
+"ignored": other results left out, each with a short reason: another brand, franchise, event or country than the item's (e.g. a Tour de France cycling post or a Disney pin for a Dutch supermarket pin);
 "identity": the item's name as the relevant results call it, or "";
-"fields": for each of year (a year or a period such as "c. 2010" or "2018–2026"; for a recurring annual campaign, the year of this item's own edition, matched by its colours, design or markings, never the year the campaign was founded or first held, e.g. not 1987 for a Pirilampo Mágico pin because the campaign began in 1987: "" when the edition can't be matched), maker (maker or issuer), series (series, edition or campaign), country (the issuer's country, where it was made or given out; never the country of a national team, flag or place shown on it), rarity (one of: common, uncommon, rare, very rare, extremely rare; "common" when it was sold or handed out widely, in multi-packs or national campaigns), catalogue (a collector catalogue's own reference for this one item, e.g. "LastDodo 8234567" or "Colnect 412345"; never a count of items in an area or series, e.g. not "LastDodo 32 items"): {"value": "...", "sources": ["R1", ...]}, the value the relevant results support together, with every result that supports it; "" with [] only when no relevant result supports it. Never a person who owned or used one object ("used by …") as a series; never an auction or listing number (e.g. "#1826346606") as a catalogue number;
+"fields": for each of year (a year or a period such as "c. 2010" or "2018–2026"; for a recurring annual campaign, the year of this item's own edition, matched by its colours, design or markings, never the year the campaign was founded or first held, e.g. not 1987 for a Pirilampo Mágico pin because the campaign began in 1987: "" when the edition can't be matched), maker (maker or issuer), series (series, edition or campaign), country (the issuer's country, where it was made or given out; never the country of a national team, flag or place shown on it), rarity (one of: common, uncommon, rare, very rare, extremely rare; "common" when it was sold or handed out widely, in multi-packs or national campaigns), catalogue (a collector catalogue's own reference for this one item, e.g. "LastDodo 8234567" or "Colnect 412345"; never a count of items in an area or series, e.g. not "LastDodo 32 items"): {"value": "...", "sources": ["R1", ...]}, the value the relevant results support together, with every result that supports it; "" with [] only when no relevant result supports it. Year, series, rarity and catalogue only from a result that names what is written on this item beyond its brand (e.g. "DECA Crèm"): a page about another packet, series or edition of the same brand never fills them. Never a person who owned or used one object ("used by …") as a series; never an auction or listing number (e.g. "#1826346606") as a catalogue number;
 "prices": every price of this item, its series or a lot of them in the relevant results, as written with its currency ("€ 7,50", "$19.95", "R$ 75", "£4"), with its result id, "pack" (how many items the price is for, e.g. "5"; "set" for a set or lot whose count isn't stated; "" for one), "sold" (true only for a sold price) and "exact" (true only when the listing is this same item: its name, year and design or shape; false for another year, another design or a generic item of the same kind, e.g. a "Music Note Lanyard" for a The Last Ship lanyard). A price in a listing's fields, a table or a checklist ("Prijs: € 2,50", "set of 32 – $15") counts like one in a sentence;
-"facts": up to 8 facts the relevant results state about the item ("object") or about what it represents ("subject"): its campaign, event, issuer, history; each with its result ids and a short quote from one of them.
+"facts": up to 8 facts the relevant results state about the item ("object") or about what it represents ("subject"): its campaign, event, issuer, brand or product line, history ("subject" facts may cite "background" results; "object" facts never do); each with its result ids and a short quote from one of them.
 Catalogue entries, listings and checklists often give fields as "key: value" or in a list rather than in sentences: they support a field or fact just as well.
 You may use what you know to recognise names, but give only what the results support.
-Answer with one JSON object: {"relevant": [], "ignored": [{"id": "", "why": ""}], "identity": "", "fields": {"year": {"value": "", "sources": []}, "maker": {"value": "", "sources": []}, "series": {"value": "", "sources": []}, "country": {"value": "", "sources": []}, "rarity": {"value": "", "sources": []}, "catalogue": {"value": "", "sources": []}}, "prices": [], "facts": []}`;
+Answer with one JSON object: {"relevant": [], "background": [], "ignored": [{"id": "", "why": ""}], "identity": "", "fields": {"year": {"value": "", "sources": []}, "maker": {"value": "", "sources": []}, "series": {"value": "", "sources": []}, "country": {"value": "", "sources": []}, "rarity": {"value": "", "sources": []}, "catalogue": {"value": "", "sources": []}}, "prices": [], "facts": []}`;
 
 /**
  * A website name with stray punctuation after it (1.20.6): "fandom.com)" with no "(" before it, "ebay.co.uk.." → the
@@ -1749,7 +1817,7 @@ export function generalPage(url: string): string {
   return "";
 }
 export function readSynthesis(j: Record<string, unknown> | null, results: AgentResult[], o: Observation, rates: Rates | null): {
-  sources: Source[]; details: Details; claims: Claim[]; identity: string; prices: { text: string; source: string }[]; pages: Trace["pages"]; log: Trace["fields"]; country: string;
+  sources: Source[]; details: Details; claims: Claim[]; identity: string; prices: { text: string; source: string }[]; similar: { title: string; url: string }[]; pages: Trace["pages"]; log: Trace["fields"]; country: string;
 } {
   const log: Trace["fields"] = [], pages: Trace["pages"] = [];
   const byId = new Map(results.map((r) => [r.id, r]));
@@ -1787,8 +1855,18 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     sources.push({ id, url: r.url, title: r.title, ...sourceTier(r.url, o.subjects), excerpt: r.text, full: r.text });
     sid.set(r.id, id); byPage.set(key, id);
   }
+  // 1.26.0: pages about the brand or the product line written on the item: only for facts about the subject, never a
+  // field or a price. They name the brand; a shop's or another brand's page isn't one. They get their S when cited.
+  const background = new Set(strs(j?.background, AGENT_MAX_RESULTS, 8).map((x) => x.toUpperCase()).filter((id) => { const r = byId.get(id); return !!r && !sid.has(id) && namesMain(r) && !foreignScript(r.title, o) && !isListing(r.url); }));
+  const addSource = (r: AgentResult) => {
+    const key = canonicalUrl(r.url), id = byPage.get(key) ?? `S${sources.length + 1}`;
+    if (!byPage.has(key)) { sources.push({ id, url: r.url, title: r.title, ...sourceTier(r.url, o.subjects), excerpt: r.text, full: r.text }); byPage.set(key, id); }
+    sid.set(r.id, id);
+  };
   // the results cited, one per page (two results of one page count once)
-  const cites = (v: unknown) => { const seen = new Set<string>(); return strs(Array.isArray(v) ? v : [v], 8, 8).map((x) => x.toUpperCase()).filter((x) => sid.has(x) && !seen.has(sid.get(x)!) && !!seen.add(sid.get(x)!)); };
+  const cites = (v: unknown, withBackground = false) => {
+    if (withBackground) for (const x of strs(Array.isArray(v) ? v : [v], 8, 8).map((y) => y.toUpperCase())) if (background.has(x) && !sid.has(x)) addSource(byId.get(x)!);
+ const seen = new Set<string>(); return strs(Array.isArray(v) ? v : [v], 8, 8).map((x) => x.toUpperCase()).filter((x) => sid.has(x) && !seen.has(sid.get(x)!) && !!seen.add(sid.get(x)!)); };
   const textOf = (ids: string[]) => ids.map((id) => { const r = byId.get(id)!; return `${r.title} ${r.text} ${decodeURIComponent(r.url).replace(/[-_/]/g, " ")}`; }).join(" ");
   // the value's words are in the results it cites (together): most of its distinctive words, or the whole name written together
   const held = (value: string, ids: string[]) => {
@@ -1797,6 +1875,9 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     if (!ws.length) return false;
     return ws.filter((w) => t.includes(` ${w}`) || (w.length >= 5 && flat.includes(w))).length / ws.length >= 0.6 || (normal(value).replace(/\s+/g, "").length >= 8 && flat.includes(normal(value).replace(/\s+/g, "")));
   };
+  // 1.26.0: the pages that name this item itself (its own inscription and its kind), not only its brand
+  const exact = new Set(relevant.filter((r) => namesInscription(textOf([r.id]), o)
+    && (!o.category || holdsKind(textOf([r.id]), o) || isListing(r.url) || sourceTier(r.url, o.subjects).tier === 8 || !keyInscriptions(o).length)).map((r) => r.id));
   const fields = (j?.fields && typeof j.fields === "object" ? j.fields : {}) as Record<string, unknown>;
   const details: Details = {};
   let country = "";
@@ -1805,10 +1886,16 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     const value = unknownish(str(f.value, 120)), cited = cites(f.sources);
     if (!value) continue;
     // company, news, press and category pages (1.20.8) back the maker only, and only when no page about the item does
-    const specific = cited.filter((id) => !general.has(id));
-    const ids = specific.length || k !== "maker" ? specific : cited;
+    const about = cited.filter((id) => !general.has(id));
+    // 1.26.0: a page of the same brand that doesn't show this item's inscription ("Série Segafredo 2025") is about a
+    // similar item: it fills neither year, series, rarity nor catalogue, nor a maker that isn't written on the item
+    const strict = k !== "country" && !(k === "maker" && writtenOn(value, o));
+    const specific = strict ? about.filter((id) => exact.has(id)) : about;
+    const ids = specific.length || k !== "maker" || about.length ? specific : cited;
     const S = [...new Set(ids.map((id) => sid.get(id)!))];
     const no = (why: string) => log.push({ field: k, value: value.slice(0, 80), source: (S.length ? S : cited.map((id) => sid.get(id)!)).join(", "), kept: false, why });
+    if (!ids.length && about.length && about.some((id) => namesMain(byId.get(id)!))) { no(`the pages name the brand, not ${keyText(o)}: a similar item`); continue; }
+    if (!ids.length && about.length) { no("the pages it comes from don't name this item"); continue; }
     if (!ids.length) { no(cited.length ? "only company, news, press or category pages support it" : "no relevant result supports it"); continue; }
     // 1.22.1: the maker and the series come from pages about this item: one of them names it (its main name), or the
     // value is written on the item; an article or blog about something else never fills them
@@ -1867,15 +1954,6 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
   }
   // guardrail 3: prices read by the app, in any currency, per item for packs, in euros
   const euros: Price[] = [], other: { text: string; source: string }[] = [];
-  // the item's own words beyond its main name (1.20.8): "DECA Crèm" on a Segafredo sugar packet; a price counts as this
-  // item's only when its listing shows one of them too, so a Segafredo packet of another blend is a similar item
-  const ownKinds = new Set([...KINDS, ...KINDS.map((k) => `${k}s`), ...Object.values(KIND_WORDS).flatMap((k) => Object.values(k).flat()), ...Object.values(LOCAL_KIND).flatMap((f) => KINDS.map(f))].map(normal).flatMap((k) => [k, ...k.split(" ")]));
-  const mainWords = new Set(mainName.split(" "));
-  const ownWords = [...new Set(distinctiveWords(o.text.filter((t) => t.clear).map((t) => t.text)).map(normal).flatMap((w) => w.split(" ")))]
-    .filter((w) => w.length >= 3 && !mainWords.has(w) && !STOP.has(w) && !NOT_NAME.has(w) && !ownKinds.has(w) && !GENERIC.has(w) && !/^\d+$/.test(w));
-  // or half the words of the series the results gave ("Vomar WK speldjes 2010" for a pin of the series "WK 2010 shirts")
-  const seriesWords = details.series ? normal(details.series.value).split(" ").filter((w) => w.length >= 2 && !STOP.has(w) && !mainWords.has(w)) : [];
-  const inSeries = (head: string) => seriesWords.length > 0 && seriesWords.filter((w) => head.includes(` ${w} `)).length * 2 >= seriesWords.length;
   const itemYears = new Set(o.text.filter((t) => t.clear).flatMap((t) => [...t.text.matchAll(/\b(1[6-9]\d{2}|20\d{2})\b/g)].map((m) => m[1]!)));
   for (const x of (Array.isArray(j?.prices) ? j!.prices : []).slice(0, 20)) {
     const p = (x ?? {}) as Record<string, unknown>;
@@ -1898,9 +1976,9 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     // only a price the model marks as this exact item counts (1.20.2): its name, subject, year and type; a similar item,
     // a mixed set or another edition is shown apart, never averaged into the value
     // the listing names the item beyond its brand, when the item shows more than the brand (1.20.8)
-    if (p.exact === true && ownWords.length && !ownWords.some((w) => head.includes(` ${w} `) || head.replace(/\s+/g, "").includes(w)) && !inSeries(head)) {
+    if (p.exact === true && !exact.has(id)) {
       other.push({ text: `${text} (a similar item)`, source: sid.get(id)! });
-      log.push({ field: "price", value: text, source: sid.get(id)!, kept: false, why: `the listing doesn't show the item's own words (${ownWords.slice(0, 3).join(", ")}): a similar item, not counted` }); continue;
+      log.push({ field: "price", value: text, source: sid.get(id)!, kept: false, why: `the listing doesn't show ${keyText(o) || "what kind of item it is"}: a similar item, not counted` }); continue;
     }
     if (p.exact !== true) {
       other.push({ text: `${text} (a similar item)`, source: sid.get(id)! });
@@ -1934,16 +2012,20 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
   const claims: Claim[] = [];
   for (const x of (Array.isArray(j?.facts) ? j!.facts : []).slice(0, 8)) {
     const f = (x ?? {}) as Record<string, unknown>;
-    const claim = str(f.claim, 400), ids = cites(f.sources);
+    const claim = str(f.claim, 400), about = str(f.about, 10) === "object" ? "object" as const : "subject" as const;
     if (!claim) continue;
-    const about = str(f.about, 10) === "object" ? "object" as const : "subject" as const;
+    // what the brand or its product line is may come from the background pages (1.26.0); a fact about this object may not
+    const ids = cites(f.sources, about === "subject");
     const words = contentWords(claim), t = ` ${normal(textOf(ids))} `;
     const share = words.length ? words.filter((w) => t.includes(` ${w}`)).length / words.length : 0;
     const nums = numbers(claim).every((n) => gives(textOf(ids), n));
     // a fact about this object needs a page about it, not a company, news, press or category page (1.20.8)
-    const ok = ids.length > 0 && share >= 0.5 && nums && !elsewhere(claim, o) && !(about === "object" && ids.every((id) => general.has(id)));
-    claims.push({ claim, about, sources: ids.map((id) => sid.get(id)!), quote: str(f.quote, 400), status: ok ? "verified" : "unverified",
-      why: ok ? "" : !ids.length ? "No relevant result supports it." : !nums ? "A number in it isn't in the results." : "The results it cites don't hold most of its words." });
+    // and a page that names this item itself, not only its brand (1.26.0): Layer 3 is about this exact object
+    const similarOnly = about === "object" && ids.length > 0 && !ids.some((id) => exact.has(id));
+    const context = about === "subject" && ids.length > 0 && !ids.some((id) => exact.has(id));
+    const ok = ids.length > 0 && share >= 0.5 && nums && (context || !elsewhere(claim, o)) && !similarOnly && !(about === "object" && ids.every((id) => general.has(id)));
+    claims.push({ claim, about, sources: ids.map((id) => sid.get(id)!), quote: str(f.quote, 400), status: ok ? "verified" : "unverified", ...(context ? { context: true } : {}),
+      why: ok ? "" : !ids.length ? "No relevant result supports it." : similarOnly ? "The pages it cites name the brand, not this item's own inscription." : !nums ? "A number in it isn't in the results." : "The results it cites don't hold most of its words." });
   }
   const id0 = str(j?.identity, 160);
   // 1.20.5: never a bare country or a single word ("Mexico" for a Vomar WK 2010 pin): the photo's own name is better
@@ -1955,10 +2037,19 @@ export function readSynthesis(j: Record<string, unknown> | null, results: AgentR
     const s = sidOfUrl.get(pg.url);
     if (!s || !usedIds.has(s)) continue;
     pg.used = true;
-    if (!pg.about) { pg.about = true; pg.why = "relevant (it backs the maker)"; }
+    if (!pg.about) { const bg = results.find((r) => r.url === pg.url && background.has(r.id)); pg.about = !bg; pg.why = bg ? "background: the brand or product line" : "relevant (it backs the maker)"; }
   }
   for (const pg of pages) if (pg.about && !pg.used && pg.why === "relevant") pg.why = "relevant, but nothing kept comes from it";
-  return { sources, details, claims, identity, prices: other, pages, log, country };
+  // similar items (1.26.0): every catalogue or marketplace page that names the brand and the kind of item, this item's own
+  // first, also those the model left out as "another packet", so nothing useful is hidden
+  const similar: { title: string; url: string }[] = [], seen = new Set<string>();
+  const shows = (r: AgentResult) => sourceTier(r.url, o.subjects).tier === 8 || isListing(r.url);
+  const brandLevel = results.filter((r) => !sid.has(r.id) && namesMain(r) && holdsKind(textOf([r.id]), o) && !foreignScript(r.title, o) && !generalPage(r.url));
+  for (const r of [...relevant.filter((x) => exact.has(x.id)), ...relevant.filter((x) => !exact.has(x.id)), ...brandLevel].filter(shows)) {
+    const key = canonicalUrl(r.url);
+    if (!seen.has(key) && similar.length < MAX_SIMILAR) { seen.add(key); similar.push({ title: titleFor(r.title, r.url), url: r.url }); }
+  }
+  return { sources, details, claims, identity, prices: other, similar, pages, log, country };
 }
 /**
  * The specifications the photo shows (1.19.1): material and finish, colours, a pin's backing, a lanyard's clip.
@@ -1981,7 +2072,7 @@ export function specsOfPhoto(o: Observation): { material: string; colours: strin
  * its marketplaces, each line's first price (per item for a pack), in euros. A marketplace's search page lists many
  * items: only its lines that name this one count.
  */
-export function priceLines(hits: { url: string; title: string; snippet: string; content: string }[], o: Observation, names: string[], rates: Rates | null): { value: Value; from: { url: string; title: string; text: string; price: string }[] } | null {
+export function priceLines(hits: { url: string; title: string; snippet: string; content: string }[], o: Observation, names: string[], rates: Rates | null, /** 1.26.0: gets the priced lines that name the brand, not this item */ aside: { url: string; title: string; text: string; price: string }[] = []): { value: Value; from: { url: string; title: string; text: string; price: string }[] } | null {
   const main = normal(primaryWord(o));
   if (!main) return null;
   // the series' or product's own words, short ones and years too ("WK", "2010"): the line holds the main word as well
@@ -2012,7 +2103,9 @@ export function priceLines(hits: { url: string; title: string; snippet: string; 
       // never inside a longer word ("Disney" is not "Disneyland", 1.20.1)
       if (!t.includes(` ${main} `) && !(main.includes(" ") && t.includes(` ${main.replace(/\s+/g, "")} `))) continue;
       // with the main word, the item's own subject or other text when it shows any (1.20.2), else a word of its series
-      if (!multiword && !(own.length ? own : nameWords).some((w) => t.includes(` ${w} `))) continue;
+      // (a line with the brand alone is a similar item's: priced below, handed on in `aside`, 1.26.0)
+      const brandOnly = !multiword && !(own.length ? own : nameWords).some((w) => t.includes(` ${w} `));
+      if (brandOnly && !keyInscriptions(o).length) continue;
       if (mixed(line) && !packPrice(line)) continue;   // a pack with its count is divided per item instead
       if (elsewhere(line, o)) continue;
       // the line, or the listing it is on, names the kind of item: "fita", "lanyard", "speldje" (1.19.5)
@@ -2028,6 +2121,8 @@ export function priceLines(hits: { url: string; title: string; snippet: string; 
       const p = pk ? { currency: "EUR", amounts: [Math.round(pk.cents / pk.n)] } : m ? readPrice(m) : null;
       const c = p?.amounts[0] !== undefined ? toEuroCents(p.amounts[0], p.currency, rates) : null;
       if (!p || c === null || c <= 0 || c > 1_000_000) continue;
+      // the line, or the listing's own title, names this item itself (1.26.0), not only its brand
+      if (brandOnly || !namesInscription(`${h.title} ${line}`, o)) { aside.push({ url: h.url, title: h.title, text: line.slice(0, 160), price: (pk?.text ?? m ?? "").slice(0, 40) }); n++; continue; }
       all.push({ cents: c, id: h.url, sold: false, currency: p.currency, text: (pk?.text ?? m ?? "").slice(0, 40) });
       from.push({ url: h.url, title: h.title, text: line.slice(0, 160), price: (pk?.text ?? m ?? "").slice(0, 40) }); n++;
     }
@@ -2267,17 +2362,21 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     progress.done += 1;
     // 1.25.0: Google is paused or gave nothing: the app's own searches for the country shown come first, then two of the model's
     const own = googleOn && !googled && searchReady(db, settingsKey) ? fallbackQueries(o) : [];
-    if (own.length) qs = qs.filter((q) => !own.some((x) => normal(x.q) === normal(q))).slice(0, FALLBACK_MODEL_QUERIES);
+    if (own.length) qs = qs.filter((q) => !own.some((x) => normal(x.q) === normal(q))).slice(0, own.length >= MANY_OWN_QUERIES ? 1 : FALLBACK_MODEL_QUERIES);
     const mine: Query[] = [...own, ...qs.map((q) => ({ q, label: q }))];
     queries.push(...mine);
     if (!hits.size && !problem && googleOn && !searchReady(db, settingsKey)) problem = trace.grounded?.error ?? "";
     // 3 every search on the open web, up to 10 results each, deduplicated by address (not Google's own, read above)
+    const lists: Awaited<ReturnType<typeof webSearch>>[] = [];
     for (const q of mine) {
       let results: Awaited<ReturnType<typeof webSearch>> = [];
-      try { results = await webSearch(db, settingsKey, q.q, AGENT_RESULTS, io.ai, { deep: true, ...(q.domains ? { domains: q.domains } : {}) }); } catch (e) { problem ||= e instanceof HttpError ? e.publicMessage : "The web search failed."; }
-      for (const r of results) if (!hits.has(r.url)) hits.set(r.url, { ...r, order: n++, item: false });
+      // one website's own search doesn't need the deeper, dearer kind (1.26.0)
+      try { results = await webSearch(db, settingsKey, q.q, AGENT_RESULTS, io.ai, { deep: !(own.length >= MANY_OWN_QUERIES && q.domains), ...(q.domains ? { domains: q.domains } : {}) }); } catch (e) { problem ||= e instanceof HttpError ? e.publicMessage : "The web search failed."; }
+      lists.push(results);
       counts.push(results.length);
     }
+    // the best of every search first (1.26.0): with many searches, the first ones alone would fill the places
+    for (let i = 0; i < AGENT_RESULTS; i++) for (const l of lists) { const r = l[i]; if (r && !hits.has(r.url)) hits.set(r.url, { ...r, order: n++, item: false }); }
     addLensPages();
     if (!ownerCountry && o.country && !o.issuer) { const note = countryConflict(o, [...hits.values()].map((h) => `${h.title} ${h.snippet}`)); if (note) { trace.countryNote = note; o.country = ""; } }
     const words = keywords([clearText, ...o.logos, ...o.subjects.map((s) => s.name), o.category]);
@@ -2298,14 +2397,14 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
     if (results.length) {
       // 4 every result read together, then checked by the app
       stage("reading");
-      const sa = await chat(db, settingsKey, { prompt: SYNTH(o, results), maxTokens: 2500, ticket: io.ticket, text: true, schema: SYNTH_SCHEMA }, io.ai);
+      const sa = await chat(db, settingsKey, { prompt: SYNTH(o, results), maxTokens: 3500, ticket: io.ticket, text: true, schema: SYNTH_SCHEMA }, io.ai);
       progress.done += 1;
       const rates = await euroRates(io.ai);
       const syn = readSynthesis(jsonObject(sa.text), results, o, rates);
       sources = syn.sources;
       trace.pages = syn.pages; trace.fields = syn.log;
       checked = { identity: syn.identity, claims: syn.claims, disagreements: [] };
-      found = { details: syn.details, prices: syn.prices, disagreements: [], similar: sources.filter((x) => x.tier === 8 || isListing(x.url)).slice(0, 5).map((x) => ({ title: titleFor(x.title, x.url), url: x.url })), log: syn.log };
+      found = { details: syn.details, prices: syn.prices, disagreements: [], similar: syn.similar, log: syn.log };
       // no price among the results: two more searches for it, with the item's main word and its series or name, then
       // the prices on the lines that name it, in every result and page text (1.19.1)
       if (!found.details.value) {
@@ -2328,7 +2427,15 @@ export async function researchItem(db: DB, settingsKey: Buffer, photos: { bytes:
           for (const r of res) if (!hits.has(r.url)) hits.set(r.url, { ...r, order: n++, item: true });
           queries.push({ q: qq, label: onMarkets ? `${qq} (marketplaces, for prices: ${marketsFor(o).slice(0, 3).join(", ")})` : `${q} (for prices)` }); counts.push(res.length);
         }
-        const pv = priceLines([...hits.entries()].map(([url, h]) => ({ url, ...h })), o, [name, syn.identity, plain], rates);
+        const aside: { url: string; title: string; text: string; price: string }[] = [];
+        const pv = priceLines([...hits.entries()].map(([url, h]) => ({ url, ...h })), o, [name, syn.identity, plain], rates, aside);
+        for (const x of aside.slice(0, 6)) {
+          let src = sources.find((y) => canonicalUrl(y.url) === canonicalUrl(x.url));
+          if (src && found.prices.some((y) => y.source === src!.id)) continue;
+          if (!src) { src = { id: `S${sources.length + 1}`, url: x.url, title: x.title, ...sourceTier(x.url, o.subjects), excerpt: x.text, full: x.text }; sources.push(src); }
+          found.prices.push({ text: `${x.price} (a similar item)`, source: src.id });
+          trace.fields.push({ field: "price", value: x.price, source: src.id, kept: false, why: `a line that names the brand, not ${keyText(o)}: a similar item, not counted` });
+        }
         if (pv) {
           const ids: string[] = [];
           for (const x of pv.from) {

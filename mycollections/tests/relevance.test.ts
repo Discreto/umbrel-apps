@@ -371,7 +371,7 @@ describe("agentic research (1.19.0)", () => {
   it("reads all results together: other franchises and countries out, fields checked against what they cite, packs per item", () => {
     const results = [
       { id: "R1", url: "https://www.lastdodo.nl/nl/items/1134457-vomar-wk-2010-frankrijk", title: "Vomar WK 2010 shirts - Frankrijk", text: "Speldje | Vomar | 2010 | WK 2010 shirts | Frankrijk" },
-      { id: "R2", url: "https://www.marktplaats.nl/v/1", title: "Vomar WK speldjes 2010", text: "Set van 5 voor € 7,50" },
+      { id: "R2", url: "https://www.marktplaats.nl/v/1", title: "Vomar WK speldjes 2010 Frankrijk", text: "Set van 5 voor € 7,50" },   // 1.26.0: a listing that names FRANKRIJK; without it, it is a similar item
       { id: "R3", url: "https://www.letour.fr/fr/2010", title: "Tour de France 2010", text: "Frankrijk wielrennen 2010" },
       { id: "R4", url: "https://pinpics.com/pin/1", title: "Disney France pin", text: "Disneyland Paris pin" },
     ];
