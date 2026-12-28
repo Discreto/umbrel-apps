@@ -160,10 +160,15 @@ export function tripSuggestions(txs: Transaction[], trips: Trip[], home: string,
 
 // ---------------------------------------------------------------- accounts & net worth
 
+/** Oldest first; within a day in the order of the bank files, so the last balance of a day is the closing one. */
+export function inFileOrder(txs: Transaction[], imports: ImportRecord[]): Transaction[] {
+  const order = new Map(imports.map((x, i) => [x.id, i]));
+  return [...txs].sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : (order.get(a.importId ?? -1) ?? 0) - (order.get(b.importId ?? -1) ?? 0) || a.pos - b.pos));
+}
+
 /** Every account with its latest known balance: from the bank file, or the one you typed (which wins). */
 export function accountsInfo(txs: Transaction[], accounts: Account[], imports: ImportRecord[]): AccountInfo[] {
-  const order = new Map(imports.map((x, i) => [x.id, i]));
-  const sorted = [...txs].sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : (order.get(a.importId ?? -1) ?? 0) - (order.get(b.importId ?? -1) ?? 0) || a.pos - b.pos));
+  const sorted = inFileOrder(txs, imports);
   const stats = new Map<string, { count: number; first: string; last: string; transfers: number }>(), latest = new Map<string, [Cents, string]>();
   for (const t of sorted) {
     const s = stats.get(t.account) || { count: 0, first: t.date, last: t.date, transfers: 0 };

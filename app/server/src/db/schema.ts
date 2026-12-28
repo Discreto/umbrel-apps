@@ -50,6 +50,15 @@ export const trips = sqliteTable("trips", {
   notes: text("notes").notNull().default(""),
 });
 
+/** What an account or the home was worth on a day, for net worth over time. One value per day. */
+export const valuations = sqliteTable("valuations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  subject: text("subject", { enum: ["account", "home"] }).notNull(),
+  account: text("account").notNull().default(""),       // "" for the home
+  date: text("date").notNull(),
+  valueCents: integer("value_cents").notNull(),
+}, (t) => [uniqueIndex("ux_valuations_day").on(t.subject, t.account, t.date)]);
+
 /** Savings goals. An account counts for one goal at most (checked in the API). */
 export const goals = sqliteTable("goals", {
   id: integer("id").primaryKey({ autoIncrement: true }),

@@ -9,6 +9,7 @@ export * from "./categorize";
 export * from "./mortgage";
 export * from "./analytics";
 export * from "./goals";
+export * from "./networth";
 export * from "./subscriptions";
 export * from "./subscription-catalog";
 export * from "./insights";

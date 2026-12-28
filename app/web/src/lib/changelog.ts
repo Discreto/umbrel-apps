@@ -9,6 +9,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.7.0", date: "2026-12-28", title: "Net worth over time",
+    summary: "See how your net worth changed, month by month.",
+    items: [
+      "Home → Overview has a line with your net worth at the end of each month: bank accounts, savings, investments and your home, less the mortgage.",
+      "Balances you enter are now kept with their date. Earlier values lets you add older ones, such as last year's investments.",
+    ],
+  },
+  {
     version: "1.6.0", date: "2026-12-28", title: "Savings goals",
     summary: "Set what you want to save and by when, and see what it takes per month.",
     items: [
