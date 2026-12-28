@@ -102,3 +102,10 @@ Status of every CLAUDE.md rule is in [compliance.md](compliance.md).
 - **Data:** dated balances and home values, in the person's own database. Included in the exports, wiped with the other data, and removed with their account.
 - **Abuse cases:** reading or deleting someone else's values by id, malformed values, very long histories that make the calculation slow.
 - **Mitigations:** only the signed-in person's database is open during a request, so another person's id is a 404; the account must be one of theirs; dates must exist and lie between 1990 and yesterday; whole cents within a range; 5000 values and 240 months at most.
+
+### 13. Cash flow (new in 1.8.0)
+- **Entry point:** `GET /api/cashflow?start=&end=`, read-only.
+- **Trust boundary:** behind the session check like every route; nothing is sent anywhere and nothing new is stored.
+- **Data:** totals per payer and per category from the person's own payments.
+- **Abuse cases:** reading someone else's totals, malformed dates, payer names from a bank file used to inject markup.
+- **Mitigations:** only the signed-in person's database is open during a request; both dates must exist and be in order; names are rendered as text.
