@@ -1,27 +1,15 @@
 /** Home: every collection as a cover made of its latest items, and a form for a new one. */
-import { FolderPlus, LayoutGrid, Plus } from "lucide-react";
+import { FolderPlus, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAddRequest } from "@/components/kit/app-shell";
 import { EmptyState, ErrorText, Loading, PageHeader, Section, Stat } from "@/components/kit/blocks";
-import { Cover, Hero, HeroCell } from "@/components/kit/cover";
 import { CollectionCard } from "@/components/collection-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
-import { collectionsChanged, euros, listCollections, photoUrl, type Collection } from "@/lib/collections";
+import { collectionsChanged, euros, listCollections, type Collection } from "@/lib/collections";
 import { plural, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
-
-/** The largest collection, behind its latest photo. */
-function Largest({ c }: { c: Collection }) {
-  const { go } = useNav();
-  return <Hero cover={<Cover src={c.covers[0] && photoUrl(c.covers[0])} seed={c.name} icon={LayoutGrid} />} label={t("Largest collection")}
-    title={c.name} translateTitle={false} onOpen={() => go(`collection/${c.id}`)}>
-    <HeroCell label={t("Items")} value={c.owned} />
-    <HeroCell label={t("Wishlist")} value={c.wished} />
-    <HeroCell label={t("Spent")} value={euros(c.spentCents) || "–"} />
-  </Hero>;
-}
 
 function Figures({ list }: { list: Collection[] }) {
   const sum = (f: (c: Collection) => number) => list.reduce((a, c) => a + f(c), 0);
@@ -49,11 +37,10 @@ export default function Collections() {
     <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. Pins, Lanyards, Coins")} maxLength={80} required aria-label={t("Collection name")} autoFocus={adding} />
     <Button type="submit" className="shrink-0"><Plus />{t("Create")}</Button>
   </form>;
-  const largest = [...(list ?? [])].sort((a, b) => b.owned - a.owned)[0];
   return <>
     {adding && list && list.length > 0 && <div className="mb-6"><Section title={t("New collection")}>{form}<ErrorText msg={error} /></Section></div>}
-    {largest && <div className="mb-6 flex flex-col gap-6">{largest.owned > 0 && <Largest c={largest} />}<Figures list={list!} /></div>}
-    <PageHeader under={!!largest?.owned} title={t("Your collections")} description={t("Every collection with its latest items. Open one to add items with photos.")}
+    {list && list.length > 0 && <div className="mb-6"><h1 className="sr-only">{t("Collections")}</h1><Figures list={list} /></div>}
+    <PageHeader under={!!list?.length} title={t("Your collections")} description={t("Every collection with its latest items. Open one to add items with photos.")}
       action={<Button onClick={() => setAdding(true)}><FolderPlus />{t("New collection")}</Button>} />
     <div className="flex flex-col gap-4">
       {list === null ? <Loading />
