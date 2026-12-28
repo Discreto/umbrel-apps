@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.28.0"
+version: "1.28.1"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Open a series in Albums to see it like a collector's catalogue: its logo and details on top, your items framed in number order, and the ones you miss as empty places you can tap to add.
+  The Collections page starts with your figures: the largest collection's banner is gone. New in 1.28: open a series in Albums to see it like a collector's catalogue, with your items in order and the ones you miss.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
