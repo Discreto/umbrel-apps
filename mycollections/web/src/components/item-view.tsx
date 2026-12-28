@@ -90,6 +90,7 @@ function ItemDetails({ item, collections, fields, onClose }: { item: Item; colle
       { label: t("Year or period"), value: item.year, raw: true },
       { label: t("Maker or issuer"), value: item.maker, raw: true },
       { label: t("Series or edition"), value: item.series, raw: true },
+      { label: t("Number in the series"), value: item.seriesNo ? String(item.seriesNo) : "", raw: true },
       { label: t("Catalogue ID / link"), raw: true, value: item.catalogueRef || link ? <span className="inline-flex min-w-0 items-center gap-1.5">
         {link ? <a href={link} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-w-0 items-center gap-1 text-primary underline underline-offset-2">
           <span className="truncate">{item.catalogueRef || new URL(link).hostname.replace(/^www\./, "")}</span><ExternalLink className="size-3.5 shrink-0" /></a> : item.catalogueRef}</span> : "" },

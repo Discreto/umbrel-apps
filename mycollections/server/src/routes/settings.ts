@@ -192,7 +192,8 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const data = {
       exportedAt: new Date().toISOString(),
       collections: db.prepare("SELECT id, name, description, position, created_at, updated_at FROM collections WHERE owner_id = ? ORDER BY position").all(me),
-      items: db.prepare("SELECT id, collection_id, name, category, quantity, description, tags, acquired_on, how, price_cents, condition, rarity, value_cents, year, maker, series, catalogue_ref, catalogue_url, country, specs, extra, kept_at, notes, wishlist, created_at, updated_at FROM items WHERE collection_id IN (SELECT id FROM collections WHERE owner_id = ?) ORDER BY created_at").all(me),
+      items: db.prepare("SELECT id, collection_id, name, category, quantity, description, tags, acquired_on, how, price_cents, condition, rarity, value_cents, year, maker, series, series_no, catalogue_ref, catalogue_url, country, specs, extra, kept_at, notes, wishlist, created_at, updated_at FROM items WHERE collection_id IN (SELECT id FROM collections WHERE owner_id = ?) ORDER BY created_at").all(me),
+      series: db.prepare("SELECT collection_id, maker_key, series_key, total, ref, size, date, weight, closure, printer, packer, logo FROM series_info WHERE collection_id IN (SELECT id FROM collections WHERE owner_id = ?) ORDER BY collection_id, maker_key, series_key").all(me),
       photos: db.prepare("SELECT id, item_id, mime, size, position, created_at FROM photos WHERE item_id IN (SELECT id FROM items WHERE collection_id IN (SELECT id FROM collections WHERE owner_id = ?)) ORDER BY item_id, position").all(me),
       note: "Photos themselves are in the app's data folder (photos/) on your Umbrel, included in Umbrel backups.",
     };

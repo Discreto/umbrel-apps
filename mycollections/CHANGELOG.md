@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.28.0 (2026-12-28)
+
+- Open a series in Albums to see it like a collector's catalogue: its details on top, and your items framed and in number order.
+- The ones you miss show as empty places. Tap one to add it, with its maker, series and number already filled in.
+- Items have a new field, Number in the series. The pencil on a series adds its logo, how many items it has, its reference, size, date and more.
+- Server (`series.ts`, new; migration 11): `items.series_no` and a `series_info` row per collection, maker and series, saved with PUT /collections/:id/series and sent with the collection's items. A logo is at most 48 KB of JPEG, PNG or WebP, written again by sharp as a 192-pixel JPEG and kept in the database; its colour, dark enough for white text, is the details strip. Both are in the export.
+
 ## 1.27.0 (2026-12-28)
 
 - With a Google Lens or Google Cloud Vision key, your photo is searched on the web on every scan, not only when the item has no words on it.

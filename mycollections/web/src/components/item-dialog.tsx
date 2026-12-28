@@ -36,7 +36,7 @@ function stageText(stage: string, step?: AiStep): string {
 }
 const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : t("Something went wrong."));
 
-type ItemDialogProps = { item: Item | null; collectionId: string; collections: Collection[]; fields?: FieldDef[]; wishlist?: boolean; onClose: () => void; onSaved: () => void };
+type ItemDialogProps = { item: Item | null; collectionId: string; collections: Collection[]; fields?: FieldDef[]; wishlist?: boolean; /** a new item's first details (1.28.0): the empty place it fills in a series */ start?: Partial<Pick<Item, "maker" | "series" | "seriesNo" | "country" | "category">>; onClose: () => void; onSaved: () => void };
 
 /**
  * An item opens read-only (its photos and details); Edit shows the form. A new item goes straight to the form.
@@ -49,16 +49,16 @@ export function ItemDialog(props: ItemDialogProps & { list?: Item[] }) {
   return <ItemForm {...props} item={item} collectionId={item?.collectionId ?? props.collectionId} />;
 }
 
-function ItemForm({ item, collectionId, collections, fields, wishlist = false, onClose, onSaved }: ItemDialogProps) {
+function ItemForm({ item, collectionId, collections, fields, wishlist = false, start, onClose, onSaved }: ItemDialogProps) {
   const [id, setId] = useState(item?.id ?? "");
   const [photos, setPhotos] = useState<string[]>(item?.photos ?? []);
   const [f, setF] = useState({
-    name: item?.name ?? "", description: item?.description ?? "", category: item?.category ?? "", quantity: String(item?.quantity ?? 1), acquiredOn: item?.acquiredOn ?? "",
+    name: item?.name ?? "", description: item?.description ?? "", category: (item ?? start)?.category ?? "", quantity: String(item?.quantity ?? 1), acquiredOn: item?.acquiredOn ?? "",
     how: item?.how ?? "", price: centsText(item?.priceCents ?? null), condition: item?.condition ?? "", keptAt: item?.keptAt ?? "", notes: item?.notes ?? "",
     wishlist: item?.wishlist ?? wishlist, collectionId: item?.collectionId ?? collectionId,
     rarity: item?.rarity ?? "", value: centsText(item?.valueCents ?? null),
-    year: item?.year ?? "", maker: item?.maker ?? "", series: item?.series ?? "", catalogueRef: item?.catalogueRef ?? "", catalogueUrl: item?.catalogueUrl ?? "",
-    country: item?.country ?? "",
+    year: item?.year ?? "", maker: (item ?? start)?.maker ?? "", series: (item ?? start)?.series ?? "", seriesNo: String((item ?? start)?.seriesNo ?? ""), catalogueRef: item?.catalogueRef ?? "", catalogueUrl: item?.catalogueUrl ?? "",
+    country: (item ?? start)?.country ?? "",
   });
   const [specs, setSpecs] = useState<Partial<Record<SpecKey, string>>>(item?.specs ?? {});
   // what the owner tells the AI first (1.8.0): kept while the window is open
@@ -84,7 +84,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
     if (f.catalogueUrl.trim() && !safeUrl(f.catalogueUrl.trim())) throw new Error(t("Enter the catalogue link as a web address that starts with https://, or leave it empty."));
     return { name: f.name.trim(), description: f.description.trim(), category: f.category.trim(), quantity: qty, acquiredOn: f.acquiredOn.trim(),
       how: f.how, priceCents: price, condition: f.condition, keptAt: f.keptAt.trim(), notes: f.notes.trim(), wishlist: f.wishlist, rarity: f.rarity, valueCents: value, aiReport,
-      year: f.year.trim(), maker: f.maker.trim(), series: f.series.trim(), catalogueRef: f.catalogueRef.trim(), catalogueUrl: f.catalogueUrl.trim(),
+      year: f.year.trim(), maker: f.maker.trim(), series: f.series.trim(), seriesNo: Number(f.seriesNo) || null, catalogueRef: f.catalogueRef.trim(), catalogueUrl: f.catalogueUrl.trim(),
       country: f.country.trim(), specs: Object.fromEntries(Object.entries(specs).filter(([, v]) => v?.trim()).map(([k, v]) => [k, v!.trim()])),
       ...(fields ? { extra: Object.fromEntries(Object.entries(extra).filter(([k, v]) => fields.some((x) => x.id === k) && v.trim()).map(([k, v]) => [k, v.trim()])) } : {}) };
   };
@@ -250,8 +250,9 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
             <Field label={t("Year or period")}><Input value={f.year} onChange={(e) => set("year")(e.target.value)} maxLength={30} placeholder={t("e.g. 1998 or c. 1990s")} /></Field>
             <Field label={t("Maker or issuer")}><Input value={f.maker} onChange={(e) => set("maker")(e.target.value)} maxLength={120} placeholder={t("e.g. Vista Alegre")} /></Field>
             <Field label={t("Series or edition")}><Input value={f.series} onChange={(e) => set("series")(e.target.value)} maxLength={120} placeholder={t("e.g. Expo 98 official")} /></Field>
+            <Field label={t("Number in the series")}><Input inputMode="numeric" value={f.seriesNo} onChange={(e) => set("seriesNo")(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 4))} placeholder={t("e.g. {x}", { x: "3" })} /></Field>
             {/* one field for the catalogue (1.8.0): its code, and pasting the page's address keeps the link and reads the code from it */}
-            <Field label={t("Catalogue ID / link")} className="sm:col-span-2" hint={f.catalogueUrl.trim() ? <span className="flex min-w-0 items-center gap-1"><span className="truncate" translate="no" title={f.catalogueUrl}>{f.catalogueUrl}</span>
+            <Field label={t("Catalogue ID / link")} hint={f.catalogueUrl.trim() ? <span className="flex min-w-0 items-center gap-1"><span className="truncate" translate="no" title={f.catalogueUrl}>{f.catalogueUrl}</span>
                 <button type="button" className="shrink-0 rounded p-0.5 hover:bg-accent" title={t("Remove the link")} aria-label={t("Remove the link")} onClick={(e) => { e.preventDefault(); set("catalogueUrl")(""); }}><X className="size-3" /></button></span> : undefined}><div className="flex gap-2">
               <Input value={f.catalogueRef} maxLength={500} placeholder={t("e.g. Colnect 123456, or paste the catalogue page's address")}
                 onChange={(e) => { const v = e.target.value; if (/^https?:\/\//i.test(v.trim())) setF((x) => ({ ...x, catalogueUrl: v.trim(), catalogueRef: catalogueCode(v.trim()) || catalogueName(v.trim()) || x.catalogueRef })); else set("catalogueRef")(v.slice(0, 80)); }} />

@@ -178,6 +178,31 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE INDEX IF NOT EXISTS search_cache_at ON search_cache (at);
     `,
   },
+  {
+    // 1.28.0: an item's number in its series, and what a catalogue says about a series (series.ts)
+    version: 11,
+    sql: `
+      ALTER TABLE items ADD COLUMN series_no INTEGER CHECK (series_no BETWEEN 1 AND 9999);
+      CREATE TABLE series_info (
+        id TEXT PRIMARY KEY,
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        maker_key TEXT NOT NULL,
+        series_key TEXT NOT NULL,
+        total INTEGER,
+        ref TEXT NOT NULL DEFAULT '',
+        size TEXT NOT NULL DEFAULT '',
+        date TEXT NOT NULL DEFAULT '',
+        weight TEXT NOT NULL DEFAULT '',
+        closure TEXT NOT NULL DEFAULT '',
+        printer TEXT NOT NULL DEFAULT '',
+        packer TEXT NOT NULL DEFAULT '',
+        logo TEXT NOT NULL DEFAULT '',
+        colour TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL,
+        UNIQUE (collection_id, maker_key, series_key)
+      );
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

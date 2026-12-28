@@ -19,6 +19,7 @@ export type SecurityEventName =
   | "permission_denied"
   | "setup"
   | "collection_field_added"
+  | "series_details_saved"
   | "login_ok"
   | "login_failed"
   | "login_throttled"
