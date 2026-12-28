@@ -4,7 +4,7 @@
  */
 import {
   ALL_PERIODS, ImportError, NeedsMapping, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, looksLikeIban, normIban, centsToDecimal, cleanDomain, countryList,
-  defaultRange, detectCountries, isValidDomain, mortgageOverview, monthReport, monthBudgets, transferSuggestions, netWorth, parseBankFile,
+  defaultRange, detectCountries, isValidDomain, mortgageOverview, monthReport, monthBudgets, goalViews, transferSuggestions, netWorth, parseBankFile,
   rulePattern, transactionHash, tripRemoved, tripSpending, tripSuggestions, tripTotals,
   type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule,
   type Transaction, type TransactionView, type Trip,
@@ -75,7 +75,7 @@ const reqCents = (v: unknown, field: string): number => { const c = optCents(v, 
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v.slice(0, 500) : fallback);
 
 /** Data tables of a person's finances, children first (for wiping them). */
-const DATA_TABLES = [S.subscriptionNotices, S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories];
+const DATA_TABLES = [S.goals, S.subscriptionNotices, S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories];
 /** Settings that belong to the whole app (kept in the main database, never part of someone's finances). */
 const APP_SETTINGS = new Set<string>(["public_address", "public_address_redirect", "signup_open", "fx_rates", ...SSO_SETTINGS]);
 
@@ -831,6 +831,40 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     return c.json({ ...netWorth(accountsList(), pv, o ? (o.totals.balanceCents as number) : 0), loans });
   });
 
+  // ---------------------------------------------------------------- savings goals
+  const goalOr404 = (id: number) => { const g = db.select().from(S.goals).where(eq(S.goals.id, id)).get(); if (!g) throw new HttpError(404, "No such goal"); return g; };
+  const goalValues = (b: Record<string, any>, id: number | null) => {
+    const name = str(b.name).trim();
+    if (!name) throw bad("Give the goal a name");
+    if (name.length > 60) throw bad("Goal name: 60 characters at most");
+    const targetCents = reqCents(b.targetCents, "Target");
+    if (targetCents <= 0 || targetCents > 10_000_000_000) throw bad("Target must be more than 0");
+    const targetDate = b.targetDate ?? "";
+    if (targetDate !== "" && !(isDate(targetDate) && !Number.isNaN(Date.parse(`${targetDate}T00:00:00Z`)) && new Date(`${targetDate}T00:00:00Z`).toISOString().slice(0, 10) === targetDate)) throw bad("That date isn't valid");
+    const account = str(b.account).trim();
+    if (account && !accountsList().some((a) => a.account === account)) throw bad("Unknown account");
+    const other = account ? db.select().from(S.goals).where(eq(S.goals.account, account)).all().find((g) => g.id !== id) : undefined;
+    if (other) throw bad("Another goal already counts that account");
+    const savedCents = account ? 0 : optCents(b.savedCents, "Saved so far") ?? 0;
+    if (savedCents < 0 || savedCents > 10_000_000_000) throw bad("Saved so far must be 0 or more");
+    return { name, targetCents, targetDate, account, savedCents };
+  };
+  app.get("/goals", (c) => c.json({ goals: goalViews(db.select().from(S.goals).all(), accountsList(), allTx(), today()) }));
+  app.post("/goals", async (c) => {
+    const v = goalValues(await body(c), null);
+    if (db.select().from(S.goals).all().length >= 100) throw bad("100 goals at most");
+    return c.json({ id: db.insert(S.goals).values(v).returning({ id: S.goals.id }).get().id });
+  });
+  app.put("/goals/:id", async (c) => {
+    const { id } = goalOr404(idParam(c));
+    db.update(S.goals).set(goalValues(await body(c), id)).where(eq(S.goals.id, id)).run();
+    return c.json({ ok: true });
+  });
+  app.delete("/goals/:id", (c) => {
+    db.delete(S.goals).where(eq(S.goals.id, goalOr404(idParam(c)).id)).run();
+    return c.json({ ok: true });
+  });
+
   // ---------------------------------------------------------------- settings
   // ---------------------------------------------------------------- example data ("Show me an example")
   // Only on an empty app; the data is marked so one click can remove all of it again.
@@ -939,6 +973,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     rules: () => toCsv(["id", "pattern", "category_id", "direction", "priority", "builtin", "no_card"], allRules().map((r) => [r.id, r.pattern, r.categoryId, r.direction, r.priority, r.builtin, r.noCard])),
     accounts: () => toCsv(["account", "name", "kind", "balance", "balance_cents", "balance_date", "balance_source", "hidden"],
       accountsList().map((a) => [a.account, a.name, a.kind, a.balanceCents === null ? "" : centsToDecimal(a.balanceCents), a.balanceCents ?? "", a.balanceDate ?? "", a.balanceSource ?? "", a.hidden])),
+    goals: () => toCsv(["id", "name", "target_cents", "target_date", "account", "saved_cents"], db.select().from(S.goals).all().map((g) => [g.id, g.name, g.targetCents, g.targetDate, g.account, g.savedCents])),
     trips: () => toCsv(["id", "name", "country", "start_date", "end_date", "notes"], allTrips().map((t) => [t.id, t.name, t.country ?? "", t.startDate, t.endDate, t.notes])),
     mortgage_parts: () => toCsv(["id", "name", "principal_cents", "rate_bp", "type", "start_date", "term_months", "fixed_until", "extra_mode", "tax_relief_bp", "first_interest_cents"],
       db.select().from(S.mortgageParts).all().map((p) => [p.id, p.name, p.principalCents, p.rateBp, p.type, p.startDate, p.termMonths, p.fixedUntil ?? "", p.extraMode, p.taxReliefBp, p.firstInterestCents ?? ""])),
@@ -958,7 +993,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     const dump = {
       format: "my-finances-export", version: 1, exportedAt: new Date().toISOString(), moneyUnit: "cents", rateUnit: "basis points",
       settings: ownSettings(), accounts: db.select().from(S.accounts).all(), categories: allCategories(), rules: allRules(),
-      imports: db.select().from(S.imports).all(), transactions: allTx(), trips: allTrips(), tripExtras: allExtras(), merchantDomains: db.select().from(S.merchantDomains).all(),
+      imports: db.select().from(S.imports).all(), transactions: allTx(), trips: allTrips(), tripExtras: allExtras(), merchantDomains: db.select().from(S.merchantDomains).all(), goals: db.select().from(S.goals).all(),
       mortgageParts: db.select().from(S.mortgageParts).all(), mortgageEvents: db.select().from(S.mortgageEvents).all(),
       subscriptions: db.select().from(S.subscriptions).all(), subscriptionPayers: db.select().from(S.subscriptionPayers).all(), subscriptionLinkDismissals: db.select().from(S.subscriptionLinkDismissals).all(),
     };

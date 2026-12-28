@@ -28,6 +28,15 @@ export interface AccountInfo extends Account {
   hasTransactions: boolean;
 }
 
+export interface Goal {
+  id: number;
+  name: string;
+  targetCents: Cents;
+  targetDate: string;         // "" = no date
+  account: string;            // follows this account's balance; "" = savedCents, typed by you
+  savedCents: Cents;
+}
+
 export interface Category {
   id: number;
   name: string;

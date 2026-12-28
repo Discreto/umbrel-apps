@@ -27,7 +27,7 @@ import { ApiSettings } from "@/components/apis";
 import { CalendarAddress, PhoneNotifications } from "@/components/subscriptions/connect";
 
 type RuleRow = Rule & { category?: string; color?: string; icon?: string };
-const EXPORTS = ["transactions", "categories", "rules", "accounts", "trips", "mortgage_parts", "mortgage_events", "subscriptions"];
+const EXPORTS = ["transactions", "categories", "rules", "accounts", "goals", "trips", "mortgage_parts", "mortgage_events", "subscriptions"];
 const tableBox = "overflow-x-auto rounded-lg border";
 const head = "bg-container-inset";
 

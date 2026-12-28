@@ -50,6 +50,16 @@ export const trips = sqliteTable("trips", {
   notes: text("notes").notNull().default(""),
 });
 
+/** Savings goals. An account counts for one goal at most (checked in the API). */
+export const goals = sqliteTable("goals", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  targetCents: integer("target_cents").notNull(),
+  targetDate: text("target_date").notNull().default(""),
+  account: text("account").notNull().default(""),       // follows this account's balance; "" = saved_cents
+  savedCents: integer("saved_cents").notNull().default(0),
+});
+
 /** Holiday spending that isn't in the bank files (cash, paid by someone else, another card). Counts only towards its holiday. */
 export const tripExtras = sqliteTable("trip_extras", {
   id: integer("id").primaryKey({ autoIncrement: true }),

@@ -88,3 +88,10 @@ Status of every CLAUDE.md rule is in [compliance.md](compliance.md).
 - **Data:** one amount per category, in the person's own database.
 - **Abuse cases:** changing someone else's budgets, malformed amounts or ids, a half-saved form.
 - **Mitigations:** only the signed-in person's database is open during a request; ids must be existing main spending categories; whole cents from 0 to 1,000,000 euros; everything is checked before one transaction saves it.
+
+### 11. Savings goals (new in 1.6.0)
+- **Entry points:** `GET|POST /api/goals`, `PUT|DELETE /api/goals/:id`.
+- **Trust boundary:** behind the session and CSRF checks like every route; nothing is sent anywhere.
+- **Data:** a name, an amount, a date and optionally one of the person's accounts, in their own database. Included in the exports and wiped with the other data.
+- **Abuse cases:** reading or changing someone else's goals by id, malformed values, filling the database.
+- **Mitigations:** only the signed-in person's database is open during a request, so another person's id is a 404; names are length-capped and rendered as text; amounts are whole cents within a range; dates must exist; the account must be one of theirs; 100 goals at most.

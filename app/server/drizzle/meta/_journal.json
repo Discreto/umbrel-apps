@@ -92,6 +92,13 @@
       "when": 1798481815212,
       "tag": "0012_category_budgets",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798484227960,
+      "tag": "0013_goals",
+      "breakpoints": true
     }
   ]
 }
