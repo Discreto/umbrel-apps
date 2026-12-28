@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "1.6.0"
+version: "1.7.0"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -27,7 +27,7 @@ description: >-
   another currency), and what you set up yourself: an ntfy server for reminders on your
   phone, and the Anthropic API to read tax documents.
 releaseNotes: >-
-  Savings goals: set what you want to save and by when, and Overview shows what it takes per month. A goal can follow the balance of a savings account.
+  Net worth over time: Overview shows your net worth at the end of each month. Balances you enter are now kept with their date, and you can add earlier ones.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
