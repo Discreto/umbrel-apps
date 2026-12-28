@@ -68,3 +68,16 @@ Status of every CLAUDE.md rule is in [compliance.md](compliance.md).
 
 ### 8. Health
 - **Entry point:** `GET /api/health` (public): returns `{ "ok": true }` only, no version or counts.
+
+### 9. Subscriptions: phone notifications, calendar address, exchange rates (new in 1.4.0)
+- **Entry points:** `PUT /api/subscriptions` (new fields), `GET|PUT /api/subscriptions/phone`, `POST /api/subscriptions/phone/test`, `GET|POST|DELETE /api/subscriptions/calendar`, and the one public route `GET /api/calendar.ics?k=…`. An hourly job inside the app.
+- **Trust boundary:** everything except the calendar feed is behind the session and CSRF checks. A calendar can't sign in, so the feed's address is the key.
+- **Data:** names, prices and dates of subscriptions; an ntfy server, topic and token per person. Transactions, balances and accounts never leave through these routes.
+- **Abuse cases:** guessing or leaking the feed address; reading someone else's subscriptions; an ntfy server address that reaches internal services (SSRF); a stolen session redirecting notifications; `javascript:` links; line injection in the calendar; a tampered exchange-rate answer.
+- **Mitigations:**
+  - Feed: 256-bit random token, looked up by its SHA-256 and kept AES-256-GCM encrypted so its owner can copy it again; in the query string, which logs never contain; read-only; only its owner's database is opened; stops when the account is turned off or removed; a new address revokes the old one; 60 requests per 10 minutes per IP; a wrong token and no feed give the same 404. It leaves out notes. Text values are escaped and lines folded (RFC 5545).
+  - Making the feed address and saving the ntfy settings need the password again (A06-4) and are in the activity log.
+  - ntfy: http(s) only, no path or credentials; loopback, link-local, metadata, unspecified and multicast addresses refused at every send; redirects refused; 15 s timeout. Private LAN addresses are allowed on purpose, as a self-hosted ntfy is the point. Remaining risk: DNS could change between the check and the request; what is sent is a fixed POST and the answer is never shown.
+  - The ntfy address, topic and token are never in `GET /api/settings` or the exports; the token is encrypted at rest and only shown as "saved".
+  - Exchange rates: one fixed https address (European Central Bank) through the same checked fetch as logos; only three-letter codes with a positive number are taken from the answer; nothing about the person is sent.
+  - Website links: http(s) only, without credentials, opened with `noopener noreferrer`.

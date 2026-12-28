@@ -47,18 +47,18 @@ export function initials(name: string) {
 }
 
 /** The shop's own logo (downloaded by the Umbrel) on a white rounded square; otherwise its initials in the category colour. */
-export function Avatar({ name, categoryId, domain }: { name: string; categoryId: number | null; domain?: string | null }) {
+export function Avatar({ name, categoryId, domain, small }: { name: string; categoryId: number | null; domain?: string | null; /** for tight places such as a calendar day */ small?: boolean }) {
   const { catById } = useData();
   const [failed, setFailed] = useState(false);
   const cat = catById(categoryId);
   if (domain && !failed && !import.meta.env.VITE_PREVIEW)
-    return <span className="inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white shadow-border-xs">
-      <img className="size-6 object-contain" loading="lazy" alt="" src={`/api/logo/${encodeURIComponent(domain)}`} onError={() => setFailed(true)} /></span>;
+    return <span className={cn("inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white shadow-border-xs", small ? "size-5" : "size-9")}>
+      <img className={cn("object-contain", small ? "size-3.5" : "size-6")} loading="lazy" alt="" src={`/api/logo/${encodeURIComponent(domain)}`} onError={() => setFailed(true)} /></span>;
   const c = cat?.color || "#94a3b8";
   return (
-    <span className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-medium uppercase" style={{ color: c, background: `color-mix(in oklab, ${c} 12%, transparent)` }}>
+    <span translate="no" className={cn("relative inline-flex shrink-0 items-center justify-center rounded-full font-medium uppercase", small ? "size-5 text-[9px]" : "size-9 text-xs")} style={{ color: c, background: `color-mix(in oklab, ${c} 12%, transparent)` }}>
       {initials(name)}
-      <span className="absolute -right-1 -bottom-1 inline-flex size-4 items-center justify-center rounded-full bg-card shadow-border-xs" style={{ color: c }}><Icon name={cat?.icon || "circle-help"} size={10} /></span>
+      {!small && <span className="absolute -right-1 -bottom-1 inline-flex size-4 items-center justify-center rounded-full bg-card shadow-border-xs" style={{ color: c }}><Icon name={cat?.icon || "circle-help"} size={10} /></span>}
     </span>
   );
 }

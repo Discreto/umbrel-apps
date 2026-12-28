@@ -3,10 +3,10 @@
  * browser for the preview (sql.js). All amounts in requests and responses are integer cents.
  */
 import {
-  ImportError, NeedsMapping, PERIODS, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, looksLikeIban, normIban, centsToDecimal, cleanDomain, countryList,
-  defaultRange, detectCountries, detectSubscriptions, isValidDomain, mergeSubscriptions, mortgageOverview, suggestLinks, monthReport, transferSuggestions, netWorth, parseBankFile,
+  ALL_PERIODS, ImportError, NeedsMapping, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, looksLikeIban, normIban, centsToDecimal, cleanDomain, countryList,
+  defaultRange, detectCountries, isValidDomain, mortgageOverview, monthReport, transferSuggestions, netWorth, parseBankFile,
   rulePattern, transactionHash, tripRemoved, tripSpending, tripSuggestions, tripTotals,
-  type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule, type Subscription,
+  type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule,
   type Transaction, type TransactionView, type Trip,
   CATALOG_BY_ID,
 } from "@finances/shared";
@@ -20,7 +20,9 @@ import { bodyLimit } from "hono/body-limit";
 import { taxRouter } from "./tax";
 import { createAuth, MAX_PENDING, MAX_USERS, newDataKey, type Me, type OwnerFolder } from "./security/auth";
 import { createSso, SSO_SETTINGS } from "./security/sso";
-import { randomBytes } from "./security/crypto";
+import { makeCipher, randomBytes, randomToken, sha256Hex } from "./security/crypto";
+import { HttpError, bad } from "./errors";
+import { CURRENCIES, PRIVATE_SETTINGS, phoneSettings, refreshRates, savePhoneSettings, sendNote, storedRates, subscriptionData as subscriptionsOf, subscriptionScreen, subscriptionsCalendar, type FetchRates, type Ntfy } from "./subscriptions";
 import { clientIp, csrfGuard, securityHeaders } from "./security/http";
 import { log } from "./security/log";
 import { RateLimiter } from "./security/ratelimit";
@@ -44,6 +46,12 @@ export interface AppOptions {
   ownerFolder?: OwnerFolder;
   /** Sign in with Pocket ID (security/sso.ts); off in the browser preview. */
   sso?: boolean;
+  /** Reads the euro exchange rates (rates.ts). Without it subscriptions are in euros only (the browser preview). */
+  fetchRates?: FetchRates;
+  /** Phone notifications (ntfy.ts). Without it, and in the browser preview, they can't be set up. */
+  ntfy?: Ntfy;
+  /** The private calendar address; off in the browser preview, which no calendar can reach. */
+  calendarFeed?: boolean;
   /** Everyone but the first account has their own database (people-data.ts, Node only). Without it only
    *  people whose finances are in the main database can use the app (the browser preview). */
   people?: {
@@ -54,8 +62,6 @@ export interface AppOptions {
   };
 }
 
-class HttpError extends Error { constructor(public status: 400 | 404 | 409 | 413, message: string) { super(message); } }
-const bad = (msg: string) => new HttpError(400, msg);
 
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const isCents = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
@@ -69,11 +75,11 @@ const reqCents = (v: unknown, field: string): number => { const c = optCents(v, 
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v.slice(0, 500) : fallback);
 
 /** Data tables of a person's finances, children first (for wiping them). */
-const DATA_TABLES = [S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories];
+const DATA_TABLES = [S.subscriptionNotices, S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories];
 /** Settings that belong to the whole app (kept in the main database, never part of someone's finances). */
-const APP_SETTINGS = new Set<string>(["public_address", "public_address_redirect", "signup_open", ...SSO_SETTINGS]);
+const APP_SETTINGS = new Set<string>(["public_address", "public_address_redirect", "signup_open", "fx_rates", ...SSO_SETTINGS]);
 
-export function createApp({ db: mainDb, today = () => new Date().toISOString().slice(0, 10), fetchLogo, taxCanExtract = true, secretKey = randomBytes(32), now = Date.now, onSessionCookie, ownerFolder, people, sso = false }: AppOptions) {
+export function createApp({ db: mainDb, today = () => new Date().toISOString().slice(0, 10), fetchLogo, taxCanExtract = true, secretKey = randomBytes(32), now = Date.now, onSessionCookie, ownerFolder, people, sso = false, fetchRates, ntfy, calendarFeed = false }: AppOptions) {
   const app = new Hono().basePath("/api");
   /** Removing the first account (whose finances are in the main database) empties those finances. */
   const wipeMainFinances = () => {
@@ -84,7 +90,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     seed(mainDb);
   };
   const auth = createAuth(mainDb, now, onSessionCookie, ownerFolder, {
-    onDeleteUser: (u) => { if (u.dataKey) people?.remove(u.dataKey); else wipeMainFinances(); },
+    onDeleteUser: (u) => { mainDb.delete(S.calendarFeeds).where(eq(S.calendarFeeds.userId, u.id)).run(); if (u.dataKey) people?.remove(u.dataKey); else wipeMainFinances(); },
   });
   /**
    * The signed-in person's database. Every data route below uses `db`, which is always the current
@@ -125,6 +131,8 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
   app.use("/rules/apply", limit(30, 10 * 60_000));
   app.use("/export/*", limit(30, 10 * 60_000));
   app.use("/logo/*", limit(300, 60_000));
+  app.use("/calendar.ics", limit(60, 10 * 60_000));
+  app.use("/subscriptions/phone/test", limit(10, 10 * 60_000));
   app.use("/tax/files/:id/extract", limit(10, 10 * 60_000));
   if (sso) {
     // Sign in with Pocket ID (security/sso.ts); its admin routes go behind the people routes' admin check
@@ -580,22 +588,67 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
   });
 
   // ---------------------------------------------------------------- subscriptions
-  const subscriptionData = () => {
-    const payers: Record<number, Record<string, string>> = {};
-    for (const p of db.select().from(S.subscriptionPayers).all()) (payers[p.subscriptionId] ||= {})[String(p.year)] = p.payer;
-    const year = +today().slice(0, 4);
-    return mergeSubscriptions(detectSubscriptions(views().filter((t) => t.amountCents < 0), today()), db.select().from(S.subscriptions).all() as Subscription[],
-      payers, getSettings().household_name || "Us", year, today());
-  };
-  /** Payments that are due within their reminder window (shown as a banner on every screen). */
-  app.get("/subscriptions/reminders", (c) => c.json({ reminders: subscriptionData().totals.reminders }));
-  app.get("/subscriptions", (c) => {
-    const year = +today().slice(0, 4);
-    const data = subscriptionData();
-    const years = allTx().map((t) => +t.date.slice(0, 4));
-    const minY = Math.min(year - 2, ...years);
-    const dismissed = new Set(db.select().from(S.subscriptionLinkDismissals).all().map((d) => `${d.subscriptionId}|${d.bankKey}`));
-    return c.json({ ...data, years: Array.from({ length: year + 4 - minY }, (_, k) => minY + k), linkSuggestions: suggestLinks(data.items, dismissed) });
+  const cipher = makeCipher(secretKey);
+  const subscriptionData = () => subscriptionsOf(db, today(), storedRates(mainDb));
+  /** Payments that are due within their reminder window, and subscriptions you wanted to cancel by now (a banner on every screen). */
+  app.get("/subscriptions/reminders", (c) => { const { reminders, toCancel } = subscriptionData().totals; return c.json({ reminders, toCancel }); });
+  app.get("/subscriptions", (c) => c.json(subscriptionScreen(db, today(), storedRates(mainDb), !!fetchRates)));
+
+  // ---- phone notifications (ntfy): each person's own
+  app.get("/subscriptions/phone", (c) => c.json({ available: !!ntfy, ...phoneSettings(db) }));
+  /** Needs your password again: this decides where notifications go. */
+  app.put("/subscriptions/phone", auth.requireRecentAuth, async (c) => {
+    if (!ntfy) throw new HttpError(404, "Notifications aren't available here.");
+    const b = await body(c);
+    const topic = str(b.topic).trim();
+    if (topic && !/^[A-Za-z0-9_-]{1,64}$/.test(topic)) throw bad("Topics use letters, digits, - and _ only (up to 64).");
+    if (b.token !== undefined && b.token !== null && !(typeof b.token === "string" && /^tk_[A-Za-z0-9]{10,100}$/.test(b.token))) throw bad("ntfy access tokens start with tk_.");
+    const server = await ntfy.check(str(b.server).trim() || "https://ntfy.sh");
+    await savePhoneSettings(db, cipher, { server, topic, lang: b.lang === "pt" ? "pt" : "en", token: b.token });
+    auth.event(c, "settings_changed", { fields: ["phone_notifications"] });
+    return c.json({ available: true, ...phoneSettings(db) });
+  });
+  app.post("/subscriptions/phone/test", async (c) => {
+    if (!ntfy) throw new HttpError(404, "Notifications aren't available here.");
+    const pt = phoneSettings(db).lang === "pt";
+    await sendNote(db, cipher, ntfy, { title: "MyFinances", message: pt ? "As notificações funcionam. Vai recebê-las aqui antes de um pagamento." : "Notifications work. You'll get them here before a payment.", tags: ["bell"] });
+    return c.json({ ok: true });
+  });
+
+  // ---- calendar address: read without a session (a calendar can't sign in), so its 256-bit token is the key
+  const FEED = "/api/calendar.ics";
+  app.get("/subscriptions/calendar", async (c) => {
+    const row = mainDb.select().from(S.calendarFeeds).where(eq(S.calendarFeeds.userId, (c.get("me" as never) as Me).id)).get();
+    let path: string | null = null;
+    if (row) try { path = `${FEED}?k=${await cipher.decrypt(row.tokenEnc)}`; } catch { /* made with another key: a new one can be made */ }
+    return c.json({ available: calendarFeed, on: !!row, createdAt: row?.createdAt ?? null, lastUsedAt: row?.lastUsedAt ?? null, path, publicAddress: publicAddress().url });
+  });
+  /** A new address; the old one stops working. Needs your password again: whoever has it sees your subscriptions. */
+  app.post("/subscriptions/calendar", auth.requireRecentAuth, async (c) => {
+    if (!calendarFeed) throw new HttpError(404, "The calendar address isn't available here.");
+    const token = randomToken(), userId = (c.get("me" as never) as Me).id;
+    const set = { tokenHash: await sha256Hex(token), tokenEnc: await cipher.encrypt(token), createdAt: now(), lastUsedAt: null };
+    mainDb.insert(S.calendarFeeds).values({ userId, ...set }).onConflictDoUpdate({ target: S.calendarFeeds.userId, set }).run();
+    const lang = (await body(c)).lang === "pt" ? "pt" : "en";
+    db.insert(S.settings).values({ key: "phone_lang", value: lang }).onConflictDoUpdate({ target: S.settings.key, set: { value: lang } }).run();
+    auth.event(c, "calendar_address_made");
+    return c.json({ ok: true });
+  });
+  app.delete("/subscriptions/calendar", (c) => {
+    const gone = mainDb.delete(S.calendarFeeds).where(eq(S.calendarFeeds.userId, (c.get("me" as never) as Me).id)).run() as { changes?: number };
+    if (gone.changes) auth.event(c, "calendar_address_removed");
+    return c.json({ ok: true });
+  });
+  app.get("/calendar.ics", async (c) => {
+    const k = c.req.query("k") ?? "";
+    if (!calendarFeed || !/^[A-Za-z0-9_-]{43}$/.test(k)) throw new HttpError(404, "Not found");
+    const feed = mainDb.select().from(S.calendarFeeds).where(eq(S.calendarFeeds.tokenHash, await sha256Hex(k))).get();
+    const user = feed && mainDb.select().from(S.authUser).where(and(eq(S.authUser.id, feed.userId), eq(S.authUser.status, "active"))).get();
+    if (!feed || !user || (user.dataKey && !people)) throw new HttpError(404, "Not found");
+    const at = now();
+    if (!feed.lastUsedAt || at - feed.lastUsedAt > 10 * 60_000) mainDb.update(S.calendarFeeds).set({ lastUsedAt: at }).where(eq(S.calendarFeeds.userId, feed.userId)).run();
+    const ics = subscriptionsCalendar(user.dataKey ? people!.open(user.dataKey) : mainDb, today(), at, storedRates(mainDb));
+    return c.body(ics, 200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'inline; filename="myfinances.ics"', "Cache-Control": "private, no-store" });
   });
 
   // ---- your own subscription <-> the payments found in the bank data
@@ -621,7 +674,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
         tx.update(S.subscriptions).set({ remindDays: row.remindDays ?? other.remindDays, notes: row.notes || other.notes, shared: row.shared || other.shared }).where(eq(S.subscriptions.id, row.id)).run();
         tx.delete(S.subscriptions).where(eq(S.subscriptions.id, other.id)).run();
       }
-      tx.update(S.subscriptions).set({ key, amountCents: null }).where(eq(S.subscriptions.id, row.id)).run();
+      tx.update(S.subscriptions).set({ key, amountCents: null, currency: "EUR" }).where(eq(S.subscriptions.id, row.id)).run();
       tx.delete(S.subscriptionLinkDismissals).where(eq(S.subscriptionLinkDismissals.subscriptionId, row.id)).run();
     });
     auth.event(c, "subscription_linked", { id: row.id });
@@ -649,27 +702,64 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
   });
   app.put("/subscriptions", async (c) => {
     const b = await body(c);
-    if (!(b.period in PERIODS)) throw bad("Unknown period");
+    if (!ALL_PERIODS.includes(b.period)) throw bad("Unknown period");
     const name = str(b.name).trim();
     if (!name) throw bad("Give it a name");
     const intervalCount = b.intervalCount === undefined ? 1 : Number(b.intervalCount);
-    if (!Number.isInteger(intervalCount) || intervalCount < 1 || intervalCount > 36) throw bad("Every: a whole number from 1 to 36");
+    if (!Number.isInteger(intervalCount) || intervalCount < 1 || intervalCount > (b.period === "daily" ? 365 : 36)) throw bad(b.period === "daily" ? "Every: a whole number from 1 to 365" : "Every: a whole number from 1 to 36");
     const startDate = str(b.startDate);
     if (startDate && (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || Number.isNaN(Date.parse(startDate)))) throw bad("First payment: a date (YYYY-MM-DD)");
     const remindDays = b.remindDays === null || b.remindDays === undefined || b.remindDays === "" ? null : Number(b.remindDays);
     if (remindDays !== null && (!Number.isInteger(remindDays) || remindDays < 0 || remindDays > 30)) throw bad("Reminder: 0 to 30 days before");
     const catalogId = str(b.catalogId);
     if (catalogId && !CATALOG_BY_ID.has(catalogId)) throw bad("Unknown service");
-    const vals = { name, amountCents: optCents(b.amountCents, "amountCents"), period: b.period, payDay: str(b.payDay), notes: str(b.notes),
-      shared: !!b.shared, hidden: !!b.hidden, ended: !!b.ended, intervalCount, startDate, remindDays, catalogId };
     let row = b.id ? db.select().from(S.subscriptions).where(eq(S.subscriptions.id, Number(b.id))).get()
       : b.key ? db.select().from(S.subscriptions).where(eq(S.subscriptions.key, String(b.key))).get() : undefined;
+    if (b.id && !row) throw new HttpError(404, "Subscription not found");
+    // fields added in 1.4 keep their value when they aren't sent
+    const text = (key: "category" | "paymentMethod" | "url" | "cancelBy", max: number) => {
+      if (b[key] === undefined) return row?.[key] ?? "";
+      const v = typeof b[key] === "string" ? b[key].trim() : null;
+      if (v === null || v.length > max) throw bad(`Category and payment method: ${max} characters at most`);
+      return v;
+    };
+    const cancelBy = text("cancelBy", 60);
+    if (cancelBy && (!isDate(cancelBy) || Number.isNaN(Date.parse(cancelBy)))) throw bad("Reminder to cancel: a date (YYYY-MM-DD)");
+    let url = b.url === undefined ? row?.url ?? "" : str(b.url).trim();
+    if (url) {
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
+      let u: URL | null = null;
+      try { u = new URL(url); } catch { /* refused below */ }
+      if (!u || !["https:", "http:"].includes(u.protocol) || u.username || u.password || !u.hostname.includes(".") || url.length > 300) throw bad("Website: an address like https://www.netflix.com/account");
+      url = u.href;
+    }
+    const amountCents = optCents(b.amountCents, "amountCents");
+    if (amountCents !== null && (amountCents < 0 || amountCents > 100_000_000_000)) throw bad("Price: 0 or more");
+    // a price that follows the bank payments is in euros
+    const currency = amountCents === null ? "EUR" : b.currency === undefined ? row?.currency ?? "EUR" : str(b.currency);
+    if (currency !== "EUR") {
+      if (!fetchRates || !CURRENCIES.includes(currency)) throw bad("Unknown currency");
+      const rates = await refreshRates(mainDb, fetchRates, now());
+      if (!rates || !Object.hasOwn(rates.rates, currency)) throw new HttpError(503, "The exchange rates can't be read right now. Try again later, or enter the price in euros.");
+    }
+    const ended = !!b.ended;
+    let replacedBy = b.replacedBy === undefined ? row?.replacedBy ?? null : b.replacedBy === null || b.replacedBy === "" ? null : Number(b.replacedBy);
+    if (!ended) replacedBy = null;
+    else if (b.replacedBy !== undefined && replacedBy !== null && (replacedBy === row?.id || !db.select({ id: S.subscriptions.id }).from(S.subscriptions).where(eq(S.subscriptions.id, replacedBy)).get())) throw bad("Replaced by: pick another subscription of yours");
+    const vals = { name, amountCents, period: b.period, payDay: str(b.payDay), notes: str(b.notes),
+      shared: !!b.shared, hidden: !!b.hidden, ended, intervalCount, startDate, remindDays, catalogId, currency, url, cancelBy, replacedBy,
+      category: text("category", 60), paymentMethod: text("paymentMethod", 60), autoRenew: b.autoRenew === undefined ? row?.autoRenew ?? true : b.autoRenew !== false,
+      endedOn: ended ? row?.endedOn || today() : "" };
     if (row) db.update(S.subscriptions).set(vals).where(eq(S.subscriptions.id, row.id)).run();
     else row = db.insert(S.subscriptions).values({ key: b.key ? String(b.key) : null, origin: b.key ? "bank" : "manual", ...vals }).returning().get();
     return c.json({ id: row!.id });
   });
   app.delete("/subscriptions/:id", (c) => {
-    db.delete(S.subscriptions).where(eq(S.subscriptions.id, idParam(c))).run();
+    const id = idParam(c);
+    db.transaction((tx) => {
+      tx.update(S.subscriptions).set({ replacedBy: null }).where(eq(S.subscriptions.replacedBy, id)).run();
+      tx.delete(S.subscriptions).where(eq(S.subscriptions.id, id)).run();
+    });
     return c.json({ ok: true });
   });
   app.put("/subscriptions/:id/payers", async (c) => {
@@ -779,7 +869,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     auth.event(c, "settings_changed", { settingKeys: ["public_address", "public_address_redirect"], redirect: !!url && b.redirect });
     return c.json(publicAddress());
   });
-  const ownSettings = () => Object.fromEntries(Object.entries(getSettings()).filter(([k]) => !APP_SETTINGS.has(k)));
+  const ownSettings = () => Object.fromEntries(Object.entries(getSettings()).filter(([k]) => !APP_SETTINGS.has(k) && !PRIVATE_SETTINGS.has(k)));
   app.get("/settings", (c) => c.json({ ...ownSettings(), mortgage_extra_limit_bp: String(extraLimitBp()), transaction_count: allTx().length }));
   app.put("/settings", async (c) => {
     const b = await body(c);
@@ -789,6 +879,12 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     if ("property_value_cents" in b) {
       const v = optCents(b.property_value_cents, "property_value_cents");
       db.insert(S.settings).values({ key: "property_value_cents", value: v === null ? "" : String(v) }).onConflictDoUpdate({ target: S.settings.key, set: { value: v === null ? "" : String(v) } }).run();
+    }
+    if ("subscriptions_budget_cents" in b) {
+      const v = optCents(b.subscriptions_budget_cents, "subscriptions_budget_cents");
+      if (v !== null && (v < 0 || v > 100_000_000)) throw bad("Budget: 0 or more");
+      const value = v ? String(v) : "";
+      db.insert(S.settings).values({ key: "subscriptions_budget_cents", value }).onConflictDoUpdate({ target: S.settings.key, set: { value } }).run();
     }
     if ("own_names" in b) {
       const names = Array.isArray(b.own_names) ? b.own_names.map((n: unknown) => str(n).trim()).filter(Boolean) : null;
@@ -803,7 +899,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
       db.insert(S.settings).values({ key: "mortgage_extra_limit_bp", value: String(v) }).onConflictDoUpdate({ target: S.settings.key, set: { value: String(v) } }).run();
     }
     if ("home_country" in b) redetectCountries();
-    auth.event(c, "settings_changed", { fields: Object.keys(b).filter((k) => ["home_country", "household_name", "property_value_cents", "mortgage_extra_limit_bp", "own_names"].includes(k)) });
+    auth.event(c, "settings_changed", { fields: Object.keys(b).filter((k) => ["home_country", "household_name", "property_value_cents", "mortgage_extra_limit_bp", "own_names", "subscriptions_budget_cents"].includes(k)) });
     return c.json({ ok: true });
   });
 
@@ -829,8 +925,8 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     mortgage_parts: () => toCsv(["id", "name", "principal_cents", "rate_bp", "type", "start_date", "term_months", "fixed_until", "extra_mode", "tax_relief_bp", "first_interest_cents"],
       db.select().from(S.mortgageParts).all().map((p) => [p.id, p.name, p.principalCents, p.rateBp, p.type, p.startDate, p.termMonths, p.fixedUntil ?? "", p.extraMode, p.taxReliefBp, p.firstInterestCents ?? ""])),
     mortgage_events: () => toCsv(["id", "part_id", "date", "type", "value_cents", "rate_bp", "fixed_until", "note"], db.select().from(S.mortgageEvents).all().map((e) => [e.id, e.partId, e.date, e.type, e.valueCents, e.rateBp, e.fixedUntil ?? "", e.note])),
-    subscriptions: () => toCsv(["id", "key", "name", "amount_cents", "period", "pay_day", "notes", "shared", "hidden", "ended"],
-      db.select().from(S.subscriptions).all().map((s) => [s.id, s.key ?? "", s.name, s.amountCents ?? "", s.period, s.payDay, s.notes, s.shared, s.hidden, s.ended])),
+    subscriptions: () => toCsv(["id", "key", "name", "amount_cents", "period", "pay_day", "notes", "shared", "hidden", "ended", "currency", "category", "payment_method", "url", "auto_renew", "cancel_by", "ended_on", "replaced_by"],
+      db.select().from(S.subscriptions).all().map((s) => [s.id, s.key ?? "", s.name, s.amountCents ?? "", s.period, s.payDay, s.notes, s.shared, s.hidden, s.ended, s.currency, s.category, s.paymentMethod, s.url, s.autoRenew, s.cancelBy, s.endedOn, s.replacedBy ?? ""])),
   };
   app.get("/export/:table{[a-z_]+\\.csv}", (c) => {
     const table = c.req.param("table").replace(/\.csv$/, "");
