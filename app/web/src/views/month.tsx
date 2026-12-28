@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { BudgetSection } from "@/components/budgets";
+import { CashFlowSection } from "@/components/cashflow";
 import { Avatar, BarList, DeltaPill, Section } from "@/components/finance";
 import { Cover, Hero, HeroCell } from "@/components/kit/cover";
 import { api, qs } from "@/lib/api";
@@ -16,6 +17,7 @@ import { useNav } from "@/lib/router";
 import { useToast } from "@/lib/toast";
 
 type Data = MonthReport & { budgets: MonthBudgets; through: string | null; transferSuggestions: TransferSuggestion[]; ownNames: string[] };
+const endOfMonth = (ym: string) => `${ym}-${String(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate()).padStart(2, "0")}`;
 let remembered = ""; // the month you picked, while the app is open
 
 export function MonthView() {
@@ -78,6 +80,8 @@ export function MonthView() {
       <Button size="sm" variant="outline" className="ml-auto" onClick={() => toTx({ category: "none" })}>Categorize</Button></Alert>}
 
     <BudgetSection data={d.budgets} through={d.through} onOpen={(id) => toTx({ category: String(id) })} onSaved={() => void load()} />
+
+    <CashFlowSection start={`${d.month}-01`} end={endOfMonth(d.month)} onPick={toTx} />
 
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <Section title="Biggest costs" description={`Where the money went in ${monthLong(d.month)}, and the change since ${monthLong(d.previous)}`}>

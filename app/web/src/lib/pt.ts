@@ -948,4 +948,12 @@ export const PT: Record<string, string> = {
   "Home → Overview has a line with your net worth at the end of each month: bank accounts, savings, investments and your home, less the mortgage.": "Início → Resumo tem uma linha com o seu património líquido no fim de cada mês: contas, poupanças, investimentos e casa, menos o crédito habitação.",
   "Balances you enter are now kept with their date. Earlier values lets you add older ones, such as last year's investments.": "Os saldos que introduz passam a ser guardados com a data. Valores anteriores permite adicionar os mais antigos, como os investimentos do ano passado.",
   "Day": "Dia",
+  "Cash flow": "Fluxo de dinheiro",
+  "{x} came in, {y} went out": "Entraram {x}, saíram {y}",
+  "From savings": "Das poupanças",
+  "Other income": "Outras receitas",
+  "Start and end dates are required": "São necessárias as datas de início e fim",
+  "See who paid you and where the money went.": "Veja quem lhe pagou e para onde foi o dinheiro.",
+  "Month and Overview show your income flowing into each category and what was left over. The thicker the band, the more money.": "Mês e Resumo mostram as suas receitas a seguir para cada categoria e quanto sobrou. Quanto mais larga a faixa, mais dinheiro.",
+  "If you spent more than came in, the difference shows as coming from savings. Tap a name to see its payments.": "Se gastou mais do que recebeu, a diferença aparece como vinda das poupanças. Toque num nome para ver os pagamentos.",
 };

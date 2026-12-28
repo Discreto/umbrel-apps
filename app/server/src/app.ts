@@ -4,7 +4,7 @@
  */
 import {
   ALL_PERIODS, ImportError, NeedsMapping, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, looksLikeIban, normIban, centsToDecimal, cleanDomain, countryList,
-  defaultRange, detectCountries, isValidDomain, mortgageOverview, monthReport, monthBudgets, goalViews, netWorthHistory, transferSuggestions, netWorth, parseBankFile,
+  defaultRange, detectCountries, isValidDomain, mortgageOverview, monthReport, monthBudgets, goalViews, netWorthHistory, cashFlow, transferSuggestions, netWorth, parseBankFile,
   rulePattern, transactionHash, tripRemoved, tripSpending, tripSuggestions, tripTotals,
   type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule,
   type Transaction, type TransactionView, type Trip,
@@ -405,6 +405,11 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     let { start, end } = c.req.query();
     if (!start || !end) ({ start, end } = { ...defaultRange(v, today()), ...(start ? { start } : {}), ...(end ? { end } : {}) });
     return c.json(buildSummary(v, allCategories(), start, end));
+  });
+  app.get("/cashflow", (c) => {
+    const { start, end } = c.req.query();
+    if (!realDate(start) || !realDate(end) || end < start) throw bad("Start and end dates are required");
+    return c.json(cashFlow(views(), allCategories(), start, end));
   });
   app.get("/countries", (c) => c.json(countryList()));
 

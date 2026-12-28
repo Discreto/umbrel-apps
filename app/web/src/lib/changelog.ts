@@ -9,6 +9,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.8.0", date: "2026-12-28", title: "Cash flow",
+    summary: "See who paid you and where the money went.",
+    items: [
+      "Month and Overview show your income flowing into each category and what was left over. The thicker the band, the more money.",
+      "If you spent more than came in, the difference shows as coming from savings. Tap a name to see its payments.",
+    ],
+  },
+  {
     version: "1.7.0", date: "2026-12-28", title: "Net worth over time",
     summary: "See how your net worth changed, month by month.",
     items: [
