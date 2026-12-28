@@ -4,7 +4,7 @@
  */
 import {
   ALL_PERIODS, ImportError, NeedsMapping, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, looksLikeIban, normIban, centsToDecimal, cleanDomain, countryList,
-  defaultRange, detectCountries, isValidDomain, mortgageOverview, monthReport, monthBudgets, goalViews, netWorthHistory, cashFlow, transferSuggestions, netWorth, parseBankFile,
+  defaultRange, detectCountries, isValidDomain, mortgageOverview, monthReport, monthBudgets, goalViews, netWorthHistory, cashFlow, tagTotals, tagsByTransaction, TAG_COLORS, transferSuggestions, netWorth, parseBankFile,
   rulePattern, transactionHash, tripRemoved, tripSpending, tripSuggestions, tripTotals,
   type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule,
   type Transaction, type TransactionView, type Trip,
@@ -77,7 +77,7 @@ const reqCents = (v: unknown, field: string): number => { const c = optCents(v, 
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v.slice(0, 500) : fallback);
 
 /** Data tables of a person's finances, children first (for wiping them). */
-const DATA_TABLES = [S.valuations, S.goals, S.subscriptionNotices, S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories];
+const DATA_TABLES = [S.transactionTags, S.tags, S.valuations, S.goals, S.subscriptionNotices, S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories];
 /** Settings that belong to the whole app (kept in the main database, never part of someone's finances). */
 const APP_SETTINGS = new Set<string>(["public_address", "public_address_redirect", "signup_open", "fx_rates", ...SSO_SETTINGS]);
 
@@ -263,8 +263,10 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
   });
 
   // ---------------------------------------------------------------- transactions
-  app.get("/transactions", (c) => {
-    const q = c.req.query();
+  const allTags = () => db.select().from(S.tags).all();
+  const tagLinks = () => db.select().from(S.transactionTags).all();
+  const TX_FILTERS = ["q", "category", "country", "month", "trip", "tag", "direction", "start", "end"];
+  const filteredTx = (q: Record<string, string | undefined>): TransactionView[] => {
     let items = views();
     if (q.q) { const n = q.q.toLowerCase(); items = items.filter((t) => [t.counterparty, t.description, t.note].some((v) => (v || "").toLowerCase().includes(n))); }
     if (q.category === "none") items = items.filter((t) => t.categoryId === null);
@@ -274,10 +276,15 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     if (q.trip) items = items.filter((t) => t.effTripId === Number(q.trip));
     if (q.direction === "out") items = items.filter((t) => t.amountCents < 0);
     if (q.direction === "in") items = items.filter((t) => t.amountCents > 0);
-    if (q.start) items = items.filter((t) => t.date >= q.start);
-    if (q.end) items = items.filter((t) => t.date <= q.end);
+    if (q.start) items = items.filter((t) => t.date >= q.start!);
+    if (q.tag) { const id = Number(q.tag), tagged = new Set(tagLinks().filter((l) => l.tagId === id).map((l) => l.transactionId)); items = items.filter((t) => tagged.has(t.id)); }
+    if (q.end) items = items.filter((t) => t.date <= q.end!);
+    return items;
+  };
+  app.get("/transactions", (c) => {
+    const q = c.req.query(), items = filteredTx(q), tagged = tagsByTransaction(tagLinks());
     const offset = Math.max(0, Number(q.offset) || 0), limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
-    return c.json({ items: items.slice(offset, offset + limit), total: items.length, sumCents: items.reduce((a, t) => a + t.amountCents, 0) });
+    return c.json({ items: items.slice(offset, offset + limit).map((t) => ({ ...t, tagIds: tagged.get(t.id) ?? [] })), total: items.length, sumCents: items.reduce((a, t) => a + t.amountCents, 0) });
   });
 
   app.patch("/transactions/:id", async (c) => {
@@ -297,6 +304,66 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     if (Object.keys(set).length) db.update(S.transactions).set(set).where(eq(S.transactions.id, id)).run();
     if (b.country === "") redetectCountries();
     return c.json({ ok: true });
+  });
+
+  // ---------------------------------------------------------------- tags
+  const tagOr404 = (id: number) => { const t = db.select().from(S.tags).where(eq(S.tags.id, id)).get(); if (!t) throw new HttpError(404, "No such tag"); return t; };
+  const tagValues = (b: Record<string, any>, id: number | null) => {
+    const name = str(b.name).trim().replace(/\s+/g, " "), tags = allTags();
+    if (!name) throw bad("Give the tag a name");
+    if (name.length > 40) throw bad("Tag name: 40 characters at most");
+    if (tags.some((t) => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) throw bad("A tag with that name already exists");
+    const color = b.color ?? tags.find((t) => t.id === id)?.color ?? TAG_COLORS[tags.length % TAG_COLORS.length];
+    if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) throw bad("That colour isn't valid");
+    return { name, color };
+  };
+  /** Every tag with what it adds up to, over everything or between two dates. */
+  app.get("/tags", (c) => {
+    const { start, end } = c.req.query();
+    if ((start && !realDate(start)) || (end && !realDate(end)) || (start && end && start > end)) throw bad("That date isn't valid");
+    return c.json({ tags: tagTotals(allTags(), tagLinks(), views().filter((t) => (!start || t.date >= start) && (!end || t.date <= end))) });
+  });
+  app.post("/tags", async (c) => {
+    const v = tagValues(await body(c), null);
+    if (allTags().length >= 200) throw bad("200 tags at most");
+    return c.json({ id: db.insert(S.tags).values(v).returning({ id: S.tags.id }).get().id });
+  });
+  app.put("/tags/:id", async (c) => {
+    const { id } = tagOr404(idParam(c));
+    db.update(S.tags).set(tagValues(await body(c), id)).where(eq(S.tags.id, id)).run();
+    return c.json({ ok: true });
+  });
+  app.delete("/tags/:id", (c) => {
+    db.delete(S.tags).where(eq(S.tags.id, tagOr404(idParam(c)).id)).run(); // its labels go with it, the transactions stay
+    return c.json({ ok: true });
+  });
+  /** The tags of one transaction: { tagIds } replaces the ones it had. */
+  app.put("/transactions/:id/tags", async (c) => {
+    const id = idParam(c), { tagIds } = await body(c);
+    if (!db.select({ id: S.transactions.id }).from(S.transactions).where(eq(S.transactions.id, id)).get()) throw new HttpError(404, "No such transaction");
+    const known = new Set(allTags().map((t) => t.id));
+    if (!Array.isArray(tagIds) || tagIds.length > 200 || tagIds.some((x) => !known.has(x))) throw bad("Unknown tag");
+    db.transaction((tx) => {
+      tx.delete(S.transactionTags).where(eq(S.transactionTags.transactionId, id)).run();
+      for (const tagId of new Set<number>(tagIds)) tx.insert(S.transactionTags).values({ transactionId: id, tagId }).run();
+    });
+    return c.json({ ok: true });
+  });
+  /** Puts a tag on (or takes it off) every transaction a filter finds: { tagId, add, filter }. Never on everything: a filter is needed. */
+  app.post("/transactions/tag", async (c) => {
+    const b = await body(c), { id: tagId } = tagOr404(Number(b.tagId)), f = b.filter;
+    if (typeof b.add !== "boolean") throw bad("Say whether to add or remove the tag");
+    if (!f || typeof f !== "object" || Array.isArray(f) || Object.entries(f).some(([k, v]) => !TX_FILTERS.includes(k) || typeof v !== "string" || v.length > 200)) throw bad("Unknown filter");
+    if (!Object.values(f).some(Boolean)) throw bad("Search or filter first");
+    const has = new Set(tagLinks().filter((l) => l.tagId === tagId).map((l) => l.transactionId));
+    const ids = filteredTx(f).map((t) => t.id).filter((id) => has.has(id) !== b.add);
+    db.transaction((tx) => {
+      for (const transactionId of ids) {
+        if (b.add) tx.insert(S.transactionTags).values({ transactionId, tagId }).run();
+        else tx.delete(S.transactionTags).where(and(eq(S.transactionTags.transactionId, transactionId), eq(S.transactionTags.tagId, tagId))).run();
+      }
+    });
+    return c.json({ changed: ids.length });
   });
 
   app.put("/merchants", async (c) => {
@@ -1013,9 +1080,9 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
   const toCsv = (header: string[], rows: unknown[][]) => [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
   const tableExports: Record<string, () => string> = {
     transactions: () => {
-      const v = views().reverse();
-      return toCsv(["id", "date", "account", "amount", "amount_cents", "currency", "counterparty", "counter_iban", "description", "category", "country", "trip_id", "transfer_id", "balance_cents", "note"],
-        v.map((t) => [t.id, t.date, t.account, centsToDecimal(t.amountCents), t.amountCents, t.currency, t.counterparty, t.counterIban, t.description, t.category ?? "", t.effCountry, t.tripId ?? "", t.transferId ?? "", t.balanceCents ?? "", t.note]));
+      const v = views().reverse(), names = new Map(allTags().map((t) => [t.id, t.name])), tagged = tagsByTransaction(tagLinks());
+      return toCsv(["id", "date", "account", "amount", "amount_cents", "currency", "counterparty", "counter_iban", "description", "category", "country", "trip_id", "transfer_id", "balance_cents", "note", "tags"],
+        v.map((t) => [t.id, t.date, t.account, centsToDecimal(t.amountCents), t.amountCents, t.currency, t.counterparty, t.counterIban, t.description, t.category ?? "", t.effCountry, t.tripId ?? "", t.transferId ?? "", t.balanceCents ?? "", t.note, (tagged.get(t.id) ?? []).map((id) => names.get(id)).join("; ")]));
     },
     categories: () => toCsv(["id", "name", "color", "kind", "fixed", "icon", "parent_id", "budget_cents"], allCategories().map((x) => [x.id, x.name, x.color, x.kind, x.fixed, x.icon, x.parentId ?? "", x.budgetCents ?? ""])),
     rules: () => toCsv(["id", "pattern", "category_id", "direction", "priority", "builtin", "no_card"], allRules().map((r) => [r.id, r.pattern, r.categoryId, r.direction, r.priority, r.builtin, r.noCard])),
@@ -1023,6 +1090,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
       accountsList().map((a) => [a.account, a.name, a.kind, a.balanceCents === null ? "" : centsToDecimal(a.balanceCents), a.balanceCents ?? "", a.balanceDate ?? "", a.balanceSource ?? "", a.hidden])),
     valuations: () => toCsv(["id", "subject", "account", "date", "value_cents"], db.select().from(S.valuations).all().map((v) => [v.id, v.subject, v.account, v.date, v.valueCents])),
     goals: () => toCsv(["id", "name", "target_cents", "target_date", "account", "saved_cents"], db.select().from(S.goals).all().map((g) => [g.id, g.name, g.targetCents, g.targetDate, g.account, g.savedCents])),
+    tags: () => toCsv(["id", "name", "color", "transactions", "spent_cents"], tagTotals(allTags(), tagLinks(), views()).map((t) => [t.id, t.name, t.color, t.count, t.spentCents])),
     trips: () => toCsv(["id", "name", "country", "start_date", "end_date", "notes"], allTrips().map((t) => [t.id, t.name, t.country ?? "", t.startDate, t.endDate, t.notes])),
     mortgage_parts: () => toCsv(["id", "name", "principal_cents", "rate_bp", "type", "start_date", "term_months", "fixed_until", "extra_mode", "tax_relief_bp", "first_interest_cents"],
       db.select().from(S.mortgageParts).all().map((p) => [p.id, p.name, p.principalCents, p.rateBp, p.type, p.startDate, p.termMonths, p.fixedUntil ?? "", p.extraMode, p.taxReliefBp, p.firstInterestCents ?? ""])),
@@ -1042,7 +1110,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     const dump = {
       format: "my-finances-export", version: 1, exportedAt: new Date().toISOString(), moneyUnit: "cents", rateUnit: "basis points",
       settings: ownSettings(), accounts: db.select().from(S.accounts).all(), categories: allCategories(), rules: allRules(),
-      imports: db.select().from(S.imports).all(), transactions: allTx(), trips: allTrips(), tripExtras: allExtras(), merchantDomains: db.select().from(S.merchantDomains).all(), goals: db.select().from(S.goals).all(), valuations: db.select().from(S.valuations).all(),
+      imports: db.select().from(S.imports).all(), transactions: allTx(), tags: allTags(), transactionTags: tagLinks(), trips: allTrips(), tripExtras: allExtras(), merchantDomains: db.select().from(S.merchantDomains).all(), goals: db.select().from(S.goals).all(), valuations: db.select().from(S.valuations).all(),
       mortgageParts: db.select().from(S.mortgageParts).all(), mortgageEvents: db.select().from(S.mortgageEvents).all(),
       subscriptions: db.select().from(S.subscriptions).all(), subscriptionPayers: db.select().from(S.subscriptionPayers).all(), subscriptionLinkDismissals: db.select().from(S.subscriptionLinkDismissals).all(),
     };

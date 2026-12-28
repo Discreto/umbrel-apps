@@ -109,3 +109,10 @@ Status of every CLAUDE.md rule is in [compliance.md](compliance.md).
 - **Data:** totals per payer and per category from the person's own payments.
 - **Abuse cases:** reading someone else's totals, malformed dates, payer names from a bank file used to inject markup.
 - **Mitigations:** only the signed-in person's database is open during a request; both dates must exist and be in order; names are rendered as text.
+
+### 14. Tags (new in 1.9.0)
+- **Entry points:** `GET/POST /api/tags`, `PUT/DELETE /api/tags/:id`, `PUT /api/transactions/:id/tags`, `POST /api/transactions/tag` (many at once), and `tag=` on `GET /api/transactions`.
+- **Trust boundary:** behind the session and CSRF checks like every route; nothing is sent anywhere.
+- **Data:** tag names and colours and which transactions have them, in the person's own database. Included in the exports, wiped with the other data, and removed with their account.
+- **Abuse cases:** using someone else's tag or transaction by id, a name or colour that injects markup or CSS or a spreadsheet formula, tagging everything by accident.
+- **Mitigations:** only the signed-in person's database is open during a request, so another person's id is a 404; names are at most 40 characters and rendered as text; a colour must be `#rrggbb`; exported cells are protected against formulas; 200 tags at most; tagging many at once needs a filter with known fields; no transaction is changed or deleted by a tag.
