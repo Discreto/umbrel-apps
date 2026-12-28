@@ -95,3 +95,10 @@ Status of every CLAUDE.md rule is in [compliance.md](compliance.md).
 - **Data:** a name, an amount, a date and optionally one of the person's accounts, in their own database. Included in the exports and wiped with the other data.
 - **Abuse cases:** reading or changing someone else's goals by id, malformed values, filling the database.
 - **Mitigations:** only the signed-in person's database is open during a request, so another person's id is a 404; names are length-capped and rendered as text; amounts are whole cents within a range; dates must exist; the account must be one of theirs; 100 goals at most.
+
+### 12. Net worth over time (new in 1.7.0)
+- **Entry points:** `GET /api/networth/history`, `POST /api/valuations`, `DELETE /api/valuations/:id`. `PUT /api/accounts` and `PUT /api/settings` now also keep the balance or home value with its date.
+- **Trust boundary:** behind the session and CSRF checks like every route; nothing is sent anywhere.
+- **Data:** dated balances and home values, in the person's own database. Included in the exports, wiped with the other data, and removed with their account.
+- **Abuse cases:** reading or deleting someone else's values by id, malformed values, very long histories that make the calculation slow.
+- **Mitigations:** only the signed-in person's database is open during a request, so another person's id is a 404; the account must be one of theirs; dates must exist and lie between 1990 and yesterday; whole cents within a range; 5000 values and 240 months at most.

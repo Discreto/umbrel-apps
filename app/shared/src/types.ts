@@ -28,6 +28,9 @@ export interface AccountInfo extends Account {
   hasTransactions: boolean;
 }
 
+/** What an account or the home was worth on a day: kept each time you enter one, or added for an earlier date. */
+export interface Valuation { id: number; subject: "account" | "home"; account: string; date: string; valueCents: Cents }
+
 export interface Goal {
   id: number;
   name: string;
