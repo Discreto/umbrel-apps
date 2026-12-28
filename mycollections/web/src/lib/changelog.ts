@@ -7,13 +7,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.25.0", date: "2026-12-27", title: "Searching the way local collectors do",
+    version: "1.25.1", date: "2026-12-28", title: "Searching the way local collectors do",
     summary: "When Google is paused, items are searched in their own country's language, and you can retry with one tap.",
     items: [
       "When Google is paused or finds nothing, the search uses the language of the item's country: a sugar packet from Portugal is looked for as pacote de açúcar and saqueta de açúcar, and in Colnect.",
       "Retry search: when Google asks for a pause, the result says until when, and one tap searches again after that.",
       "Words already in a longer inscription are not listed again, and the language of the text comes only from words you can read, not from the brand's country.",
       "A name taken from a web page is shown in the language of the app; the report keeps the page's own title apart from what is written on the item.",
+      "When Google blocks the search (no quota, plan or billing), the app now says so and shows Google's answer, instead of a time to retry that never works.",
+      "A short Google limit is waited out once during the scan, so most scans finish with Google's results.",
+      "Settings → AI counts completed, refused and failed Google searches apart.",
     ],
   },
   {

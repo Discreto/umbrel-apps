@@ -62,9 +62,9 @@ describe("Gemini as the AI (1.14.0)", () => {
     const r = await describeNow(client, photo);
     expect(r.data.status).toBe("done");
     const calls = aiCalls.filter((c) => isGemini(c.url));
-    expect(calls).toHaveLength(5);                                                        // look, Google Search (no search) and once more (1.21.0), searches, read all
-    expect(calls.filter((c) => (c.body as any).tools)).toHaveLength(2);                   // asked again once, never more
-    expect(JSON.stringify((calls.filter((c) => (c.body as any).tools)[1]!.body as any).contents)).toContain("You MUST call Google Search now");
+    expect(calls).toHaveLength(4);                                                        // look, Google Search, searches, read all
+    expect(calls.filter((c) => (c.body as any).tools)).toHaveLength(1);                   // one search call per scan, also when Gemini doesn't search (1.25.1)
+    expect(JSON.stringify((calls.filter((c) => (c.body as any).tools)[0]!.body as any).contents)).toContain("You MUST call Google Search before answering");
     const searches = aiCalls.filter((x) => x.url === "https://api.tavily.com/search").map((x) => x.body as any);
     // the model's searches, cleaned: always with "RIO", never brackets or OR; no site lists
     expect(searches.map((x) => x.query)).toEqual(["RIO 2016 lanyard colnect", "Rio 2016 lanyard Acme", "RIO olympic volunteer lanyard"]);   // 1.25.0: Google gave nothing, so the app's catalogue search comes first
@@ -137,7 +137,8 @@ describe("Gemini as the AI (1.14.0)", () => {
     expect(aiCalls.some((c) => c.url === "https://api.tavily.com/search")).toBe(true);           // the search service ran
     expect(r.data.suggestion.report).toMatch(/\*\*Google Search through Gemini:\*\* paused until \d\d:\d\d UTC after a daily quota ran out/);
     const line = out.find((l) => l.includes('"grounding_rate_limited"'))!;
-    expect(JSON.parse(line)).toMatchObject({ quota: "SearchGroundingRequestsPerDayPerProjectPerModel", message: "Resource exhausted", daily: true, retryAfterSeconds: 37, pausedSeconds: 3600 });
+    expect(JSON.parse(line)).toMatchObject({ quota: "SearchGroundingRequestsPerDayPerProjectPerModel", message: "Resource exhausted", kind: "daily", http: 429, status: "RESOURCE_EXHAUSTED", retryAfterSeconds: 37, action: "pause" });
+    expect(groundedPaused()!.until).toBe(Date.parse((await client.get("/api/settings/ai")).data.geminiUsage.resets.day));   // when Google resets it (1.25.1)
     expect(line).not.toContain(GEMINI_TEST_KEY);
     const trace = JSON.parse(out.find((l) => l.includes('"research_trace"'))!);
     expect(trace.grounded).toMatchObject({ paused: true, quota: "SearchGroundingRequestsPerDayPerProjectPerModel", retryAfterS: 37 });

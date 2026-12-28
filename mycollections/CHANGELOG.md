@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.25.1 (2026-12-28)
+
+- When Google blocks the search (no quota, plan or billing), the app now says so and shows Google's answer, instead of a time to retry that never works.
+- A short Google limit is waited out once during the scan, so most scans finish with Google's results.
+- Settings → AI counts completed, refused and failed Google searches apart.
+- Server: `limitKind` and `rateLimitOf` (`ai/gemini.ts`) read Google's status, quota, limit, wait and message, and tell a short limit, a daily quota and a block apart; `groundedSearch` (`ai/chat.ts`) spaces searches by 4 s, tries a short limit once more, pauses until midnight Pacific Time after a daily quota and sets no pause for a block. One google_search call per scan. `research.refusal` and `googleRefusal` (GET /settings/ai) carry Google's answer without keys or project numbers.
+
 ## 1.25.0 (2026-12-27)
 
 - When Google is paused or finds nothing, the search uses the language of the item's country: a sugar packet from Portugal is looked for as pacote de açúcar and saqueta de açúcar, and in Colnect.

@@ -13,12 +13,15 @@ import { photoFiles } from "../photos/files.js";
 import { readSearch, saveSearch, SEARCH_PROVIDERS } from "../ai/research/search.js";
 import { API_IDS, API_KEYS, apiKey, keyFits, readApis, saveApiKey, type ApiId } from "../apis.js";
 import { AI_PROVIDERS, checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, TEXT_MODELS, VISION_MODELS, type AiFetch } from "../ai.js";
-import { groundedPaused } from "../ai/chat.js";
+import { groundedPaused, resetGroundPause } from "../ai/chat.js";
 import { ollamaRoute } from "../ai/queue.js";
 import { longFetch } from "../ai/long-fetch.js";
 import { checkLensKey, checkSerpKey } from "../ai/research/lens.js";
 import { checkGeminiKey, GEMINI_MODEL_RE, GEMINI_MODELS } from "../ai/gemini.js";
-import { capsSchema, readUsage, saveCaps } from "../ai/usage.js";
+import { capsSchema, readRefusal, readUsage, saveCaps, saveRefusal } from "../ai/usage.js";
+
+/** A new Gemini key or model (1.25.1): what Google refused before says nothing about it, so it may be asked at once. */
+const googleAnew = (db: DB) => { resetGroundPause(); saveRefusal(db, null); };
 
 export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
   const r = Router();
@@ -38,7 +41,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const ai = readAi(getDb(), settingsKey);
     // whether Ollama calls go through the shared AI Queue app (ai/queue.ts)
     const queue = ai.provider === "ollama" && (await ollamaRoute(ai.ollamaUrl, DEFAULT_OLLAMA_URL, { model: ai.ollamaModel }, aiFetch ?? longFetch)).queued;
-    res.json({ ...ai, queue, confirmReading: getSetting(getDb(), "confirm_reading")?.value === "1", visionModels: VISION_MODELS, textModels: TEXT_MODELS, claudeModels: CLAUDE_MODELS, geminiModels: GEMINI_MODELS, pulls: pullStatus(), geminiUsage: readUsage(getDb()), /** 1.25.0: Google asked to slow down: when it can be searched again (ms), else null */ googlePausedUntil: groundedPaused()?.until ?? null, /** 1.22.0: Cut out with Google can be offered */ geminiKeySet: !!apiKey(getDb(), settingsKey, "gemini") });
+    res.json({ ...ai, queue, confirmReading: getSetting(getDb(), "confirm_reading")?.value === "1", visionModels: VISION_MODELS, textModels: TEXT_MODELS, claudeModels: CLAUDE_MODELS, geminiModels: GEMINI_MODELS, pulls: pullStatus(), geminiUsage: readUsage(getDb()), /** 1.25.0: Google asked to slow down: when it can be searched again (ms), else null */ googlePausedUntil: groundedPaused()?.until ?? null, /** 1.25.1: Google's last refusal of a search */ googleRefusal: readRefusal(getDb()), /** 1.22.0: Cut out with Google can be offered */ geminiKeySet: !!apiKey(getDb(), settingsKey, "gemini") });
   });
   r.get("/settings/ai/models", async (_req, res) => {
     const list = await ollamaModels(getDb(), settingsKey, aiFetch);
@@ -59,7 +62,9 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
       key: z.string().trim().regex(/^sk-ant-[A-Za-z0-9_-]{20,300}$/, "Paste the key exactly as Anthropic shows it (it starts with sk-ant-).").nullable().optional(),
     }).strict(), req.body);
     const url = await checkOllamaUrl(b.ollamaUrl);
+    const was = readAi(db, settingsKey).geminiModel;
     saveAi(db, settingsKey, { ...b, ollamaUrl: url });
+    if (readAi(db, settingsKey).geminiModel !== was) googleAnew(db);   // quotas are per model
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model", ...(b.ollamaTextModel !== undefined ? ["ollama_text_model"] : []), "claude_model", ...(b.geminiModel !== undefined ? ["gemini_model"] : []), ...(b.key !== undefined ? ["anthropic_key"] : [])], provider: b.provider });
     res.json(readAi(db, settingsKey));
   });
@@ -133,6 +138,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
       try { await checkSerpKey(b.key, aiFetch ?? longFetch); } catch (e) { throw new HttpError(400, "key_refused", e instanceof Error ? e.message : "SerpApi refused the key."); }
     }
     saveApiKey(db, settingsKey, id, b.key);
+    if (id === "gemini") googleAnew(db);
     // the first web search API added is the one research uses: adding a key is the clear sign it's wanted
     const search = readSearch(db, settingsKey);
     const chose = id !== "anthropic" && id !== "gemini" && id !== "googlevision" && id !== "googlelens" && (search.provider === "none" || !search.keySet);

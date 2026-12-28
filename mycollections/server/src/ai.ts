@@ -16,7 +16,7 @@ export const DEFAULT_OLLAMA_URL = "http://ollama_ollama_1:11434";
 import { aiDefaults } from "./config.js";
 import { longFetch } from "./ai/long-fetch.js";
 import { researchItem, type ResearchIo, type Trace } from "./ai/research/pipeline.js";
-import { DEFAULT_GEMINI_MODEL, GEMINI_MODEL_RE } from "./ai/gemini.js";
+import { DEFAULT_GEMINI_MODEL, GEMINI_MODEL_RE, type GoogleRefusal } from "./ai/gemini.js";
 import { decodeEntities } from "./ai/research/entities.js";
 
 export const AI_PROVIDERS = ["ollama", "anthropic", "gemini"] as const;
@@ -132,8 +132,8 @@ export interface Suggestion {
   report: string;
   /** the research's three confidence ratings and what it found (research/pipeline.ts) */
   research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number; /** "off", "failed" or "N pages" (no content) */ imageSearch?: string;
-    /** 1.20.6: with Gemini, the Google searches left today and this month (counted here, against the owner's caps) */ geminiLeft?: { day: number; month: number; capDay: number; capMonth: number };
-    /** 1.25.0: Google asked to slow down during this run: when it can be searched again (ms) */ retryAt?: number };
+    /** 1.20.6: with Gemini, the Google searches left today and this month (counted here, against the owner's caps) */ geminiLeft?: { /** 1.25.1: refused by Google today */ refused?: number; day: number; month: number; capDay: number; capMonth: number };
+    /** 1.25.0: Google asked to slow down during this run: when it can be searched again (ms) */ retryAt?: number; /** 1.25.1: what Google answered when it refused the search */ refusal?: GoogleRefusal };
 }
 
 /**

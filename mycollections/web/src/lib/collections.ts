@@ -2,6 +2,8 @@
 import type { SpecKey } from "./specs";
 import { api, request } from "./api";
 
+/** Google's 429 on a search (1.25.1), tidied by the server. */
+export interface GoogleRefusal { at: number; model: string; kind: "minute" | "daily" | "blocked"; reason?: "zero" | "spend" | "month" | "tier"; http: number; status: string; quota: string; limit: string; retryAfterS: number | null; message: string; body: string }
 export interface Collection { id: string; name: string; description: string; owned: number; wished: number; spentCents: number; covers: string[] }
 export interface Item {
   id: string; collectionId: string; name: string; category: string; quantity: number; description: string; acquiredOn: string; how: string;
@@ -30,7 +32,7 @@ export interface Suggestion {
   /** the whole report (markdown as plain text) */
   report: string;
   /** the research's three confidence ratings (high, medium, low, unverified) with their reasons */
-  research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number; geminiLeft?: { day: number; month: number; capDay: number; capMonth: number }; /** 1.25.0: Google was paused in this run; when it can be searched again (ms) */ retryAt?: number };
+  research?: { searched: boolean; visual: Rating; historical: Rating; provenance: Rating; sources: number; verified: number; geminiLeft?: { refused?: number; day: number; month: number; capDay: number; capMonth: number }; /** 1.25.0: Google was paused in this run; when it can be searched again (ms) */ retryAt?: number; /** 1.25.1: what Google answered when it refused the search */ refusal?: GoogleRefusal };
 }
 export const HOW = [["", "—"], ["bought", "Bought"], ["gift", "Gift"], ["traded", "Traded"], ["found", "Found"], ["made", "Made"], ["event", "Event / giveaway"], ["other", "Other"]] as const;
 /** What each condition and rarity means, shown under the choice (1.8.0). */

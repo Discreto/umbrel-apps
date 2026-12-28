@@ -16,6 +16,7 @@ import { PhotoEnhancer } from "@/components/photo-enhancer";
 import { PhotoViewer } from "@/components/photo-viewer";
 import { ItemView } from "@/components/item-view";
 import { RetrySearch } from "@/components/retry-search";
+import { GoogleAnswer, GoogleBlocked } from "@/components/google-refusal";
 import { Report } from "@/components/report";
 import { CountryField } from "@/components/country-field";
 import { catalogueCode, catalogueName } from "@/lib/catalogue";
@@ -376,11 +377,12 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
   ];
   const shown = groups.map(([g, rows]) => [g, rows.filter(([, v]) => !!v)] as const).filter(([, rows]) => rows.length);
   const r = s.research;
+  const blocked = r?.refusal?.kind === "blocked" && r.retryAt === undefined ? r.refusal : null;
   const ratings: [string, Rating][] = r ? [[t("Visual identification"), r.visual], [t("Historical verification"), r.historical], ...(r.provenance.level === "unverified" ? [] : [[t("Object provenance"), r.provenance] as [string, Rating]])] : [];
   return <div className="flex flex-col gap-3 rounded-lg bg-gradient-to-br from-violet-500/10 to-blue-500/10 p-4 text-sm ring-1 ring-violet-500/20">
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0"><p className="font-medium" translate="no">{s.name || t("Not identified")}</p><p className="text-xs text-muted-foreground">{by} · {r?.searched ? t("{n} sources, {m} facts verified", { n: r.sources, m: r.verified }) : t("Not checked on the web")}</p>
-        {r?.geminiLeft && <p className="text-xs text-muted-foreground">{t("Google searches left: {d} of {cd} today, {m} of {cm} this month (counted here)", { d: num(r.geminiLeft.day), cd: num(r.geminiLeft.capDay), m: num(r.geminiLeft.month), cm: num(r.geminiLeft.capMonth) })}</p>}</div>
+        {r?.geminiLeft && <p className="text-xs text-muted-foreground">{t("Google searches left: {d} of {cd} today, {m} of {cm} this month (counted here)", { d: num(r.geminiLeft.day), cd: num(r.geminiLeft.capDay), m: num(r.geminiLeft.month), cm: num(r.geminiLeft.capMonth) })}{r.geminiLeft.refused ? ` · ${t("{n} refused by Google today", { n: num(r.geminiLeft.refused) })}` : ""}</p>}</div>
       <Button size="icon" variant="ghost" className="size-7 shrink-0" onClick={onClose} title={t("Close")} aria-label={t("Close")}><X /></Button>
     </div>
     {shown.length > 0 && <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
@@ -390,9 +392,10 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
           <dd className="min-w-0 break-words"><span translate={raw ? "no" : undefined}>{v}</span>{src && <span className="ml-1.5 text-muted-foreground" translate="no">· {src}</span>}</dd></div>)}
       </div>)}
     </dl>}
-    {r?.retryAt !== undefined && <RetrySearch until={r.retryAt} onRetry={onAgain} />}
+    {blocked && <GoogleBlocked r={blocked} onRetry={onAgain} />}
+    {r?.retryAt !== undefined && <><RetrySearch until={r.retryAt} onRetry={onAgain} />{r.refusal && <GoogleAnswer r={r.refusal} />}</>}
     {ratings.length > 0 && <div className="grid gap-2 sm:grid-cols-3">{ratings.map(([label, x]) => { // not checked because Google was paused isn't "Unverified": the search can still be done (1.25.0)
-      const [word, cls] = r?.retryAt !== undefined && x.level === "unverified" ? ["Search paused", "bg-amber-500/15 text-amber-700 dark:text-amber-400"] : LEVELS[x.level] ?? LEVELS.unverified!;
+      const [word, cls] = r?.retryAt !== undefined && x.level === "unverified" ? ["Search paused", "bg-amber-500/15 text-amber-700 dark:text-amber-400"] : blocked && x.level === "unverified" ? ["Search blocked", "bg-red-500/15 text-red-700 dark:text-red-400"] : LEVELS[x.level] ?? LEVELS.unverified!;
       return <div key={label} className="flex flex-col gap-1 rounded-md bg-card/60 p-2.5">
         <span className="text-xs whitespace-nowrap text-muted-foreground">{label}</span>
         <span className={`self-start rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${cls}`}>{t(word)}</span>

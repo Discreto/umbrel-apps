@@ -97,10 +97,19 @@ const capsPt = (line: string) => line
   .replace(/Google Search through Gemini \(not asked: /g, "Pesquisa Google através do Gemini (não usada: ")
   .replace(/the daily limit you set \(([\d,.]+)\) is reached; it resets at midnight Pacific Time/g, (_, n: string) => `o limite diário que definiu (${n.replace(/,/g, " ")}) foi atingido; volta a zero à meia-noite da hora do Pacífico`)
   .replace(/the monthly limit you set \(([\d,.]+)\) is reached; it resets on the 1st/g, (_, n: string) => `o limite mensal que definiu (${n.replace(/,/g, " ")}) foi atingido; volta a zero no dia 1`);
+const BLOCKED_PT: Record<string, string> = {
+  "the limit for this key's project is 0": "o limite do projeto desta chave é 0",
+  "the credits or the spending limit of this key's project are used up": "os créditos ou o limite de despesa do projeto desta chave esgotaram-se",
+  "the monthly quota of this key's project ran out": "a quota mensal do projeto desta chave esgotou-se",
+  "this key's project seems to have no Google Search quota (Gemini's free tier doesn't include it for the newer models) or no active billing": "o projeto desta chave parece não ter quota de Pesquisa Google (o nível gratuito do Gemini não a inclui nos modelos mais recentes) ou não ter a faturação ativa",
+};
 export function reportLinePt(line: string, dictionary?: (s: string) => string | null): string {
   // 1.20.8: why Google gave no page has its own line (no longer among the searches); translated with the same wording
   const g = line.match(/^\*\*Google Search through Gemini:\*\* (.*)$/);
   if (g) {
+    // 1.25.1: blocked by Google: the explanation is translated, Google's own words stay as they are
+    const b = g[1]!.match(/^blocked by Google, so waiting won't help: ([^.]*)\. Google's answer: (.*)$/);
+    if (b) return `**Pesquisa Google através do Gemini:** bloqueada pela Google, por isso esperar não resolve: ${BLOCKED_PT[b[1]!] ?? b[1]}. Resposta da Google: ${b[2]!.replace(", limit ", ", limite ")}`;
     const pt = capsPt(reportLinePtOf(`**Searched for:** “Google Search through Gemini (${g[1]}) – 0 results”`, dictionary));
     const m = pt.match(/“Pesquisa Google através do Gemini \((.*)\) – 0 resultados”$/);
     return `**Pesquisa Google através do Gemini:** ${m ? m[1] : g[1]}`;
