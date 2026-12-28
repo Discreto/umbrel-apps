@@ -9,6 +9,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.10.0", date: "2026-12-28", title: "Investments",
+    summary: "List your investments and see what they're worth and what they earned.",
+    items: [
+      "Overview has a list of the funds, shares and crypto you own: how many, the price, and the gain if you enter what you paid.",
+      "Update prices changes them all in one go. The account's balance and your net worth follow.",
+    ],
+  },
+  {
     version: "1.9.0", date: "2026-12-28", title: "Tags",
     summary: "Label transactions across categories and see what each label cost.",
     items: [

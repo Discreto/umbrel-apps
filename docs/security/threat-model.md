@@ -116,3 +116,10 @@ Status of every CLAUDE.md rule is in [compliance.md](compliance.md).
 - **Data:** tag names and colours and which transactions have them, in the person's own database. Included in the exports, wiped with the other data, and removed with their account.
 - **Abuse cases:** using someone else's tag or transaction by id, a name or colour that injects markup or CSS or a spreadsheet formula, tagging everything by accident.
 - **Mitigations:** only the signed-in person's database is open during a request, so another person's id is a 404; names are at most 40 characters and rendered as text; a colour must be `#rrggbb`; exported cells are protected against formulas; 200 tags at most; tagging many at once needs a filter with known fields; no transaction is changed or deleted by a tag.
+
+### 15. Investment holdings (new in 1.10.0)
+- **Entry points:** `GET/POST /api/holdings`, `PUT/DELETE /api/holdings/:id`, `PUT /api/holdings/prices`. `PUT/DELETE /api/accounts` now refuse to change the balance or type of, or to delete, an account that has holdings.
+- **Trust boundary:** behind the session and CSRF checks like every route. Prices are typed by the person: no price service is contacted, so nothing about what someone owns leaves the Umbrel.
+- **Data:** names, quantities, prices and costs, in the person's own database. Included in the exports, wiped with the other data, and removed with their account.
+- **Abuse cases:** changing someone else's holdings by id, numbers so large that the sums go wrong, half-saved prices, markup or spreadsheet formulas in a name.
+- **Mitigations:** only the signed-in person's database is open during a request, so another person's id is a 404; quantities, prices and costs are whole numbers within limits and multiplied without floating point; each change and the account's new balance are saved together or not at all; names are rendered as text and exports are protected against formulas; 500 holdings at most.

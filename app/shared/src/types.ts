@@ -24,7 +24,7 @@ export interface AccountInfo extends Account {
   transfers: number;
   balanceCents: Cents | null;
   balanceDate: string | null;
-  balanceSource: "bank file" | "entered by you" | null;
+  balanceSource: "bank file" | "entered by you" | "your holdings" | null;
   hasTransactions: boolean;
 }
 
