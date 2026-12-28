@@ -9,10 +9,12 @@ export interface Item {
   id: string; collectionId: string; name: string; category: string; quantity: number; description: string; acquiredOn: string; how: string;
   priceCents: number | null; condition: string; keptAt: string; notes: string; wishlist: boolean; photos: string[]; createdAt: number; updatedAt: number;
   rarity: string; valueCents: number | null; extra: Record<string, string>; aiReport: string;
-  year: string; maker: string; series: string; catalogueRef: string; catalogueUrl: string;
+  year: string; maker: string; series: string; /** its number in the series (1.28.0) */ seriesNo: number | null; catalogueRef: string; catalogueUrl: string;
   /** 1.8.0 */ country: string; specs: Partial<Record<SpecKey, string>>;
   collectionName?: string;
 }
+/** What a catalogue says about a series (1.28.0); `maker` and `series` as seriesKey gives them. */
+export interface SeriesInfo { maker: string; series: string; total: number | null; ref: string; size: string; date: string; weight: string; closure: string; printer: string; packer: string; logo: string; colour: string }
 /** A collection's own field (e.g. "Country"); its values are in Item.extra under its id. */
 export interface FieldDef { id: string; name: string }
 export interface CollectionInfo { id: string; name: string; description: string; fields: FieldDef[]; columns: string[] }
@@ -121,6 +123,16 @@ export async function shrink(file: File): Promise<Blob> {
   return new Promise((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error("This photo can't be read."))), "image/jpeg", 0.86));
 }
 
+/** A logo made small in the browser (192 pixels, on white), as base64 JPEG (1.28.0). */
+export async function logoFrom(file: File): Promise<string> {
+  const bmp = /^image\/(jpeg|png|webp)$/.test(file.type) ? await createImageBitmap(file).catch(() => null) : null;
+  if (!bmp) throw new Error("This photo can't be read.");
+  const scale = Math.min(1, 192 / Math.max(bmp.width, bmp.height)), canvas = document.createElement("canvas"), g = canvas.getContext("2d")!;
+  canvas.width = Math.max(1, Math.round(bmp.width * scale)); canvas.height = Math.max(1, Math.round(bmp.height * scale));
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, canvas.width, canvas.height); g.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  return canvas.toDataURL("image/jpeg", 0.88).split(",")[1]!;
+}
 export async function uploadPhoto(itemId: string, file: File): Promise<string> {
   const blob = await shrink(file);
   const res = await request("POST", `/api/items/${encodeURIComponent(itemId)}/photos`, undefined, { headers: { "content-type": blob.type || "image/jpeg" }, rawBody: blob });

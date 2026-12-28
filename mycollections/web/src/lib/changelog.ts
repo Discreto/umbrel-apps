@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.28.0", date: "2026-12-28", title: "Series like a collector's catalogue",
+    summary: "Each series has its own page, with your items in order and the ones you miss.",
+    items: [
+      "Open a series in Albums to see it like a collector's catalogue: its details on top, and your items framed and in number order.",
+      "The ones you miss show as empty places. Tap one to add it, with its maker, series and number already filled in.",
+      "Items have a new field, Number in the series. The pencil on a series adds its logo, how many items it has, its reference, size, date and more.",
+    ],
+  },
+  {
     version: "1.27.0", date: "2026-12-28", title: "Search and compare by picture",
     summary: "Your photo is searched on the web and compared with the pictures on the pages found.",
     items: [

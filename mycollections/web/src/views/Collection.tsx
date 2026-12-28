@@ -8,20 +8,21 @@ import { ColumnsDialog } from "@/components/columns-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmButton, EmptyState, Loading, PageHeader } from "@/components/kit/blocks";
 import { AlbumCard, AlbumGrid, PhotoGrid } from "@/components/collection-bits";
+import { SeriesDialog, SeriesSheet } from "@/components/series-sheet";
 import { ItemDialog } from "@/components/item-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
-import { BUILTIN_COLUMNS, CONDITION, GROUPS, HOW, NOWRAP_COLUMNS, NUMERIC_COLUMNS, OLD_RARITY, RARITY, collectionsChanged, euros, groupItems, groupOf, groupedColumns, labelOf, listCollections, makerAlbums, photoUrl, seriesGroups, type SeriesGroup, type Collection, type CollectionInfo, type Item } from "@/lib/collections";
+import { BUILTIN_COLUMNS, CONDITION, GROUPS, HOW, NOWRAP_COLUMNS, NUMERIC_COLUMNS, OLD_RARITY, RARITY, collectionsChanged, euros, groupItems, groupOf, groupedColumns, labelOf, listCollections, makerAlbums, photoUrl, seriesGroups, type SeriesGroup, type SeriesInfo, type Collection, type CollectionInfo, type Item } from "@/lib/collections";
 import { useCrumbs } from "@/lib/crumbs";
 import { locale, monthText, plural, t, useLang } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-type Data = { collection: CollectionInfo; items: Item[] };
+type Data = { collection: CollectionInfo; items: Item[]; series: SeriesInfo[] };
 
 /** One cell of the list, for a built-in column or one of the collection's own fields ("f:<id>"). */
 function cellOf(i: Item, key: string): string {
@@ -69,6 +70,8 @@ export default function CollectionView({ id }: { id: string }) {
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
   const fold = (k: string) => setFolded((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const [open, setOpen] = useState<Item | "new" | null>(null);
+  // a new item for an empty place of a series (1.28.0)
+  const [start, setStart] = useState<Partial<Item>>();
   // what the item was opened from, in the order shown: the item viewer goes to the next one in it (1.23.0)
   const [openList, setOpenList] = useState<Item[]>([]);
   const show = (i: Item, list: Item[]) => { setOpenList(list); setOpen(i); };
@@ -126,7 +129,7 @@ export default function CollectionView({ id }: { id: string }) {
       {!items.length ? <EmptyState icon={wish ? Heart : Package} title={q || picked ? t("Nothing matches") : wish ? t("Nothing on the wishlist yet") : t("No items yet")}
           action={!q && !picked ? <Button onClick={() => setOpen("new")}><Plus />{wish ? t("Add to the wishlist") : t("Add an item")}</Button> : undefined}>
           {wish ? t("Keep track of what you're still looking for, with a photo.") : t("Add the first one with a photo; the AI can suggest its description.")}</EmptyState>
-        : mode === "albums" ? <Albums items={items} at={at} setAt={setAt} onOpen={show} />
+        : mode === "albums" ? <Albums items={items} infos={d.series} whole={!wish && !q && !picked} collectionId={id} onChanged={changed} onAdd={(x) => { setStart(x); setOpen("new"); }} at={at} setAt={setAt} onOpen={show} />
         : (() => {
           const series = bySeries ? seriesGroups(items) : [];
           const grouped = series.some((g) => g.key);
@@ -148,7 +151,7 @@ export default function CollectionView({ id }: { id: string }) {
         }}><Trash2 />{t("Delete collection")}</ConfirmButton>
       </div>
     </div>
-    {open && <ItemDialog item={open === "new" ? null : open} list={openList} collectionId={id} collections={all} fields={d.collection.fields} wishlist={wish} onClose={() => setOpen(null)} onSaved={changed} />}
+    {open && <ItemDialog item={open === "new" ? null : open} list={openList} collectionId={id} collections={all} fields={d.collection.fields} wishlist={wish} start={open === "new" ? start : undefined} onClose={() => { setOpen(null); setStart(undefined); }} onSaved={changed} />}
     {columnsOpen && <ColumnsDialog collection={d.collection} onClose={() => setColumnsOpen(false)} onChanged={(c) => setD((x) => (x ? { ...x, collection: c } : x))} />}
   </>;
 }
@@ -158,8 +161,9 @@ export default function CollectionView({ id }: { id: string }) {
  * the items in no series; inside a series, its items. With one maker only (or none), its series show straight away;
  * a maker whose items have no series opens on its items. A path above says where you are and goes back.
  */
-function Albums({ items, at, setAt, onOpen }: { items: Item[]; at: { maker: string | null; series: string | null }; setAt: (x: { maker: string | null; series: string | null }) => void; onOpen: (i: Item, list: Item[]) => void }) {
+function Albums({ items, infos, whole, collectionId, onChanged, onAdd, at, setAt, onOpen }: { items: Item[]; infos: SeriesInfo[]; /** every item you have is here (no search or filter) */ whole: boolean; collectionId: string; onChanged: () => void; onAdd: (x: Partial<Item>) => void; at: { maker: string | null; series: string | null }; setAt: (x: { maker: string | null; series: string | null }) => void; onOpen: (i: Item, list: Item[]) => void }) {
   const makers = makerAlbums(items, locale());
+  const [editing, setEditing] = useState(false);
   const single = makers.length <= 1;
   const maker = single ? makers[0] : makers.find((m) => m.key === at.maker);
   const makerName = (k: string, label: string) => (k ? label : t("No maker or issuer"));
@@ -177,7 +181,16 @@ function Albums({ items, at, setAt, onOpen }: { items: Item[]; at: { maker: stri
       {go ? <button type="button" onClick={go} className="truncate text-muted-foreground hover:text-foreground" translate="no">{label}</button>
         : <span className="truncate font-medium" translate="no">{label}</span>}</span>)}
   </nav>;
-  // inside a series, or a maker with no series at all: the items
+  // inside a series: its catalogue sheet (1.28.0)
+  if (maker && series?.key) {
+    const info = infos.find((x) => x.maker === maker.key && x.series === series.key), one = (k: "country" | "category") => (series.items.every((i) => i[k] === series.items[0]![k]) ? series.items[0]![k] : "");
+    return <div className="flex flex-col gap-3">{path}
+      <SeriesSheet name={series.label} maker={maker.label} items={series.items} valueCents={series.valueCents} info={info} whole={whole} onOpen={onOpen} onEdit={() => setEditing(true)}
+        onAdd={(seriesNo) => onAdd({ maker: maker.label, series: series.label, seriesNo, country: one("country"), category: one("category") })} />
+      {editing && <SeriesDialog collectionId={collectionId} name={series.label} maker={maker.label} info={info} onClose={() => setEditing(false)} onSaved={onChanged} />}
+    </div>;
+  }
+  // the items in no series, or a maker with no series at all: the items
   if (series || onlyLoose) return <div className="flex flex-col gap-3">{path}
     <PhotoGrid groups={[{ label: "", items: (series ?? maker!.series[0]!).items }]} onOpen={onOpen} /></div>;
   // a maker opened (or the only one): its series as albums
