@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.28.1 (2026-12-28)
+
+- The Collections page starts with your figures: the largest collection's banner is gone.
+
 ## 1.28.0 (2026-12-28)
 
 - Open a series in Albums to see it like a collector's catalogue: its details on top, and your items framed and in number order.

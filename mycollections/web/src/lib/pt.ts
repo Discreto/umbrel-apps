@@ -747,7 +747,6 @@ export const PT: Record<string, string> = {
   "An item opens full screen with only its photo: Info shows its details beside it, Edit opens the form, and a swipe or the arrow keys go to the next item.": "Um item abre em ecrã inteiro só com a fotografia: Info mostra os detalhes ao lado, Editar abre o formulário, e deslizar ou as setas passam ao item seguinte.",
   "On a phone, the Edit item window no longer slides sideways when an item has a long catalogue link.": "No telemóvel, a janela Editar item já não desliza para o lado quando um item tem uma ligação de catálogo longa.",
   // 1.24.0: the look of MyTrips
-  "Largest collection": "Maior coleção",
   "in {n} collection": "em {n} coleção",
   "in {n} collections": "em {n} coleções",
   "still looking for": "ainda à procura",
@@ -830,4 +829,5 @@ export const PT: Record<string, string> = {
   "The ones you miss show as empty places. Tap one to add it, with its maker, series and number already filled in.": "Os que lhe faltam aparecem como lugares vazios. Toque num para o adicionar, já com o fabricante, a série e o número preenchidos.",
   "Items have a new field, Number in the series. The pencil on a series adds its logo, how many items it has, its reference, size, date and more.": "Os itens têm um novo campo, Número na série. O lápis de uma série acrescenta o logótipo, quantos itens tem, a referência, o tamanho, a data e mais.",
   "Remove the logo": "Remover o logótipo",
+  "The Collections page starts with your figures: the largest collection's banner is gone.": "A página Coleções começa com os seus números: a faixa da maior coleção foi retirada.",
 };
