@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.26.0", date: "2026-12-28", title: "Sugar packets, and stricter facts",
+    summary: "Portuguese sugar packets are looked for where collectors catalogue and sell them, and only pages that name your item fill its fields.",
+    items: [
+      "Sugar packets from Portugal are looked for in Pacotada, Colnect, LastDodo, OLX, CustoJusto, Todocoleccion and Delcampe when Google finds nothing, by the brand and by the words on the packet.",
+      "Year, series, catalogue reference, rarity and value come only from pages that name what is written on the item, not just its brand. Otherwise they stay Unknown.",
+      "Other items of the same brand are listed under Similar items found, and their prices under Other prices seen.",
+      "The report says when a fact is about the brand or product in general, not about your exact item.",
+    ],
+  },
+  {
     version: "1.25.1", date: "2026-12-28", title: "Searching the way local collectors do",
     summary: "When Google is paused, items are searched in their own country's language, and you can retry with one tap.",
     items: [

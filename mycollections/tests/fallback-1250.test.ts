@@ -12,13 +12,15 @@ const research: Research = { searched: true, queries: [], sources: [], claims: [
 describe("fallback searches for the country shown", () => {
   it("looks for a Portuguese sugar packet in Portuguese and in Colnect, never in the brand's Italian", () => {
     const q = fallbackQueries(packet());
-    expect(q.map((x) => x.q)).toEqual(["Segafredo ZANETTI DECA Crèm pacote de açúcar", "Segafredo ZANETTI DECA Crèm saqueta de açúcar coleção", "Segafredo ZANETTI DECA Crèm sugar packet colnect"]);
-    expect(q[2]!.domains).toContain("colnect.com");
+    // 1.26.0: the whole list is in exact-1260.test.ts
+    for (const x of ['"Segafredo" "DECA Crèm" pacote de açúcar', '"Segafredo" saqueta de açúcar coleção']) expect(q.map((y) => y.q)).toContain(x);
+    expect(q.some((x) => x.domains?.includes("colnect.com"))).toBe(true);
     expect(q.map((x) => x.q).join(" ")).not.toMatch(/bustina|zucchero|portogallo|ebay/i);
   });
   it("uses the country shown even when the text is in another language", () => {
     const q = fallbackQueries(packet({ text: [{ text: "Segafredo", clear: true }, { text: "zucchero semolato", clear: true }] }));
-    expect(q[0]!.q).toMatch(/pacote de açúcar$/);
+    expect(q.some((x) => /pacote de açúcar$/.test(x.q))).toBe(true);
+    expect(q.map((x) => x.q).join(" ")).not.toMatch(/bustina|collezione/);
   });
   it("has a catalogue search for pins and lanyards, and none for other kinds or an item with no words", () => {
     const of = (category: string) => fallbackQueries(readObservation({ category, country: "Portugal", language: "Portuguese", text: [{ text: "Pirilampo Mágico", clear: true }] }));

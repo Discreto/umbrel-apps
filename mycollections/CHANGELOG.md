@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.26.0 (2026-12-28)
+
+- Sugar packets from Portugal are looked for in Pacotada, Colnect, LastDodo, OLX, CustoJusto, Todocoleccion and Delcampe when Google finds nothing, by the brand and by the words on the packet.
+- Year, series, catalogue reference, rarity and value come only from pages that name what is written on the item, not just its brand. Otherwise they stay Unknown.
+- Other items of the same brand are listed under Similar items found, and their prices under Other prices seen.
+- The report says when a fact is about the brand or product in general, not about your exact item.
+- Server (`ai/research/pipeline.ts`): `keyInscriptions` and `namesInscription` say whether a page names the item beyond its brand; `readSynthesis`, `priceLines` and `aboutThisItem` use them. `fallbackQueries` has its own list for Portuguese sugar packets, and the results of all searches take turns. `SYNTH` gives `background` pages, which back Layer 2 facts only (`Claim.context`).
+
 ## 1.25.1 (2026-12-28)
 
 - When Google blocks the search (no quota, plan or billing), the app now says so and shows Google's answer, instead of a time to retry that never works.

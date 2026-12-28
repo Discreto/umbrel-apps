@@ -42,6 +42,7 @@ export const QUERIES_SCHEMA = obj({ queries: list, series: str });
 const field = obj({ value: str, sources: list });
 export const SYNTH_SCHEMA = obj({
   relevant: list,
+  background: list,
   ignored: { type: "ARRAY", items: obj({ id: str, why: str }) },
   identity: str,
   fields: obj({ year: field, maker: field, series: field, country: field, rarity: field, catalogue: field }),
