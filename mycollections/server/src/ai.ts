@@ -15,7 +15,7 @@ import { HttpError } from "./security/http.js";
 export const DEFAULT_OLLAMA_URL = "http://ollama_ollama_1:11434";
 import { aiDefaults } from "./config.js";
 import { longFetch } from "./ai/long-fetch.js";
-import { researchItem, type ResearchIo, type Trace } from "./ai/research/pipeline.js";
+import { researchItem, type ResearchIo, type SimilarItem, type Trace } from "./ai/research/pipeline.js";
 import { DEFAULT_GEMINI_MODEL, GEMINI_MODEL_RE, type GoogleRefusal } from "./ai/gemini.js";
 import { decodeEntities } from "./ai/research/entities.js";
 
@@ -127,7 +127,7 @@ export interface Suggestion {
   /** which websites each detail came from ("photo" for a year printed on the item) */
   from: Record<"year" | "maker" | "series" | "catalogue" | "rarity" | "value", string[]>;
   /** pages about this same item in collector catalogues, shops and listings */
-  similar: { title: string; url: string }[];
+  similar: SimilarItem[];
   /** the whole report (markdown, plain text only), shown in the item and kept with it when used */
   report: string;
   /** the research's three confidence ratings and what it found (research/pipeline.ts) */

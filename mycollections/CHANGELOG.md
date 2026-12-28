@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.27.0 (2026-12-28)
+
+- With a Google Lens or Google Cloud Vision key, your photo is searched on the web on every scan, not only when the item has no words on it.
+- Your photo is compared with the pictures on up to 8 pages found. Each similar item shows its picture and says Same item, Looks the same, Another design or Another thing.
+- A page whose picture shows your exact item, with its words, can now fill the year, series, reference and value. A page that shows another design never does.
+- Server (`ai/research/pictures.ts`, new): `comparePictures` sends the owner's photos and the pages' pictures in one AI call; "same" counts only when `namesInscription` accepts the words read in that picture. `fetchImage` and `pagePicture` (`page.ts`) read pictures through the same checked connection as pages: public http(s) only, 4 MB, JPEG, PNG, WebP or GIF by their bytes, made small with sharp and not kept. `lensSearch` makes one search a scan beside a search by words. `research_trace` logs each verdict.
+
 ## 1.26.0 (2026-12-28)
 
 - Sugar packets from Portugal are looked for in Pacotada, Colnect, LastDodo, OLX, CustoJusto, Todocoleccion and Delcampe when Google finds nothing, by the brand and by the words on the packet.

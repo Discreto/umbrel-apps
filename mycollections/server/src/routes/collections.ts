@@ -4,6 +4,7 @@
  * Photos: JPEG, PNG or WebP checked by their first bytes, at most 12 MB and 12 per item, stored under
  * DATA_DIR/photos with random names (0600), served only through GET /api/photos/:id with their real type.
  */
+import type { PictureFetch } from "../ai/research/pictures.js";
 import crypto from "node:crypto";
 import { describeTiming, recordAiRun } from "../ai/timing.js";
 import fs from "node:fs";
@@ -148,7 +149,7 @@ export function imageType(b: Buffer): "image/jpeg" | "image/png" | "image/webp" 
   return null;
 }
 
-export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch, pageFetch?: PageFetch): Router {
+export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch, pageFetch?: PageFetch, pictureFetch?: PictureFetch): Router {
   const r = Router();
   const photoDir = path.join(dataDir, "photos");
   const photoPath = (name: string) => {
@@ -610,7 +611,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
         job.reading = r;
         job.answer = (x) => { clearTimeout(timer); delete job.reading; delete job.answer; done(x); };
       }) : undefined;
-      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, ticket: job.ticket, knownSeries, lang: b.lang, owner: { hint: b.hint, ...b.known }, confirm, onStage: (s, p) => {
+      return describeItem(db, settingsKey, pics, c.name, { ai: aiFetch ?? longFetch, page: pageFetch, picture: pictureFetch, ticket: job.ticket, knownSeries, lang: b.lang, owner: { hint: b.hint, ...b.known }, confirm, onStage: (s, p) => {
         job.stage = s;
         if (p) job.progress = { ...p, began, lastAt: p.done !== job.progress?.done ? Date.now() : job.progress?.lastAt ?? began };
       } }).then((out) => {
@@ -622,7 +623,7 @@ export function collectionsRouter(getDb: () => DB, dataDir: string, settingsKey:
         logInfo("research_pages", { itemId: i.id, requestId: where.requestId, pages: trace.pages.map((p) => ({ ...p, url: p.url.slice(0, 120) })) });
         logInfo("research_fields", { itemId: i.id, requestId: where.requestId, fields: trace.fields });
         logInfo("research_trace", { itemId: i.id, requestId: where.requestId, reading: trace.reading, country: trace.country, countryNote: trace.countryNote, queries: trace.queries, grounded: trace.grounded,
-          chosen: trace.name, chosenFrom: trace.nameFrom, lensUsed: trace.lensUsed, lensInPrompt: trace.lensInPrompt, keptSentences: trace.kept, droppedSentences: trace.dropped.map((d) => `${d.lang}: ${d.why} | ${d.sentence}`) });
+          chosen: trace.name, chosenFrom: trace.nameFrom, pictures: trace.pictures, lensUsed: trace.lensUsed, lensInPrompt: trace.lensInPrompt, keptSentences: trace.kept, droppedSentences: trace.dropped.map((d) => `${d.lang}: ${d.why} | ${d.sentence}`) });
         logSecurityEvent(db, "ai_description", where, { itemId: i.id, provider: out.provider, model: out.model, photos: pics.length, sources: out.suggestion.research?.sources ?? 0, imageSearch: out.suggestion.research?.imageSearch ?? "off" });
       }, (e) => {
         job.status = "failed"; job.at = Date.now();

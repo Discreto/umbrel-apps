@@ -28,7 +28,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 export interface Lens {
   /** Google's best guess of what the photo shows ("pikachu pin"), "" when none */ guess: string;
   /** names linked to the picture, best first ("Pokémon", "Pikachu") */ entities: string[];
-  /** pages that show this same picture (whole or in part); a shop's price as written ("$12.99") when Lens gives one */ pages: { url: string; title: string; price?: string }[];
+  /** pages that show this same picture (whole or in part); a shop's price as written ("$12.99") when Lens gives one */ pages: { url: string; title: string; price?: string; /** 1.27.0: the matching picture's address */ image?: string }[];
   /** which service answered */ by?: "Google Lens" | "Google Cloud Vision";
   /** why Google Lens failed when Cloud Vision answered instead */ note?: string;
 }
@@ -52,7 +52,8 @@ export function readLens(j: unknown): Lens {
   const pages: Lens["pages"] = [];
   for (const p of arr(w.pagesWithMatchingImages)) {
     const url = httpUrl(p.url);
-    if (url && !pages.some((x) => x.url === url)) pages.push({ url, title: plain(p.pageTitle, 200) });
+    const image = httpUrl(arr(p.fullMatchingImages)[0]?.url) || httpUrl(arr(p.partialMatchingImages)[0]?.url);
+    if (url && !pages.some((x) => x.url === url)) pages.push({ url, title: plain(p.pageTitle, 200), ...(image ? { image } : {}) });
     if (pages.length >= 8) break;
   }
   return { guess, entities: [...new Set(entities)].slice(0, 6), pages };
@@ -97,18 +98,18 @@ async function annotate(key: string, bytes: Buffer, max: number, fetcher: AiFetc
  * Ask Google Lens (SerpApi) about the photo, else Google Cloud Vision. Throws a short, user-safe message when every
  * saved service fails; the research goes on without it.
  */
-export async function lensSearch(db: DB, settingsKey: Buffer, photo: { bytes: Buffer; mime: string }, fetcher: AiFetch): Promise<Lens> {
+export async function lensSearch(db: DB, settingsKey: Buffer, photo: { bytes: Buffer; mime: string }, fetcher: AiFetch, /** 1.27.0: one search only: no second one for shop prices */ once = false): Promise<Lens> {
   const lensKey = apiKey(db, settingsKey, "googlelens"), visionKey = apiKey(db, settingsKey, "googlevision");
   if (!lensKey && !visionKey) return NO_LENS;
   if (photo.bytes.length > MAX_BYTES) throw new Error("The photo is too large for the image search.");
   // the same photo within a week is answered from this Umbrel (research/cache.ts, 1.9.0); a partial answer isn't kept
-  return (await cached(db, "lens", [lensKey ? "lens" : "", visionKey ? "vision" : "", photo.bytes], () => askLens(lensKey, visionKey, photo, fetcher), (l) => !l.note && (l.pages.length > 0 || l.entities.length > 0 || !!l.guess))).value;
+  return (await cached(db, "lens", [lensKey ? "lens" : "", visionKey ? "vision" : "", once ? "pictures" : "prices", photo.bytes], () => askLens(lensKey, visionKey, photo, fetcher, once), (l) => !l.note && (l.pages.length > 0 || l.entities.length > 0 || !!l.guess))).value;
 }
 
-async function askLens(lensKey: string, visionKey: string, photo: { bytes: Buffer; mime: string }, fetcher: AiFetch): Promise<Lens> {
+async function askLens(lensKey: string, visionKey: string, photo: { bytes: Buffer; mime: string }, fetcher: AiFetch, once: boolean): Promise<Lens> {
   let note = "";
   if (lensKey) {
-    try { return { ...readGoogleLens(await googleLens(lensKey, photo.bytes, fetcher)), by: "Google Lens" }; } catch (e) {
+    try { return { ...readGoogleLens(await googleLens(lensKey, photo.bytes, fetcher, once)), by: "Google Lens" }; } catch (e) {
       note = e instanceof Error ? e.message : "Google Lens failed.";
       if (!visionKey) throw new Error(note);
     }
@@ -148,7 +149,7 @@ async function serp(fetcher: AiFetch, url: string, init: RequestInit): Promise<R
 }
 
 /** Upload the photo, then search Google Lens with its image_id. */
-async function googleLens(key: string, bytes: Buffer, fetcher: AiFetch): Promise<Record<string, unknown>> {
+async function googleLens(key: string, bytes: Buffer, fetcher: AiFetch, once: boolean): Promise<Record<string, unknown>> {
   const jpeg = await smallJpeg(bytes);
   const form = new FormData();
   form.append("image", new Blob([new Uint8Array(jpeg)], { type: "image/jpeg" }), "photo.jpg");
@@ -160,7 +161,7 @@ async function googleLens(key: string, bytes: Buffer, fetcher: AiFetch): Promise
   const all = await serp(fetcher, `${SERPAPI_SEARCH}?${q}`, { method: "GET" });
   // no shop prices among the matches: one more search, of Lens's products (shops with prices) for the same image
   const priced = (Array.isArray(all.visual_matches) ? all.visual_matches : []).some((m) => !!(m as Record<string, unknown>)?.price);
-  if (priced) return all;
+  if (priced || once) return all;
   q.set("type", "products");
   try {
     const products = await serp(fetcher, `${SERPAPI_SEARCH}?${q}`, { method: "GET" });
@@ -182,7 +183,8 @@ export function readGoogleLens(j: unknown): Lens {
     if (!url || pages.some((x) => x.url === url)) continue;
     const pr = (m.price ?? {}) as Record<string, unknown>;
     const price = plain(pr.value, 40);
-    pages.push({ url, title, ...(price && /\d/.test(price) ? { price } : {}) });
+    const image = httpUrl(m.thumbnail) || httpUrl(m.image);
+    pages.push({ url, title, ...(price && /\d/.test(price) ? { price } : {}), ...(image ? { image } : {}) });
     if (pages.length >= 8) break;
   }
   const kg = arr(o.knowledge_graph).map((k) => plain(k.title, 100)).filter(Boolean);

@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.27.0", date: "2026-12-28", title: "Search and compare by picture",
+    summary: "Your photo is searched on the web and compared with the pictures on the pages found.",
+    items: [
+      "With a Google Lens or Google Cloud Vision key, your photo is searched on the web on every scan, not only when the item has no words on it.",
+      "Your photo is compared with the pictures on up to 8 pages found. Each similar item shows its picture and says Same item, Looks the same, Another design or Another thing.",
+      "A page whose picture shows your exact item, with its words, can now fill the year, series, reference and value. A page that shows another design never does.",
+    ],
+  },
+  {
     version: "1.26.0", date: "2026-12-28", title: "Sugar packets, and stricter facts",
     summary: "Portuguese sugar packets are looked for where collectors catalogue and sell them, and only pages that name your item fill its fields.",
     items: [

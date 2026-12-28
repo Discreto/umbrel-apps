@@ -1,3 +1,4 @@
+import type { PictureFetch } from "./ai/research/pictures.js";
 import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
@@ -21,6 +22,7 @@ export interface AppOptions {
   aiFetch?: AiFetch;
   /** Reading source pages for the research (tests pass a fake). */
   pageFetch?: PageFetch;
+  /** the picture of a page found on the web (tests give their own) */ pictureFetch?: PictureFetch;
 }
 
 /**
@@ -50,7 +52,7 @@ export function createApp(opts: AppOptions): Express {
   const people: AuthOptions = { dataDir: opts.dataDir, onDeleteUser: onDeleteUser(opts), settingsKey: opts.settingsKey };
   app.use("/api/auth", authRouter(getDb, people));
   app.use("/api/admin", usersRouter(getDb, people));
-  app.use("/api", collectionsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiFetch, opts.pageFetch));
+  app.use("/api", collectionsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiFetch, opts.pageFetch, opts.pictureFetch));
   app.use("/api", settingsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiFetch));
   app.use("/api", () => {
     throw notFound();

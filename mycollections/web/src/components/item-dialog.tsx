@@ -26,7 +26,7 @@ import { num } from "@/lib/format";
 import { notify } from "@/lib/toast";
 
 /** What the research is doing now (research/pipeline.ts on the server). */
-const STAGES: Record<string, string> = { looking: "Looking at the photos…", confirming: "Check what the AI read, then search.", searching: "Searching the web…", reading: "Reading and checking the sources…", writing: "Writing the descriptions…" };
+const STAGES: Record<string, string> = { looking: "Looking at the photos…", confirming: "Check what the AI read, then search.", searching: "Searching the web…", comparing: "Comparing the pictures…", reading: "Reading and checking the sources…", writing: "Writing the descriptions…" };
 /** The run's progress from the server: model calls done of the total, and the page being read. */
 type AiStep = { done: number; total: number; page?: number; pages?: number };
 /** "Reading and checking page 3 of 8… (step 4 of 10)": what the AI does now, and how far it is. */
@@ -335,6 +335,11 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, o
   </Dialog>;
 }
 
+/** What a similar item's picture shows beside your photo (1.27.0). */
+const MATCH: Record<string, [string, string]> = {
+  same: ["Same item", "bg-positive/15 text-positive"], alike: ["Looks the same", "bg-amber-500/15 text-amber-700 dark:text-amber-400"],
+  variant: ["Another design", "bg-muted text-muted-foreground"], different: ["Another thing", "bg-muted text-muted-foreground"],
+};
 const LEVELS: Record<string, [string, string]> = {
   high: ["High", "bg-positive/15 text-positive"], medium: ["Medium", "bg-amber-500/15 text-amber-700 dark:text-amber-400"],
   low: ["Low", "bg-orange-500/15 text-orange-700 dark:text-orange-400"], unverified: ["Unverified", "bg-muted text-muted-foreground"],
@@ -401,8 +406,10 @@ function SuggestionCard({ s, by, onUse, onAgain, onClose }: { s: Suggestion; by:
         <span className={`self-start rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${cls}`}>{t(word)}</span>
         <p className="text-xs leading-snug">{x.parts ? x.parts.map((p) => t(p.k, p.v)).join(" ") : x.why}</p></div>; })}</div>}
     {s.similar?.length > 0 && <div className="flex flex-col gap-1 text-xs"><p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{t("Similar items found")}</p>
-      <ul className="flex flex-col gap-0.5" translate="no">{s.similar.map((x) => { const href = safeUrl(x.url); return href && <li key={href} className="truncate">
-        <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline underline-offset-2">{x.title}</a><span className="ml-1.5 text-muted-foreground">· {new URL(href).hostname.replace(/^www\./, "")}</span></li>; })}</ul></div>}
+      <ul className="flex flex-col gap-1.5">{s.similar.map((x) => { const href = safeUrl(x.url), m = x.match ? MATCH[x.match] : undefined; return href && <li key={href} className="flex min-w-0 items-center gap-2.5">
+        {s.similar.some((y) => y.thumb) && (x.thumb?.startsWith("data:image/jpeg;base64,") ? <img src={x.thumb} alt="" className="size-12 shrink-0 rounded-md bg-card object-contain" /> : <span className="size-12 shrink-0 rounded-md bg-card/60" />)}
+        <span className="flex min-w-0 flex-col items-start gap-0.5"><a href={href} target="_blank" rel="noopener noreferrer nofollow" className="max-w-full truncate text-primary underline underline-offset-2" translate="no">{x.title}</a>
+          <span className="flex max-w-full items-center gap-1.5 text-muted-foreground">{m && <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${m[1]}`}>{t(m[0])}</span>}<span className="truncate" translate="no">{new URL(href).hostname.replace(/^www\./, "")}</span></span></span></li>; })}</ul></div>}
     {s.report && <details className="rounded-md bg-card/60 p-3"><summary className="cursor-pointer text-xs font-medium select-none">{t("Full report, with verified facts and sources")}</summary>
       <div className="mt-2 max-h-96 overflow-y-auto pr-1" translate="no"><Report text={s.report} pt={lang === "pt-PT"} dictionary={translateShown} /></div></details>}
     <div className="flex flex-wrap gap-2"><Button size="sm" onClick={onUse}>{t("Use it")}</Button><Button size="sm" variant="outline" onClick={onAgain}>{t("Try again")}</Button></div>
