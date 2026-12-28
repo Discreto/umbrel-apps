@@ -28,7 +28,7 @@ export interface Suggestion {
   specs?: { material: string; colours: string; hardware: string; attachment: string };
   /** which websites each detail came from ("photo": a year printed on the item) */
   from: Partial<Record<"year" | "maker" | "series" | "catalogue" | "rarity" | "value", string[]>>;
-  similar: { title: string; url: string }[];
+  similar: { title: string; url: string; /** 1.27.0: its picture beside your photo */ match?: "same" | "alike" | "variant" | "different"; thumb?: string }[];
   /** the whole report (markdown as plain text) */
   report: string;
   /** the research's three confidence ratings (high, medium, low, unverified) with their reasons */

@@ -44,6 +44,7 @@ export const SEARCH_RESULTS = [
 ];
 const id = (prompt: string, title: string) => prompt.match(new RegExp(`\\[(S\\d)\\] ${title.replace(/[()]/g, ".")} \\(`))?.[1] ?? "S0";
 function answer(prompt: string, images: boolean): string {
+  if (images && prompt.startsWith("Compare the pictures")) return JSON.stringify(fakePictures.answer);
   if (images) return JSON.stringify(OBSERVATION);
   // reading one source at a time: what a small model answers for each page
   const page = prompt.match(/^SOURCE \[S\d\] (.*) \(/m)?.[1];
@@ -146,6 +147,9 @@ export const fakeAi: typeof fetch = async (input, init) => {
   if (url.startsWith("http://127.0.0.1:8888/search?")) return new URL(url).searchParams.get("format") === "json" ? new Response(JSON.stringify({ results: plain.map((r) => ({ title: r.title, url: r.url, content: r.snippet })) }), { status: 200 }) : new Response("", { status: 403 });
   // SerpApi: the test key works, any other is "Invalid API key"
   if (url.startsWith("https://serpapi.com/account.json?")) return new URL(url).searchParams.get("api_key") === SERPAPI_TEST_KEY ? new Response('{"plan_name":"Free"}', { status: 200 }) : new Response('{"error":"Invalid API key."}', { status: 401 });
+  // Google Lens through SerpApi (1.27.0): the photo taken, then the pages set in fakePictures
+  if (url === "https://serpapi.com/image") return new Response('{"image_id":"photo1"}', { status: 200 });
+  if (url.startsWith("https://serpapi.com/search.json?")) return new Response(JSON.stringify({ visual_matches: fakePictures.lens }), { status: 200 });
   // the European Central Bank's daily reference rates
   if (url === "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml") return new Response(ECB_XML, { status: 200 });
   // Google Cloud Vision: the test key works; any other is "not valid"; one ending in "b" has no billing
@@ -196,6 +200,9 @@ export const fakeAi: typeof fetch = async (input, init) => {
   }
   return new Response("{}", { status: 404 });
 };
+/** The pictures of pages (1.27.0): by page address; the comparison's answer; and the pages Google Lens matches. */
+export const fakePictures = { pages: {} as Record<string, Buffer>, asked: [] as string[], answer: { pictures: [] as Record<string, string>[] }, lens: [] as Record<string, unknown>[] };
+export const fakePicture = async (page: string) => { fakePictures.asked.push(page); return fakePictures.pages[page] ?? null; };
 /** Fake page reader: the museum's page (as text, the way fetchPage returns it). */
 export const fakePage = async (url: string) => {
   pageCalls.push(url);
@@ -206,7 +213,7 @@ export async function startApp(): Promise<TestApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mycollections-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
-  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, aiFetch: fakeAi, pageFetch: fakePage });
+  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, aiFetch: fakeAi, pageFetch: fakePage, pictureFetch: fakePicture });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });

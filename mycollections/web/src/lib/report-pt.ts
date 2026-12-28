@@ -105,6 +105,8 @@ const BLOCKED_PT: Record<string, string> = {
   "this key's project seems to have no Google Search quota (Gemini's free tier doesn't include it for the newer models) or no active billing": "o projeto desta chave parece não ter quota de Pesquisa Google (o nível gratuito do Gemini não a inclui nos modelos mais recentes) ou não ter a faturação ativa",
 };
 export function reportLinePt(line: string, dictionary?: (s: string) => string | null): string {
+  const pics = line.match(/^\*\*Pictures compared with your photo:\*\* (\d+) \((\d+) of this same item\)$/);
+  if (pics) return `**Imagens comparadas com a sua fotografia:** ${pics[1]} (${pics[2]} deste mesmo item)`;
   // 1.20.8: why Google gave no page has its own line (no longer among the searches); translated with the same wording
   const g = line.match(/^\*\*Google Search through Gemini:\*\* (.*)$/);
   if (g) {
@@ -167,6 +169,6 @@ function reportLinePtOf(line: string, dictionary?: (s: string) => string | null)
   const cut = line.startsWith("- ") ? line.lastIndexOf(" – ") : -1;
   const head = cut > 0 ? line.slice(0, cut) : "", tail = cut > 0 ? line.slice(cut + 3) : "";
   let out = tail && (SENTENCES[tail.trim()] || patterned(tail)) ? `${head} – ${reason(tail)}` : line;
-  out = out.replace(" (said by 2 or more shops or listings)", " (dito por 2 ou mais lojas ou anúncios)").replace(" (general brand or product context, not this exact item)", " (contexto geral da marca ou do produto, não deste item exato)").replace(/^- Year: /, "- Ano: ").replace(/^- Series: /, "- Série: ").replace(/ \(printed on the item\)/g, " (impresso no item)");
+  out = out.replace(" (said by 2 or more shops or listings)", " (dito por 2 ou mais lojas ou anúncios)").replace(" (same item in the picture)", " (o mesmo item na imagem)").replace(" (looks the same in the picture)", " (parece igual na imagem)").replace(" (another design in the picture)", " (outro desenho na imagem)").replace(" (another thing in the picture)", " (outra coisa na imagem)").replace(" (general brand or product context, not this exact item)", " (contexto geral da marca ou do produto, não deste item exato)").replace(/^- Year: /, "- Ano: ").replace(/^- Series: /, "- Série: ").replace(/ \(printed on the item\)/g, " (impresso no item)");
   return out;
 }

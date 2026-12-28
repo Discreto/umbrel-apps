@@ -71,6 +71,52 @@ export function decodeBody(buf: Buffer, type: string): string {
   return new TextDecoder("windows-1252").decode(buf);
 }
 
+/** A picture on a page found on the web (1.27.0): the same checked connection, image types only, at most 4 MB. */
+const MAX_IMAGE = 4_000_000;
+function getImage(u: URL): Promise<{ location?: string; body: Buffer | null }> {
+  return new Promise((resolve, reject) => {
+    const req = (u.protocol === "https:" ? https : http).request(u, { method: "GET", lookup: safeLookup, timeout: TIMEOUT, headers: { "user-agent": "Mozilla/5.0 (compatible; MyCollections research)", accept: "image/jpeg,image/png,image/webp,image/gif" } }, (res) => {
+      const status = res.statusCode ?? 0;
+      if (status >= 300 && status < 400) { res.resume(); resolve({ location: String(res.headers.location ?? ""), body: null }); return; }
+      if (status !== 200 || !/^image\/(jpeg|jpg|png|webp|gif)/.test(String(res.headers["content-type"] ?? "").toLowerCase())) { res.resume(); resolve({ body: null }); return; }
+      const chunks: Buffer[] = []; let size = 0;
+      res.on("data", (c: Buffer) => { size += c.length; if (size > MAX_IMAGE) { req.destroy(); resolve({ body: null }); return; } chunks.push(c); });
+      res.on("end", () => resolve({ body: Buffer.concat(chunks) }));
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+/** The picture at this address, or null when it can't or mustn't be read. Every redirect is checked again [A01-4]. Never throws. */
+export async function fetchImage(raw: string): Promise<Buffer | null> {
+  let u = fetchableUrl(raw);
+  for (let hop = 0; u && hop <= 3; hop++) {
+    try {
+      const r = await getImage(u);
+      if (r.location === undefined) return r.body;
+      u = r.location ? fetchableUrl(new URL(r.location, u).href) : null;
+    } catch { return null; }
+  }
+  return null;
+}
+/** The page's own picture (og:image, twitter:image, image_src), as an address that may be fetched, or "". */
+export function pictureOf(html: string, base: string): string {
+  for (const [tag] of html.slice(0, 300_000).matchAll(/<(?:meta|link)\s[^>]{1,2000}>/gi)) {
+    if (!/(?:property|name|itemprop|rel)=["']?(?:og:image(?::secure_url|:url)?|twitter:image(?::src)?|image|image_src)["'\s]/i.test(tag)) continue;
+    const v = tag.match(/(?:content|href)=["']([^"']{4,1000})["']/i)?.[1];
+    try { const u = v ? fetchableUrl(new URL(decodeEntities(v), base).href) : null; if (u) return u.href; } catch { /* the next tag */ }
+  }
+  return "";
+}
+const PICTURES = new Map<string, string>();
+/** The picture of a page: from the last pages read, else the page is read for it. */
+export async function pagePicture(url: string): Promise<string> {
+  if (!PICTURES.has(url)) await fetchPage(url);
+  return PICTURES.get(url) ?? "";
+}
+
 function getOnce(u: URL): Promise<{ status: number; location?: string; type: string; body: string }> {
   return new Promise((resolve, reject) => {
     const mod = u.protocol === "https:" ? https : http;
@@ -115,7 +161,9 @@ export const fetchPage: PageFetch = async (raw) => {
       const r = await getOnce(u);
       if (r.location !== undefined) { u = r.location ? fetchableUrl(new URL(r.location, u).href) : null; continue; }
       if (!r.body) return null;
-      if (r.type.startsWith("text/html")) { const title = titleOf(r.body); if (title) rememberTitle(raw, title); return htmlToText(r.body); }
+      if (r.type.startsWith("text/html")) {
+        PICTURES.delete(raw); PICTURES.set(raw, pictureOf(r.body, u.href)); while (PICTURES.size > 200) PICTURES.delete(PICTURES.keys().next().value!);
+        const title = titleOf(r.body); if (title) rememberTitle(raw, title); return htmlToText(r.body); }
       return r.body.slice(0, 60_000);
     } catch { return null; }
   }
