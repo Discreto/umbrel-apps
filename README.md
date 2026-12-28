@@ -81,7 +81,12 @@ Built with shadcn/ui, Tailwind CSS, Radix UI and Lucide icons.
   - spending per country
   - year-by-year comparison
 - **Holidays:** spending per trip, with trips suggested from card payments abroad.
-- **Subscriptions:** recurring payments found automatically, price increases, and a "who pays which year" rotation for shared subscriptions.
+- **Subscriptions:**
+  - recurring payments found automatically, plus the ones you add yourself, with a "who pays which year" rotation for shared ones
+  - a list with search, filters and sorting; a calendar per month; statistics per month, category, payment method and payer
+  - a monthly budget, and tips about price rises, overlapping services and cancelled subscriptions that are still charged
+  - prices in other currencies, counted in euros at the European Central Bank's daily rate
+  - reminders before a payment or to cancel in time, in the app and on your phone (ntfy), and a private calendar address (iCalendar)
 - **Taxes:** Dutch Tax Helper built in (see below): your Dutch income tax for 2021–2026, compared with your assessment, with guides to correct earlier years.
 - **Mortgage:**
   - annuity, linear and interest-only loan parts

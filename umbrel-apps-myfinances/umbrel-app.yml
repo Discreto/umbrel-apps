@@ -23,7 +23,9 @@ description: >-
 
 
   Your data stays on your Umbrel. The only outside connections are merchant websites (for
-  logos) and, only if you add your own key, the Anthropic API to read tax documents.
+  logos), the European Central Bank's exchange rates (only if a subscription has a price in
+  another currency), and what you set up yourself: an ntfy server for reminders on your
+  phone, and the Anthropic API to read tax documents.
 releaseNotes: >-
   The same look as MyTrips: the menu at the top (at the bottom on a phone), round cards, and Settings, language and Sign out under your initial. Month opens with what you spent as a large cover.
 

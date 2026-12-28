@@ -39,7 +39,7 @@ export const MAX_USERS = 50;
 export const MAX_PENDING = 20;
 
 /** Routes reachable without a session. Everything else under /api needs one (deny by default, A01-1). */
-const PUBLIC = new Set(["POST /api/auth/oidc/begin", "GET /api/auth/oidc/callback", "GET /api/auth/oidc/pending", "POST /api/auth/oidc/request", "GET /api/health", "GET /api/auth/status", "POST /api/auth/setup", "POST /api/auth/login", "POST /api/auth/signup", "POST /api/auth/recover", "POST /api/auth/owner-reset/start", "POST /api/auth/owner-reset/finish"]);
+const PUBLIC = new Set(["POST /api/auth/oidc/begin", "GET /api/auth/oidc/callback", "GET /api/auth/oidc/pending", "POST /api/auth/oidc/request", "GET /api/health", "GET /api/calendar.ics", "GET /api/auth/status", "POST /api/auth/setup", "POST /api/auth/login", "POST /api/auth/signup", "POST /api/auth/recover", "POST /api/auth/owner-reset/start", "POST /api/auth/owner-reset/finish"]);
 export const PUBLIC_API_ROUTES = [...PUBLIC];
 export const OWNER_RESET_MS = 30 * 60 * 1000;
 

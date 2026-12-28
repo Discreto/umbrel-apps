@@ -9,6 +9,17 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.4.0", date: "2026-12-28", title: "Subscriptions, like Wallos",
+    summary: "A budget, a calendar, statistics and phone reminders for your subscriptions.",
+    items: [
+      "Subscriptions has three views: the list with search, filters and sorting, a calendar of each month's payments, and statistics per month, category, payment method and who pays.",
+      "Set a monthly budget and see what is left of it. Worth a look points out price rises, overlapping services and cancelled subscriptions that are still charged.",
+      "Tap a subscription to see its last payments and how its price changed. Duplicate it, open its website, or mark it as cancelled and see what you save.",
+      "Prices in other currencies count in euros at the European Central Bank's daily rate.",
+      "Reminders on your phone through ntfy, also to cancel a free trial in time, and a private address to see your payments in Google Calendar: Settings → General.",
+    ],
+  },
+  {
     version: "1.3.0", date: "2026-12-27", title: "A new look",
     summary: "The same look as MyTrips: a menu at the top, round cards and large covers.",
     items: [

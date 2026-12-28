@@ -128,7 +128,7 @@ export const subscriptions = sqliteTable("subscriptions", {
   key: text("key").unique(),
   name: text("name").notNull(),
   amountCents: integer("amount_cents"),
-  period: text("period", { enum: ["weekly", "monthly", "quarterly", "yearly"] }).notNull().default("monthly"),
+  period: text("period", { enum: ["daily", "weekly", "monthly", "quarterly", "yearly"] }).notNull().default("monthly"),
   payDay: text("pay_day").notNull().default(""),
   notes: text("notes").notNull().default(""),
   shared: integer("shared", { mode: "boolean" }).notNull().default(false),
@@ -141,7 +141,23 @@ export const subscriptions = sqliteTable("subscriptions", {
   catalogId: text("catalog_id").notNull().default(""),
   // 0.10: "manual" for subscriptions you added yourself (also once linked to bank payments), "bank" for detected ones
   origin: text("origin", { enum: ["manual", "bank"] }).notNull().default("bank"),
+  // 1.4: currency, grouping, how it's paid, the service's page, cancelling
+  currency: text("currency").notNull().default("EUR"),
+  category: text("category").notNull().default(""),
+  paymentMethod: text("payment_method").notNull().default(""),
+  url: text("url").notNull().default(""),
+  autoRenew: integer("auto_renew", { mode: "boolean" }).notNull().default(true),
+  cancelBy: text("cancel_by").notNull().default(""),
+  endedOn: text("ended_on").notNull().default(""),
+  replacedBy: integer("replaced_by"),
 });
+
+/** Phone notifications already sent, so each goes out once: kind "due" (for a payment date) or "cancel". */
+export const subscriptionNotices = sqliteTable("subscription_notices", {
+  subscriptionId: integer("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["due", "cancel"] }).notNull(),
+  date: text("date").notNull(),
+}, (t) => [primaryKey({ columns: [t.subscriptionId, t.kind, t.date] })]);
 
 /** "These payments are not my subscription": suggestions you said no to are not asked again. */
 export const subscriptionLinkDismissals = sqliteTable("subscription_link_dismissals", {
@@ -212,6 +228,14 @@ export const oidcLinks = sqliteTable("oidc_links", {
   userId: integer("user_id").notNull(),
   linkedAt: integer("linked_at").notNull(),
 }, (t) => [primaryKey({ columns: [t.issuer, t.sub] }), uniqueIndex("oidc_links_user").on(t.userId, t.issuer)]);
+/** A person's private calendar address (main database): the token as a hash to look it up, and encrypted so its owner can copy it again. */
+export const calendarFeeds = sqliteTable("calendar_feeds", {
+  userId: integer("user_id").primaryKey(),
+  tokenHash: text("token_hash").notNull().unique(),
+  tokenEnc: text("token_enc").notNull(),
+  createdAt: integer("created_at").notNull(),
+  lastUsedAt: integer("last_used_at"),
+});
 /** Security events (A09-1, A09-4): shown under Settings → Security; the newest 1000 are kept. */
 export const securityEvents = sqliteTable("security_events", {
   id: integer("id").primaryKey({ autoIncrement: true }),

@@ -19,6 +19,7 @@ const EVENT_TEXT: Record<string, string> = {
   recovery_failed: "Invalid recovery code", recovery_codes_regenerated: "New recovery codes made", recovery_codes_failed: "New recovery codes refused",
   reauthenticated: "Password confirmed", reauth_failed: "Password confirmation failed", other_sessions_signed_out: "Other devices signed out",
   setup_refused: "Second account creation refused", settings_changed: "Settings changed", data_exported: "Data exported", upload_removed: "Upload removed",
+  calendar_address_made: "Calendar address made", calendar_address_removed: "Calendar address turned off",
   example_data_removed: "Example data removed", tax_settings_changed: "Tax settings changed", tax_document_uploaded: "Tax document uploaded",
   tax_document_sent_to_anthropic: "Tax document sent to Anthropic to read",
   signup_requested: "Account requested", sso_login_ok: "Signed in with Pocket ID", sso_failed: "Pocket ID sign-in refused", sso_linked: "Pocket ID linked", sso_unlinked: "Pocket ID unlinked", user_created: "Person added", user_approved: "Account request approved", user_rejected: "Account request turned down",

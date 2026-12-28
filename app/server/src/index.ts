@@ -12,8 +12,11 @@ import { orderedMigrations, runMigrations } from "./db/migrate";
 import * as schema from "./db/schema";
 import { seed } from "./db/seed";
 import { makeLogoFetcher } from "./logos";
+import { makeNtfy } from "./ntfy";
+import { fetchEcbRates } from "./rates";
+import { refreshRates, sendDueNotes, storedRates } from "./subscriptions";
 import { DATA_KEY, peopleData } from "./people-data";
-import { keyFromHex, randomBytes } from "./security/crypto";
+import { keyFromHex, makeCipher, randomBytes } from "./security/crypto";
 import { securityHeaders } from "./security/http";
 import { log } from "./security/log";
 
@@ -85,7 +88,8 @@ root.use("*", publicAddressRedirect(() => {
   const rows = Object.fromEntries(db.select().from(schema.settings).all().filter((r) => r.key.startsWith("public_address")).map((r) => [r.key, r.value]));
   return { url: rows.public_address ?? "", redirect: rows.public_address_redirect === "1" };
 }));
-root.route("/", createApp({ db, people, sso: true, fetchLogo: makeLogoFetcher(DATA_DIR), secretKey, ownerFolder: {
+const ntfy = makeNtfy();
+root.route("/", createApp({ db, people, sso: true, ntfy, fetchRates: fetchEcbRates, calendarFeed: true, fetchLogo: makeLogoFetcher(DATA_DIR), secretKey, ownerFolder: {
   // names are made by the server ("reset-" + 8 letters/digits), never taken from a request
   exists: (name) => /^reset-[a-z0-9]{8}$/.test(name) && (() => { try { return statSync(join(DATA_DIR, name)).isDirectory(); } catch { return false; } })(),
   remove: (name) => { if (/^reset-[a-z0-9]{8}$/.test(name)) try { rmdirSync(join(DATA_DIR, name)); } catch { /* not empty: harmless, can be deleted in Files */ } },
@@ -93,6 +97,28 @@ root.route("/", createApp({ db, people, sso: true, fetchLogo: makeLogoFetcher(DA
 root.use("/*", serveStatic({ root: STATIC_DIR }));
 root.get("*", serveStatic({ path: join(STATIC_DIR, "index.html") })); // single-page app
 const server = serve({ fetch: root.fetch, port: PORT, hostname: "0.0.0.0" }, (i) => log("info", "listening", { port: i.port, dataDir: DATA_DIR }));
+
+/**
+ * Every hour: exchange rates (only when someone has a price in another currency) and, from 07:00 UTC, the phone
+ * notifications that are due. Each person's own data and settings; one person's problem doesn't stop the others.
+ */
+const cipher = makeCipher(secretKey);
+let working = false;
+async function hourly() {
+  if (working) return;
+  working = true;
+  try {
+    const now = new Date(), active = db.select().from(schema.authUser).all().filter((u) => u.status === "active").map((u) => (u.dataKey ? people.open(u.dataKey) : db));
+    if (active.some((d) => d.select({ currency: schema.subscriptions.currency }).from(schema.subscriptions).all().some((s) => s.currency !== "EUR"))) await refreshRates(db, fetchEcbRates, now.getTime());
+    if (now.getUTCHours() < 7) return;
+    for (const d of active) {
+      try { const sent = await sendDueNotes(d, cipher, ntfy, now.toISOString().slice(0, 10), storedRates(db)); if (sent) log("info", "notifications_sent", { count: sent }); }
+      catch (e) { log("error", "notifications_failed", { error: String(e) }); }
+    }
+  } catch (e) { log("error", "hourly_work_failed", { error: String(e) }); } finally { working = false; }
+}
+setInterval(() => void hourly(), 3600e3).unref();
+setTimeout(() => void hourly(), 60e3).unref();
 
 // Clean shutdown so SQLite's WAL is checkpointed (A10-4)
 for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => { server.close(); for (const s of [sqlite, ...[...personFiles.values()].map((p) => p.sqlite)]) try { s.close(); } catch { /* already closed */ } process.exit(0); });

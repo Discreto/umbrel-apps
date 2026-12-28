@@ -6,7 +6,7 @@ export type Direction = "any" | "out" | "in";
 export type AccountKind = "bank" | "savings" | "investment" | "other";
 export type MortgageType = "annuity" | "linear" | "interest_only";
 export type ExtraMode = "term" | "payment";
-export type Period = "weekly" | "monthly" | "quarterly" | "yearly";
+export type Period = "daily" | "weekly" | "monthly" | "quarterly" | "yearly";
 
 export interface Account {
   account: string;            // IBAN / account name from the bank files, or a name you made up
@@ -132,6 +132,14 @@ export interface Subscription {
   remindDays: number | null;  // remind this many days before a payment; null = no reminder
   catalogId: string;          // entry in SUBSCRIPTION_CATALOG, "" = custom
   origin: "manual" | "bank";  // added by you (also once linked to bank payments) or found in the bank data
+  currency: string;           // ISO 4217 code of amountCents; everything is added up in euros
+  category: string;           // your own grouping; "" = from the service catalogue or the bank category
+  paymentMethod: string;      // "" = the account its payments come from
+  url: string;                // the service's own page (where you change or cancel it); "" = unknown
+  autoRenew: boolean;         // false: you renew it yourself
+  cancelBy: string;           // "remind me to cancel on" (YYYY-MM-DD); "" = no reminder
+  endedOn: string;            // when you marked it as cancelled (YYYY-MM-DD); "" = not cancelled, or before 1.4
+  replacedBy: number | null;  // the subscription that took its place
 }
 
 export interface ImportRecord { id: number; filename: string; bank: string; importedAt: string; added: number; skipped: number }
