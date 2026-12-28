@@ -1,11 +1,12 @@
 /** One month at a glance: what went out, compared with the month before, the biggest categories and
  *  payments, and payments that look like money moving between your own accounts. */
-import type { MonthReport, TransferSuggestion } from "@finances/shared";
+import type { MonthBudgets, MonthReport, TransferSuggestion } from "@finances/shared";
 import { ArrowLeftRight, Wallet, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { BudgetSection } from "@/components/budgets";
 import { Avatar, BarList, DeltaPill, Section } from "@/components/finance";
 import { Cover, Hero, HeroCell } from "@/components/kit/cover";
 import { api, qs } from "@/lib/api";
@@ -14,7 +15,7 @@ import { dateLabel, money, moneySigned, monthLong } from "@/lib/format";
 import { useNav } from "@/lib/router";
 import { useToast } from "@/lib/toast";
 
-type Data = MonthReport & { transferSuggestions: TransferSuggestion[]; ownNames: string[] };
+type Data = MonthReport & { budgets: MonthBudgets; through: string | null; transferSuggestions: TransferSuggestion[]; ownNames: string[] };
 let remembered = ""; // the month you picked, while the app is open
 
 export function MonthView() {
@@ -75,6 +76,8 @@ export function MonthView() {
     {d.uncategorized > 0 && <Alert className="flex items-center border-amber-500/40 [&>svg]:text-amber-500"><TriangleAlert />
       <AlertDescription className="flex-1 text-foreground"><span><b>{d.uncategorized}</b> transactions this month have no category yet.</span></AlertDescription>
       <Button size="sm" variant="outline" className="ml-auto" onClick={() => toTx({ category: "none" })}>Categorize</Button></Alert>}
+
+    <BudgetSection data={d.budgets} through={d.through} onOpen={(id) => toTx({ category: String(id) })} onSaved={() => void load()} />
 
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <Section title="Biggest costs" description={`Where the money went in ${monthLong(d.month)}, and the change since ${monthLong(d.previous)}`}>

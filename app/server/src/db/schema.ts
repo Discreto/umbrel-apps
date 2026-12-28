@@ -18,6 +18,8 @@ export const categories = sqliteTable("categories", {
   fixed: integer("fixed", { mode: "boolean" }).notNull().default(false),
   icon: text("icon").notNull().default("tag"),
   parentId: integer("parent_id"),
+  /** what you want to spend on it per month (main expense categories only); null: no budget */
+  budgetCents: integer("budget_cents"),
 });
 
 export const rules = sqliteTable("rules", {

@@ -9,6 +9,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.5.0", date: "2026-12-28", title: "Budgets per category",
+    summary: "Set what you want to spend per category each month, and see what is left.",
+    items: [
+      "Month shows each budget with what is left, and turns red when you go over. Tap one to see its payments.",
+      "Set budgets shows what you usually spend, and can fill that in for you.",
+    ],
+  },
+  {
     version: "1.4.0", date: "2026-12-28", title: "Subscriptions, like Wallos",
     summary: "A budget, a calendar, statistics and phone reminders for your subscriptions.",
     items: [

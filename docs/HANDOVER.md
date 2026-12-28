@@ -9,7 +9,7 @@ work has been done so far, so a new session can carry on the same way.
 
 | Folder | Umbrel app id | Image (ghcr.io/discreto/…) | Version | Stack | Tests |
 |---|---|---|---|---|---|
-| `app/` | umbrel-apps-myfinances (MyFinances) | myfinances | 1.4.0 | Hono + Drizzle, npm workspaces (web, server, shared) | `npx vitest run` |
+| `app/` | umbrel-apps-myfinances (MyFinances) | myfinances | 1.5.0 | Hono + Drizzle, npm workspaces (web, server, shared) | `npx vitest run` |
 | `cvmatcher/` | umbrel-apps-cvmatcher (CV Matcher) | cvmatcher | 1.17.0 | Express + node:sqlite, React | `npx vitest run` |
 | `streamscout/` | umbrel-apps-streamscout (StreamScout) | streamscout | 2.13.4 | plain JS node:http + node:sqlite, React | `npm test` (node --test) |
 | `myparcels/` | umbrel-apps-myparcels (MyParcels) | myparcels | 0.10.0 | Express, 17TRACK / pkge.net | `npx vitest run` |
