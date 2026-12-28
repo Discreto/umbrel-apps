@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "1.4.0"
+version: "1.5.0"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -27,7 +27,7 @@ description: >-
   another currency), and what you set up yourself: an ntfy server for reminders on your
   phone, and the Anthropic API to read tax documents.
 releaseNotes: >-
-  Subscriptions now has a list, a calendar and statistics, with a monthly budget, search and filters, other currencies, payment methods and a date to cancel by. Reminders can go to your phone through ntfy, and your payments can show in your calendar app.
+  Budgets per category: set what you want to spend each month, and Month shows what is left of each. It can fill in what you usually spend.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
