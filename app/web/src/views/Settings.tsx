@@ -27,7 +27,7 @@ import { ApiSettings } from "@/components/apis";
 import { CalendarAddress, PhoneNotifications } from "@/components/subscriptions/connect";
 
 type RuleRow = Rule & { category?: string; color?: string; icon?: string };
-const EXPORTS = ["transactions", "categories", "rules", "accounts", "valuations", "goals", "tags", "trips", "mortgage_parts", "mortgage_events", "subscriptions"];
+const EXPORTS = ["transactions", "categories", "rules", "accounts", "valuations", "holdings", "goals", "tags", "trips", "mortgage_parts", "mortgage_events", "subscriptions"];
 const tableBox = "overflow-x-auto rounded-lg border";
 const head = "bg-container-inset";
 
@@ -93,11 +93,11 @@ export default function Settings() {
               <TableCell><NativeSelect size="sm" className="min-w-36" value={a.kind} onChange={(e) => saveAccount(a, { kind: e.target.value as AccountInfo["kind"] })}>
                 {[["bank", "Bank"], ["savings", "Savings"], ["investment", "Investments"], ["other", "Other"]].map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}</NativeSelect></TableCell>
               <TableCell className="privacy-sensitive text-right tabular-nums">{a.balanceCents !== null ? money(a.balanceCents) : <span className="text-muted-foreground">unknown</span>}<div className="text-xs text-muted-foreground">{a.balanceSource ? `${a.balanceSource}${a.balanceDate ? ", " + dateLabel(a.balanceDate) : ""}` : ""}</div></TableCell>
-              <TableCell><Input type="text" inputMode="decimal" className="h-8 w-32" defaultValue={centsToInput(a.manualBalanceCents)} placeholder={a.hasTransactions ? "from bank file" : "balance"}
+              <TableCell><Input type="text" inputMode="decimal" className="h-8 w-32" disabled={a.balanceSource === "your holdings"} key={a.balanceSource === "your holdings" ? a.manualBalanceCents : ""} defaultValue={centsToInput(a.manualBalanceCents)} placeholder={a.hasTransactions ? "from bank file" : "balance"}
                 onBlur={(e) => { const v = euroInput(e.target.value); if (v !== a.manualBalanceCents) saveAccount(a, { manualBalanceCents: v }); }} /></TableCell>
               <TableCell><Checkbox checked={!a.hidden} aria-label="Count in net worth" onCheckedChange={(v) => saveAccount(a, { hidden: v !== true })} /></TableCell>
               <TableCell className="text-right tabular-nums">{a.transfers || ""}</TableCell>
-              <TableCell className="text-right">{!a.hasTransactions && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={async () => { await api(`/accounts/${encodeURIComponent(a.account)}`, { method: "DELETE" }); loadAccounts(); }}>Delete</Button>}</TableCell></TableRow>)
+              <TableCell className="text-right">{!a.hasTransactions && a.balanceSource !== "your holdings" && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={async () => { await api(`/accounts/${encodeURIComponent(a.account)}`, { method: "DELETE" }); loadAccounts(); }}>Delete</Button>}</TableCell></TableRow>)
               : <TableRow><TableCell colSpan={8} className="h-16 text-center text-muted-foreground">Upload a bank file or add an account.</TableCell></TableRow>}</TableBody>
           </Table></div>
         </Section>

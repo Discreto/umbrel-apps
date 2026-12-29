@@ -11,6 +11,7 @@ export * from "./analytics";
 export * from "./goals";
 export * from "./cashflow";
 export * from "./tags";
+export * from "./holdings";
 export * from "./networth";
 export * from "./subscriptions";
 export * from "./subscription-catalog";

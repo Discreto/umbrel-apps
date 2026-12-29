@@ -54,6 +54,9 @@ export async function loadExample() {
   for (const a of [{ account: "NL11INGB0001234567", name: "Joint account", kind: "bank" }, { account: "Revolut", name: "Revolut", kind: "bank" },
     { account: "Spaarrekening", name: "Savings", kind: "savings", manualBalanceCents: 2640000 }, { account: "Broker", name: "Investments", kind: "investment", manualBalanceCents: 1825000 }])
     await json("PUT", "/accounts", { manualBalanceCents: null, hidden: false, ...a });
+  for (const h of [{ name: "World index fund", ticker: "WRLD", kind: "fund", quantityE8: 120e8, priceE4: 1184000, costCents: 1098000 }, { name: "Example Chips NV", ticker: "CHIP", kind: "share", quantityE8: 8e8, priceE4: 2105000, costCents: 179200 },
+    { name: "Bitcoin", ticker: "BTC", kind: "crypto", quantityE8: 2500000, priceE4: 800000000, costCents: 125000 }, { name: "Cash at the broker", kind: "cash", quantityE8: 358e8 }])
+    await json("POST", "/holdings", { account: "Broker", ...h });
   const year = new Date().getFullYear();
   for (const [date, broker, savings, home] of [[`${year - 2}-01-15`, 900000, 1400000, 41000000], [`${year - 1}-01-15`, 1240000, 1850000, 42500000], [`${year}-01-15`, 1530000, 2230000, 44000000]] as const) {
     await json("POST", "/valuations", { subject: "account", account: "Broker", date, valueCents: broker });

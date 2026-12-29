@@ -23,6 +23,7 @@ import { useNav } from "@/lib/router";
 import { cn } from "@/lib/utils";
 import { CashFlowSection } from "@/components/cashflow";
 import { GoalsSection } from "@/components/goals";
+import { HoldingsSection } from "@/components/holdings";
 import { NetWorthSection } from "@/components/networth";
 import { TagSection } from "@/components/tags";
 import { MonthView } from "./month";
@@ -191,6 +192,7 @@ function Period({ years }: { years: string[] }) {
         <AlertDescription className="flex-1 text-foreground"><span><b>{s.uncategorized}</b> transactions in this period have no category yet.</span></AlertDescription>
         <Button size="sm" variant="outline" className="ml-auto" onClick={() => toTx({ category: "none" })}>Categorize</Button></Alert>}
       <NetWorthSection period={p} />
+      <HoldingsSection />
       <GoalsSection />
       <CashFlowSection start={s.start} end={s.end} onPick={toTx} />
       <BreakdownAndLedger s={s} />

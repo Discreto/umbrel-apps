@@ -4,7 +4,7 @@
  */
 import {
   ALL_PERIODS, ImportError, NeedsMapping, accountsInfo, balancesOn, incomeByPayer, merchantKey, mortgageInterestForYear, taxOfficeFlows, buildSummary, buildViews, categorizeAll, looksLikeIban, normIban, centsToDecimal, cleanDomain, countryList,
-  defaultRange, detectCountries, isValidDomain, mortgageOverview, monthReport, monthBudgets, goalViews, netWorthHistory, cashFlow, tagTotals, tagsByTransaction, TAG_COLORS, transferSuggestions, netWorth, parseBankFile,
+  defaultRange, detectCountries, isValidDomain, mortgageOverview, monthReport, monthBudgets, goalViews, netWorthHistory, cashFlow, tagTotals, tagsByTransaction, holdingsOverview, holdingValue, HOLDING_KINDS, PRICE_MAX, QUANTITY_MAX, VALUE_MAX, type AccountInfo, type Holding, TAG_COLORS, transferSuggestions, netWorth, parseBankFile,
   rulePattern, transactionHash, tripRemoved, tripSpending, tripSuggestions, tripTotals,
   type Account, type Category, type ColumnMapping, type ImportRecord, type MortgageEvent, type MortgagePart, type Rule,
   type Transaction, type TransactionView, type Trip,
@@ -77,7 +77,7 @@ const reqCents = (v: unknown, field: string): number => { const c = optCents(v, 
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v.slice(0, 500) : fallback);
 
 /** Data tables of a person's finances, children first (for wiping them). */
-const DATA_TABLES = [S.transactionTags, S.tags, S.valuations, S.goals, S.subscriptionNotices, S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.accounts, S.merchantDomains, S.rules, S.categories];
+const DATA_TABLES = [S.transactionTags, S.tags, S.valuations, S.goals, S.subscriptionNotices, S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.holdings, S.accounts, S.merchantDomains, S.rules, S.categories];
 /** Settings that belong to the whole app (kept in the main database, never part of someone's finances). */
 const APP_SETTINGS = new Set<string>(["public_address", "public_address_redirect", "signup_open", "fx_rates", ...SSO_SETTINGS]);
 
@@ -867,7 +867,12 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
   });
 
   // ---------------------------------------------------------------- accounts & net worth
-  const accountsList = () => accountsInfo(allTx(), db.select().from(S.accounts).all() as Account[], db.select().from(S.imports).all() as ImportRecord[]);
+  const allHoldings = (): Holding[] => db.select().from(S.holdings).all();
+  const accountsList = (): AccountInfo[] => {
+    const held = new Set(allHoldings().map((h) => h.account));
+    return accountsInfo(allTx(), db.select().from(S.accounts).all() as Account[], db.select().from(S.imports).all() as ImportRecord[])
+      .map((a) => (held.has(a.account) ? { ...a, balanceSource: "your holdings" as const } : a));
+  };
   app.get("/accounts", (c) => c.json(accountsList()));
   // values over time: every balance or home value you enter is kept with its date
   const keepValue = (subject: "account" | "home", account: string, date: string, valueCents: number) =>
@@ -890,7 +895,12 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     if ("kind" in b) set.kind = vals.kind;
     if ("manualBalanceCents" in b) { set.manualBalanceCents = vals.manualBalanceCents; set.manualDate = vals.manualDate; }
     if ("hidden" in b) set.hidden = vals.hidden;
-    const isNew = !db.select({ a: S.accounts.account }).from(S.accounts).where(eq(S.accounts.account, account)).get();
+    const old = db.select().from(S.accounts).where(eq(S.accounts.account, account)).get(), isNew = !old;
+    if (old && allHoldings().some((h) => h.account === account)) {
+      if ("kind" in b && vals.kind !== "investment") throw bad("This account has holdings, so it stays an investment account");
+      if ("manualBalanceCents" in b && manual !== old.manualBalanceCents) throw bad("This balance is the sum of the account's holdings. Change those on the Overview.");
+      delete b.manualBalanceCents; delete set.manualBalanceCents; delete set.manualDate; // unchanged: keeps its date
+    }
     db.insert(S.accounts).values({ account, ...vals }).onConflictDoUpdate({ target: S.accounts.account, set: Object.keys(set).length ? set : { name: vals.name } }).run();
     if ("manualBalanceCents" in b) { if (manual !== null) keepValue("account", account, today(), manual); else dropValue("account", account, today()); }
     // a new IBAN of yours: payments to and from it become transfers, not spending or income
@@ -899,10 +909,71 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     return c.json({ ok: true, changed });
   });
   app.delete("/accounts/:account", (c) => {
+    if (allHoldings().some((h) => h.account === c.req.param("account"))) throw bad("This account has holdings. Delete those first, on the Overview.");
     db.delete(S.accounts).where(eq(S.accounts.account, c.req.param("account"))).run();
     db.delete(S.valuations).where(and(eq(S.valuations.subject, "account"), eq(S.valuations.account, c.req.param("account")))).run();
     return c.json({ ok: true, changed: looksLikeIban(c.req.param("account")) ? recategorize() : 0 });
   });
+  // ---------------------------------------------------------------- investment holdings
+  const holdingOr404 = (id: number) => { const h = db.select().from(S.holdings).where(eq(S.holdings.id, id)).get(); if (!h) throw new HttpError(404, "No such holding"); return h; };
+  /** The account's balance becomes the sum of its holdings, and is kept with today's date for net worth over time. */
+  const syncAccount = (account: string) => {
+    const valueCents = allHoldings().filter((h) => h.account === account).reduce((a, h) => a + holdingValue(h.quantityE8, h.priceE4), 0);
+    db.update(S.accounts).set({ manualBalanceCents: valueCents, manualDate: today() }).where(eq(S.accounts.account, account)).run();
+    keepValue("account", account, today(), valueCents);
+  };
+  const checkPrice = (v: unknown): number => { if (!isCents(v) || v < 0 || v > PRICE_MAX) throw bad("Enter a price like 104,25"); return v; };
+  const checkValue = (quantityE8: number, priceE4: number) => { if (holdingValue(quantityE8, priceE4) > VALUE_MAX) throw bad("That amount isn't possible"); };
+  const holdingValues = (b: Record<string, any>, old: Holding | null) => {
+    const name = str(b.name).trim(), ticker = str(b.ticker).trim().toUpperCase(), account = str(b.account).trim();
+    if (!name || name.length > 80) throw bad("Give the holding a name of at most 80 characters");
+    if (ticker && !/^[A-Z0-9.:^=-]{1,20}$/.test(ticker)) throw bad("That symbol isn't valid");
+    if (!HOLDING_KINDS.includes(b.kind)) throw bad("Unknown type of holding");
+    const acc = db.select().from(S.accounts).where(eq(S.accounts.account, account)).get();
+    if (!acc) throw bad("Unknown account");
+    if (acc.kind !== "investment") throw bad("Pick an investment account");
+    if (!isCents(b.quantityE8) || b.quantityE8 <= 0 || b.quantityE8 > QUANTITY_MAX) throw bad("Enter how many you own, like 12,5");
+    const cash = b.kind === "cash", priceE4 = cash ? 10_000 : checkPrice(b.priceE4), costCents = cash ? null : optCents(b.costCents, "Cost");
+    if (costCents !== null && (costCents < 0 || costCents > VALUE_MAX)) throw bad("That amount isn't possible");
+    checkValue(b.quantityE8, priceE4);
+    return { name, ticker, account, kind: b.kind as Holding["kind"], quantityE8: b.quantityE8 as number, priceE4, costCents, priceDate: old && old.priceE4 === priceE4 ? old.priceDate : today() };
+  };
+  app.get("/holdings", (c) => c.json(holdingsOverview(allHoldings(), new Map(db.select().from(S.accounts).all().map((a) => [a.account, a.name])))));
+  app.post("/holdings", async (c) => {
+    const v = holdingValues(await body(c), null);
+    if (allHoldings().length >= 500) throw bad("500 holdings at most");
+    return c.json({ id: db.transaction(() => { const { id } = db.insert(S.holdings).values(v).returning({ id: S.holdings.id }).get(); syncAccount(v.account); return id; }) });
+  });
+  /** New prices for several at once: { prices: { "<holding id>": 1/10,000 euro } }. All of them are saved, or none. */
+  app.put("/holdings/prices", async (c) => {
+    const p = (await body(c)).prices;
+    if (!p || typeof p !== "object" || Array.isArray(p)) throw bad("No prices given");
+    const byId = new Map(allHoldings().map((h) => [String(h.id), h]));
+    const list = Object.entries(p).map(([id, v]) => {
+      const h = byId.get(id), priceE4 = checkPrice(v);
+      if (!h) throw new HttpError(404, "No such holding");
+      if (h.kind === "cash") throw bad("Cash has no price");
+      checkValue(h.quantityE8, priceE4);
+      return { h, priceE4 };
+    });
+    db.transaction(() => {
+      for (const { h, priceE4 } of list) db.update(S.holdings).set({ priceE4, priceDate: today() }).where(eq(S.holdings.id, h.id)).run();
+      for (const account of new Set(list.map((x) => x.h.account))) syncAccount(account);
+    });
+    return c.json({ ok: true });
+  });
+  app.put("/holdings/:id", async (c) => {
+    const old = holdingOr404(idParam(c)), v = holdingValues(await body(c), old);
+    db.transaction(() => { db.update(S.holdings).set(v).where(eq(S.holdings.id, old.id)).run(); for (const a of new Set([old.account, v.account])) syncAccount(a); });
+    return c.json({ ok: true });
+  });
+  /** Deleting an account's last holding leaves its balance as it was: it may have been added by mistake. */
+  app.delete("/holdings/:id", (c) => {
+    const { id, account } = holdingOr404(idParam(c));
+    const last = db.transaction(() => { db.delete(S.holdings).where(eq(S.holdings.id, id)).run(); const none = !allHoldings().some((h) => h.account === account); if (!none) syncAccount(account); return none; });
+    return c.json({ ok: true, last });
+  });
+
   app.get("/networth", (c) => {
     const parts = db.select().from(S.mortgageParts).all();
     const pv = Number(getSettings().property_value_cents || 0);
@@ -1078,6 +1149,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     return /[",\n;\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const toCsv = (header: string[], rows: unknown[][]) => [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+  const decimal = (n: number, digits: number) => { const s = String(n).padStart(digits + 1, "0"); return `${s.slice(0, -digits)}.${s.slice(-digits)}`; };
   const tableExports: Record<string, () => string> = {
     transactions: () => {
       const v = views().reverse(), names = new Map(allTags().map((t) => [t.id, t.name])), tagged = tagsByTransaction(tagLinks());
@@ -1091,6 +1163,8 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     valuations: () => toCsv(["id", "subject", "account", "date", "value_cents"], db.select().from(S.valuations).all().map((v) => [v.id, v.subject, v.account, v.date, v.valueCents])),
     goals: () => toCsv(["id", "name", "target_cents", "target_date", "account", "saved_cents"], db.select().from(S.goals).all().map((g) => [g.id, g.name, g.targetCents, g.targetDate, g.account, g.savedCents])),
     tags: () => toCsv(["id", "name", "color", "transactions", "spent_cents"], tagTotals(allTags(), tagLinks(), views()).map((t) => [t.id, t.name, t.color, t.count, t.spentCents])),
+    holdings: () => toCsv(["id", "account", "name", "ticker", "kind", "quantity", "price", "price_date", "value_cents", "cost_cents"],
+      allHoldings().map((h) => [h.id, h.account, h.name, h.ticker, h.kind, decimal(h.quantityE8, 8), decimal(h.priceE4, 4), h.priceDate, holdingValue(h.quantityE8, h.priceE4), h.costCents ?? ""])),
     trips: () => toCsv(["id", "name", "country", "start_date", "end_date", "notes"], allTrips().map((t) => [t.id, t.name, t.country ?? "", t.startDate, t.endDate, t.notes])),
     mortgage_parts: () => toCsv(["id", "name", "principal_cents", "rate_bp", "type", "start_date", "term_months", "fixed_until", "extra_mode", "tax_relief_bp", "first_interest_cents"],
       db.select().from(S.mortgageParts).all().map((p) => [p.id, p.name, p.principalCents, p.rateBp, p.type, p.startDate, p.termMonths, p.fixedUntil ?? "", p.extraMode, p.taxReliefBp, p.firstInterestCents ?? ""])),
@@ -1110,7 +1184,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     const dump = {
       format: "my-finances-export", version: 1, exportedAt: new Date().toISOString(), moneyUnit: "cents", rateUnit: "basis points",
       settings: ownSettings(), accounts: db.select().from(S.accounts).all(), categories: allCategories(), rules: allRules(),
-      imports: db.select().from(S.imports).all(), transactions: allTx(), tags: allTags(), transactionTags: tagLinks(), trips: allTrips(), tripExtras: allExtras(), merchantDomains: db.select().from(S.merchantDomains).all(), goals: db.select().from(S.goals).all(), valuations: db.select().from(S.valuations).all(),
+      imports: db.select().from(S.imports).all(), transactions: allTx(), holdings: allHoldings(), tags: allTags(), transactionTags: tagLinks(), trips: allTrips(), tripExtras: allExtras(), merchantDomains: db.select().from(S.merchantDomains).all(), goals: db.select().from(S.goals).all(), valuations: db.select().from(S.valuations).all(),
       mortgageParts: db.select().from(S.mortgageParts).all(), mortgageEvents: db.select().from(S.mortgageEvents).all(),
       subscriptions: db.select().from(S.subscriptions).all(), subscriptionPayers: db.select().from(S.subscriptionPayers).all(), subscriptionLinkDismissals: db.select().from(S.subscriptionLinkDismissals).all(),
     };

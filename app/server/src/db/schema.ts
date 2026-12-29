@@ -125,6 +125,19 @@ export const accounts = sqliteTable("accounts", {
   hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
 });
 
+/** Funds, shares and the like in an investment account. The account's balance is their sum, kept by the API. */
+export const holdings = sqliteTable("holdings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  account: text("account").notNull().references(() => accounts.account, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  ticker: text("ticker").notNull().default(""),
+  kind: text("kind", { enum: ["fund", "share", "bond", "crypto", "cash", "other"] }).notNull().default("fund"),
+  quantityE8: integer("quantity_e8").notNull(),         // 1/100,000,000
+  priceE4: integer("price_e4").notNull(),               // 1/10,000 euro
+  priceDate: text("price_date").notNull(),
+  costCents: integer("cost_cents"),                     // paid for all of it; null: not known
+}, (t) => [index("ix_holdings_account").on(t.account)]);
+
 export const merchantDomains = sqliteTable("merchant_domains", {
   merchant: text("merchant").primaryKey(),
   domain: text("domain").notNull(),
