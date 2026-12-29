@@ -1,15 +1,17 @@
 /** Add or edit a song. A new one can start from a file (text, LRC, ChordPro). */
 import { FileUp, Loader2 } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { MAX_LYRICS, sungLines } from "@shared/lyrics";
+import { FindLyrics } from "@/components/find-lyrics";
 import { ConfirmButton, ErrorText, Field, FormGrid, FormPanel } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { errorText } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { plural, t } from "@/lib/i18n";
-import { FILE_TYPES, importFile } from "@/lib/import";
+import { FILE_TYPES, importFile, type Imported } from "@/lib/import";
 import { addSong, deleteSong, saveSong, type Song } from "@/lib/songs";
 import { clock, parseClock, type Mode } from "@/lib/timing";
 
@@ -20,18 +22,22 @@ export function SongForm({ song, onClose, onSaved, onDeleted }: { song?: Song; o
     lpm: song?.lpm ? String(song.lpm) : "", tags: song?.tags.join(", ") ?? "", note: song?.note ?? "", mode: (song?.mode ?? "steady") as Mode });
   const [timings, setTimings] = useState<{ lyrics: string; at: (number | null)[] } | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const { isAdmin } = useAuth();
+  // null until known, so the hint doesn't flash
+  const [online, setOnline] = useState<boolean | null>(null);
+  useEffect(() => { if (!song) api<{ ready: boolean }>("GET", "/api/lyrics").then((r) => setOnline(r.ready), () => undefined); }, [song]);
   const file = useRef<HTMLInputElement>(null);
   const set = (p: Partial<typeof f>) => setF((o) => ({ ...o, ...p }));
   const lines = sungLines(f.lyrics).length;
 
+  const fill = (s: Imported) => {
+    setTimings(s.timings.length ? { lyrics: s.lyrics, at: s.timings } : null);
+    set({ title: s.title, artist: s.artist, lyrics: s.lyrics, key: s.key, bpm: s.bpm ? String(s.bpm) : "", length: s.durationMs ? clock(s.durationMs) : "", mode: s.mode });
+  };
   const read = async (x: File | undefined) => {
     if (!x) return;
     setError("");
-    try {
-      const s = await importFile(x);
-      setTimings(s.timings.length ? { lyrics: s.lyrics, at: s.timings } : null);
-      set({ title: s.title, artist: s.artist, lyrics: s.lyrics, key: s.key, bpm: s.bpm ? String(s.bpm) : "", length: s.durationMs ? clock(s.durationMs) : "", mode: s.mode });
-    } catch { setError(t("That file can't be read as lyrics (at most 200 KB of text).")); }
+    try { fill(await importFile(x)); } catch { setError(t("That file can't be read as lyrics (at most 200 KB of text).")); }
   };
   const save = async (e: FormEvent) => {
     e.preventDefault(); setError("");
@@ -57,10 +63,13 @@ export function SongForm({ song, onClose, onSaved, onDeleted }: { song?: Song; o
       <Button type="button" variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
       <Button type="submit" form="song-form" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{t("Save")}</Button></>}>
     <form id="song-form" className="flex flex-col gap-4" onSubmit={(e) => void save(e)}>
-      {!song && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed p-3">
+      {!song && <div className="flex flex-col gap-3 rounded-xl border border-dashed p-3">
+        {online && <FindLyrics onFound={fill} />}
+        <div className="flex flex-wrap items-center gap-3">
         <Button type="button" variant="outline" onClick={() => file.current?.click()}><FileUp />{t("Open a file")}</Button>
         <span className="text-sm text-muted-foreground">{t("Text, LRC (with its timing) or ChordPro. Or type and paste below.")}</span>
-        <input ref={file} type="file" accept={FILE_TYPES} className="hidden" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ""; }} /></div>}
+        <input ref={file} type="file" accept={FILE_TYPES} className="hidden" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ""; }} /></div>
+        {online === false && isAdmin && <p className="text-sm text-muted-foreground">{t("To find lyrics online, add your Spotify81 key in Settings → APIs.")}</p>}</div>}
       <FormGrid>
         <Field label={t("Title")}><Input value={f.title} onChange={(e) => set({ title: e.target.value })} maxLength={150} autoFocus={!song} /></Field>
         <Field label={t("Artist")}><Input value={f.artist} onChange={(e) => set({ artist: e.target.value })} maxLength={150} /></Field>

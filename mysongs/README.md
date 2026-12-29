@@ -4,6 +4,9 @@ The words of the songs you sing, your setlists, and a teleprompter for the stage
 
 - **Songs:** paste the words, or import `.txt`, `.lrc` (with times) and ChordPro (with chords) files. `[Chorus]` starts a
   section and `[Guitar solo 0:12]` is a break that gets a countdown.
+- **Finding lyrics online (optional):** with your own [Spotify81](https://rapidapi.com/airaudoeduardo/api/spotify81) key from
+  RapidAPI (Settings → APIs), *Add a song* searches for a title and fills in the words, with the time of each line when the
+  service has it. Spotify81 is an unofficial service: lyrics are for your own use, and it can change or stop.
 - **Timing, three ways:** *My timing* (play the song once and press a key or pedal at each line), *Steady* (scrolls evenly
   over the song's length) or *By hand*.
 - **Setlists:** ordered by dragging, with breaks between sets, a date, a note and the total time.
@@ -17,7 +20,8 @@ The words of the songs you sing, your setlists, and a teleprompter for the stage
 
 ## Privacy
 
-Nothing leaves the Umbrel: the app looks nothing up online. A song file used to teach the timing is played by the browser
+Your songs never leave the Umbrel. Finding lyrics is off until an admin adds a key, and then sends only what someone
+searches for (and the id of the song they pick) to Spotify81 on RapidAPI. A song file used to teach the timing is played by the browser
 and never uploaded. See `docs/security/threat-model.md`.
 
 ## Run it

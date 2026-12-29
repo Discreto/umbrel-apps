@@ -7,6 +7,8 @@ import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeader
 import { publicAddressRedirect } from "./security/public-address.js";
 import { songsRouter } from "./routes/songs.js";
 import { setlistsRouter } from "./routes/setlists.js";
+import { lyricsRouter } from "./routes/lyrics.js";
+import type { LyricsFetch } from "./lyrics-api.js";
 import { settingsRouter } from "./routes/settings.js";
 
 export interface AppOptions {
@@ -16,6 +18,8 @@ export interface AppOptions {
   webDir?: string;
   /** The data folder (the owner reset looks for its folder here). */
   dataDir: string;
+  /** Calls to the lyrics service; tests pass their own. */
+  lyricsFetch?: LyricsFetch;
 }
 
 /**
@@ -48,6 +52,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", songsRouter(getDb));
   app.use("/api", setlistsRouter(getDb));
+  app.use("/api", lyricsRouter(getDb, opts.settingsKey, opts.lyricsFetch));
   app.use("/api", settingsRouter(getDb));
   app.use("/api", () => {
     throw notFound();

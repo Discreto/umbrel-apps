@@ -1,7 +1,7 @@
 /** Lyrics files → a song to add: LRC (timed lyrics), ChordPro (lyrics with chords) and plain text. Read in the
  *  browser; the server checks the result like anything typed. */
 import { MAX_LINE, MAX_LINES, MAX_LYRICS, parseLyrics } from "@shared/lyrics";
-import { parseClock, type Mode } from "./timing";
+import { clock, parseClock, type Mode } from "./timing";
 
 export interface Imported { title: string; artist: string; lyrics: string; key: string; bpm: number | null; durationMs: number | null; timings: (number | null)[]; mode: Mode }
 export const MAX_FILE = 200_000;
@@ -85,4 +85,34 @@ export async function importFile(f: File): Promise<Imported> {
   // older lyrics files are often Windows-1252: "refrão" must not become "refr�o"
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { text = new TextDecoder("windows-1252").decode(bytes); }
   return importText(f.name, text);
+}
+
+export interface OnlineLine { at: number | null; words: string }
+/** A silence this long, before the first line or between two, is written as a break so the stage counts it down. */
+const QUIET_MS = 6000;
+
+/** Lyrics found online → a song to add. "♪" and empty lines are the parts without singing. */
+export function fromOnline(track: { title: string; artist: string; durationMs: number | null }, found: OnlineLine[]): Imported {
+  const out: Imported = { title: short(track.title), artist: short(track.artist), lyrics: "", key: "", bpm: null, durationMs: track.durationMs !== null && track.durationMs >= 1000 ? track.durationMs : null, timings: [], mode: "steady" };
+  const rows: OnlineLine[] = [];
+  const quiet = (from: number | null, to: number | null, name: string) => {
+    if (from !== null && to !== null && to - from >= QUIET_MS) rows.push({ at: null, words: "" }, { at: null, words: `[${name} ${clock(to - from)}]` }, { at: null, words: "" });
+    else if (rows.length && rows.at(-1)!.words) rows.push({ at: null, words: "" });
+  };
+  let silentFrom: number | null = 0, silent = true, sung = false;
+  for (const l of found) {
+    const words = clean(l.words).replace(/[♪♫♬]/g, "").trim();
+    if (!words) { if (!silent) { silent = true; silentFrom = l.at; } continue; }
+    if (silent) quiet(silentFrom, l.at, sung ? "Instrumental" : "Intro");
+    rows.push({ at: l.at, words });
+    silent = false; sung = true;
+  }
+  while (rows.length && !rows[0]!.words) rows.shift();
+  out.lyrics = cut(rows.map((r) => r.words));
+  const at = parseLyrics(out.lyrics).flatMap((i) => (i.kind === "line" ? [rows[i.row]!.at] : []));
+  // times that go backwards can't be used: those lines are filled in between their neighbours
+  let last = 0;
+  const times = at.map((x) => (x === null || x < last ? null : (last = x)));
+  if (times.some((x) => x !== null)) { out.timings = times; out.mode = "learned"; }
+  return out;
 }

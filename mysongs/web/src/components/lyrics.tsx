@@ -11,7 +11,7 @@ export function Words({ line, chords }: { line: Line; chords: boolean }) {
   return <>{line.text.slice(0, cuts[0]!.at)}{cuts.map((c, i) => {
     const words = line.text.slice(c.at, cuts[i + 1]?.at ?? undefined);
     // the chord and its first word stay together; the rest of the words wrap as usual
-    const first = /^\S*/.exec(words)![0];
+    const first = words.split(" ", 1)[0]!;
     return <span key={i}><span className="inline-block text-left"><span className="block pr-[0.4em] text-[length:max(0.5em,0.75rem)] leading-tight font-medium opacity-80">{c.name}</span>{first || "\u00a0"}</span>{words.slice(first.length)}</span>;
   })}</>;
 }

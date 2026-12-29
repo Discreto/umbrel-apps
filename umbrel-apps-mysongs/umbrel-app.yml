@@ -15,6 +15,8 @@ description: >-
 
   - Songs: paste the words, or import text, LRC (with times) and ChordPro (with chords) files
 
+  - Find lyrics online, often with the time of each line, with your own Spotify81 key from RapidAPI (optional)
+
   - Teach the timing once: play the song, press a key or the pedal at each line, and the teleprompter then follows your timing and counts down the breaks
 
   - Or let the words scroll at a steady speed, or move on by hand with a tap, the arrow keys or a page-turner pedal

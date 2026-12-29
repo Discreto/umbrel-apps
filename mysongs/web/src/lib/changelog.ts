@@ -11,6 +11,7 @@ export const RELEASES: Release[] = [
     summary: "Your lyrics, your setlists, and a teleprompter that follows the song.",
     items: [
       "Add songs by pasting their lyrics or importing text, LRC and ChordPro files.",
+      "Find a song's lyrics online, often with the time of each line, with your own Spotify81 key from RapidAPI (Settings → APIs).",
       "Teach a song's timing once by tapping as each line starts. On stage the lyrics follow by themselves and count down the breaks.",
       "Put songs in setlists by dragging them into order, with breaks and the total time.",
       "On stage: tap or press a Bluetooth pedal for the next line, hold to pause, and choose the text size and colours.",
