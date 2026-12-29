@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "1.9.0"
+version: "1.10.0"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -27,7 +27,7 @@ description: >-
   another currency), and what you set up yourself: an ntfy server for reminders on your
   phone, and the Anthropic API to read tax documents.
 releaseNotes: >-
-  Tags: give transactions your own labels across categories, tag everything a search finds at once, and see on Overview what each tag cost.
+  Investments: list the funds, shares and crypto you own on Overview, see what they're worth and what they earned, and update all prices in one go.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
