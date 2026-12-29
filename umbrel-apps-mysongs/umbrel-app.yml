@@ -29,7 +29,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  The first version: songs, setlists, a stage teleprompter that follows the timing you teach it, and setlists that work without internet.
+  The first version: songs, setlists, a stage teleprompter that follows the timing you teach it, lyrics search with your own Spotify81 key, and setlists that work without internet.
 
 developer: MySongs
 website: https://github.com/Discreto/umbrel-apps

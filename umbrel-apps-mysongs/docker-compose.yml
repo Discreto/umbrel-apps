@@ -6,9 +6,8 @@ services:
       # Umbrel login stays ON (default). No PROXY_AUTH_WHITELIST: nothing is public [U-05].
 
   web:
-    # PLACEHOLDER digest (all zeros): the image exists only after the first build on main. scripts/release/release.sh
-    # then pins the real index digest here [U-03]; until that commit the app cannot be installed.
-    image: ghcr.io/discreto/mysongs:1.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    # Pinned by multi-arch index digest (scripts/release/release.sh) [U-03].
+    image: ghcr.io/discreto/mysongs:1.0.0@sha256:d321b81baa6d4882227a6cb6f07c13a4e2b4539c26429d49cb9bb61c53182afd
     restart: on-failure
     init: true
     user: "1000:1000"
