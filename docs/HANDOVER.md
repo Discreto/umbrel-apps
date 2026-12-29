@@ -17,6 +17,7 @@ work has been done so far, so a new session can carry on the same way.
 | `mypictures/` | umbrel-apps-mypictures (MyGallery) | mypictures | 0.6.1 | Express | `npx vitest run` |
 | `myflights/` | umbrel-apps-myflights (MyTrips, formerly MyFlights) | myflights | 2.1.0 | Express | `npx vitest run` |
 | `myvouchers/` | umbrel-apps-myvouchers (MyVouchers) | myvouchers | 1.0.0 | Express | `npx vitest run` |
+| `mysongs/` | umbrel-apps-mysongs (MySongs; new, not installed yet) | mysongs | 1.0.0 | Express | `npx vitest run` |
 
 Each app is published through the owner's Cloudflare tunnel (`<app>.pinheiroferreira.com`, see
 `scripts/tunnel-route.mjs`). Ollama (Umbrel App Store app) is shared by CV Matcher and MyCollections.

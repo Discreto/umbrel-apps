@@ -1,0 +1,29 @@
+/** What's new lists only what a person would notice: new or removed features and fixes they'd feel.
+ *  A patch release (x.y.1, x.y.2…) adds its notes to its x.y entry and moves that entry's version and date to it;
+ *  it gets no entry of its own. Leave out alignment, wording, AI/Ollama internals and "the same in every app" polish:
+ *  those stay in CHANGELOG.md / the commit. */
+/** Release notes shown in What's new (newest first). Keep CHANGELOG.md in step. */
+export interface Release { version: string; date: string; title: string; summary: string; items: string[] }
+
+export const RELEASES: Release[] = [
+  {
+    version: "1.0.0", date: "2026-12-29", title: "Your songs on stage",
+    summary: "Your lyrics, your setlists, and a teleprompter that follows the song.",
+    items: [
+      "Add songs by pasting their lyrics or importing text, LRC and ChordPro files.",
+      "Find a song's lyrics online, often with the time of each line, with your own Spotify81 key from RapidAPI (Settings → APIs).",
+      "Teach a song's timing once by tapping as each line starts. On stage the lyrics follow by themselves and count down the breaks.",
+      "Put songs in setlists by dragging them into order, with breaks and the total time.",
+      "On stage: tap or press a Bluetooth pedal for the next line, hold to pause, and choose the text size and colours.",
+      "Download a setlist to sing without internet.",
+    ],
+  },
+];
+export const LATEST = RELEASES[0]!;
+const SEEN_KEY = "mysongs-seen-release";
+export function hasUnseenRelease(): boolean {
+  try { return localStorage.getItem(SEEN_KEY) !== LATEST.version; } catch { return false; }
+}
+export function markReleasesSeen() {
+  try { localStorage.setItem(SEEN_KEY, LATEST.version); } catch { /* private mode */ }
+}

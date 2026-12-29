@@ -1,0 +1,48 @@
+manifestVersion: 1
+id: umbrel-apps-mysongs
+storage:
+  dataRoot: data
+category: media
+name: MySongs
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mysongs/icon.svg
+version: "1.0.0"
+tagline: Your lyrics, setlists and a teleprompter that follows the song
+description: >-
+  ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
+
+
+  Keep the words of every song you sing in one place, put them in order for a concert, and read them on stage in large letters.
+
+  - Songs: paste the words, or import text, LRC (with times) and ChordPro (with chords) files
+
+  - Find lyrics online, often with the time of each line, with your own Spotify81 key from RapidAPI (optional)
+
+  - Teach the timing once: play the song, press a key or the pedal at each line, and the teleprompter then follows your timing and counts down the breaks
+
+  - Or let the words scroll at a steady speed, or move on by hand with a tap, the arrow keys or a page-turner pedal
+
+  - Setlists you order by dragging, with breaks between sets and the total time
+
+  - Stage view: the line to sing is highlighted, text size, colours, speed and position to choose, chords shown or hidden, and a mirror for teleprompter glass
+
+  - Download a setlist to your phone, tablet or computer, and sing without internet
+
+  - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
+releaseNotes: >-
+  The first version: songs, setlists, a stage teleprompter that follows the timing you teach it, and setlists that work without internet.
+
+developer: MySongs
+website: https://github.com/Discreto/umbrel-apps
+dependencies: []
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+
+port: 3977
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+submitter: MySongs
+submission: https://github.com/Discreto/umbrel-apps
