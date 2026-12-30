@@ -1,0 +1,51 @@
+manifestVersion: 1
+id: umbrel-apps-mylingo
+storage:
+  dataRoot: data
+category: ai
+name: MyLingo
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mylingo/icon.svg
+version: "1.0.0"
+tagline: Learn Dutch and other languages by talking with an AI
+description: >-
+  ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password. Then choose an AI in Settings → AI: Gemini or Claude with your own key, or Ollama on your Umbrel.
+
+
+  Practise a language the way you will use it: in conversations. The AI plays the baker, the doctor or your new neighbour, and corrects you as you go.
+
+  - Dutch, English, Portuguese (Portugal), Spanish, French, German and Italian, from beginner to advanced
+
+  - 18 roleplays with three goals each, free conversation, and roleplays you make yourself
+
+  - Every message is checked: the better sentence and why, explained in English or Portuguese
+
+  - Speak instead of typing, and hear the answers read aloud, slower if you like (speaking needs the app's https address)
+
+  - Press a word to see what it means and save it; saved words come back for review at growing intervals
+
+  - Look back on a conversation: what went well, what to work on and useful words
+
+  - A daily goal, a streak and milestones
+
+  - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
+
+
+  With Gemini or Claude your conversations go to Google or Anthropic; with Ollama they stay on your Umbrel.
+releaseNotes: >-
+  The first version: roleplays and free conversation with an AI, corrections with explanations, speaking and listening, saved words with review, and a daily goal.
+
+developer: MyLingo
+website: https://github.com/Discreto/umbrel-apps
+dependencies: []
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+
+port: 3979
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+submitter: MyLingo
+submission: https://github.com/Discreto/umbrel-apps

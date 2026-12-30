@@ -1,0 +1,34 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: umbrel-apps-mylingo_web_1
+      APP_PORT: 8080
+      # Umbrel login stays ON (default). No PROXY_AUTH_WHITELIST: nothing is public [U-05].
+
+  web:
+    # Pinned by multi-arch index digest (scripts/release/release.sh) [U-03].
+    image: ghcr.io/discreto/mylingo:1.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # short JSON requests, and recordings of at most 2 MB: a small container is enough
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 200
+    environment:
+      DATA_DIR: /data
+      SECRET_KEY: ${APP_UMBREL_APPS_MYLINGO_SECRET_KEY}
+      # One proxy hop (Umbrel's app proxy) in front of the app.
+      TRUST_PROXY: "1"
+      # The shared AI Queue app, used for Ollama when it is installed (otherwise Ollama is called directly).
+      AI_QUEUE_URL: http://umbrel-apps-ai-queue_web_1:8080
+      AI_QUEUE_TOKEN: ${APP_UMBREL_APPS_MYLINGO_AI_QUEUE_TOKEN}
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
