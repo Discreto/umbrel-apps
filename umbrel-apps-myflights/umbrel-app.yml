@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyTrips
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
-version: "2.3.0"
+version: "2.4.0"
 tagline: Your trips, with delays and reminders on your phone
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -31,7 +31,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Choose how your maps look, from six styles, in Settings. Each trip shows a photo of its city or country from Wikimedia Commons; pick another, upload your own or use a map in Trip settings.
+  Read your planned trips without internet. Settings → General → Without internet keeps them on your phone or tablet: times, addresses, seats, booking references and notes. They open without signing in, and signing out removes them.
 
 developer: MyTrips
 website: https://github.com/Discreto/umbrel-apps
