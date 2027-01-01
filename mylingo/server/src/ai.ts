@@ -11,6 +11,7 @@ import net from "node:net";
 import { deleteSetting, getSetting, setSetting, type DB } from "./db.js";
 import { longFetch } from "./ai/long-fetch.js";
 import { ollamaRoute } from "./ai/queue.js";
+import { forgetShared, myKeysState, sharedKey, type OwnKeys } from "./mykeys/client.js";
 import { decrypt, encrypt } from "./security/crypto.js";
 import { HttpError } from "./security/http.js";
 import { logInfo } from "./security/log.js";
@@ -49,18 +50,25 @@ export const KEY_HINT: Record<ApiId, string> = {
 };
 export const keyFits = (id: ApiId, key: string): boolean => (id === "gemini" ? /^(?:AQ\.[A-Za-z0-9_.-]{20,300}|AIza[A-Za-z0-9_-]{30,60})$/ : /^sk-ant-[A-Za-z0-9_-]{20,300}$/).test(key);
 
-function apiKey(db: DB, settingsKey: Buffer, id: ApiId): string {
+/** The key an admin saved in this app itself. */
+function ownKey(db: DB, settingsKey: Buffer, id: ApiId): string {
   const s = getSetting(db, `${id}_key`);
   if (!s) return "";
   try { return decrypt(settingsKey, s.value, `setting:${id}_key`); } catch { return ""; }
 }
+/** The key to use: the one from MyKeys, otherwise this app's own. */
+export const apiKey = (db: DB, settingsKey: Buffer, id: ApiId): string => sharedKey(db, settingsKey, id) || ownKey(db, settingsKey, id);
+/** What MyKeys may ask of this app's own keys: read them to move them, and let go of them (mykeys/client.ts). */
+export const ownKeys = (db: DB, settingsKey: Buffer): OwnKeys => Object.fromEntries(API_IDS.map((id) => [id, { read: () => ownKey(db, settingsKey, id), drop: () => deleteSetting(db, `${id}_key`) }]));
 export function saveApiKey(db: DB, settingsKey: Buffer, id: ApiId, key: string | null): void {
+  if (myKeysState(db).managed) throw new HttpError(409, "managed", "MyKeys looks after the keys now. Add or change them there.");
+  forgetShared(db, id);
   if (key === null) deleteSetting(db, `${id}_key`);
   else setSetting(db, `${id}_key`, encrypt(settingsKey, key, `setting:${id}_key`), true);
 }
 /** What the page may know: whether a key is saved, and its last four characters [L-03]. */
 export function apiStatus(db: DB, settingsKey: Buffer) {
-  return Object.fromEntries(API_IDS.map((id) => { const k = apiKey(db, settingsKey, id); return [id, { keySet: !!k, keyHint: k ? `…${k.slice(-4)}` : "" }]; }));
+  return Object.fromEntries(API_IDS.map((id) => { const k = apiKey(db, settingsKey, id); return [id, { keySet: !!k, keyHint: k ? `…${k.slice(-4)}` : "", shared: !!sharedKey(db, settingsKey, id) }]; }));
 }
 
 export interface AiChoice { provider: Provider; geminiModel: string; claudeModel: string; ollamaUrl: string; ollamaModel: string }

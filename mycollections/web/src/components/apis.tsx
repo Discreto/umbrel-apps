@@ -1,11 +1,11 @@
 /** Settings → APIs: the outside services MyCollections can use (the kit's APIs menu with this app's catalog).
  *  The server keeps the list of what it supports (server/src/apis.ts); this is the same list with its texts. */
 import { useCallback, useEffect, useState } from "react";
-import { ApiMenu, type ApiDef } from "@/components/kit/apis";
+import { ApiMenu, type ApiDef, type MyKeysInfo } from "@/components/kit/apis";
 import { api, errorText } from "@/lib/api";
 import { notify } from "@/lib/toast";
 
-export type ApiState = Record<string, { keySet: boolean; keyHint: string }>;
+export type ApiState = Record<string, { keySet: boolean; keyHint: string; shared?: boolean }>;
 export type SearchProvider = "none" | "tavily" | "rapidapi" | "brave" | "serper" | "searxng";
 
 export const CATALOG: ApiDef[] = [
@@ -38,19 +38,19 @@ export const SEARCH_NAME: Record<Exclude<SearchProvider, "none">, string> = { ta
 
 /** The keys' state, shared by Settings → APIs and the AI card. */
 export function useApis() {
-  const [apis, setApis] = useState<ApiState | null>(null);
-  const reload = useCallback(() => api<{ apis: ApiState }>("GET", "/api/settings/apis").then((r) => setApis(r.apis), () => {}), []);
+  const [apis, setApis] = useState<ApiState | null>(null), [myKeys, setMyKeys] = useState<MyKeysInfo | null>(null);
+  const reload = useCallback(() => api<{ apis: ApiState; myKeys: MyKeysInfo }>("GET", "/api/settings/apis").then((r) => { setMyKeys(r.myKeys); setApis(r.apis); }, () => {}), []);
   useEffect(() => { void reload(); }, [reload]);
-  return { apis, setApis, reload };
+  return { apis, setApis, reload, myKeys };
 }
 
-export function ApiSettings({ apis, setApis, uses, onChange }: { apis: ApiState | null; setApis: (a: ApiState) => void; uses: Record<string, string>; onChange: () => void }) {
+export function ApiSettings({ apis, setApis, uses, onChange, myKeys }: { myKeys: MyKeysInfo | null; apis: ApiState | null; setApis: (a: ApiState) => void; uses: Record<string, string>; onChange: () => void }) {
   if (!apis) return null;
   const status = Object.fromEntries(Object.entries(apis).map(([id, s]) => [id, { ...s, use: uses[id] }]));
   const call = async (method: "PUT" | "DELETE", id: string, body?: unknown) => {
     try { const r = await api<{ apis: ApiState }>(method, `/api/settings/apis/${encodeURIComponent(id)}`, body); setApis(r.apis); onChange(); notify(method === "PUT" ? "Key saved" : "Key removed"); }
     catch (e) { throw new Error(errorText(e)); }
   };
-  return <ApiMenu catalog={CATALOG} status={status} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
+  return <ApiMenu catalog={CATALOG} status={status} myKeys={myKeys} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
     description="The outside services MyCollections can use. Keys are stored encrypted on your Umbrel and never shown again." />;
 }

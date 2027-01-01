@@ -40,6 +40,9 @@ MyCollections holds your collections: names, item details you type, and photos y
     gap) and refused for loopback, RFC 1918 (incl. the Umbrel Docker network 10.21/16), CGNAT, link-local and
     cloud metadata, ULA, multicast and documentation ranges; at most 3 redirects, each re-checked; text/html or
     text/plain only, 1.5 MB, 12 s. Tests: `tests/research.test.ts`.
+  - Keys from MyKeys (when installed): asked for every minute at an address set by the package, in AES-256-GCM boxes
+    under this app's own secret, so no other container can read or fake an answer; the copy is stored encrypted like an
+    own key. The app lets go of its own key only when MyKeys says it has it. See `mykeys/docs/security/threat-model.md`.
   - Prompt injection from photos or web pages (L-02): the model has no tools; its answers are read key by key with
     caps; web text is marked as data in every prompt. Fabricated or misattributed citations: the app checks that
     each quote is really in the cited source, that the claim's numbers are in it, that it shares the claim's

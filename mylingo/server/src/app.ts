@@ -7,6 +7,7 @@ import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeader
 import { publicAddressRedirect } from "./security/public-address.js";
 import { Jobs } from "./jobs.js";
 import type { AiFetch } from "./ai.js";
+import type { MyKeysLink } from "./mykeys/client.js";
 import { meRouter } from "./routes/me.js";
 import { chatsRouter } from "./routes/chats.js";
 import { wordsRouter } from "./routes/words.js";
@@ -22,6 +23,8 @@ export interface AppOptions {
   dataDir: string;
   /** Calls to the AI; tests pass their own. */
   aiFetch?: AiFetch;
+  /** Where the keys come from when MyKeys is installed. */
+  myKeys?: MyKeysLink;
 }
 
 /**
@@ -56,7 +59,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api", meRouter(getDb, opts.settingsKey));
   app.use("/api", chatsRouter(getDb, opts.settingsKey, jobs, opts.aiFetch));
   app.use("/api", wordsRouter(getDb));
-  app.use("/api", aiSettingsRouter(getDb, opts.settingsKey, opts.aiFetch));
+  app.use("/api", aiSettingsRouter(getDb, opts.settingsKey, opts.aiFetch, opts.myKeys));
   app.use("/api", settingsRouter(getDb));
   app.use("/api", () => {
     throw notFound();

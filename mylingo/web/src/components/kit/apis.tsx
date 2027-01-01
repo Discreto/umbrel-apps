@@ -30,9 +30,14 @@ export interface ApiDef {
   /** extra settings under the key (e.g. a model), shown when the row is open */
   extra?: ReactNode;
 }
-export interface ApiStatus { keySet: boolean; keyHint?: string; /** shown as a note, e.g. "Used for web research" */ use?: string }
+export interface ApiStatus { keySet: boolean; keyHint?: string; /** shown as a note, e.g. "Used for web research" */ use?: string; /** the key came from MyKeys */ shared?: boolean }
 
-export function ApiMenu({ catalog, status, onSave, onRemove, canEdit = true, title = "APIs", description, readOnlyText }: {
+/** MyKeys, when it looks after this app's keys: managed = add and change them there; port = where its page opens at home. */
+export interface MyKeysInfo { managed: boolean; port: number }
+/** MyKeys' page on this server, when this page is open at home (http and no tunnel in between), else null. */
+export const myKeysUrl = (m?: MyKeysInfo | null) => (m?.port && location.protocol === "http:" ? `http://${location.hostname}:${m.port}` : null);
+
+export function ApiMenu({ catalog, status, onSave, onRemove, canEdit = true, title = "APIs", description, readOnlyText, myKeys, emptyText, pickText }: {
   catalog: ApiDef[];
   status: Record<string, ApiStatus | undefined>;
   onSave: (id: string, key: string) => Promise<void>;
@@ -42,6 +47,11 @@ export function ApiMenu({ catalog, status, onSave, onRemove, canEdit = true, tit
   description?: ReactNode;
   /** shown instead of the rows' key fields to people who can't change keys */
   readOnlyText?: string;
+  /** set when the app can get its keys from MyKeys: the menu then only shows what it has */
+  myKeys?: MyKeysInfo | null;
+  emptyText?: string;
+  /** under the catalog's title */
+  pickText?: string;
 }) {
   const [added, setAdded] = useState<string[]>([]);
   // a required API without a key starts open, so its key field is the first thing seen
@@ -49,14 +59,28 @@ export function ApiMenu({ catalog, status, onSave, onRemove, canEdit = true, tit
   const [picking, setPicking] = useState(false);
   const listed = catalog.filter((a) => a.required || status[a.id]?.keySet || added.includes(a.id));
   const add = (id: string) => { setAdded((x) => (x.includes(id) ? x : [...x, id])); setOpenId(id); setPicking(false); };
+  if (myKeys?.managed) return <ManagedKeys catalog={catalog} status={status} title={title} url={myKeysUrl(myKeys)} />;
   return <Section title={<><KeyRound className="size-4" />{t(title)}</>} description={description}
     action={canEdit ? <Button size="sm" variant="outline" onClick={() => setPicking(true)}><Plus />{t("Add an API")}</Button> : undefined}>
     {listed.length ? <div className="api-menu flex flex-col divide-y overflow-hidden rounded-lg border">
       {listed.map((a) => <ApiRow key={a.id} api={a} st={status[a.id]} open={openId === a.id} onToggle={() => setOpenId(openId === a.id ? null : a.id)}
         canEdit={canEdit} readOnlyText={readOnlyText} onSave={(k) => onSave(a.id, k)}
         onRemove={async () => { await onRemove(a.id); setAdded((x) => x.filter((i) => i !== a.id)); setOpenId(null); }} />)}
-    </div> : <p className="text-sm text-muted-foreground">{t(canEdit ? "No APIs added yet. Add one from the list of services this app can use." : "No APIs added yet.")}</p>}
-    {picking && <ApiCatalog catalog={catalog} status={status} added={listed.map((a) => a.id)} onPick={add} onClose={() => setPicking(false)} />}
+    </div> : <p className="text-sm text-muted-foreground">{t(canEdit ? emptyText ?? "No APIs added yet. Add one from the list of services this app can use." : "No APIs added yet.")}</p>}
+    {picking && <ApiCatalog catalog={catalog} status={status} added={listed.map((a) => a.id)} text={pickText} onPick={add} onClose={() => setPicking(false)} />}
+  </Section>;
+}
+
+/** The keys this app has from MyKeys, to look at: they are added, changed and removed there. */
+function ManagedKeys({ catalog, status, title, url }: { catalog: ApiDef[]; status: Record<string, ApiStatus | undefined>; title: string; url: string | null }) {
+  const has = catalog.filter((a) => status[a.id]?.keySet);
+  return <Section title={<><KeyRound className="size-4" />{t(title)}</>} description={t("Your keys are in MyKeys. Add or change them there, and this app has them within a minute.")}
+    action={url ? <Button size="sm" variant="outline" asChild><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink />{t("Open MyKeys")}</a></Button> : undefined}>
+    {has.length ? <div className="api-menu flex flex-col divide-y overflow-hidden rounded-lg border">{has.map((a) => <div key={a.id} className="api-row flex items-center gap-3 px-4 py-3">
+      <span className="min-w-0 flex-1"><span className="block truncate"><span className="font-medium" translate="no">{a.name}</span> <span className="text-sm text-muted-foreground">· {t(a.group)}</span></span>
+        <span className="block text-sm text-muted-foreground">{t(a.what)}{status[a.id]?.use ? ` ${t(status[a.id]!.use!)}` : ""}</span></span>
+      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", status[a.id]?.shared ? "bg-positive/10 text-positive" : "bg-muted text-muted-foreground")}>{t(status[a.id]?.shared ? "From MyKeys" : "Confirm in MyKeys")}</span>
+    </div>)}</div> : <p className="text-sm text-muted-foreground">{t("MyKeys has no key for this app yet.")}</p>}
   </Section>;
 }
 
@@ -92,8 +116,8 @@ function ApiRow({ api: a, st, open, onToggle, canEdit, readOnlyText, onSave, onR
 }
 
 /** The list to add from: every API the app supports, grouped by what it is for, with a search box. */
-function ApiCatalog({ catalog, status, added, onPick, onClose }:
-  { catalog: ApiDef[]; status: Record<string, ApiStatus | undefined>; added: string[]; onPick: (id: string) => void; onClose: () => void }) {
+function ApiCatalog({ catalog, status, added, text, onPick, onClose }:
+  { text?: string; catalog: ApiDef[]; status: Record<string, ApiStatus | undefined>; added: string[]; onPick: (id: string) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
   const groups = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -104,7 +128,7 @@ function ApiCatalog({ catalog, status, added, onPick, onClose }:
   }, [catalog, q]);
   return <Dialog open onOpenChange={(o) => !o && onClose()}>
     <DialogContent className="api-catalog gap-4 sm:max-w-2xl" onOpenAutoFocus={(e) => e.preventDefault()}>
-      <DialogHeader><DialogTitle>{t("Add an API")}</DialogTitle><DialogDescription>{t("The services this app can use. Pick one, then paste its key.")}</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{t("Add an API")}</DialogTitle><DialogDescription>{t(text ?? "The services this app can use. Pick one, then paste its key.")}</DialogDescription></DialogHeader>
       <div className="relative"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Find an API…")} aria-label={t("Find an API…")} /></div>
       <div className="-mx-1 flex max-h-[60vh] flex-col gap-4 overflow-y-auto px-1">

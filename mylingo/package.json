@@ -1,6 +1,6 @@
 {
   "name": "mylingo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Practise a language in conversations with an AI that corrects you, on Umbrel.",
   "type": "module",

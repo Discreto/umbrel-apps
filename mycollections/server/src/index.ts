@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
+import { MyKeysLink } from "./mykeys/client.js";
+import { ownKeys } from "./apis.js";
+import { googleAnew } from "./routes/settings.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
 import { logError, logInfo } from "./security/log.js";
 
@@ -25,6 +28,7 @@ const cfg = config;
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../web/dist");
 let db: DB | undefined;
+let link: MyKeysLink | undefined;
 let handler: http.RequestListener = degradedHandler("Starting up…");
 
 const server = http.createServer((req, res) => handler(req, res));
@@ -40,8 +44,11 @@ async function boot(attempt = 1): Promise<void> {
     fs.accessSync(config.DATA_DIR, fs.constants.W_OK);
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
     const encryption = settingsEncryption(secret);
-    db = openDatabase(config.DATA_DIR);
-    handler = createApp({ db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR });
+    const data = (db = openDatabase(config.DATA_DIR));
+    link?.stop();
+    link = new MyKeysLink({ db: data, settingsKey: encryption, own: ownKeys(data, encryption), onChange: (ids) => { if (ids.includes("gemini")) googleAnew(data); } });
+    handler = createApp({ db, myKeys: link, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR });
+    link.start();
     logInfo("ready");
   } catch (err) {
     const wait = Math.min(30, 2 ** Math.min(attempt, 5));
@@ -76,6 +83,7 @@ void boot();
 
 function shutdown(signal: string) {
   logInfo("shutting_down", { signal });
+  link?.stop();
   server.close(() => {
     try {
       db?.close();

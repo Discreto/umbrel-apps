@@ -1,0 +1,47 @@
+manifestVersion: 1
+id: umbrel-apps-mykeys
+storage:
+  dataRoot: data
+category: developer
+name: MyKeys
+icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mykeys/icon.svg
+version: "1.0.0"
+tagline: One place for the API keys your apps use
+description: >-
+  ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
+
+
+  Add an API key once, and every app that can use it has it. In each app you then choose between the services that have a key and the local tools, such as Ollama.
+
+  - Keys for 14 services, from Gemini and Claude to RapidAPI and TMDB, with a link to where you get each one
+
+  - Keys you already saved in an app show up by themselves: press Use this key and nothing else changes
+
+  - Choose for each key which apps may use it
+
+  - Apps keep an encrypted copy, so they also work when MyKeys is off or being updated
+
+  - Keys are stored encrypted and never shown again; only their last characters are
+
+  - English (UK) and Portuguese (Portugal)
+
+
+  Works with MyLingo from 1.1.0 and MyCollections from 1.29.0. The other apps follow.
+releaseNotes: >-
+  The first version: your keys in one place, for the apps that use them.
+
+developer: MyKeys
+website: https://github.com/Discreto/umbrel-apps
+dependencies: []
+repo: https://github.com/Discreto/umbrel-apps
+support: https://github.com/Discreto/umbrel-apps/issues
+
+port: 3981
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+submitter: MyKeys
+submission: https://github.com/Discreto/umbrel-apps

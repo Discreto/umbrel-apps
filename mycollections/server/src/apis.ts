@@ -6,7 +6,9 @@
  * a key can never send requests to a host chosen in the browser [A01-4].
  */
 import { deleteSetting, getSetting, setSetting, type DB } from "./db.js";
+import { forgetShared, myKeysState, sharedKey, type OwnKeys } from "./mykeys/client.js";
 import { decrypt, encrypt } from "./security/crypto.js";
+import { HttpError } from "./security/http.js";
 
 export const API_IDS = ["anthropic", "gemini", "tavily", "rapidapi", "brave", "serper", "googlevision", "googlelens"] as const;
 export type ApiId = (typeof API_IDS)[number];
@@ -50,27 +52,41 @@ export function envKey(id: ApiId, env: NodeJS.ProcessEnv = process.env): string 
   return v && keyFits(id, v) ? v : "";
 }
 
-/** The saved key (or, for a few APIs, the one from the environment), or "" when there is none. */
-export function apiKey(db: DB, settingsKey: Buffer, id: ApiId): string {
-  const name = API_KEYS[id].setting;
-  const s = getSetting(db, name);
-  if (!s) return envKey(id);
+/** The key an admin saved in this app itself, or "". */
+function ownKey(db: DB, settingsKey: Buffer, id: ApiId): string {
+  const name = API_KEYS[id].setting, s = getSetting(db, name);
+  if (!s) return "";
   try { return decrypt(settingsKey, s.value, `setting:${name}`); } catch { return ""; }
+}
+/** The key to use: the one from MyKeys, otherwise the one saved here (or, for a few APIs, from the environment), or "". */
+export function apiKey(db: DB, settingsKey: Buffer, id: ApiId): string {
+  const shared = sharedKey(db, settingsKey, id);
+  if (shared) return shared;
+  return getSetting(db, API_KEYS[id].setting) ? ownKey(db, settingsKey, id) : envKey(id);
+}
+/** What MyKeys may ask of this app's own keys: read them to move them, and let go of them (mykeys/client.ts). */
+export const ownKeys = (db: DB, settingsKey: Buffer): OwnKeys => Object.fromEntries(API_IDS.map((id) => [id, { read: () => ownKey(db, settingsKey, id), drop: () => deleteSetting(db, API_KEYS[id].setting) }]));
+
+/** While MyKeys looks after the keys, they can't be changed here. */
+export function refuseWhenManaged(db: DB): void {
+  if (myKeysState(db).managed) throw new HttpError(409, "managed", "MyKeys looks after the keys now. Add or change them there.");
 }
 
 /** Save (a string) or remove (null) an API's key. The caller has checked the key's shape. */
 export function saveApiKey(db: DB, settingsKey: Buffer, id: ApiId, key: string | null) {
+  refuseWhenManaged(db);
   const name = API_KEYS[id].setting;
+  forgetShared(db, id);
   if (key === null) deleteSetting(db, name);
   else setSetting(db, name, encrypt(settingsKey, key, `setting:${name}`), true);
 }
 
 /** What the page may know: per API, whether a key is saved and its last four characters. */
 /** fromEnv: the key comes from the environment (it can't be removed in the app, only replaced). */
-export function readApis(db: DB, settingsKey: Buffer): Record<ApiId, { keySet: boolean; keyHint: string; fromEnv?: boolean }> {
+export function readApis(db: DB, settingsKey: Buffer): Record<ApiId, { keySet: boolean; keyHint: string; shared?: boolean; fromEnv?: boolean }> {
   return Object.fromEntries(API_IDS.map((id) => {
     const k = apiKey(db, settingsKey, id);
-    const fromEnv = !!k && !getSetting(db, API_KEYS[id].setting);
-    return [id, { keySet: !!k, keyHint: k ? `…${k.slice(-4)}` : "", ...(fromEnv ? { fromEnv } : {}) }];
-  })) as Record<ApiId, { keySet: boolean; keyHint: string; fromEnv?: boolean }>;
+    const shared = !!sharedKey(db, settingsKey, id), fromEnv = !!k && !shared && !getSetting(db, API_KEYS[id].setting);
+    return [id, { keySet: !!k, keyHint: k ? `…${k.slice(-4)}` : "", ...(shared ? { shared } : {}), ...(fromEnv ? { fromEnv } : {}) }];
+  })) as Record<ApiId, { keySet: boolean; keyHint: string; shared?: boolean; fromEnv?: boolean }>;
 }

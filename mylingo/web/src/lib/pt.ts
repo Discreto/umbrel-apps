@@ -355,4 +355,12 @@ export const PT: Record<string, string> = {
   "Finish a conversation to see what went well and what to work on.": "Termine uma conversa para ver o que correu bem e o que melhorar.",
   "A daily goal, a streak and milestones keep you going.": "Um objetivo diário, dias seguidos e marcos ajudam-no a continuar.",
   "Choose the AI: Gemini or Claude with your own key, or Ollama on your Umbrel.": "Escolha a IA: Gemini ou Claude com a sua chave, ou Ollama no seu Umbrel.",
+  // MyKeys
+  "MyKeys has no key for this AI now. Choose another one, or add the key in MyKeys.": "O MyKeys já não tem chave para esta IA. Escolha outra ou adicione a chave no MyKeys.",
+  "MyKeys looks after the keys now. Add or change them there.": "As chaves estão agora no MyKeys. Adicione-as ou altere-as lá.",
+  "Your keys in one place": "As suas chaves num só lugar",
+  "With the new app MyKeys, you add a key once for all your apps.": "Com a nova app MyKeys, adiciona uma chave uma só vez para todas as suas apps.",
+  "Keys you saved here show up in MyKeys. Confirm them there and nothing else changes.": "As chaves que guardou aqui aparecem no MyKeys. Confirme-as lá e nada mais muda.",
+  "Settings → AI offers only what works now: an AI with a key, and Ollama when it is running.": "Definições → IA mostra só o que funciona agora: uma IA com chave e o Ollama quando está a funcionar.",
+  "Without MyKeys, you add keys here as before.": "Sem o MyKeys, adiciona as chaves aqui como antes.",
 };
