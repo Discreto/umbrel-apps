@@ -5,7 +5,7 @@ storage:
 category: finance
 name: MyVouchers
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myvouchers/icon.svg
-version: "1.6.0"
+version: "1.7.0"
 tagline: Your gift cards and vouchers, with reminders before they expire
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -25,7 +25,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  The same look as MyTrips: the menu at the top (at the bottom on a phone), round cards, and Settings, language and Sign out under your initial. The start screen opens with the voucher that expires first.
+  Use a voucher without internet. Open it and press Keep on this device: its code, PIN, QR code and barcode then work offline on that phone or tablet, without signing in. Used vouchers and signing out remove them from the device. Photos and files are not included.
 
 developer: MyVouchers
 website: https://github.com/Discreto/umbrel-apps
