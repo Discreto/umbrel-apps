@@ -14,6 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
 import { vouchersChanged } from "@/lib/vouchers";
+import { OfflineSettings } from "@/components/offline-settings";
 import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PocketIdSettings } from "@/components/sso";
@@ -47,7 +48,7 @@ export default function Settings() {
   const { isAdmin } = useAuth();
   const vs = useVoucherSettings();
   return <SettingsPage
-    app={isAdmin && vs.s && <OffersCheck vs={{ ...vs, s: vs.s }} />}
+    app={<><OfflineSettings />{isAdmin && vs.s && <OffersCheck vs={{ ...vs, s: vs.s }} />}</>}
     notifications={vs.s && <Notifications vs={{ ...vs, s: vs.s }} />}
     apis={isAdmin && <ApiSettings />}
     people={<PeopleSettings />}

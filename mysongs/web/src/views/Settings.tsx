@@ -14,6 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { clearDownloads } from "@/lib/downloads";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
+import { OfflineSettings } from "@/components/offline-settings";
 import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PocketIdSettings } from "@/components/sso";
@@ -45,6 +46,7 @@ const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua)
 export default function Settings() {
   const { isAdmin } = useAuth();
   return <SettingsPage
+    app={<OfflineSettings />}
     apis={isAdmin && <ApiSettings />}
     people={<PeopleSettings />}
     pocketId={<PocketIdSettings />}
