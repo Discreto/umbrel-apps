@@ -24,7 +24,7 @@ export function OrgBadge({ name, website, size = "md" }: { name: string; website
     className={cn("inline-flex shrink-0 items-center justify-center rounded-lg font-semibold", BADGE[size])}>{initials}</span>;
 }
 
-export function ExpiryPill({ v, className }: { v: Voucher; className?: string }) {
+export function ExpiryPill({ v, className }: { v: Parameters<typeof expiryOf>[0]; className?: string }) {
   const e = expiryOf(v);
   return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", TONE[e.tone], className)}>{e.label}</span>;
 }

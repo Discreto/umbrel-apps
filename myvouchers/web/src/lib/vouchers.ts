@@ -68,7 +68,7 @@ export const TONE: Record<Tone, string> = {
 };
 
 /** The pill on a voucher: used, expired, expires today / in n days, or valid until a date. */
-export function expiryOf(v: Voucher): { label: string; tone: Tone } {
+export function expiryOf(v: Pick<Voucher, "status" | "expired" | "daysLeft">): { label: string; tone: Tone } {
   if (v.status === "used") return { label: t("Used"), tone: "neutral" };
   if (v.expired) return { label: t("Expired"), tone: "negative" };
   const d = v.daysLeft;

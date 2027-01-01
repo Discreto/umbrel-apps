@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0 (2027-01-01)
+
+- Planned trips without internet, per device and off until chosen: Settings → General → Without internet. Saved: times, addresses, seats, booking references and notes; not costs, e-mails, covers or maps. They renew at start, after changes, when the connection is back and when the app is opened again.
+- "Open saved trips" on the sign-in and "Can't reach" pages and when the connection goes. The copies open without signing in; signing out, or someone else signing in, removes them.
+- A service worker keeps the app's own files (never `/api/` answers). Needs the https address. No server, API or data change; no new dependency.
+
 ## 2.3.0 (2026-12-27)
 
 - Map styles, chosen per person in Settings → General → Maps and photos and used by every map: quiet (the default), standard, humanitarian (OSM France), cycling (CyclOSM), topographic (OpenTopoMap) and satellite (EOX Sentinel-2 cloudless, non-commercial). `GET /api/map-tiles/:style/:z/:x/:y`, `GET|PUT /api/settings/maps`.

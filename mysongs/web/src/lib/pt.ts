@@ -138,6 +138,8 @@ export const PT: Record<string, string> = {
   "The download didn't finish. Check your connection and try again.": "A transferência não terminou. Verifique a ligação e tente de novo.",
   // downloaded setlists
   "Open the app": "Abrir a app",
+  "No setlists are downloaded to this device. When you are online, open a setlist and press Download for the gig.": "Não há alinhamentos transferidos para este dispositivo. Quando tiver ligação, abra um alinhamento e carregue em Transferir para o concerto.",
+  "Offline with nothing downloaded, MySongs now says how to keep a setlist on the device.": "Sem ligação e sem nada transferido, o MySongs agora explica como guardar um alinhamento no dispositivo.",
   "Downloaded setlists": "Alinhamentos transferidos",
   "On this device, ready without internet.": "Neste dispositivo, prontos sem internet.",
   "Nothing downloaded": "Nada transferido",

@@ -35,3 +35,22 @@ which are bearer secrets (whoever has them can spend the voucher). It also holds
   - Notification spam: one reminder per voucher, threshold and expiry date; one offers notification per check.
   - Changing where notifications go (ntfy server/topic/token) needs the password again (A06-4); only an admin
     switches the daily offers check; deleting all data needs the password and typing DELETE.
+
+## Vouchers without internet (1.7.0)
+
+- Entry points: none on the server; no route, permission or outgoing connection changes. New in the browser: a service worker
+  (`/sw.js`) and IndexedDB, both only on https and only for this address.
+- Trust boundary: the device. A saved copy is readable **without signing in**, as the sign-in needs the Umbrel. Anyone holding
+  the unlocked device can read it: accepted by the owner, and said next to the button.
+- Limits on that: nothing is saved until the person presses the button on that device; signing out clears everything first, even
+  without a connection; someone else signing in on the browser clears it too. Each renewal checks in the same
+  transaction that the copy (or the choice) is still there, so one running during a sign-out can't bring it back.
+- Not covered: a lost device can't be cleared from afar ("sign out other devices" ends its session, not its copies).
+- The service worker never stores or answers `/api/` or `/health`, and never keeps a redirect, an error or another page (Umbrel's
+  login) in the app's place (tested).
+- Shown by React as text, like the live data. Nothing can be changed offline, so there is nothing to merge.
+- Data kept: the chosen vouchers **with their code and PIN in the clear** in the browser's storage, as they must work at a till
+  without the Umbrel. Encrypting them with a key kept beside them would protect nothing. Chosen one by one; offers, photos and files are
+  left out. On screen they stay as dots until asked, as in the app.
+- The code is read through the existing `POST /vouchers/:id/reveal` (logged as "Code shown", rate limited), when saving and after a
+  change, not at every start. A used or deleted voucher leaves the device at the next start with a connection (tested).

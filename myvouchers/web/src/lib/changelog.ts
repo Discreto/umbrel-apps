@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.7.0", date: "2027-01-01", title: "Vouchers without internet",
+    summary: "Keep a voucher on your phone and use it in a shop without a connection.",
+    items: [
+      "Open a voucher and press Keep on this device: its code, PIN and barcode then work without internet. You choose which vouchers; photos and files are not included.",
+      "Without a connection, open MyVouchers and choose Open saved vouchers. They open without signing in. Marking a voucher as used or signing out removes it from the device.",
+    ],
+  },
+  {
     version: "1.6.0", date: "2026-12-27", title: "A new look",
     summary: "The same look as MyTrips: a menu at the top, round cards and large covers.",
     items: [

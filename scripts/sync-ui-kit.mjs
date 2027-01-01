@@ -93,6 +93,16 @@ for (const item of ["server/src/notify.ts", "web/src/components/notifications.ts
   } else { mkdirSync(dirname(dst), { recursive: true }); cpSync(src, dst); }
 }
 
+// Copies saved on a device for use without internet: MyTrips is the source, MyVouchers has the same files. (MySongs has
+// its own, older version for its setlists.) What is saved, and how it is shown, is each app's own.
+for (const item of ["web/public/sw.js", "web/src/lib/saved.ts", "web/src/components/saved.tsx", "tests/offline-app.test.ts"]) {
+  const src = join(root, "myflights", item), dst = join(root, "myvouchers", item);
+  if (check) {
+    if (!existsSync(dst)) problems.push(`myvouchers/${item} is missing`);
+    else if (!readFileSync(src).equals(readFileSync(dst))) problems.push(`myvouchers/${item} differs from myflights`);
+  } else { mkdirSync(dirname(dst), { recursive: true }); cpSync(src, dst); }
+}
+
 // One Settings layout and order in every app: each app's Settings page is the kit's SettingsPage
 // (src/components/kit/settings.tsx), never its own page header and list of sections.
 for (const app of [SOURCE, ...TARGETS]) {

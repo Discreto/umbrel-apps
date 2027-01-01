@@ -3,6 +3,7 @@
 import { Barcode, Bell, BellOff, Check, Copy, Images, QrCode, ExternalLink, Eye, EyeOff, Loader2, Pencil, RefreshCw, RotateCcw, ShoppingBag } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ExpiryPill, OrgBadge } from "@/components/voucher-bits";
+import { OfflineVoucher } from "@/components/offline-voucher";
 import { VoucherForm } from "@/components/voucher-form";
 import { VoucherFiles } from "@/components/voucher-files";
 import { BarcodeDialog } from "@/components/barcode";
@@ -18,7 +19,7 @@ import { getVoucher, money, valueOf, vouchersChanged, type Voucher } from "@/lib
 import { cn } from "@/lib/utils";
 
 /** The code or PIN: dots until asked, then the value with Copy. Copy also works without showing it. */
-function Secret({ label, hint, value, onReveal }: { label: string; hint: string; value: string | null; onReveal: () => Promise<string | null> }) {
+export function Secret({ label, hint, value, onReveal }: { label: string; hint: string; value: string | null; onReveal: () => Promise<string | null> }) {
   const [shown, setShown] = useState(false);
   const copy = async () => {
     const v = value ?? await onReveal();
@@ -138,6 +139,8 @@ export default function VoucherView({ id }: { id: string }) {
           {v.status === "active" && v.amount !== null && <p className="text-xs text-muted-foreground">{t("Used part of it? Change the balance left with Edit.")}</p>}
           <ErrorText msg={error} />
         </Section>
+
+        {v.status === "active" && <OfflineVoucher v={v} />}
 
         <Section title={<>{v.remind ? <Bell className="size-4" /> : <BellOff className="size-4" />}{t("Reminders")}</>} contentClassName="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">{!v.expiresOn ? t("This voucher has no expiry date, so there's nothing to remind you of.")

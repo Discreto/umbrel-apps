@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0 (2027-01-01)
+
+- Vouchers without internet, chosen one by one: Keep on this device on a voucher's page saves it with its code and PIN, and the QR code or barcode is drawn without a connection. Photos, files and offers are not included.
+- A saved voucher renews when it changes (its code is read again only then, logged as "Code shown") and leaves the device when it is marked as used or deleted, on signing out, or when someone else signs in.
+- A service worker keeps the app's own files (never `/api/` answers). Needs the https address. No server, API or data change; no new dependency.
+
 ## 1.6.0 (2026-12-27)
 
 - The look of MyTrips, now in the shared UI kit: the menu in a bar at the top (a floating bar with + on a phone), the account menu, a side panel as a card that folds away, round cards, pill buttons and large covers.

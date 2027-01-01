@@ -1,7 +1,7 @@
-/** Hash navigation: #vouchers, #archive, #voucher/<id>, #settings, #whatsnew. */
+/** Hash navigation: #vouchers, #archive, #voucher/<id>, #settings, #whatsnew, #offline, #offline/<id>. */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-export type View = "vouchers" | "archive" | "voucher" | "settings" | "whatsnew";
+export type View = "vouchers" | "archive" | "voucher" | "settings" | "whatsnew" | "offline";
 interface Route { view: View; id: string }
 interface Nav extends Route { go: (path: string) => void; nonce: number }
 
@@ -11,6 +11,7 @@ export const useNav = () => useContext(Ctx)!;
 export function parse(hash: string): Route {
   const [a = "", b = ""] = hash.replace(/^#\/?/, "").split("/");
   const id = /^[A-Za-z0-9_-]{1,64}$/.test(b) ? b : "";
+  if (a === "offline") return { view: a, id };
   if (a === "voucher" && id) return { view: "voucher", id };
   if (a === "archive" || a === "settings" || a === "whatsnew") return { view: a, id: "" };
   return { view: "vouchers", id: "" };
