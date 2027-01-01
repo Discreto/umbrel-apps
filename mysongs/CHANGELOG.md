@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1 (2027-01-01)
+
+- Stage: a next-song button beside ⋯ when a setlist has more to come. Web app only.
+
 ## 1.3.0 (2027-01-01)
 
 - Keys can come from the app MyKeys: `server/src/mykeys/` asks it every minute over an encrypted, per-app channel and keeps an encrypted copy, so the app works when MyKeys is stopped. Keys saved in the app are offered to MyKeys and let go only once they are safe there.

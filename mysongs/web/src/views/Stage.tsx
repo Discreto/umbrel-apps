@@ -1,6 +1,6 @@
 /** The stage: one song or a whole setlist, full screen. Loads fresh from the app when it can, and falls back to the
  *  copy downloaded to this device; once open it needs neither the connection nor a session. */
-import { ChevronRight, Ellipsis, LogOut, Minus, Pause, Play, Plus, RotateCcw, X } from "lucide-react";
+import { ChevronRight, Ellipsis, LogOut, Minus, Pause, Play, Plus, RotateCcw, SkipForward, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { parseLyrics, type Line } from "@shared/lyrics";
 import { Words } from "@/components/lyrics";
@@ -192,6 +192,8 @@ function Player({ set, single, onExit }: { set: Opened; single: boolean; onExit:
   const cancel = () => { if (press.current) clearTimeout(press.current.timer); press.current = null; };
 
   const following = set.items.slice(at + 1).find((i) => i.song)?.song;
+  // straight to the next song or break, without opening the menu; beside ⋯, away from where the lines are tapped
+  const skip = phase !== "done" && at + 1 < set.items.length;
   const songs = set.items.filter((i) => i.song).length, nth = set.items.slice(0, at + 1).filter((i) => i.song).length;
   const vars = { "--now": colours.now, "--next": colours.next, "--later": colours.later, "--past": colours.past, "--ui": colours.ui, "--bg": colours.bg, background: colours.bg, color: colours.now,
     "--line": `calc(clamp(26px, min(4.5vw, 8.2vh), 96px) * ${look.size})`, fontFamily: look.font === "serif" ? 'Georgia, "Times New Roman", serif' : undefined } as CSSProperties;
@@ -200,7 +202,7 @@ function Player({ set, single, onExit }: { set: Opened; single: boolean; onExit:
     {url && <audio key={url} ref={audio} src={url} preload="auto" onError={giveUp} onEnded={() => { if (sounding.current) nextItem(); }} />}
     <div className={cn("flex min-h-0 flex-1 flex-col", look.mirror && "-scale-x-100")} style={{ touchAction: "none" }} role="application" aria-label={t("Stage. Tap for the next line, hold to pause.")}
       onPointerDown={down} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={cancel}>
-      <header className="flex shrink-0 items-center justify-between gap-4 pt-[calc(env(safe-area-inset-top)+0.9rem)] pr-16 pb-2 pl-5 text-sm text-[var(--ui)] sm:pl-8 sm:text-base">
+      <header className="flex shrink-0 items-center justify-between gap-4 pt-[calc(env(safe-area-inset-top)+0.9rem)] pb-2 pl-5 text-sm text-[var(--ui)] sm:pl-8 sm:text-base" style={{ paddingRight: skip ? "7rem" : "4rem" }}>
         <span className="min-w-0 truncate">{phase !== "ready" && phase !== "done" && song && <><b className="font-semibold text-[var(--now)]">{song.title}</b>{song.key && <span className="ml-3">{song.key}</span>}{chords && instrument === "guitar" && song.capo > 0 && <span className="ml-3">{t("capo {n}", { n: song.capo })}</span>}</>}</span>
         {!single && <span className="shrink-0 whitespace-nowrap">{song ? t("Song {n1} of {n2}", { n1: nth, n2: songs }) : set.name}</span>}
       </header>
@@ -222,6 +224,8 @@ function Player({ set, single, onExit }: { set: Opened; single: boolean; onExit:
     </div>
 
     {phase === "paused" && !menu && <div className="pointer-events-none absolute inset-0 flex items-center justify-center"><span className="flex items-center gap-3 rounded-full bg-black/75 px-6 py-3 text-lg font-medium text-white"><Pause className="size-5" />{t("Paused. Tap to go on.")}</span></div>}
+    {skip && <button type="button" aria-label={t("Next song")} title={t("Next song")} onClick={(e) => { e.currentTarget.blur(); nextItem(); }}
+      className="absolute top-[calc(env(safe-area-inset-top)+0.4rem)] right-14 flex size-11 items-center justify-center rounded-full text-[var(--ui)] sm:right-16"><SkipForward className="size-6" /></button>}
     <button type="button" aria-label={t("Stage menu")} title={t("Stage menu")} onClick={() => { pause(); setMenu(true); }}
       className="absolute top-[calc(env(safe-area-inset-top)+0.4rem)] right-3 flex size-11 items-center justify-center rounded-full text-[var(--ui)] sm:right-5"><Ellipsis className="size-6" /></button>
     {menu && <StageMenu onClose={() => (phase === "paused" ? resume() : setMenu(false))}>
