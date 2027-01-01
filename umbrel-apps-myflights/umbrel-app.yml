@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyTrips
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myflights/icon.svg
-version: "2.4.0"
+version: "2.5.0"
 tagline: Your trips, with delays and reminders on your phone
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -31,7 +31,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Read your planned trips without internet. Settings → General → Without internet keeps them on your phone or tablet: times, addresses, seats, booking references and notes. They open without signing in, and signing out removes them.
+  Your API keys can now come from the MyKeys app: add a key once and every app that needs it has it. Keys you saved here show up in MyKeys to confirm. Without MyKeys nothing changes. Settings → APIs can also check whether your RapidAPI key works for this app.
 
 developer: MyTrips
 website: https://github.com/Discreto/umbrel-apps
