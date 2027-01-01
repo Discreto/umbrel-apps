@@ -355,4 +355,5 @@ export const PT: Record<string, string> = {
   "Choose what a download keeps on the device: the lyrics with the song files, the chords for your instruments, or everything.": "Escolha o que uma transferência guarda no dispositivo: a letra com os ficheiros de som, os acordes dos seus instrumentos, ou tudo.",
   "Your songs with their sound and chords": "As suas canções com som e acordes",
   "Your own recordings on stage, chords for each instrument, and both offline.": "As suas gravações no palco, acordes para cada instrumento, e ambos sem internet.",
+  "Skip to the next song with a button on the stage, without opening the menu.": "Passe à canção seguinte com um botão no palco, sem abrir o menu.",
 };
