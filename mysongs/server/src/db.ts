@@ -99,6 +99,19 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       CREATE INDEX setlist_items_song ON setlist_items(song_id);
     `,
   },
+  {
+    // 1.2.0: a song's own sound file (data/audio/<audio_id>), and how far the lyrics are ahead of it
+    version: 2,
+    sql: `
+      ALTER TABLE songs ADD COLUMN audio_id TEXT;
+      ALTER TABLE songs ADD COLUMN audio_name TEXT NOT NULL DEFAULT '';
+      ALTER TABLE songs ADD COLUMN audio_mime TEXT;
+      ALTER TABLE songs ADD COLUMN audio_bytes INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE songs ADD COLUMN audio_offset INTEGER NOT NULL DEFAULT 0;
+      -- The guitar's capo; the chords in the lyrics are always the ones that sound.
+      ALTER TABLE songs ADD COLUMN capo INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

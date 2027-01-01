@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.0", date: "2027-01-01", title: "Your songs with their sound and chords",
+    summary: "Your own recordings on stage, chords for each instrument, and both offline.",
+    items: [
+      "Add your own recording to a song, like an MP3 you bought. It plays on stage while the lyrics follow it.",
+      "Have the chords of a song file found and written over the lyrics, then correct them by tapping.",
+      "See the chords for guitar (with a capo), ukulele, piano, bass, trumpet or saxophone, with how to play them, and download them as a text file.",
+      "Choose what a download keeps on the device: the lyrics with the song files, the chords for your instruments, or everything.",
+    ],
+  },
+  {
     version: "1.1.0", date: "2027-01-01", title: "Your songs on stage",
     summary: "Your lyrics, your setlists, and a teleprompter that follows the song.",
     items: [

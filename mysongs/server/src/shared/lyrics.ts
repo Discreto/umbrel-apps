@@ -6,7 +6,7 @@
  *   [Chorus] or Chorus:       a section label
  *   [Solo 0:24], [Intro]      a break without singing, with its length when known
  *   [Am]Words [G]words        chords inside a line (ChordPro)
- *   a line of only chords     belongs to the line under it
+ *   a line of only chords     belongs to the line under it; on its own, it is what the band plays there
  * Everything else is a sung line. Timings are one start time per sung line, in order.
  */
 export interface Chord { at: number; name: string }
@@ -14,7 +14,9 @@ export interface Chord { at: number; name: string }
 export interface Line { kind: "line"; index: number; row: number; text: string; chords: Chord[]; gap: boolean }
 export interface Label { kind: "section"; text: string; gap: boolean }
 export interface Break { kind: "break"; text: string; ms: number | null; gap: boolean }
-export type Item = Line | Label | Break;
+/** Chords without words: an intro, a solo, the end. */
+export interface Bars { kind: "chords"; names: string[]; gap: boolean }
+export type Item = Line | Label | Break | Bars;
 
 export const MAX_LYRICS = 20_000;
 export const MAX_LINES = 600;
@@ -67,27 +69,48 @@ export function parseLyrics(lyrics: string): Item[] {
   const items: Item[] = [];
   let index = 0, gap = false, waiting: Chord[] | null = null;
   const add = (i: Item) => { items.push({ ...i, gap: gap && items.length > 0 }); gap = false; };
+  const alone = () => { if (waiting) add({ kind: "chords", names: waiting.map((c) => c.name), gap: false }); waiting = null; };
   for (const [row, raw] of lyrics.split("\n").slice(0, MAX_LINES).entries()) {
     const line = raw.slice(0, MAX_LINE).trimEnd();
-    if (!line.trim()) { gap = true; waiting = null; continue; }
+    if (!line.trim()) { alone(); gap = true; continue; }
     const chords = chordLine(line);
-    if (chords) { waiting = chords; continue; }
+    if (chords) { alone(); waiting = chords; continue; }
     const trimmed = line.trim();
     if (trimmed.startsWith("[") && trimmed.indexOf("]") === trimmed.length - 1) {
       const b = bracketed(trimmed.slice(1, -1));
-      if (b) { add(b); waiting = null; continue; }
+      if (b) { alone(); add(b); continue; }
     }
     const bare = trimmed.replace(/:$/, "");
-    if (SECTION.test(bare)) { add({ kind: "section", text: bare, gap: false }); waiting = null; continue; }
-    if (BREAK.test(bare)) { add({ kind: "break", text: bare, ms: null, gap: false }); waiting = null; continue; }
+    if (SECTION.test(bare)) { alone(); add({ kind: "section", text: bare, gap: false }); continue; }
+    if (BREAK.test(bare)) { alone(); add({ kind: "break", text: bare, ms: null, gap: false }); continue; }
     const lead = line.length - line.trimStart().length;
     const x = inline(line.slice(lead));
+    if (x.chords.length) alone();
     const text = x.text.trim() || "…";
     const above: Chord[] = (waiting ?? []).map((c) => ({ at: Math.min(Math.max(0, c.at - lead), text.length), name: c.name }));
     waiting = null;
     add({ kind: "line", index: index++, row, text, chords: x.chords.length ? x.chords : above, gap: false });
   }
+  alone();
   return items;
+}
+
+/** The items back as text, chords inside their lines: what the chords screen saves. */
+export function writeLyrics(items: Item[]): string {
+  const length = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.round(ms / 1000) % 60).padStart(2, "0")}`;
+  return items.map((i) => {
+    let text: string;
+    if (i.kind === "section") text = `[${i.text}]`;
+    else if (i.kind === "break") text = `[${i.text}${i.ms === null ? "" : ` ${length(i.ms)}`}]`;
+    // in brackets, so a single C or A isn't taken for a word
+    else if (i.kind === "chords") text = i.names.map((n) => `[${n}]`).join(" ");
+    else {
+      let last = 0; text = "";
+      for (const c of [...i.chords].sort((a, b) => a.at - b.at)) { text += `${i.text.slice(last, c.at)}[${c.name}]`; last = c.at; }
+      text += i.text.slice(last);
+    }
+    return (i.gap ? "\n" : "") + text;
+  }).join("\n");
 }
 
 export const sungLines = (lyrics: string): string[] => parseLyrics(lyrics).flatMap((i) => (i.kind === "line" ? [i.text] : []));

@@ -39,7 +39,7 @@ export default function Songs() {
     let done = 0;
     const failed: string[] = [];
     // 200 at a time keeps one slip (a whole music folder) from filling the library
-    for (const f of [...list].slice(0, 200)) try { const s = await importFile(f); await addSong({ ...s, note: "", tags: [], lpm: null }); done++; } catch { failed.push(f.name); }
+    for (const f of [...list].slice(0, 200)) try { const s = await importFile(f); await addSong({ ...s, note: "", tags: [], capo: 0, lpm: null }); done++; } catch { failed.push(f.name); }
     setBusy(false);
     if (done) notify(plural(done, "{n} song added", "{n} songs added"));
     if (failed.length) notify(t("Couldn't add: {files}", { files: failed.slice(0, 3).join(", ") + (failed.length > 3 ? "…" : "") }), true);

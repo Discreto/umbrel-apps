@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import type { AudioStore } from "../audio.js";
 import { tx, type DB } from "../db.js";
 import { ctx, HttpError } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
@@ -11,7 +12,7 @@ import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../sec
 import { songView, type SongRow } from "./songs.js";
 import { itemsOf, type SetlistRow } from "./setlists.js";
 
-export function settingsRouter(getDb: () => DB): Router {
+export function settingsRouter(getDb: () => DB, store: AudioStore): Router {
   const r = Router();
 
   // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
@@ -57,10 +58,12 @@ export function settingsRouter(getDb: () => DB): Router {
   r.post("/data/delete-all", requireRecentAuth, (req, res) => {
     const db = getDb();
     parseBody(z.object({ confirm: z.literal("DELETE") }).strict(), req.body);
+    const files = db.prepare("SELECT audio_id FROM songs WHERE owner_id = ? AND audio_id IS NOT NULL").all(res.locals.userId) as { audio_id: string }[];
     tx(db, () => {
       db.prepare("DELETE FROM setlists WHERE owner_id = ?").run(res.locals.userId);
       db.prepare("DELETE FROM songs WHERE owner_id = ?").run(res.locals.userId);
     });
+    for (const f of files) store.remove(f.audio_id);
     logSecurityEvent(db, "delete_all", ctx(req, res));
     res.json({ ok: true });
   });

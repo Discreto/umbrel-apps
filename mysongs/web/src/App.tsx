@@ -12,6 +12,7 @@ import { clearDownloads, listDownloads, listKeptSongs, useDownloads, useRenew } 
 import { Router, useNav, type View } from "./lib/router";
 import { ThemeProvider } from "./lib/theme";
 import { ToastProvider } from "./lib/toast";
+import Chords from "./views/Chords";
 import Offline from "./views/Offline";
 import Settings from "./views/Settings";
 import SetlistView from "./views/Setlist";
@@ -22,10 +23,10 @@ import StageScreen from "./views/Stage";
 import Teach from "./views/Teach";
 
 const NAV: NavEntry[] = [{ id: "songs", label: "Songs", icon: Music }, { id: "setlists", label: "Setlists", icon: ListMusic }];
-type Inside = Exclude<View, "sing" | "stage" | "offline" | "teach">;
+type Inside = Exclude<View, "sing" | "stage" | "offline" | "teach" | "chords">;
 const SCREENS: Record<Inside, (p: { id: string }) => React.JSX.Element | null> = { songs: () => <Songs />, song: SongView, setlists: () => <Setlists />, setlist: SetlistView, settings: Settings, whatsnew: WhatsNewPage };
 
-function Shell({ view }: { view: Inside | "teach" }) {
+function Shell({ view }: { view: Inside | "teach" | "chords" }) {
   const { id, go, nonce } = useNav();
   const { user, signOut } = useAuth();
   const { crumbs } = useCrumbState();
@@ -33,6 +34,7 @@ function Shell({ view }: { view: Inside | "teach" }) {
   const username = user?.username ?? "";
   useRenew(username);
   if (view === "teach") return <Teach key={id} id={id} />;
+  if (view === "chords") return <Chords key={id} id={id} />;
   const Screen = SCREENS[view];
   const inSetlists = view === "setlist" || view === "setlists";
   // signing out removes what was downloaded, so say so first

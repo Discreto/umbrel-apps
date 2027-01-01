@@ -5,12 +5,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { parseLyrics, type Line } from "@shared/lyrics";
 import { Words } from "@/components/lyrics";
 import { Notice } from "@/components/kit/blocks";
+import { seconds } from "@/components/song-file-section";
 import { Button } from "@/components/ui/button";
 import { ApiError, errorText } from "@/lib/api";
-import { getDownload, listDownloads, listKeptSongs, putDownload } from "@/lib/downloads";
+import { getDownload, keepAudio, keptParts, listDownloads, listKeptSongs, partsOf, putDownload } from "@/lib/downloads";
 import { currentLang, t } from "@/lib/i18n";
+import { forInstrument, INSTRUMENTS, LABEL, type Instrument } from "@/lib/instruments";
 import { useNav } from "@/lib/router";
-import { getSong, getStage, type Song, type StageSet } from "@/lib/songs";
+import { useSongFile } from "@/lib/song-file";
+import { getSong, getStage, saveOffset, type Song, type StageSet } from "@/lib/songs";
 import { EARLY, SIZE, THEMES, useStageSettings } from "@/lib/stage-settings";
 import { clock, makePlan, modeOf, positionAt, type Mode } from "@/lib/timing";
 import { cn } from "@/lib/utils";
@@ -19,22 +22,29 @@ import { stageKey, useWakeLock } from "@/lib/wake-lock";
 /** With a downloaded copy at hand, a slow connection gets this long before the copy is used. */
 const PATIENCE = 3000;
 
-async function load(kind: "stage" | "sing", id: string): Promise<StageSet> {
+/** only: what was taken along, when it is the copy on this device that opens. */
+type Opened = StageSet & { only?: Instrument[] };
+
+async function load(kind: "stage" | "sing", id: string): Promise<Opened> {
   const saved = await listDownloads();
-  const copy = kind === "stage" ? saved.find((d) => d.id === id)?.set : undefined;
   const lone = (s: Song): StageSet => ({ id: s.id, name: s.title, date: null, note: "", updatedAt: s.updatedAt, items: [{ song: s, breakMinutes: null }] });
-  const other = kind === "sing" ? (await listKeptSongs()).find((x) => x.id === id)?.song ?? saved.flatMap((d) => d.set.items).find((i) => i.song?.id === id)?.song : undefined;
-  const fallback = copy ?? (other ? lone(other) : undefined);
+  let kept: Opened | undefined;
+  if (kind === "stage") { const d = saved.find((x) => x.id === id); if (d) kept = { ...d.set, only: partsOf(d).instruments }; }
+  else {
+    const alone = (await listKeptSongs()).find((x) => x.id === id)?.song, d = saved.find((x) => x.set.items.some((i) => i.song?.id === id)), song = alone ?? d?.set.items.find((i) => i.song?.id === id)?.song;
+    if (song) kept = { ...lone(song), only: (alone ? await keptParts() : partsOf(d)).instruments };
+  }
   const fresh = kind === "stage" ? getStage(id) : getSong(id).then((r) => lone(r.song));
-  if (!fallback) return fresh;
+  if (!kept) return fresh;
+  const copy = kept;
   // keep the downloaded copy in step with what was changed since
-  if (kind === "stage") void fresh.then(async (set) => { const d = await getDownload(id); if (d) await putDownload(d.user, set); }).catch(() => undefined);
-  return Promise.race([fresh, new Promise<StageSet>((ok) => setTimeout(() => ok(fallback), PATIENCE))]).catch(() => fallback);
+  if (kind === "stage") void fresh.then(async (set) => { const d = await getDownload(id); if (d) { await putDownload(d.user, set); await keepAudio(); } }).catch(() => undefined);
+  return Promise.race([fresh, new Promise<Opened>((ok) => setTimeout(() => ok(copy), PATIENCE))]).catch(() => copy);
 }
 
 export default function StageScreen({ kind, id }: { kind: "stage" | "sing"; id: string }) {
   const { go } = useNav();
-  const [set, setSet] = useState<StageSet | null>(null);
+  const [set, setSet] = useState<Opened | null>(null);
   const [error, setError] = useState<unknown>(null);
   useEffect(() => { let on = true; load(kind, id).then((s) => on && setSet(s), (e) => on && setError(e)); return () => { on = false; }; }, [kind, id]);
   // offline there is no setlist page to go back to
@@ -49,7 +59,7 @@ const Plain = ({ children }: { children: ReactNode }) => <div className="flex mi
 
 type Phase = "ready" | "running" | "paused" | "done";
 
-function Player({ set, single, onExit }: { set: StageSet; single: boolean; onExit: () => void }) {
+function Player({ set, single, onExit }: { set: Opened; single: boolean; onExit: () => void }) {
   const [at, setAt] = useState(0);
   const [phase, setPhase] = useState<Phase>("ready");
   const [menu, setMenu] = useState(false);
@@ -64,39 +74,61 @@ function Player({ set, single, onExit }: { set: StageSet; single: boolean; onExi
   const entry = set.items[at]!;
   const song = entry.song;
   const items = useMemo(() => (song ? parseLyrics(song.lyrics) : []), [song]);
+  const choices = set.only ?? INSTRUMENTS, instrument = choices.includes(look.instrument) ? look.instrument : choices[0], chords = look.chords && instrument !== undefined;
+  const read = useMemo(() => (song && instrument ? forInstrument(items, instrument, song.capo) : items), [song, items, instrument]);
   const plan = useMemo(() => (song ? makePlan(song, items, mode ?? modeOf(song)) : makePlan({ lyrics: "", mode: "hand", timings: [], durationMs: null, lpm: null })), [song, items, mode]);
   const lines = useMemo(() => items.filter((i) => i.kind === "line").length, [items]);
   const timed = plan.starts.length > 0;
   const colours = THEMES[look.theme];
 
+  // ---- the song's own file: while it plays along it is the clock, so the lyrics can't drift away from it
+  const url = useSongFile(song), audio = useRef<HTMLAudioElement>(null), [broken, setBroken] = useState(""), [moved, setMoved] = useState<Record<string, number>>({});
+  const along = !!url && look.sound && broken !== url, off = song ? moved[song.id] ?? song.audio?.offsetMs ?? 0 : 0;
+  const sounding = useRef(false);
+  const sound = (go: boolean) => {
+    const a = audio.current;
+    sounding.current = go && along && !!a;
+    if (!a) return;
+    if (!sounding.current) return a.pause();
+    a.playbackRate = c.current.rate;
+    // a file this device can't play must not stop the lyrics: they go on by their own clock
+    void a.play().catch((e: unknown) => { if ((e as DOMException).name !== "AbortError") giveUp(); });
+    heard.current = { at: -1, when: performance.now() };
+  };
+  const giveUp = () => { if (!sounding.current) return; const ms = pos(); sounding.current = false; audio.current?.pause(); c.current = { ...c.current, base: ms, since: performance.now() }; setBroken(url ?? ""); };
+  /** A file that comes over the connection can stop halfway. */
+  const heard = useRef({ at: -1, when: 0 });
+  const stuck = () => { const at = audio.current?.currentTime ?? 0, n = performance.now(); if (at !== heard.current.at) heard.current = { at, when: n }; return n - heard.current.when > 3000; };
+
   // ---- the clock: where in the song we are, only moving while running
   const c = useRef({ base: 0, since: 0, rate: 1 });
-  const pos = () => c.current.base + (performance.now() - c.current.since) * c.current.rate;
-  const seek = (ms: number) => { c.current = { base: ms, since: performance.now(), rate: speed / 100 }; };
+  const pos = () => (sounding.current && audio.current ? audio.current.currentTime * 1000 - off : c.current.base + (performance.now() - c.current.since) * c.current.rate);
+  const seek = (ms: number) => { c.current = { base: ms, since: performance.now(), rate: speed / 100 }; if (along && audio.current) audio.current.currentTime = Math.max(0, (ms + off) / 1000); };
   const show = (ms: number) => {
     const p = positionAt(plan, ms + look.early);
     setIndex(p.index);
     setWait(p.wait === null ? null : { s: Math.max(1, Math.ceil(p.wait / 1000)), part: Math.round((p.wait / Math.max(1, p.waitTotal)) * 100) / 100 });
     setNow(Math.floor(ms / 1000));
   };
-  const toItem = (n: number) => { setAt(n); setPhase("ready"); setIndex(-1); setWait(null); setNow(0); setMode(null); setSpeed(100); seek(0); };
-  const nextItem = () => { if (at + 1 < set.items.length) toItem(at + 1); else { setPhase("done"); setWait(null); } };
+  const toItem = (n: number) => { setAt(n); setPhase("ready"); setIndex(-1); setWait(null); setNow(0); setMode(null); setSpeed(100); sound(false); c.current = { base: 0, since: performance.now(), rate: 1 }; };
+  const nextItem = () => { if (at + 1 < set.items.length) toItem(at + 1); else { sound(false); setPhase("done"); setWait(null); } };
   const start = () => {
     if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => undefined);
     if (!song || !lines) return nextItem();
-    setPhase("running"); seek(0);
+    // from the very start of the file, even when the lyrics' time starts later in it
+    setPhase("running"); seek(along ? Math.min(0, -off) : 0); sound(true);
     if (timed) show(0); else setIndex(0);
   };
-  const pause = () => { if (phase !== "running") return; const ms = pos(); seek(ms); c.current.base = ms; setPhase("paused"); };
-  const resume = () => { setMenu(false); if (phase !== "paused") return; c.current.since = performance.now(); setPhase("running"); };
-  const setRate = (pct: number) => { const p = Math.min(150, Math.max(50, pct)); const ms = phase === "running" ? pos() : c.current.base; c.current = { base: ms, since: performance.now(), rate: p / 100 }; setSpeed(p); };
+  const pause = () => { if (phase !== "running") return; const ms = pos(); sound(false); c.current = { ...c.current, base: ms, since: performance.now() }; setPhase("paused"); };
+  const resume = () => { setMenu(false); if (phase !== "paused") return; c.current.since = performance.now(); setPhase("running"); sound(true); };
+  const setRate = (pct: number) => { const p = Math.min(150, Math.max(50, pct)); const ms = phase === "running" ? pos() : c.current.base; c.current = { base: ms, since: performance.now(), rate: p / 100 }; if (audio.current) audio.current.playbackRate = p / 100; setSpeed(p); };
 
   const next = () => {
     if (phase === "done") return;
     if (phase === "ready") return start();
     if (phase === "paused") return resume();
     if (!timed) { if (index + 1 < lines) setIndex(index + 1); else nextItem(); return; }
-    // the next line is sung now: everything after it moves along with it
+    // the next line is sung now and everything after it moves along with it; a song file that plays along jumps to it
     if (index + 1 < lines) { const ms = plan.starts[index + 1]! - look.early; seek(ms); show(ms); } else nextItem();
   };
   const back = () => {
@@ -113,13 +145,20 @@ function Player({ set, single, onExit }: { set: StageSet; single: boolean; onExi
     setMode(m);
     if (phase === "ready") return;
     setIndex(line); setWait(null);
-    if (p.starts.length) c.current = { base: p.starts[line]! - look.early, since: performance.now(), rate: speed / 100 };
+    if (p.starts.length && !along) seek(p.starts[line]! - look.early);
   };
 
   // the timer and the keys always see the latest state
   const tick = useRef(() => {});
-  tick.current = () => { const ms = pos(); if (ms >= plan.end) nextItem(); else show(ms); };
+  tick.current = () => { if (sounding.current && stuck()) giveUp(); const ms = pos(); if (ms >= plan.end && !sounding.current) nextItem(); else show(ms); };
   useEffect(() => { if (phase !== "running" || !timed) return; const i = setInterval(() => tick.current(), 80); return () => clearInterval(i); }, [phase, timed]);
+  // lining up by ear: it counts from the moment the song goes on, and is kept with the song when the app can be reached
+  const late = useRef(0);
+  const shift = (ms: number) => { if (!song) return; const s = song; setMoved({ ...moved, [s.id]: ms }); clearTimeout(late.current); late.current = window.setTimeout(() => void saveOffset(s.id, ms).catch(() => undefined), 800); };
+  const setSound = (on: boolean) => {
+    const ms = phase === "running" ? pos() : c.current.base; setLook({ sound: on });
+    if (!on) { sounding.current = false; audio.current?.pause(); c.current = { ...c.current, base: ms, since: performance.now() }; } else if (audio.current) audio.current.currentTime = Math.max(0, (ms + off) / 1000);
+  };
   const onKey = useRef((_: KeyboardEvent) => {});
   onKey.current = (e) => {
     const k = stageKey(e);
@@ -158,18 +197,19 @@ function Player({ set, single, onExit }: { set: StageSet; single: boolean; onExi
     "--line": `calc(clamp(26px, min(4.5vw, 8.2vh), 96px) * ${look.size})`, fontFamily: look.font === "serif" ? 'Georgia, "Times New Roman", serif' : undefined } as CSSProperties;
 
   return <div className="stage fixed inset-0 z-50 flex flex-col overflow-hidden select-none" style={vars} translate="no" onContextMenu={(e) => e.preventDefault()}>
+    {url && <audio key={url} ref={audio} src={url} preload="auto" onError={giveUp} onEnded={() => { if (sounding.current) nextItem(); }} />}
     <div className={cn("flex min-h-0 flex-1 flex-col", look.mirror && "-scale-x-100")} style={{ touchAction: "none" }} role="application" aria-label={t("Stage. Tap for the next line, hold to pause.")}
       onPointerDown={down} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={cancel}>
       <header className="flex shrink-0 items-center justify-between gap-4 pt-[calc(env(safe-area-inset-top)+0.9rem)] pr-16 pb-2 pl-5 text-sm text-[var(--ui)] sm:pl-8 sm:text-base">
-        <span className="min-w-0 truncate">{phase !== "ready" && phase !== "done" && song && <><b className="font-semibold text-[var(--now)]">{song.title}</b>{song.key && <span className="ml-3">{song.key}</span>}</>}</span>
+        <span className="min-w-0 truncate">{phase !== "ready" && phase !== "done" && song && <><b className="font-semibold text-[var(--now)]">{song.title}</b>{song.key && <span className="ml-3">{song.key}</span>}{chords && instrument === "guitar" && song.capo > 0 && <span className="ml-3">{t("capo {n}", { n: song.capo })}</span>}</>}</span>
         {!single && <span className="shrink-0 whitespace-nowrap">{song ? t("Song {n1} of {n2}", { n1: nth, n2: songs }) : set.name}</span>}
       </header>
 
       {phase === "done" ? <Card kicker={single ? undefined : set.name} title={t("That was the last song")} note={t("Press ⋯ to leave.")} />
         : !song ? <BreakCard key={at} minutes={entry.breakMinutes!} following={following?.title} />
         : phase === "ready" ? <Card kicker={[song.artist, song.key, song.bpm ? `${song.bpm} bpm` : ""].filter(Boolean).join("  ·  ")} title={song.title} note={song.note}
-            first={(items.find((i) => i.kind === "line") as Line | undefined)?.text} hint={lines ? t("Tap or press the pedal") : t("This song has no lyrics yet. Tap to go on.")} />
-        : <Lyrics items={items} index={index} wait={wait} center={look.center} loose={look.loose} chords={look.chords} />}
+            first={(items.find((i) => i.kind === "line") as Line | undefined)?.text} hint={lines ? (along ? t("Tap or press the pedal. The song plays along.") : t("Tap or press the pedal")) : t("This song has no lyrics yet. Tap to go on.")} />
+        : <Lyrics items={read} index={index} wait={wait} center={look.center} loose={look.loose} chords={chords} />}
 
       <footer className="shrink-0 px-5 pb-[calc(env(safe-area-inset-bottom)+0.9rem)] text-sm text-[var(--ui)] sm:px-8 sm:text-base">
         {phase !== "ready" && phase !== "done" && song && <div className="mb-2.5 h-1 rounded-full" style={{ background: "color-mix(in srgb, var(--ui) 25%, transparent)" }}>
@@ -193,13 +233,16 @@ function Player({ set, single, onExit }: { set: StageSet; single: boolean; onExi
       </div>
       {song && !!lines && <Row label={t("Lyrics follow")}><Choice value={plan.mode} onChange={(m) => changeMode(m as Mode)} options={[...(song.timings.some((x) => x !== null) ? [["learned", t("My timing")]] as [string, string][] : []), ["steady", t("Steady")], ["hand", t("By hand")]]} /></Row>}
       {timed && <Row label={t("Speed")}><Stepper value={`${speed}%`} less={() => setRate(speed - 5)} more={() => setRate(speed + 5)} name={t("Speed")} /></Row>}
+      {!!url && <Row label={t("Song file")}><Choice value={along ? "y" : "n"} onChange={(v) => setSound(v === "y")} options={[["y", t("Play along")], ["n", t("Silent")]]} /></Row>}
+      {along && timed && <Row label={t("Lyrics come later or earlier")}><Stepper value={seconds(off)} less={() => shift(off - 200)} more={() => shift(off + 200)} name={t("Shift")} /></Row>}
       <Row label={t("Text size")}><Stepper value={`${Math.round(look.size * 100)}%`} less={() => setLook({ size: Math.max(SIZE.min, Math.round((look.size - SIZE.step) * 10) / 10) })} more={() => setLook({ size: Math.min(SIZE.max, Math.round((look.size + SIZE.step) * 10) / 10) })} name={t("Text size")} /></Row>
       <Row label={t("Colours")}><Choice value={look.theme} onChange={(v) => setLook({ theme: v as keyof typeof THEMES })} options={Object.entries(THEMES).map(([k, v]) => [k, t(v.name)])} /></Row>
       <Row label={t("Font")}><Choice value={look.font} onChange={(v) => setLook({ font: v as "sans" | "serif" })} options={[["sans", t("Plain")], ["serif", t("Serif")]]} /></Row>
       <Row label={t("Position")}><Choice value={look.center ? "c" : "l"} onChange={(v) => setLook({ center: v === "c" })} options={[["l", t("Left")], ["c", t("Centred")]]} /></Row>
       <Row label={t("Line spacing")}><Choice value={look.loose ? "w" : "n"} onChange={(v) => setLook({ loose: v === "w" })} options={[["n", t("Normal")], ["w", t("Wide")]]} /></Row>
       <Row label={t("Show each line early")}><Choice value={String(look.early)} onChange={(v) => setLook({ early: Number(v) })} options={EARLY.map((ms) => [String(ms), `${(ms / 1000).toLocaleString(currentLang())} s`])} /></Row>
-      <Row label={t("Chords")}><Choice value={look.chords ? "y" : "n"} onChange={(v) => setLook({ chords: v === "y" })} options={[["n", t("Hide")], ["y", t("Show")]]} /></Row>
+      {choices.length > 0 && <Row label={t("Chords")}><Choice value={chords ? "y" : "n"} onChange={(v) => setLook({ chords: v === "y" })} options={[["n", t("Hide")], ["y", t("Show")]]} /></Row>}
+      {chords && choices.length > 1 && <Row label={t("Chords for")}><select aria-label={t("Chords for")} value={instrument} onChange={(e) => setLook({ instrument: e.target.value as Instrument })} className="h-10 max-w-full rounded-full bg-black/40 px-4 text-sm text-white [&_option]:bg-neutral-900">{choices.map((i) => <option key={i} value={i}>{t(LABEL[i])}</option>)}</select></Row>}
       <Row label={t("Mirror (for teleprompter glass)")}><Choice value={look.mirror ? "y" : "n"} onChange={(v) => setLook({ mirror: v === "y" })} options={[["n", t("Off")], ["y", t("On")]]} /></Row>
       {!single && <div className="flex flex-col gap-1 border-t border-white/10 pt-3"><div className="eyebrow mb-1 text-white/60">{t("Go to")}</div>
         {set.items.map((i, n) => <button key={n} type="button" onClick={() => { setMenu(false); toItem(n); }} className={cn("flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-left hover:bg-white/10", n === at && "bg-white/10 font-semibold")}>
@@ -228,6 +271,7 @@ function Lyrics({ items, index, wait, center, loose, chords }: { items: ReturnTy
           <div className="grid size-[3.1em] shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(var(--now) ${wait.part * 360}deg, color-mix(in srgb, var(--ui) 25%, transparent) 0)` }}>
             <div className="grid size-[2.65em] place-items-center rounded-full bg-[var(--bg)]"><span className="text-[1.25em] leading-none text-[var(--now)] tabular-nums">{wait.s}</span></div></div>
           <span className="text-[0.55em] text-[var(--next)]">{named?.text || (index < 0 ? t("Intro") : t("Instrumental"))}</span></div> : null;
+        if (it.kind === "chords") return chords ? <Wrap key={n} before={count} gap={it.gap}><div className="flex flex-wrap gap-x-[1em] text-[0.55em] text-[var(--next)]">{it.names.map((c, k) => <span key={k}>{c}</span>)}</div></Wrap> : count;
         if (it.kind !== "line") {
           if (it === named) return count;
           return <Wrap key={n} before={count} gap={it.gap}><div className="text-[0.42em] font-medium tracking-[0.08em] text-[var(--ui)] uppercase">{it.text}{it.kind === "break" && it.ms ? ` · ${clock(it.ms)}` : ""}</div></Wrap>;

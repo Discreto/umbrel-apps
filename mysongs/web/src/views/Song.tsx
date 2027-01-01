@@ -3,15 +3,19 @@ import { FileText, ListMusic, Music2, Pencil, Play, StickyNote, Timer } from "lu
 import { useEffect, useMemo, useState } from "react";
 import { parseLyrics } from "@shared/lyrics";
 import { ConfirmButton, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
+import { ChordsSection } from "@/components/chords-section";
 import { LyricsText } from "@/components/lyrics";
+import { SongFileSection } from "@/components/song-file-section";
 import { SongForm } from "@/components/song-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { errorText } from "@/lib/api";
 import { useCrumbs } from "@/lib/crumbs";
 import { plural, t } from "@/lib/i18n";
+import { forInstrument, namesIn } from "@/lib/instruments";
 import { useNav } from "@/lib/router";
 import { getSong, inputOf, saveSong, saveTiming, type Song } from "@/lib/songs";
+import { useStageSettings } from "@/lib/stage-settings";
 import { clock, type Mode } from "@/lib/timing";
 import { notify } from "@/lib/toast";
 
@@ -20,13 +24,15 @@ export default function SongView({ id }: { id: string }) {
   const [song, setSong] = useState<Song | null>(null);
   const [setlists, setSetlists] = useState<{ id: string; name: string }[]>([]);
   const [missing, setMissing] = useState(false), [editing, setEditing] = useState(false), [chords, setChords] = useState(false), [times, setTimes] = useState(false);
+  const [look, setLook] = useStageSettings();
   useCrumbs(song ? [{ label: <span translate="no">{song.title}</span> }] : undefined, [song?.title]);
   useEffect(() => { getSong(id).then((r) => { setSong(r.song); setSetlists(r.setlists); }, () => setMissing(true)); }, [id]);
   const items = useMemo(() => (song ? parseLyrics(song.lyrics) : []), [song]);
+  const shown = useMemo(() => forInstrument(items, look.instrument, song?.capo ?? 0), [items, look.instrument, song?.capo]);
 
   if (missing) return <Notice tone="warn" title={t("This song isn't here")} action={<Button size="sm" variant="outline" onClick={() => go("songs")}>{t("Back to songs")}</Button>}>{t("It may have been deleted.")}</Notice>;
   if (!song) return <Loading />;
-  const hasChords = items.some((i) => i.kind === "line" && i.chords.length > 0);
+  const hasChords = namesIn(items).length > 0;
   const taught = song.timings.filter((x) => x !== null).length;
   const mode: Mode = song.mode === "learned" && !taught ? "steady" : song.mode;
   const setMode = async (m: Mode) => { try { setSong(await saveSong(song.id, { ...inputOf(song), mode: m })); } catch (e) { notify(errorText(e), true); } };
@@ -39,7 +45,7 @@ export default function SongView({ id }: { id: string }) {
       <Section className="order-2 lg:order-1" title={<><FileText className="size-4" />{t("Lyrics")}</>} action={<>
         {hasChords && <Button size="sm" variant={chords ? "default" : "outline"} aria-pressed={chords} onClick={() => setChords(!chords)}>{t("Chords")}</Button>}
         {taught > 0 && <Button size="sm" variant={times ? "default" : "outline"} aria-pressed={times} onClick={() => setTimes(!times)}>{t("Times")}</Button>}</>}>
-        {items.length ? <LyricsText items={items} chords={chords} starts={times ? song.timings : undefined} /> : <p className="text-sm text-muted-foreground">{t("No lyrics yet. Add them with Edit.")}</p>}
+        {items.length ? <LyricsText items={shown} chords={chords} starts={times ? song.timings : undefined} /> : <p className="text-sm text-muted-foreground">{t("No lyrics yet. Add them with Edit.")}</p>}
       </Section>
       <div className="order-1 flex min-w-0 flex-col gap-4 lg:order-2">
         <Section title={<><Timer className="size-4" />{t("Timing")}</>} contentClassName="flex flex-col items-start gap-4">
@@ -54,6 +60,8 @@ export default function SongView({ id }: { id: string }) {
           <div className="flex flex-wrap gap-2"><Button variant={taught ? "outline" : "default"} disabled={!song.lines} onClick={() => go(`teach/${song.id}`)}><Timer />{taught ? t("Teach or correct") : t("Teach the timing")}</Button>
             {taught > 0 && <ConfirmButton size="default" onConfirm={() => void forget()}>{t("Remove timing")}</ConfirmButton>}</div>
         </Section>
+        <SongFileSection song={song} onChange={setSong} />
+        <ChordsSection song={song} items={items} instrument={look.instrument} onInstrument={(instrument) => { setLook({ instrument }); setChords(true); }} onChange={setSong} />
         {song.note && <Section title={<><StickyNote className="size-4" />{t("Notes to yourself")}</>}><p className="text-sm whitespace-pre-line" translate="no">{song.note}</p></Section>}
         <Section title={<><Music2 className="size-4" />{t("Details")}</>} contentClassName="flex flex-col gap-4">
           <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4 lg:grid-cols-2">{([[t("Length"), song.durationMs ? clock(song.durationMs) : "–"], [t("Key"), song.key || "–"], [t("Tempo"), song.bpm ? `${song.bpm} bpm` : "–"], [t("Sung lines"), song.lines]] as const).map(([k, v]) =>

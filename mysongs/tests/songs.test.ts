@@ -6,7 +6,7 @@ const LYRICS = "[Intro 0:08]\n\nVerse 1:\nThe tide is slow\nThe night is long\n\
 
 describe("reading lyrics", () => {
   it("tells sung lines from sections and breaks", () => {
-    expect(parseLyrics(LYRICS).map((i) => (i.kind === "line" ? `${i.index} ${i.text}` : i.kind === "break" ? `(${i.text} ${i.ms})` : `#${i.text}`)))
+    expect(parseLyrics(LYRICS).map((i) => (i.kind === "line" ? `${i.index} ${i.text}` : i.kind === "break" ? `(${i.text} ${i.ms})` : i.kind === "section" ? `#${i.text}` : i.names.join(" "))))
       .toEqual(["(Intro 8000)", "#Verse 1", "0 The tide is slow", "1 The night is long", "#Chorus", "2 Harbour lights", "(Guitar solo null)", "3 Carry me home"]);
     expect(parseLyrics("Refrão\nOlá\n\nPonte:\nAdeus").map((i) => i.kind)).toEqual(["section", "line", "section", "line"]);
   });

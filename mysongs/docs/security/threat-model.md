@@ -1,9 +1,10 @@
 # MySongs threat model
 
-MySongs holds each person's songs (title, artist, lyrics, key, notes, line timings) and setlists. Nothing in it is
+MySongs holds each person's songs (title, artist, lyrics, key, notes, line timings, one sound file) and setlists. Nothing in it is
 a secret, but it is private: lyrics are usually someone's copyright, and notes and gig dates are personal.
 
-- **Entry points:** `/api/songs*` (list, add, read, edit, timing, delete), `/api/setlists*` (list, add, read, stage
+- **Entry points:** `/api/songs*` (list, add, read, edit, timing, delete), `/api/songs/:id/audio*` (add, play,
+  shift, remove), `/api/setlists*` (list, add, read, stage
   copy, edit, delete), `/api/settings/public-address`, `/api/security/events`, `/api/export/all`,
   `/api/data/delete-all`, `/api/lyrics*` (search, get), `/api/settings/apis*`, `/api/auth/*`, `/api/admin/*`, `/health`. All but `/health` and sign-in need a session;
   state changes pass the CSRF guard. Outbound requests: Pocket ID, when set up, and
@@ -42,6 +43,23 @@ a secret, but it is private: lyrics are usually someone's copyright, and notes a
   - Spending the owner's plan: searching needs a session and passes the CSRF guard; 40 calls per 10 minutes per
     address. Everyone with an account shares the plan: accepted, and said in Settings.
   - Privacy: RapidAPI sees the search text and the Umbrel's address, nothing about the person. Searches aren't logged.
-  - A song file picked for "Teach the timing" is played from the device (`blob:`) and never uploaded; the CSP allows
+  - **Song files (1.2.0).** Uploading hostile or oversized files, reading someone else's, filling the disk:
+    - Every route loads the song by its owner first (404 otherwise). The body must be `application/octet-stream`, which
+      a plain cross-site form can't send, and passes the CSRF guard like every change.
+    - 60 MB per file, counted while it comes in whatever the headers say, 4 GB per person, 60 uploads per 10 minutes
+      per address. Written straight to disk, so memory stays low; a refused or broken upload is removed at once, and
+      a sweep every 6 hours removes files no song has (a deleted person, a crash halfway).
+    - The type comes from the first bytes (MP3, M4A, FLAC, OGG, WAV, AAC), never from the name or the browser. The
+      file is stored in `data/audio` (0600) under a random id, outside the web root; the person's file name is only
+      kept as text. It is served with that fixed type, `nosniff` and a `sandbox` CSP, so it can't run as a page.
+      The server never decodes it: only the browser's own player and decoder do.
+    - Not encrypted at rest, unlike keys: same as the lyrics in the database. In backups, which grow with them.
+    - The app adds what the person has; it doesn't fetch recordings from any service.
+  - **Finding chords (1.2.0).** Runs in the browser (a worker file of the app, `script-src 'self'`): the recording goes
+    nowhere. At most 15 minutes of sound. What it finds goes through the same validated route as typed lyrics.
+  - **Song files on a device (1.2.0).** Taken along only when chosen, with the same exposure as the lyrics. A file that
+    comes in after signing out, or after its download was removed, is checked again in the transaction that would
+    write it and dropped; signing out and another person signing in clear them with the rest.
+  - A song file picked for "Teach the timing" on a song without one is played from the device (`blob:`) and never uploaded; the CSP allows
     media from `blob:` and the app itself only.
   - Deleting all data needs the password and typing DELETE; the export needs the password.

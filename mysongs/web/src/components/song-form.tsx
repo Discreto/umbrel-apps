@@ -48,7 +48,7 @@ export function SongForm({ song, onClose, onSaved, onDeleted }: { song?: Song; o
     if (lpm !== null && !(Number.isInteger(lpm) && lpm >= 2 && lpm <= 120)) return setError(t("Lines per minute is a whole number from 2 to 120."));
     // the field shows whole seconds: an untouched length keeps the exact one that was taught
     const durationMs = song?.durationMs && f.length.trim() === clock(song.durationMs) ? song.durationMs : length;
-    const input = { title: f.title, artist: f.artist, lyrics: f.lyrics, key: f.key, bpm, lpm, durationMs, mode: f.mode, note: f.note, tags: [...new Set(f.tags.split(",").map((x) => x.trim()).filter(Boolean))] };
+    const input = { title: f.title, artist: f.artist, lyrics: f.lyrics, key: f.key, bpm, capo: song?.capo ?? 0, lpm, durationMs, mode: f.mode, note: f.note, tags: [...new Set(f.tags.split(",").map((x) => x.trim()).filter(Boolean))] };
     setBusy(true);
     try {
       // an imported timing only fits the words it came with

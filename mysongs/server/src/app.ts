@@ -5,6 +5,8 @@ import type { DB } from "./db.js";
 import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
+import { makeAudioStore, type AudioStore } from "./audio.js";
+import { audioRouter } from "./routes/audio.js";
 import { songsRouter } from "./routes/songs.js";
 import { setlistsRouter } from "./routes/setlists.js";
 import { lyricsRouter } from "./routes/lyrics.js";
@@ -20,6 +22,8 @@ export interface AppOptions {
   dataDir: string;
   /** Calls to the lyrics service; tests pass their own. */
   lyricsFetch?: LyricsFetch;
+  /** Where song files are kept (default: dataDir/audio). */
+  audio?: AudioStore;
 }
 
 /**
@@ -50,10 +54,12 @@ export function createApp(opts: AppOptions): Express {
   const people: AuthOptions = { dataDir: opts.dataDir, settingsKey: opts.settingsKey };
   app.use("/api/auth", authRouter(getDb, people));
   app.use("/api/admin", usersRouter(getDb, people));
-  app.use("/api", songsRouter(getDb));
+  const audio = opts.audio ?? makeAudioStore(opts.dataDir);
+  app.use("/api", songsRouter(getDb, audio));
+  app.use("/api", audioRouter(getDb, audio));
   app.use("/api", setlistsRouter(getDb));
   app.use("/api", lyricsRouter(getDb, opts.settingsKey, opts.lyricsFetch));
-  app.use("/api", settingsRouter(getDb));
+  app.use("/api", settingsRouter(getDb, audio));
   app.use("/api", () => {
     throw notFound();
   });

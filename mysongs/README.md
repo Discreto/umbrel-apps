@@ -12,7 +12,12 @@ The words of the songs you sing, your setlists, and a teleprompter for the stage
 - **Setlists:** ordered by dragging, with breaks between sets, a date, a note and the total time.
 - **Stage view:** the line to sing is highlighted; tap, space or the pedal starts it. Text size, colours, speed, position,
   chords and mirroring are remembered on each device. The screen stays on where the browser supports it (HTTPS only).
-- **Without internet:** *Download for the concert* keeps a copy of the setlist on that device. It opens without signing in,
+- **Song files:** add your own recording to a song (MP3, M4A, FLAC, OGG or WAV, up to 60 MB). On stage it plays along and the
+  lyrics follow it; shift the lyrics when your version starts earlier or later.
+- **Chords:** write them in the lyrics (`[Am]word`), or let the browser find them in the song file and correct them by tapping.
+  It hears major and minor chords only and gets some wrong. Each instrument reads its own version: guitar (with capo),
+  ukulele, piano, bass, trumpet or tenor sax (B♭), alto sax (E♭); *Download chords* gives a text sheet.
+- **Without internet:** *Download for the gig* keeps a copy of the setlist on that device, with the song files and chords you choose. It opens without signing in,
   so anyone who can use the device can read it. Offline opening needs HTTPS (the public address), because browsers allow
   service workers only there.
 - Shared UI kit, sign-in (own accounts, admin approval, recovery codes, Pocket ID), Settings layout, Public address,
@@ -21,8 +26,8 @@ The words of the songs you sing, your setlists, and a teleprompter for the stage
 ## Privacy
 
 Your songs never leave the Umbrel. Finding lyrics is off until an admin adds a key, and then sends only what someone
-searches for (and the id of the song they pick) to Spotify81 on RapidAPI. A song file used to teach the timing is played by the browser
-and never uploaded. See `docs/security/threat-model.md`.
+searches for (and the id of the song they pick) to Spotify81 on RapidAPI. Song files you add stay on the
+Umbrel and the devices you download them to, and their chords are found in the browser. See `docs/security/threat-model.md`.
 
 ## Run it
 
@@ -30,4 +35,4 @@ and never uploaded. See `docs/security/threat-model.md`.
 - Development: `npm ci`, `npm run dev:server` (PORT 8080, DATA_DIR set) and `npm run dev:web`.
 - Checks: `npm run typecheck`, `npm test`, `npm run build`.
 
-Data lives in `DATA_DIR` (`mysongs.sqlite`, `secret.key`); on Umbrel `~/umbrel/app-data/umbrel-apps-mysongs/data`.
+Data lives in `DATA_DIR` (`mysongs.sqlite`, `secret.key`, `audio/` with the song files); on Umbrel `~/umbrel/app-data/umbrel-apps-mysongs/data`.
