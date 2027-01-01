@@ -23,6 +23,9 @@ but it is private: people write about their life when they practise.
     instructions. The worst result is a strange answer in the person's own conversation.
   - Keys (L-03): admin and recent password to set or remove; AES-256-GCM, key derived per install; never sent back
     (last four characters only), never logged, never in a prompt or an address.
+  - Keys from MyKeys (when installed): asked for every minute at an address set by the package, in AES-256-GCM boxes
+    under this app's own secret, so no other container can read or fake an answer; the copy is stored encrypted like an
+    own key. The app lets go of its own key only when MyKeys says it has it. See `mykeys/docs/security/threat-model.md`.
   - SSRF: Gemini's and Anthropic's hosts are fixed in code. Only an admin with a recent password sets the Ollama address: http(s), no path,
     no credentials, link-local/metadata/multicast refused after DNS, redirects refused. Private addresses are allowed
     on purpose, because Ollama runs there. Accepted: between the check and the call DNS could change.

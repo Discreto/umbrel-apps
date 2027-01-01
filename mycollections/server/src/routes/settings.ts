@@ -11,7 +11,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { photoFiles } from "../photos/files.js";
 import { readSearch, saveSearch, SEARCH_PROVIDERS } from "../ai/research/search.js";
-import { API_IDS, API_KEYS, apiKey, keyFits, readApis, saveApiKey, type ApiId } from "../apis.js";
+import { API_IDS, API_KEYS, apiKey, keyFits, readApis, refuseWhenManaged, saveApiKey, type ApiId } from "../apis.js";
+import { myKeysState, type MyKeysLink } from "../mykeys/client.js";
 import { AI_PROVIDERS, checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, TEXT_MODELS, VISION_MODELS, type AiFetch } from "../ai.js";
 import { groundedPaused, resetGroundPause } from "../ai/chat.js";
 import { ollamaRoute } from "../ai/queue.js";
@@ -21,9 +22,9 @@ import { checkGeminiKey, GEMINI_MODEL_RE, GEMINI_MODELS } from "../ai/gemini.js"
 import { capsSchema, readRefusal, readUsage, saveCaps, saveRefusal } from "../ai/usage.js";
 
 /** A new Gemini key or model (1.25.1): what Google refused before says nothing about it, so it may be asked at once. */
-const googleAnew = (db: DB) => { resetGroundPause(); saveRefusal(db, null); };
+export const googleAnew = (db: DB) => { resetGroundPause(); saveRefusal(db, null); };
 
-export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch): Router {
+export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiFetch?: AiFetch, link?: MyKeysLink): Router {
   const r = Router();
   // 1.2.1, once: a search key saved under APIs in 1.2.0 didn't choose that service, so research stayed off. Choose
   // the first search API with a key when none is chosen (idempotent, restart-safe: a flag marks it done) [U-11].
@@ -63,6 +64,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     }).strict(), req.body);
     const url = await checkOllamaUrl(b.ollamaUrl);
     const was = readAi(db, settingsKey).geminiModel;
+    if (b.key !== undefined) refuseWhenManaged(db);   // before anything is saved
     saveAi(db, settingsKey, { ...b, ollamaUrl: url });
     if (readAi(db, settingsKey).geminiModel !== was) googleAnew(db);   // quotas are per model
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: ["ai_provider", "ollama_url", "ollama_model", ...(b.ollamaTextModel !== undefined ? ["ollama_text_model"] : []), "claude_model", ...(b.geminiModel !== undefined ? ["gemini_model"] : []), ...(b.key !== undefined ? ["anthropic_key"] : [])], provider: b.provider });
@@ -117,8 +119,11 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
 
   // ---- APIs: the keys of the outside services this app can use (Settings → APIs). Admins only, with the
   // password confirmed: a key decides where data is sent and may cost money [A01-1, A06-4].
-  r.get("/settings/apis", requireAdmin(getDb), (_req, res) => {
-    res.json({ apis: readApis(getDb(), settingsKey) });
+  const keys = (db: DB) => ({ apis: readApis(db, settingsKey), myKeys: myKeysState(db) });
+  r.get("/settings/apis", requireAdmin(getDb), async (_req, res) => {
+    // asks MyKeys first, so a key added there a moment ago is here when this page opens
+    await link?.sync();
+    res.json(keys(getDb()));
   });
   const apiId = (raw: unknown): ApiId => {
     if (typeof raw !== "string" || !(API_IDS as readonly string[]).includes(raw)) throw new HttpError(404, "not_found", "This app can't use that API.");
@@ -127,6 +132,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
   r.put("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, async (req, res) => {
     const db = getDb(), id = apiId(req.params.id);
     const b = parseBody(z.object({ key: z.string().trim().max(400).refine((k) => keyFits(id, k), API_KEYS[id].shape) }).strict(), req.body);
+    refuseWhenManaged(db);
     // the image search key is tried first: Google says at once whether the API is enabled and billing linked
     if (id === "googlevision") {
       try { await checkLensKey(b.key, aiFetch ?? longFetch); } catch (e) { throw new HttpError(400, "key_refused", e instanceof Error ? e.message : "Google Cloud Vision refused the key."); }
@@ -144,7 +150,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const chose = id !== "anthropic" && id !== "gemini" && id !== "googlevision" && id !== "googlelens" && (search.provider === "none" || !search.keySet);
     if (chose) saveSearch(db, settingsKey, { provider: id as Exclude<ApiId, "anthropic" | "gemini" | "googlevision" | "googlelens"> });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting, ...(chose ? ["search_provider"] : [])], api: id });
-    res.json({ apis: readApis(db, settingsKey) });
+    res.json(keys(db));
   });
   r.delete("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, (req, res) => {
     const db = getDb(), id = apiId(req.params.id);
@@ -153,7 +159,7 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     const search = readSearch(db, settingsKey);
     if (search.provider === id) saveSearch(db, settingsKey, { provider: search.ready[0] ?? "none" });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting], api: id, removed: true });
-    res.json({ apis: readApis(db, settingsKey) });
+    res.json(keys(db));
   });
   r.post("/settings/ai/pull", requireAdmin(getDb), rateLimit("ai-pull", 10, 60 * 60_000), async (req, res) => {
     const b = parseBody(z.object({ model: z.string().max(130) }).strict(), req.body);

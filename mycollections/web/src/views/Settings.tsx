@@ -54,15 +54,15 @@ export default function Settings() {
 
 /** The AI card and APIs share the keys' state, so a key added under APIs shows up at once. */
 function AdminSettings(shared: ComponentProps<typeof SettingsPage>) {
-  const { apis, setApis, reload } = useApis();
+  const { apis, setApis, reload, myKeys } = useApis();
   const [use, setUse] = useState<{ ai: string; search: string }>({ ai: "", search: "" });
   const [tick, setTick] = useState(0);
   const uses: Record<string, string> = {};
   if (use.ai === "anthropic" || use.ai === "gemini") uses[use.ai] = "In use for AI descriptions.";
   if (use.search && use.search !== "none") uses[use.search] = "In use for web research.";
   return <SettingsPage {...shared}
-    app={<AiSettings apis={apis} tick={tick} onUse={(u) => setUse((was) => ({ ...was, ...u }))} />}
-    apis={<ApiSettings apis={apis} setApis={setApis} uses={uses} onChange={() => { void reload(); setTick((n) => n + 1); }} />} />;
+    app={<AiSettings apis={apis} managed={!!myKeys?.managed} tick={tick} onUse={(u) => setUse((was) => ({ ...was, ...u }))} />}
+    apis={<ApiSettings apis={apis} setApis={setApis} uses={uses} myKeys={myKeys} onChange={() => { void reload(); setTick((n) => n + 1); }} />} />;
 }
 
 interface Ai { provider: "ollama" | "anthropic" | "gemini"; geminiModel: string; geminiModels: string[]; queue?: boolean; confirmReading?: boolean; googleSearch?: boolean; ollamaUrl: string; ollamaModel: string; ollamaTextModel: string; claudeModel: string; keySet: boolean; keyHint: string;
@@ -73,10 +73,11 @@ type AiChoice = Pick<Ai, "provider" | "ollamaUrl" | "ollamaModel" | "ollamaTextM
 interface Search { provider: SearchProvider; ready: Exclude<SearchProvider, "none">[] }
 interface ModelRow { name: string; size: string; note: string }
 
-/** One card for "Suggest from the photo": who writes (Ollama on this Umbrel, private; or Claude, the photo goes to
+/** managed: MyKeys has the keys, so only what works now is offered: an AI with a key, and Ollama when it answers.
+ *  One card for "Suggest from the photo": who writes (Ollama on this Umbrel, private; or Claude, the photo goes to
  *  Anthropic), which model, and whether facts are checked on the web. Each choice is saved as soon as it is made.
  *  With AI Queue the Ollama address is the default and stays out of sight. */
-function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number; onUse: (u: { ai?: string; search?: string }) => void }) {
+function AiSettings({ apis, managed, tick, onUse }: { apis: ApiState | null; managed: boolean; tick: number; onUse: (u: { ai?: string; search?: string }) => void }) {
   const [ai, setAi] = useState<Ai | null>(null);
   const [f, setF] = useState<AiChoice | null>(null);
   const [url, setUrl] = useState(""), [otherServer, setOtherServer] = useState(false), [other, setOther] = useState("");
@@ -94,6 +95,7 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
   const check = () => api<{ models: string[]; vision?: Record<string, boolean | null> }>("GET", "/api/settings/ai/models").then((r) => { setHave(r.models); setVision(r.vision ?? {}); setHaveErr(""); }, (e) => { setHave(null); setHaveErr(errorText(e)); });
   const loadSearch = () => api<Search>("GET", "/api/settings/search").then((r) => { setSearch(r); onUse({ search: r.provider }); }, () => {});
   useEffect(() => { void load().then((a) => { if (a.provider === "ollama") void check(); }, () => {}); }, []);
+  useEffect(() => { if (managed) void check(); }, [managed]);
   useEffect(() => { void loadSearch(); }, [tick, apis]);
   useEffect(() => { if (!ai?.pulls.some((p) => !p.error && p.status !== "success")) return; const h = setInterval(() => { void load(); void check(); }, 3000); return () => clearInterval(h); }, [ai?.pulls]);
   if (!ai || !f) return null;
@@ -147,17 +149,21 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
   const writerNote = ai.textModels.find((m) => m.name === f.ollamaTextModel);
   const choices = search ? [...new Set([...search.ready, ...(search.provider !== "none" ? [search.provider] : [])])] as Exclude<SearchProvider, "none">[] : [];
   const row = "flex flex-col gap-3 border-t pt-5";
+  const offered = (p: AiChoice["provider"]) => p === f.provider || !managed || (p === "ollama" ? !!have : !!apis?.[p]?.keySet);
+  const keyGone = managed && f.provider !== "ollama" && apis && !apis[f.provider]?.keySet;
+  const searchGone = managed && !!search && search.provider !== "none" && !(search.ready as string[]).includes(search.provider);
 
   return <Section title={<><Sparkles className="size-4" />AI</>} contentClassName="flex flex-col gap-5"
     description="“Suggest from the photo” asks an AI to describe an item and can check the facts on the web.">
     <div className="flex flex-col gap-3">
       <div className="text-sm font-medium">Who describes the photo</div>
       <div className="segmented self-start" role="group" aria-label="AI provider">
-        <button type="button" disabled={busy} aria-pressed={f.provider === "ollama"} onClick={() => f.provider !== "ollama" && void save({ provider: "ollama" })}>Ollama (on your Umbrel)</button>
-        <button type="button" disabled={busy} aria-pressed={f.provider === "gemini"} onClick={() => f.provider !== "gemini" && void save({ provider: "gemini" })}>Gemini (Google, cloud)</button>
-        <button type="button" disabled={busy} aria-pressed={f.provider === "anthropic"} onClick={() => f.provider !== "anthropic" && void save({ provider: "anthropic" })}>Claude (Anthropic, cloud)</button>
+        {offered("ollama") && <button type="button" disabled={busy} aria-pressed={f.provider === "ollama"} onClick={() => f.provider !== "ollama" && void save({ provider: "ollama" })}>Ollama (on your Umbrel)</button>}
+        {offered("gemini") && <button type="button" disabled={busy} aria-pressed={f.provider === "gemini"} onClick={() => f.provider !== "gemini" && void save({ provider: "gemini" })}>Gemini (Google, cloud)</button>}
+        {offered("anthropic") && <button type="button" disabled={busy} aria-pressed={f.provider === "anthropic"} onClick={() => f.provider !== "anthropic" && void save({ provider: "anthropic" })}>Claude (Anthropic, cloud)</button>}
       </div>
       <p className="text-sm text-muted-foreground">{f.provider === "ollama" ? "Photos stay on your Umbrel. Slower." : f.provider === "gemini" ? "Quick, but the photo goes to Google." : "Quicker, but the photo goes to Anthropic."}</p>
+      {keyGone && <p className="text-sm text-destructive">{t("MyKeys has no key for this AI now. Choose another one, or add the key in MyKeys.")}</p>}
     </div>
 
     {f.provider === "ollama" ? <div className={row}>
@@ -196,7 +202,7 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
       </Field>
       {f.ollamaTextModel && have && !isHere(f.ollamaTextModel) && !writerPull && <p className="text-sm text-muted-foreground">{t("Until {x} is downloaded, the vision model writes.", { x: f.ollamaTextModel })}</p>}
     </div> : f.provider === "gemini" ? <div className={row}>
-      <Field label="Model" className="max-w-md" hint={apis?.gemini?.keySet ? t("Gemini key saved ({x}) in Connections → APIs.", { x: apis.gemini.keyHint }) : "Add your Gemini key in Connections → APIs."}>
+      <Field label="Model" className="max-w-md" hint={apis?.gemini?.keySet ? t("Gemini key saved ({x}) in Connections → APIs.", { x: apis.gemini.keyHint }) : managed ? undefined : "Add your Gemini key in Connections → APIs."}>
         <select className="h-9 rounded-md border bg-transparent px-3 text-sm" disabled={busy} value={f.geminiModel} onChange={(e) => void save({ geminiModel: e.target.value })}>
           {[...new Set([...ai.geminiModels, f.geminiModel])].map((m) => <option key={m} value={m} translate="no">{m}</option>)}</select></Field>
       <div className="text-sm font-medium">Search with Google</div>
@@ -207,7 +213,7 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
       <p className="text-sm text-muted-foreground">When on, Gemini searches Google itself, as in the Gemini app, and the app reads and checks the pages it finds. Google gives 5,000 of these searches a month free, then bills them to your Gemini key. Off uses the web search below.</p>
       {ai.geminiUsage && <GeminiUsage usage={ai.geminiUsage} refusal={ai.googleRefusal ?? null} onSaved={() => void load()} />}
     </div> : <div className={row}>
-      <Field label="Model" className="max-w-md" hint={apis?.anthropic?.keySet ? `Anthropic key saved (${apis.anthropic.keyHint}) in Connections → APIs.` : "Add your Anthropic key in Connections → APIs."}>
+      <Field label="Model" className="max-w-md" hint={apis?.anthropic?.keySet ? `Anthropic key saved (${apis.anthropic.keyHint}) in Connections → APIs.` : managed ? undefined : "Add your Anthropic key in Connections → APIs."}>
         <select className="h-9 rounded-md border bg-transparent px-3 text-sm" disabled={busy} value={f.claudeModel} onChange={(e) => void save({ claudeModel: e.target.value })}>{ai.claudeModels.map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>
     </div>}
 
@@ -217,7 +223,8 @@ function AiSettings({ apis, tick, onUse }: { apis: ApiState | null; tick: number
         <button type="button" aria-pressed={search.provider === "none"} onClick={() => void saveSearch("none")}>Off</button>
         {choices.map((p) => <button key={p} type="button" aria-pressed={search.provider === p} onClick={() => void saveSearch(p)} translate="no">{SEARCH_NAME[p]}</button>)}
       </div> : null}
-      <p className="text-sm text-muted-foreground">{choices.length ? "Only the search words (never the photos) go to the search service, and the suggestion lists its sources." : "Add a web search API in Connections → APIs (Tavily, RapidAPI, Brave Search or Serper), then choose it here. SearXNG on your network works too, when the app's SEARXNG_URL is set."}</p>
+      <p className="text-sm text-muted-foreground">{choices.length ? "Only the search words (never the photos) go to the search service, and the suggestion lists its sources." : managed ? "Add a key for Tavily, RapidAPI, Brave Search or Serper in MyKeys, then choose it here." : "Add a web search API in Connections → APIs (Tavily, RapidAPI, Brave Search or Serper), then choose it here. SearXNG on your network works too, when the app's SEARXNG_URL is set."}</p>
+      {searchGone && <p className="text-sm text-destructive">{t("MyKeys has no key for this search service now. Choose another one, or add the key in MyKeys.")}</p>}
     </div>}
     <div className={row}>
       <div className="text-sm font-medium">Confirm what the AI read before searching</div>

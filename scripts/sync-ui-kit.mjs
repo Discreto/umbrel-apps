@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = "app/web";
-const TARGETS = ["cvmatcher/web", "streamscout/web", "myparcels/web", "mycollections/web", "mypictures/web", "myflights/web", "myvouchers/web", "mysongs/web", "mylingo/web"];
+const TARGETS = ["cvmatcher/web", "streamscout/web", "myparcels/web", "mycollections/web", "mypictures/web", "myflights/web", "myvouchers/web", "mysongs/web", "mylingo/web", "mykeys/web"];
 // Folders are copied whole (files that exist only in a copy are removed); files one by one.
 const KIT = [
   "src/components/ui",
@@ -67,7 +67,7 @@ for (const item of ["src/components/kit/ai-countdown.tsx"]) {
 // db.ts migrations and app.ts wiring.
 // Its Portuguese texts are in the kit's dictionary (app/web/src/lib/i18n.tsx), so every app has them.
 const SIGNIN_SOURCE = "cvmatcher";
-const SIGNIN_TARGETS = ["myparcels", "myflights", "mycollections", "mypictures", "myvouchers", "mysongs", "mylingo"];
+const SIGNIN_TARGETS = ["myparcels", "myflights", "mycollections", "mypictures", "myvouchers", "mysongs", "mylingo", "mykeys"];
 const SIGNIN = ["server/src/security/auth.ts", "server/src/security/sso.ts",
   // the security helpers around it; each app's own part (key label, extra refused passwords) is in server/src/app-id.ts
   "server/src/security/crypto.ts", "server/src/security/passwords.ts", "server/src/security/ratelimit.ts",
@@ -100,6 +100,15 @@ for (const item of ["web/public/sw.js", "web/src/lib/saved.ts", "web/src/compone
   if (check) {
     if (!existsSync(dst)) problems.push(`myvouchers/${item} is missing`);
     else if (!readFileSync(src).equals(readFileSync(dst))) problems.push(`myvouchers/${item} differs from myflights`);
+  } else { mkdirSync(dirname(dst), { recursive: true }); cpSync(src, dst); }
+}
+
+// How an app gets its keys from MyKeys: MyKeys is the source of both sides of the conversation.
+for (const app of ["mylingo", "mycollections"]) for (const item of ["server/src/mykeys/seal.ts", "server/src/mykeys/client.ts"]) {
+  const src = join(root, "mykeys", item), dst = join(root, app, item);
+  if (check) {
+    if (!existsSync(dst)) problems.push(`${app}/${item} is missing`);
+    else if (!readFileSync(src).equals(readFileSync(dst))) problems.push(`${app}/${item} differs from mykeys`);
   } else { mkdirSync(dirname(dst), { recursive: true }); cpSync(src, dst); }
 }
 

@@ -1,7 +1,7 @@
 /** Settings: your practice, the AI, then the kit's order: APIs, address, security, people, activity and your data. */
 import { Download, GraduationCap, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Trash2, HardDrive } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ApiMenu, type ApiDef } from "@/components/kit/apis";
+import { ApiMenu, type ApiDef, type MyKeysInfo } from "@/components/kit/apis";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { Field, FormGrid, Section, tableHead } from "@/components/kit/blocks";
 import { ACTIVITY_PAGE, ActivitySection, SettingsPage, SignedInDevices } from "@/components/kit/settings";
@@ -46,11 +46,11 @@ const browser = (ua: string) => /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua)
 
 export default function Settings() {
   const { isAdmin } = useAuth();
-  const [keys, setKeys] = useState<ApiState | null>(null);
-  useEffect(() => { if (isAdmin) api<{ apis: ApiState }>("GET", "/api/settings/apis").then((r) => setKeys(r.apis), () => {}); }, [isAdmin]);
+  const [keys, setKeys] = useState<ApiState | null>(null), [myKeys, setMyKeys] = useState<MyKeysInfo | null>(null);
+  useEffect(() => { if (isAdmin) api<{ apis: ApiState; myKeys: MyKeysInfo }>("GET", "/api/settings/apis").then((r) => { setMyKeys(r.myKeys); setKeys(r.apis); }, () => {}); }, [isAdmin]);
   return <SettingsPage
-    app={<><PracticeSettings />{isAdmin && <AiSettings keys={keys} />}</>}
-    apis={isAdmin && keys && <ApiSettings apis={keys} setApis={setKeys} />}
+    app={<><PracticeSettings />{isAdmin && <AiSettings keys={keys} managed={!!myKeys?.managed} />}</>}
+    apis={isAdmin && keys && <ApiSettings apis={keys} setApis={setKeys} myKeys={myKeys} />}
     people={<PeopleSettings />}
     pocketId={<PocketIdSettings />}
     publicAddress={isAdmin && <PublicAddressSettings />}
@@ -59,7 +59,7 @@ export default function Settings() {
     data={<YourData />} />;
 }
 
-type ApiState = Record<string, { keySet: boolean; keyHint: string }>;
+type ApiState = Record<string, { keySet: boolean; keyHint: string; shared?: boolean }>;
 const CATALOG: ApiDef[] = [
   { id: "gemini", name: "Google Gemini", group: "AI", link: "https://aistudio.google.com/apikey", what: "Answers in your conversations, corrects you, and can listen when you speak.",
     how: "Create a key in Google AI Studio. Google has a free allowance; what it does with your texts depends on your plan." },
@@ -74,12 +74,12 @@ function PracticeSettings() {
 }
 
 /** Settings → APIs: the kit's menu with the AI services MyLingo can use. */
-function ApiSettings({ apis, setApis }: { apis: ApiState; setApis: (a: ApiState) => void }) {
+function ApiSettings({ apis, setApis, myKeys }: { apis: ApiState; setApis: (a: ApiState) => void; myKeys: MyKeysInfo | null }) {
   const call = async (method: "PUT" | "DELETE", id: string, body?: unknown) => {
     try { setApis((await api<{ apis: ApiState }>(method, `/api/settings/apis/${encodeURIComponent(id)}`, body)).apis); notify(method === "PUT" ? "Key saved" : "Key removed"); }
     catch (e) { throw new Error(errorText(e)); }
   };
-  return <ApiMenu catalog={CATALOG} status={apis} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
+  return <ApiMenu catalog={CATALOG} status={apis} myKeys={myKeys} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
     description="You need one of these, or Ollama on your Umbrel. Keys are stored encrypted on your Umbrel and never shown again." />;
 }
 

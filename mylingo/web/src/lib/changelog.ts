@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.1.0", date: "2027-01-01", title: "Your keys in one place",
+    summary: "With the new app MyKeys, you add a key once for all your apps.",
+    items: [
+      "Keys you saved here show up in MyKeys. Confirm them there and nothing else changes.",
+      "Settings → AI offers only what works now: an AI with a key, and Ollama when it is running.",
+      "Without MyKeys, you add keys here as before.",
+    ],
+  },
+  {
     version: "1.0.0", date: "2026-12-30", title: "Learn a language by talking",
     summary: "Practise Dutch, or another language, in conversations with an AI that corrects you as you go.",
     items: [

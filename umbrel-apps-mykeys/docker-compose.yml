@@ -1,0 +1,36 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: umbrel-apps-mykeys_web_1
+      APP_PORT: 8080
+      # Umbrel login stays ON (default). No PROXY_AUTH_WHITELIST: nothing is public [U-05].
+
+  web:
+    # Pinned by multi-arch index digest (scripts/release/release.sh) [U-03].
+    image: ghcr.io/discreto/mykeys:1.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # short JSON requests: a small container is enough
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 200
+    environment:
+      DATA_DIR: /data
+      SECRET_KEY: ${APP_UMBREL_APPS_MYKEYS_SECRET_KEY}
+      # One proxy hop (Umbrel's app proxy) in front of the app.
+      TRUST_PROXY: "1"
+      # The apps ask for their keys on port 8081, which app_proxy doesn't know and nothing publishes (see exports.sh).
+      SYNC_PORT: "8081"
+      CLIENT_KEY: ${APP_UMBREL_APPS_MYKEYS_CLIENT_KEY}
+      # Where this page opens on the home network, so the apps can link to it.
+      UI_PORT: "3981"
+    volumes:
+      - ${APP_DATA_DIR}/data:/data

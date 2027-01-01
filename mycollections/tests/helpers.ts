@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { createApp } from "../server/src/app.js";
+import { createApp, type AppOptions } from "../server/src/app.js";
 import { openDatabase, type DB } from "../server/src/db.js";
 import { deriveKey, loadSecretKey } from "../server/src/security/crypto.js";
 export const PASSWORD = "plum tractor violet harbour";
@@ -209,11 +209,11 @@ export const fakePage = async (url: string) => {
   return url.includes("museum.example.org") ? "Collection record\nThis lanyard was issued to accredited volunteers at the Rio 2016 Games, according to the museum's records of the event." : null;
 };
 
-export async function startApp(): Promise<TestApp> {
+export async function startApp(extra: (db: DB, settingsKey: Buffer) => Partial<AppOptions> = () => ({})): Promise<TestApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mycollections-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
-  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, aiFetch: fakeAi, pageFetch: fakePage, pictureFetch: fakePicture });
+  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, aiFetch: fakeAi, pageFetch: fakePage, pictureFetch: fakePicture, ...extra(db, settingsKey) });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });

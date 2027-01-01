@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.29.0 (2027-01-01)
+
+- Keys can come from the new app MyKeys: `server/src/mykeys/` (the same in every app) asks it every minute over an encrypted, per-app channel and keeps an encrypted copy, so the app works when MyKeys is stopped. Keys saved in the app are offered to MyKeys and let go only once they are safe there.
+- While MyKeys answers, Settings → APIs shows the keys without changing them (409), and Settings → AI offers only an AI with a key, and Ollama when it answers. Without MyKeys nothing changes.
+
 ## 1.28.1 (2026-12-28)
 
 - The Collections page starts with your figures: the largest collection's banner is gone.

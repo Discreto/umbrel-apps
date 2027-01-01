@@ -830,4 +830,14 @@ export const PT: Record<string, string> = {
   "Items have a new field, Number in the series. The pencil on a series adds its logo, how many items it has, its reference, size, date and more.": "Os itens têm um novo campo, Número na série. O lápis de uma série acrescenta o logótipo, quantos itens tem, a referência, o tamanho, a data e mais.",
   "Remove the logo": "Remover o logótipo",
   "The Collections page starts with your figures: the largest collection's banner is gone.": "A página Coleções começa com os seus números: a faixa da maior coleção foi retirada.",
+  // MyKeys
+  "MyKeys has no key for this AI now. Choose another one, or add the key in MyKeys.": "O MyKeys já não tem chave para esta IA. Escolha outra ou adicione a chave no MyKeys.",
+  "MyKeys looks after the keys now. Add or change them there.": "As chaves estão agora no MyKeys. Adicione-as ou altere-as lá.",
+  "Your keys in one place": "As suas chaves num só lugar",
+  "With the new app MyKeys, you add a key once for all your apps.": "Com a nova app MyKeys, adiciona uma chave uma só vez para todas as suas apps.",
+  "Keys you saved here show up in MyKeys. Confirm them there and nothing else changes.": "As chaves que guardou aqui aparecem no MyKeys. Confirme-as lá e nada mais muda.",
+  "Settings → AI offers only what works now: an AI with a key, and Ollama when it is running.": "Definições → IA mostra só o que funciona agora: uma IA com chave e o Ollama quando está a funcionar.",
+  "Without MyKeys, you add keys here as before.": "Sem o MyKeys, adiciona as chaves aqui como antes.",
+  "MyKeys has no key for this search service now. Choose another one, or add the key in MyKeys.": "O MyKeys já não tem chave para este serviço de pesquisa. Escolha outro ou adicione a chave no MyKeys.",
+  "Add a key for Tavily, RapidAPI, Brave Search or Serper in MyKeys, then choose it here.": "Adicione no MyKeys uma chave do Tavily, RapidAPI, Brave Search ou Serper e depois escolha-o aqui.",
 };

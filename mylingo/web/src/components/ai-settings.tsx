@@ -20,13 +20,14 @@ const ABOUT: Record<Provider, string> = {
   ollama: "Your conversations stay on your Umbrel. Answers take longer, often half a minute or more, and corrections are less reliable.",
 };
 
-export function AiSettings({ keys }: { keys: Record<string, { keySet: boolean }> | null }) {
+/** managed: MyKeys has the keys, so only what works now is offered: an AI with a key, and Ollama when it answers. */
+export function AiSettings({ keys, managed }: { keys: Record<string, { keySet: boolean }> | null; managed: boolean }) {
   const [ai, setAi] = useState<Ai | null>(null), [here, setHere] = useState<string[] | null>(null), [problem, setProblem] = useState(""), [url, setUrl] = useState("");
   const [busy, setBusy] = useState(""), { me, load: loadMe } = useMe();
   const take = (a: Ai) => { setAi(a); setUrl(a.ollamaUrl); };
   const load = () => api<Ai>("GET", "/api/settings/ai").then((a) => { take(a); return a; });
   const look = () => api<{ models: string[] }>("GET", "/api/settings/ai/models").then((r) => { setHere(r.models); setProblem(""); }, (e) => { setHere(null); setProblem(said(e)); });
-  useEffect(() => { load().then((a) => { if (a.provider === "ollama") void look(); }, () => {}); void loadMe(); }, [keys]);
+  useEffect(() => { load().then((a) => { if (a.provider === "ollama" || managed) void look(); }, () => {}); void loadMe(); }, [keys, managed]);
   const pulling = !!ai?.pulls.some((p) => !p.error && p.status !== "success");
   useEffect(() => { if (!pulling) return; const h = setInterval(() => { void load().catch(() => undefined); void look(); }, 3000); return () => clearInterval(h); }, [pulling]);
   if (!ai) return null;
@@ -41,10 +42,11 @@ export function AiSettings({ keys }: { keys: Record<string, { keySet: boolean }>
   const has = (m: string) => !!here?.some((x) => x === m || x === `${m}:latest`);
   const rows = [...ai.ollamaModels, ...[...new Set([...(here ?? []), ai.ollamaModel])].filter((n) => !ai.ollamaModels.some((m) => m.name === n)).map((name) => ({ name, size: "", note: "" }))];
   const noKey = (ai.provider === "gemini" || ai.provider === "anthropic") && keys && !keys[ai.provider]?.keySet;
+  const offered = (v: Provider) => v === "none" || v === ai.provider || !managed || (v === "ollama" ? !!here : !!keys?.[v]?.keySet);
   return <Section title={<><Sparkles className="size-4" />{t("AI")}</>} description={t("The AI you talk to. It is the same for everyone with an account here.")} contentClassName="flex flex-col gap-4">
-    <div className="segmented self-start" role="group" aria-label={t("AI")}>{([["none", "None"], ["gemini", "Gemini"], ["anthropic", "Claude"], ["ollama", "Ollama"]] as const).map(([v, l]) => <button key={v} type="button" disabled={!!busy} aria-pressed={ai.provider === v} onClick={() => v !== ai.provider && void save({ provider: v })}>{v === "none" ? t(l) : <span translate="no">{l}</span>}</button>)}</div>
+    <div className="segmented self-start" role="group" aria-label={t("AI")}>{([["none", "None"], ["gemini", "Gemini"], ["anthropic", "Claude"], ["ollama", "Ollama"]] as const).filter(([v]) => offered(v)).map(([v, l]) => <button key={v} type="button" disabled={!!busy} aria-pressed={ai.provider === v} onClick={() => v !== ai.provider && void save({ provider: v })}>{v === "none" ? t(l) : <span translate="no">{l}</span>}</button>)}</div>
     <p className="text-sm text-muted-foreground">{t(ABOUT[ai.provider])}</p>
-    {noKey && <Notice tone="warn">{t("Add the key under Connections → APIs to start.")}</Notice>}
+    {noKey && <Notice tone="warn">{t(managed ? "MyKeys has no key for this AI now. Choose another one, or add the key in MyKeys." : "Add the key under Connections → APIs to start.")}</Notice>}
     {(ai.provider === "gemini" || ai.provider === "anthropic") && <Field label={t("Model")} className="max-w-sm"><NativeSelect translate="no" disabled={!!busy} value={ai.provider === "gemini" ? ai.geminiModel : ai.claudeModel} onChange={(e) => void save(ai.provider === "gemini" ? { geminiModel: e.target.value } : { claudeModel: e.target.value })}>
       {(ai.provider === "gemini" ? [...new Set([...ai.geminiModels, ai.geminiModel])] : ai.claudeModels).map((m) => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}</NativeSelect></Field>}
     {ai.provider === "ollama" && <>
