@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.1 (2027-01-01)
+
+- A trip's place (its default name, flag, photo and map) is the city with the longest stay between flights. Before, the first stop longer than a day won, so two days in Los Angeles on the way to New Zealand gave that trip a Hollywood photo and a US flag. Automatic photos are looked up again when the place changes; chosen and uploaded ones stay.
+
 ## 2.5.0 (2027-01-01)
 
 - Keys can come from the app MyKeys: `server/src/mykeys/` asks it every minute over an encrypted, per-app channel and keeps an encrypted copy, so the app works when MyKeys is stopped. Keys saved in the app are offered to MyKeys and let go only once they are safe there.
