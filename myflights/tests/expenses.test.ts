@@ -24,6 +24,8 @@ describe("the cost in an e-mail", () => {
     ["Total: JPY 24,500", 24500, "JPY"],
     ["Total 25.000 miles + € 84,30", 8430, "EUR"],
     ["Gesamtpreis 99,9 EUR", 9990, "EUR"],
+    // KILROY: the "Total" row has "Taxes (included in price)" on the line under it, then the amounts
+    ["Payment Discount(Included in the price) 4072 EUR\n358 EUR\n-119 EUR \n Total \n Taxes (included in price) 4430 EUR \n445 EUR", 443000, "EUR"],
   ])("reads %j", (text, amount, currency) => { expect(findCost(text)).toEqual({ amount, currency, confirm: false }); });
 
   it("asks to confirm when totals differ or the currency is just $", () => {
@@ -32,7 +34,7 @@ describe("the cost in an e-mail", () => {
   });
 
   it("finds nothing without a total, a currency or a real one", () => {
-    for (const t of ["Flight KL1693 on 1 June 2030", "Total: 312.40", "Seat upgrade € 20.00", "Subtotal € 20.00", "Sub-total € 20.00", "Total: ABC 20.00", "Total: € 0.00", "Total nights: 4", ""]) expect(findCost(t)).toBeNull();
+    for (const t of ["Flight KL1693 on 1 June 2030", "Total: 312.40", "Seat upgrade € 20.00", "Subtotal € 20.00", "Sub-total € 20.00", "Total: ABC 20.00", "Total: € 0.00", "Total nights: 4", "Total taxes € 20.00", ""]) expect(findCost(t)).toBeNull();
     expect(parseAmount("9".repeat(12), "EUR")).toBeNull();
   });
 

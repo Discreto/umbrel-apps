@@ -245,3 +245,10 @@ key and your ntfy settings.
   container can read or fake an answer. The copy is stored encrypted like an own key and never returned by a route.
 - The app lets go of its own key only when MyKeys says it has it. While MyKeys answers, keys can't be changed here (409).
 - A key arriving or leaving never changes which service is used. See `mykeys/docs/security/threat-model.md`.
+
+## E-mail cost and adverts (2.5.2)
+
+- No new entry point or data. The cost rule's "not a total of taxes" check now looks at the same line only (fixed
+  regex, no user-controlled pattern; input is the e-mail text already bounded by the import). Hotels and cars the
+  local AI lists need a stay/rental word within 400 characters of their name or reference: fewer made-up bookings
+  from adverts [L-01, L-02]. Migration 14 re-reads kept e-mails that gave no cost, once, with the same bounded parser.

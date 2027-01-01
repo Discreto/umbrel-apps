@@ -284,6 +284,12 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       UPDATE trips SET cover_kind = 'own' WHERE cover <> '';
     `,
   },
+  {
+    // 2.5.2: the cost rule reads more layouts (expenses/email.ts); kept e-mails that gave no cost are read once more
+    // on the next start. One whose cost the person deleted has an expense row no longer, so it may come back once.
+    version: 14,
+    sql: "UPDATE email_imports SET cost_checked = 0 WHERE id NOT IN (SELECT email_import_id FROM expenses WHERE email_import_id IS NOT NULL);",
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

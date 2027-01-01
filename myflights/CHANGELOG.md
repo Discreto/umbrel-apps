@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.2 (2027-01-01)
+
+- E-mail cost: a "Total" row with "Taxes (included in price)" on the line under it (KILROY's invoice table) was read as a total of taxes and skipped. A subtotal, or a total *of* taxes, discounts, miles… is now only ruled out on the same line, so KILROY's €4,430 is found. Kept e-mails that gave no cost are read once more on the next start (migration 14), so costs from e-mails already forwarded are added without forwarding them again.
+- E-mail bookings: a hotel or car the local AI lists is kept only when the e-mail has a word of a real stay or rental (check-in/out, nights, room; pick-up, drop-off…) within 400 characters of its name or reference. KILROY's "book a hotel with us" and Avis adverts were added as a hotel.
+
 ## 2.5.0 (2027-01-01)
 
 - Keys can come from the app MyKeys: `server/src/mykeys/` asks it every minute over an encrypted, per-app channel and keeps an encrypted copy, so the app works when MyKeys is stopped. Keys saved in the app are offered to MyKeys and let go only once they are safe there.

@@ -421,6 +421,22 @@ const DEFAULT_TIMES: Partial<Record<BookingGuess["kind"], [string, string]>> = {
  * the e-mail, or whose time or time zone had to be guessed, is marked "Confirm details". A booking already there (same
  * kind, date and code or name) isn't added again.
  */
+/** Words a real stay or car rental has next to its name, which an advert for one doesn't ("book a hotel with us"). */
+const EVIDENCE: Partial<Record<BookingGuess["kind"], RegExp>> = {
+  hotel: /check[\s-]?(?:in|out)|\bnights?\b|\bnoites?\b|\bnachten?\b|\brooms?\b|\bquartos?\b|\bkamers?\b|\bzimmer\b|\bhabitaci/,
+  car: /pick[\s-]?up|drop[\s-]?off|levantamento|devolu[cç]|ophalen|inleveren|abholung|ruckgabe|recogida/,
+};
+/** A hotel or car is kept only with such a word within 400 characters of where the e-mail names it (or its ref). */
+export function booked(folded: string, g: Pick<BookingGuess, "kind" | "name" | "ref">): boolean {
+  const word = EVIDENCE[g.kind];
+  if (!word) return true;
+  for (const needle of [g.name.length >= 3 ? fold(g.name) : "", g.ref.length >= 4 ? fold(g.ref) : ""].filter(Boolean)) {
+    for (let at = folded.indexOf(needle); at !== -1; at = folded.indexOf(needle, at + 1))
+      if (word.test(folded.slice(Math.max(0, at - 400), at + needle.length + 400))) return true;
+  }
+  return false;
+}
+
 function addBookings(db: DB, userId: string, guesses: BookingGuess[], text: string, since: Date, importId: string): { added: AddedBooking[]; already: number } {
   const added: AddedBooking[] = [];
   let already = 0;
@@ -428,7 +444,7 @@ function addBookings(db: DB, userId: string, guesses: BookingGuess[], text: stri
   const dates = new Set(findDates(text, since).map((d) => d.value));
   for (const g of guesses) {
     const named = (g.name.length >= 3 && folded.includes(fold(g.name))) || (g.ref.length >= 4 && text.includes(g.ref));
-    if (!named) continue;
+    if (!named || !booked(folded, g)) continue;
     if ((db.prepare("SELECT COUNT(*) AS n FROM bookings WHERE owner_id = ?").get(userId) as { n: number }).n >= 2000) break;
     const dayStart = Date.parse(`${g.startDate}T00:00:00Z`);
     const dup = db.prepare("SELECT 1 FROM bookings WHERE owner_id = ? AND kind = ? AND start_at BETWEEN ? AND ? AND ((ref <> '' AND ref = ?) OR title = ?)")
