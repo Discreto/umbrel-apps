@@ -13,6 +13,7 @@ This repository is your own **Umbrel Community App Store** (`umbrel-app-store.ym
 | **MyFlights**: your flights with delay, cancellation and gate-change notifications (ntfy) | `myflights/` | `umbrel-apps-myflights/` | 3969 |
 | **MyVouchers**: gift cards and vouchers with codes, PINs, expiry reminders and offers to use them on (ntfy) | `myvouchers/` | `umbrel-apps-myvouchers/` | 3975 |
 | **MySongs**: song lyrics, setlists and a stage teleprompter that follows the song, also without internet | `mysongs/` | `umbrel-apps-mysongs/` | 3977 |
+| **MyLingo**: learn Dutch and other languages in conversations and roleplays with an AI that corrects you | `mylingo/` | `umbrel-apps-mylingo/` | 3979 |
 | **Pocket ID** (upstream app, packaged only): one passkey sign-in (OpenID Connect) for your apps | upstream image `pocketid/pocket-id` | `umbrel-apps-pocket-id/` | 3971 |
 | **AI Queue**: one line for Ollama, shared by your apps, so each one shows who is ahead (no account: nothing private on its page) | `ai-queue/` | `umbrel-apps-ai-queue/` | 3973 |
 
@@ -51,7 +52,7 @@ The look is that of MyTrips. MyFinances holds the source: its app frame and buil
 - `src/styles/theme.css`: the colour tokens for light and dark, Geist, corner sizes, pill buttons, small capital labels, card shadows and the segmented control. `src/lib/theme.tsx`, `toast.tsx`, `utils.ts` and the Geist font.
 
 Each app keeps only its own `src/app.config.ts` (name, icon, storage prefix), `src/lib/changelog.ts`, icon, routes and screens.
-Change the kit in `app/web/src/…`, then run `node scripts/sync-ui-kit.mjs` to copy it into `streamscout/web`, `cvmatcher/web`, `myparcels/web`, `mycollections/web`, `mypictures/web`, `myflights/web`, `myvouchers/web` and `mysongs/web`. CI runs `node scripts/sync-ui-kit.mjs --check` and fails when a copy differs.
+Change the kit in `app/web/src/…`, then run `node scripts/sync-ui-kit.mjs` to copy it into `streamscout/web`, `cvmatcher/web`, `myparcels/web`, `mycollections/web`, `mypictures/web`, `myflights/web`, `myvouchers/web`, `mysongs/web` and `mylingo/web`. CI runs `node scripts/sync-ui-kit.mjs --check` and fails when a copy differs.
 
 # MyFinances
 

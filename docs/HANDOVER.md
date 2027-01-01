@@ -18,9 +18,10 @@ work has been done so far, so a new session can carry on the same way.
 | `myflights/` | umbrel-apps-myflights (MyTrips, formerly MyFlights) | myflights | 2.1.0 | Express | `npx vitest run` |
 | `myvouchers/` | umbrel-apps-myvouchers (MyVouchers) | myvouchers | 1.0.0 | Express | `npx vitest run` |
 | `mysongs/` | umbrel-apps-mysongs (MySongs; new, not installed yet) | mysongs | 1.0.0 | Express | `npx vitest run` |
+| `mylingo/` | umbrel-apps-mylingo (MyLingo; new, not installed yet) | mylingo | 1.0.0 | Express, Gemini, Claude or Ollama | `npx vitest run` |
 
 Each app is published through the owner's Cloudflare tunnel (`<app>.pinheiroferreira.com`, see
-`scripts/tunnel-route.mjs`). Ollama (Umbrel App Store app) is shared by CV Matcher and MyCollections.
+`scripts/tunnel-route.mjs`). Ollama (Umbrel App Store app) is shared by CV Matcher, MyCollections and MyLingo.
 
 App tiles: Pocket ID's **My apps** page (`/settings/apps`) replaced the Launcher app (retired December 2026).
 Each app is an OIDC client in Pocket ID with its Launch URL set to `https://<app>.pinheiroferreira.com`; apps that

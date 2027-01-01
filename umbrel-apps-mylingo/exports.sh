@@ -1,0 +1,7 @@
+export APP_UMBREL_APPS_MYLINGO_SECRET_KEY="$(derive_entropy "${app_entropy_identifier}-secret-key")"
+
+# This app's token for AI Queue (if installed): "mylingo.<HMAC-SHA256(AI Queue's key, "mylingo")>", the same value
+# AI Queue checks. Only this app's own token reaches its container, never the key itself [U-09, U-10].
+_ai_queue_key="$(derive_entropy "app-umbrel-apps-ai-queue-seed-client-key")"
+export APP_UMBREL_APPS_MYLINGO_AI_QUEUE_TOKEN="mylingo.$(printf "%s" "mylingo" | openssl dgst -sha256 -hmac "${_ai_queue_key}" | sed 's/^.* //')"
+unset _ai_queue_key
