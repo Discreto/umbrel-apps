@@ -10,7 +10,7 @@ next to the local tools such as Ollama.
   within a minute.
 - **Adding a key never switches an app.** What an app uses is chosen in that app.
 
-MyKeys isn't published through the tunnel: keys are changed at home, and the apps work anywhere.
+Its page can be published through the tunnel, once the account exists; port 8081 (the apps' door) never is.
 
 ## How an app gets its keys
 

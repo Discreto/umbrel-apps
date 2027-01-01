@@ -2,7 +2,7 @@
  *  the preview keeps the same data in the browser (web/src/preview/main.tsx). */
 import type { FileEntry, SavedState } from "@tax/shared";
 
-export interface StoredSettings { apiKey: string; model: string }
+export interface StoredSettings { apiKey: string; model: string; /** set by a host that looks after the key itself */ managed?: boolean }
 
 export interface Store {
   readState(): Promise<SavedState>;

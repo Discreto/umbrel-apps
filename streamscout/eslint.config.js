@@ -10,6 +10,10 @@ module.exports = [
     languageOptions: { sourceType: "commonjs", ecmaVersion: 2024, globals: { ...globals.node } },
   },
   {
+    files: ["server/**/*.mjs"],
+    languageOptions: { sourceType: "module", ecmaVersion: 2024, globals: { ...globals.node } },
+  },
+  {
     files: ["web/public/**/*.js", "scripts/test-page/**/*.js"],
     languageOptions: { sourceType: "script", ecmaVersion: 2024, globals: { ...globals.browser } },
   },

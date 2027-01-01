@@ -83,13 +83,16 @@ export interface SearchOptions {
   domains?: string[];
   /** Tavily's "advanced" depth: better pages, 2 credits a search instead of 1 */
   deep?: boolean;
+  /** this service instead of the chosen one (Settings → APIs → Check the key) */
+  provider?: SearchProvider;
 }
 
 /** One web search: at most `max` results. Throws a clear HttpError when the service refuses or can't be reached. */
 export async function webSearch(db: DB, settingsKey: Buffer, query: string, max: number, fetcher: AiFetch, opts: SearchOptions = {}): Promise<SearchResult[]> {
   const s = readSearch(db, settingsKey);
-  if (s.provider === "none") return [];
-  const p = s.provider, name = NAMES[p];
+  const p = opts.provider ?? s.provider;
+  if (p === "none") return [];
+  const name = NAMES[p];
   let key: string;
   if (p === "searxng") {
     if (!searxngUrl()) throw new HttpError(409, "search_not_configured", "Set SEARXNG_URL in the app's environment, or choose another web search in Settings → AI.");

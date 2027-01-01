@@ -28,7 +28,7 @@ Return ONLY a JSON object, no prose and no code fences:
 Rules: amounts in euros as plain numbers (Dutch "1.234,56" means 1234.56). Balances are values on 1 January of tax_year; a balance dated 31 December belongs to the NEXT year's 1 January (tax_year = that year + 1), while income during a calendar year belongs to that year. If a statement gives start and end values for investments, set other_assets to the 1 January value and value_change = end value - start value - deposits + withdrawals. bank_balance is for savings and current accounts; other_assets for investments, crypto, loans given. box3_tax_assessed: only the box 3 tax amount (inkomen uit sparen en beleggen) if an assessment shows it. wage: "fiscaal loon" / "loon voor de loonbelasting" from a jaaropgaaf; benefits: uitkering or pension on a jaaropgaaf; wage_tax_withheld: "ingehouden loonheffing". woz_value: the WOZ value for the tax year (a WOZ decision dated year X with value date 1 January X-1 belongs to tax year X). mortgage_interest: interest paid on the home mortgage in the year. total_tax_assessed: on a final income tax assessment, the total income tax and national insurance after tax credits (before deducting wage tax withheld and provisional assessments). Use null for anything not in the document. Never guess.`;
 
 const toBase64 = (bytes: Uint8Array) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
-const publicSettings = (s: StoredSettings, canExtract: boolean): PublicSettings => ({ hasKey: Boolean(s.apiKey), keyHint: s.apiKey ? `…${s.apiKey.slice(-4)}` : "", model: s.model || DEFAULT_MODEL, canExtract });
+const publicSettings = (s: StoredSettings, canExtract: boolean): PublicSettings => ({ hasKey: Boolean(s.apiKey), keyHint: s.apiKey ? `…${s.apiKey.slice(-4)}` : "", model: s.model || DEFAULT_MODEL, canExtract, ...(s.managed ? { managed: true } : {}) });
 
 export function createApp({ store, canExtract = true, fetchImpl = (...a) => fetch(...a), newId = () => crypto.randomUUID(), basePath = "/api" }: AppOptions) {
   const app = basePath ? new Hono().basePath(basePath) : new Hono();
@@ -37,7 +37,7 @@ export function createApp({ store, canExtract = true, fetchImpl = (...a) => fetc
     console.error(err);
     return c.json({ detail: "Something went wrong on the server" }, 500);
   });
-  const settings = async (): Promise<StoredSettings> => { const s = await store.readSettings(); return { apiKey: s?.apiKey || "", model: s?.model || DEFAULT_MODEL }; };
+  const settings = async (): Promise<StoredSettings> => { const s = await store.readSettings(); return { apiKey: s?.apiKey || "", model: s?.model || DEFAULT_MODEL, ...(s?.managed ? { managed: true } : {}) }; };
   const files = () => store.readFiles();
   const findFile = async (id: string) => { const list = await files(); const f = list.find((x) => x.id === id); if (!f) throw new HttpError(404, "File not found"); return { list, f }; };
 

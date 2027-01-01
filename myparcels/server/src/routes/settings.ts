@@ -8,6 +8,7 @@ import { isAdmin, requireAdmin, requireRecentAuth } from "../security/auth.js";
 import { activeProvider, makeTracker, PROVIDERS, readSettings, removeKey, saveChecking, saveKey, setProvider, type Provider } from "../settings.js";
 import { defaultTrackerFactory } from "../settings.js";
 import type { TrackFetch } from "../track/seventeen.js";
+import type { MyKeysLink } from "../mykeys/client.js";
 import { pagination, parseBody } from "../validation.js";
 import { checkNtfyServer, DEFAULT_NTFY, readNotify, saveNotify, sendNote, TOPIC_RE, type NotifyFetch } from "../notify.js";
 import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
@@ -19,14 +20,16 @@ const providerParam = (v: unknown): Provider => {
   return v as Provider;
 };
 
-export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases: { track: string; pkge: string } | string, fetcher?: TrackFetch, notifyFetch?: NotifyFetch): Router {
+export function settingsRouter(getDb: () => DB, settingsKey: Buffer, trackBases: { track: string; pkge: string } | string, fetcher?: TrackFetch, notifyFetch?: NotifyFetch, link?: MyKeysLink): Router {
   const r = Router();
   const testLimit = rateLimit("track-test", 10, 60 * 60_000);
   // the tracking service, its key and how often it checks are the same for everyone: an admin sets them
   const admin = requireAdmin(getDb);
   const bases = typeof trackBases === "string" ? { track: trackBases, pkge: "https://api.pkge.net/v1" } : trackBases;
 
-  r.get("/settings", (_req, res) => {
+  r.get("/settings", async (_req, res) => {
+    // for an admin it asks MyKeys first, so a key added there a moment ago is here when Settings opens
+    if (isAdmin(res)) await link?.sync();
     res.json(readSettings(getDb()));
   });
 

@@ -9,7 +9,7 @@ describe("Settings → APIs (AeroDataBox through RapidAPI)", () => {
   afterEach(async () => { await app.close(); });
 
   it("saves, reports and removes the key without ever sending it back", async () => {
-    expect((await client.get("/api/settings/apis")).data).toEqual({ apis: { aerodatabox: { keySet: false, keyHint: "" } } });
+    expect((await client.get("/api/settings/apis")).data).toEqual({ apis: { aerodatabox: { keySet: false, keyHint: "" } }, myKeys: { managed: false, port: 0 } });
     const r = await client.put("/api/settings/apis/aerodatabox", { key: KEY });
     expect(r.status).toBe(200);
     expect(r.data.apis.aerodatabox.keySet).toBe(true);

@@ -1,7 +1,7 @@
 /** Settings: APIs, public address, security, people, activity (in the kit's Settings order) and your data. */
 import { Download, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Trash2, HardDrive } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ApiMenu, type ApiDef } from "@/components/kit/apis";
+import { ApiMenu, type ApiDef, type MyKeysInfo } from "@/components/kit/apis";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { Field, FormGrid, Section, tableHead } from "@/components/kit/blocks";
 import { ACTIVITY_PAGE, ActivitySection, SettingsPage, SignedInDevices } from "@/components/kit/settings";
@@ -56,7 +56,7 @@ export default function Settings() {
     data={<YourData />} />;
 }
 
-type ApiState = Record<string, { keySet: boolean; keyHint: string }>;
+type ApiState = Record<string, { keySet: boolean; keyHint: string; shared?: boolean }>;
 const CATALOG: ApiDef[] = [
   { id: "spotify81", name: "Spotify81 (RapidAPI)", group: "Lyrics", link: "https://rapidapi.com/airaudoeduardo/api/spotify81",
     what: "Finds a song's lyrics, with the time of each line when Spotify has it, when you search in Add a song. Only what you search for goes to RapidAPI; your own songs don't. Everyone with an account here can use it, on your plan.",
@@ -65,14 +65,14 @@ const CATALOG: ApiDef[] = [
 
 /** Settings → APIs: the kit's menu with the one outside service MySongs can use. */
 function ApiSettings() {
-  const [apis, setApis] = useState<ApiState | null>(null);
-  useEffect(() => { api<{ apis: ApiState }>("GET", "/api/settings/apis").then((r) => setApis(r.apis), () => {}); }, []);
+  const [apis, setApis] = useState<ApiState | null>(null), [myKeys, setMyKeys] = useState<MyKeysInfo | null>(null);
+  useEffect(() => { api<{ apis: ApiState; myKeys: MyKeysInfo }>("GET", "/api/settings/apis").then((r) => { setMyKeys(r.myKeys); setApis(r.apis); }, () => {}); }, []);
   if (!apis) return null;
   const call = async (method: "PUT" | "DELETE", id: string, body?: unknown) => {
     try { setApis((await api<{ apis: ApiState }>(method, `/api/settings/apis/${encodeURIComponent(id)}`, body)).apis); notify(method === "PUT" ? "Key saved" : "Key removed"); }
     catch (e) { throw new Error(errorText(e)); }
   };
-  return <ApiMenu catalog={CATALOG} status={apis} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
+  return <ApiMenu catalog={CATALOG} status={apis} myKeys={myKeys} checks={["spotify81"]} onCheck={async (id) => { try { await api("POST", `/api/settings/apis/${encodeURIComponent(id)}/check`, {}); } catch (e) { throw new Error(errorText(e)); } }} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
     description="The outside services MySongs can use. It works without any. Keys are stored encrypted on your Umbrel and never shown again." />;
 }
 

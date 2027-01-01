@@ -71,7 +71,7 @@ export function SelectedJobs() {
   const [error, setError] = useState("");
   const [aiReady, setAiReady] = useState(true);
   useEffect(() => { api<{ jobs: JobItem[]; total: number }>("GET", `/api/jobs?limit=${PAGE}&offset=${offset}`).then((r) => { setJobs(r.jobs); setTotal(r.total); }, (e) => setError(errorText(e))); }, [offset]);
-  useEffect(() => { api<{ aiKeySet: boolean; provider: string; ollamaModel: string | null }>("GET", "/api/settings").then((s) => setAiReady(s.provider === "ollama" ? !!s.ollamaModel : s.aiKeySet), () => {}); }, []);
+  useEffect(() => { api<{ aiReady: boolean }>("GET", "/api/settings").then((s) => setAiReady(s.aiReady), () => {}); }, []);
 
   const create = async (e: FormEvent) => {
     e.preventDefault(); setError("");

@@ -63,3 +63,10 @@ a secret, but it is private: lyrics are usually someone's copyright, and notes a
   - A song file picked for "Teach the timing" on a song without one is played from the device (`blob:`) and never uploaded; the CSP allows
     media from `blob:` and the app itself only.
   - Deleting all data needs the password and typing DELETE; the export needs the password.
+
+## Keys from MyKeys (1.3.0)
+
+- Asked for every minute at an address set by the package, in AES-256-GCM boxes under this app's own secret, so no other
+  container can read or fake an answer. The copy is stored encrypted like an own key and never returned by a route.
+- The app lets go of its own key only when MyKeys says it has it. While MyKeys answers, keys can't be changed here (409).
+- A key arriving or leaving never changes which service is used. See `mykeys/docs/security/threat-model.md`.

@@ -107,11 +107,11 @@ export function resetFakes() {
   flightCalls.length = 0; notes.length = 0; googleCalls.length = 0; googleState.events.clear(); googleState.refreshOk = true; googleState.accessOk = true;
 }
 
-export async function startApp(extra: Partial<AppOptions> = {}): Promise<TestApp> {
+export async function startApp(extra: Partial<AppOptions> | ((db: DB, settingsKey: Buffer) => Partial<AppOptions>) = {}): Promise<TestApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "myflights-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
-  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, flightFetch: fakeFlights, notifyFetch: fakeNotify, tileFetch: fakeTiles, photoFetch: fakePhotos, googleFetch: fakeGoogle, ...extra });
+  const app = createApp({ db, settingsKey, trustProxy: 0, dataDir, flightFetch: fakeFlights, notifyFetch: fakeNotify, tileFetch: fakeTiles, photoFetch: fakePhotos, googleFetch: fakeGoogle, ...(typeof extra === "function" ? extra(db, settingsKey) : extra) });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });

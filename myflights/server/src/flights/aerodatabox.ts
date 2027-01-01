@@ -95,6 +95,19 @@ export function parseFlight(v: unknown): FlightInfo | null {
   };
 }
 
+function refusals(status: number): void {
+  if (status === 401 || status === 403) throw new HttpError(409, "flight_key_refused", "RapidAPI refused the key. Check it in Settings → Flight data, and that you subscribed to AeroDataBox.");
+  if (status === 429) throw new HttpError(429, "flight_quota", "Your AeroDataBox plan's limit is reached for now. Checks resume later.");
+  if (status >= 400) throw new HttpError(502, "flight_error", `AeroDataBox answered with an error (${status}).`);
+}
+/** Whether the key works for AeroDataBox, with one small question; throws the reason when it doesn't. */
+export async function checkFlightKey(key: string, fetcher: FlightFetch = defaultFlightFetch): Promise<void> {
+  let res: { status: number };
+  try { res = await fetcher(`https://${AERODATABOX_HOST}/airports/iata/LIS`, { method: "GET", headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": AERODATABOX_HOST, accept: "application/json" }, signal: AbortSignal.timeout(20_000) }); }
+  catch { throw new HttpError(503, "flight_unreachable", "AeroDataBox can't be reached right now. Try again later."); }
+  refusals(res.status);
+}
+
 /** The legs of a flight number on a date (local date at departure). Empty when AeroDataBox doesn't know it. */
 export async function lookupFlight(key: string, number: string, date: string, fetcher: FlightFetch = defaultFlightFetch): Promise<FlightInfo[]> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, "bad_request", "Enter the date as YYYY-MM-DD.");
@@ -108,9 +121,7 @@ export async function lookupFlight(key: string, number: string, date: string, fe
     throw new HttpError(503, "flight_unreachable", "AeroDataBox can't be reached right now. Try again later.");
   }
   if (res.status === 204 || res.status === 404) return [];
-  if (res.status === 401 || res.status === 403) throw new HttpError(409, "flight_key_refused", "RapidAPI refused the key. Check it in Settings → Flight data, and that you subscribed to AeroDataBox.");
-  if (res.status === 429) throw new HttpError(429, "flight_quota", "Your AeroDataBox plan's limit is reached for now. Checks resume later.");
-  if (res.status >= 400) throw new HttpError(502, "flight_error", `AeroDataBox answered with an error (${res.status}).`);
+  refusals(res.status);
   let data: unknown;
   try { data = JSON.parse(res.text || "[]"); } catch { throw new HttpError(502, "flight_bad_answer", "AeroDataBox sent an answer that can't be read."); }
   return (Array.isArray(data) ? data : []).slice(0, 10).map(parseFlight).filter((f): f is FlightInfo => !!f);

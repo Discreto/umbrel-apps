@@ -1,7 +1,9 @@
 // Product settings: flight data (RapidAPI key for AeroDataBox), notifications (ntfy) and how often flights are checked.
 import { deleteSetting, getSetting, setSetting, type DB } from "./db.js";
 import { MAP_STYLES } from "./routes/tiles.js";
+import { forgetShared, myKeysState, sharedHint, sharedKey, type OwnKeys } from "./mykeys/client.js";
 import { decrypt, encrypt } from "./security/crypto.js";
+import { HttpError } from "./security/http.js";
 
 export interface FlightSettings {
   keySet: boolean; keyHint: string | null;
@@ -25,7 +27,7 @@ export function readSettings(db: DB, owner: string | null = null): FlightSetting
   const p = (k: string) => g(own(k, owner));
   const calls = g("api_calls")?.split(" ") ?? [];
   return {
-    keySet: !!getSetting(db, "rapidapi_key"), keyHint: g("rapidapi_key_hint") ?? null,
+    keySet: sharedHint(db, "rapidapi") !== null || !!getSetting(db, "rapidapi_key"), keyHint: sharedHint(db, "rapidapi") ?? g("rapidapi_key_hint") ?? null,
     autoCheck: g("auto_check") !== "0",
     ntfyServer: p("ntfy_server") ?? DEFAULT_NTFY, ntfyTopic: p("ntfy_topic") ?? "", ntfyTokenSet: !!getSetting(db, own("ntfy_token", owner)),
     delayMinutes: Number(p("delay_minutes") ?? 15), notifyGate: p("notify_gate") !== "0", notifyReminder: p("notify_reminder") !== "0",
@@ -46,8 +48,19 @@ function readSecret(db: DB, settingsKey: Buffer, name: string, row: string): str
   if (!s) return null;
   try { return decrypt(settingsKey, s.value, `setting:${name}`); } catch { return null; }
 }
-export const saveKey = (db: DB, k: Buffer, key: string | null) => saveSecret(db, k, "rapidapi_key", "rapidapi_key", key);
-export const readKey = (db: DB, k: Buffer) => readSecret(db, k, "rapidapi_key", "rapidapi_key");
+/** While MyKeys looks after the keys, they can't be changed here. */
+export function refuseWhenManaged(db: DB): void {
+  if (myKeysState(db).managed) throw new HttpError(409, "managed", "MyKeys looks after the keys now. Add or change them there.");
+}
+export function saveKey(db: DB, k: Buffer, key: string | null): void {
+  refuseWhenManaged(db);
+  forgetShared(db, "rapidapi");
+  saveSecret(db, k, "rapidapi_key", "rapidapi_key", key);
+}
+/** The key to use: the one from MyKeys, otherwise this app's own. */
+export const readKey = (db: DB, k: Buffer) => sharedKey(db, k, "rapidapi") || readSecret(db, k, "rapidapi_key", "rapidapi_key");
+/** What MyKeys may ask of this app's own key: read it to move it, and let go of it (mykeys/client.ts). */
+export const ownKeys = (db: DB, k: Buffer): OwnKeys => ({ rapidapi: { read: () => readSecret(db, k, "rapidapi_key", "rapidapi_key") ?? "", drop: () => saveSecret(db, k, "rapidapi_key", "rapidapi_key", null) } });
 export const saveNtfyToken = (db: DB, k: Buffer, owner: string, token: string | null) => saveSecret(db, k, "ntfy_token", own("ntfy_token", owner), token);
 export const readNtfyToken = (db: DB, k: Buffer, owner: string) => readSecret(db, k, "ntfy_token", own("ntfy_token", owner));
 

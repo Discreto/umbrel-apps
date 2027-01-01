@@ -18,27 +18,55 @@ import { taxDocumentKind } from "./security/uploads";
 // better-sqlite3 binds Buffers; sql.js (preview) binds Uint8Arrays.
 const NodeBuffer = (globalThis as { Buffer?: { from(b: Uint8Array): Uint8Array } }).Buffer;
 const toParam = (b: Uint8Array) => (NodeBuffer ? NodeBuffer.from(b) : b);
+/** The Anthropic key from the MyKeys app (mykeys/host.ts). It stands in for the one saved in Taxes, for the first account. */
+export interface SharedKeys {
+  /** this app's copy of the key, or "" */
+  key(): string;
+  /** a key entered or removed here wins over an old copy */
+  forget(): void;
+  state(): { managed: boolean; port: number };
+  /** asks MyKeys now */
+  sync(): Promise<unknown>;
+}
+
 const ENCRYPTED_KEYS = new Set(["settings"]);
 export const TAX_UPLOAD_LIMIT = 15 * 1024 * 1024;
 
-export function taxStorage(db: DB, secretKey: Uint8Array): HostStorage {
+/** shared: the key from MyKeys for the current request, or null for people whose finances (and key) are their own. */
+export function taxStorage(db: DB, secretKey: Uint8Array, shared: () => SharedKeys | null = () => null): HostStorage {
   const cipher = makeCipher(secretKey);
   const raw = (key: string) => db.get<{ value: string } | undefined>(sql`SELECT value FROM tax_kv WHERE key = ${key}`)?.value ?? null;
   const write = (key: string, value: string) => { db.run(sql`INSERT INTO tax_kv (key, value) VALUES (${key}, ${value}) ON CONFLICT(key) DO UPDATE SET value = excluded.value`); };
   // settings written before encryption existed are encrypted once, on start
   for (const key of ENCRYPTED_KEYS) { const v = raw(key); if (v !== null && !isEncrypted(v)) cipher.encrypt(v).then((e) => write(key, e)).catch((e) => log("error", "tax_settings_encrypt_failed", { error: String(e) })); }
+  const read = async (key: string) => { const v = raw(key); return v !== null && ENCRYPTED_KEYS.has(key) ? cipher.decrypt(v) : v; };
+  type Settings = { apiKey?: string; managed?: boolean };
   return {
-    get: async (key) => { const v = raw(key); return v !== null && ENCRYPTED_KEYS.has(key) ? cipher.decrypt(v) : v; },
-    set: async (key, value) => { write(key, ENCRYPTED_KEYS.has(key) ? await cipher.encrypt(value) : value); },
+    get: async (key) => {
+      const k = key === "settings" ? shared() : null, text = await read(key);
+      if (!k) return text;
+      const s = JSON.parse(text ?? "{}") as Settings;
+      return JSON.stringify({ ...s, apiKey: k.key() || s.apiKey || "", managed: k.state().managed });
+    },
+    set: async (key, value) => {
+      const k = key === "settings" ? shared() : null;
+      if (k) {
+        // the key from MyKeys stays where it is: never saved a second time with the rest
+        const { managed: _, ...s } = JSON.parse(value) as Settings;
+        if (s.apiKey && s.apiKey === k.key()) s.apiKey = (JSON.parse((await read(key)) ?? "{}") as Settings).apiKey ?? "";
+        value = JSON.stringify(s);
+      }
+      write(key, ENCRYPTED_KEYS.has(key) ? await cipher.encrypt(value) : value);
+    },
     getBlob: (id) => { const r = db.get<{ bytes: Uint8Array } | undefined>(sql`SELECT bytes FROM tax_blobs WHERE id = ${id}`); return r ? new Uint8Array(r.bytes) : null; },
     putBlob: (id, bytes) => { db.run(sql`INSERT INTO tax_blobs (id, bytes) VALUES (${id}, ${toParam(bytes)}) ON CONFLICT(id) DO UPDATE SET bytes = excluded.bytes`); },
     deleteBlob: (id) => { db.run(sql`DELETE FROM tax_blobs WHERE id = ${id}`); },
   };
 }
 
-interface TaxOptions { canExtract?: boolean; secretKey: Uint8Array; onEvent?: (c: Context, name: string, detail?: Record<string, unknown>) => void }
+interface TaxOptions { canExtract?: boolean; secretKey: Uint8Array; shared?: () => SharedKeys | null; onEvent?: (c: Context, name: string, detail?: Record<string, unknown>) => void }
 
-export function taxRouter(db: DB, { canExtract = true, secretKey, onEvent }: TaxOptions) {
+export function taxRouter(db: DB, { canExtract = true, secretKey, shared = () => null, onEvent }: TaxOptions) {
   const outer = new Hono();
   outer.use("/files", async (c, next) => {
     if (c.req.method !== "POST") return next();
@@ -50,8 +78,20 @@ export function taxRouter(db: DB, { canExtract = true, secretKey, onEvent }: Tax
     await next();
     if (c.res.status < 300) onEvent?.(c, "tax_document_uploaded", { bytes: bytes.length });
   });
+  // while MyKeys looks after the key, it can't be changed here; otherwise one entered here replaces an old copy
+  outer.use("/settings", async (c, next) => {
+    const k = c.req.method === "PUT" ? shared() : null;
+    if (k) {
+      const b = (await c.req.raw.clone().json().catch(() => null)) as { apiKey?: unknown; clearKey?: unknown } | null;
+      if (b && ((typeof b.apiKey === "string" && b.apiKey.trim()) || b.clearKey)) {
+        if (k.state().managed) return c.json({ detail: "MyKeys looks after the keys now. Add or change them there." }, 409);
+        k.forget();
+      }
+    }
+    return next();
+  });
   outer.use("/settings", async (c, next) => { await next(); if (c.req.method === "PUT" && c.res.status < 300) onEvent?.(c, "tax_settings_changed"); });
   outer.use("/files/:id/extract", async (c, next) => { await next(); if (c.res.status < 300) onEvent?.(c, "tax_document_sent_to_anthropic"); });
-  outer.route("/", createTaxRouter({ storage: taxStorage(db, secretKey), canExtract }));
+  outer.route("/", createTaxRouter({ storage: taxStorage(db, secretKey, shared), canExtract }));
   return outer;
 }

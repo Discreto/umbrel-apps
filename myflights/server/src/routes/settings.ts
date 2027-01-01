@@ -9,10 +9,12 @@ import { isAdmin, requireAdmin, requireRecentAuth } from "../security/auth.js";
 import { pagination, parseBody } from "../validation.js";
 import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 import { checkNtfyServer, sendNote, TOPIC_RE, type NotifyFetch } from "../flights/notify.js";
+import { checkFlightKey, type FlightFetch } from "../flights/aerodatabox.js";
+import { myKeysState, sharedHint, type MyKeysLink } from "../mykeys/client.js";
 import { MAP_STYLES } from "./tiles.js";
-import { readSettings, saveAutoCheck, saveKey, saveNtfyToken, saveMaps, readMaps, saveOptions } from "../settings.js";
+import { countCall, readKey, readSettings, refuseWhenManaged, saveAutoCheck, saveKey, saveNtfyToken, saveMaps, readMaps, saveOptions } from "../settings.js";
 
-export function settingsRouter(getDb: () => DB, settingsKey: Buffer, dataDir: string, notifyFetch?: NotifyFetch): Router {
+export function settingsRouter(getDb: () => DB, settingsKey: Buffer, dataDir: string, notifyFetch?: NotifyFetch, link?: MyKeysLink, flightFetch?: FlightFetch): Router {
   const r = Router();
 
   // ---- Flight data (AeroDataBox key) and notifications (ntfy)
@@ -39,6 +41,7 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, dataDir: st
       logSecurityEvent(db, "permission_denied", ctx(req, res), { what: "flight_data_settings" });
       throw new HttpError(403, "forbidden", "Only an admin can change the flight data key or automatic checks.");
     }
+    if (b.key !== undefined) refuseWhenManaged(db);
     const server = await checkNtfyServer(b.ntfyServer || "https://ntfy.sh");
     tx(db, () => {
       saveOptions(db, res.locals.userId, { ...b, ntfyServer: server });
@@ -53,8 +56,18 @@ export function settingsRouter(getDb: () => DB, settingsKey: Buffer, dataDir: st
   // password confirmed [A01-1, A06-4]. "aerodatabox" is the only API this app can use; anything else is 404.
   const KEY_RE = /^[A-Za-z0-9_-]{20,100}$/;
   const apiId = (raw: string) => { if (raw !== "aerodatabox") throw new HttpError(404, "not_found", "This app can't use that API."); };
-  const apisView = (db: DB) => { const s = readSettings(db); return { apis: { aerodatabox: { keySet: s.keySet, keyHint: s.keyHint ?? "" } } }; };
-  r.get("/settings/apis", requireAdmin(getDb), (_req, res) => { res.json(apisView(getDb())); });
+  const apisView = (db: DB) => { const s = readSettings(db); return { apis: { aerodatabox: { keySet: s.keySet, keyHint: s.keyHint ?? "", ...(sharedHint(db, "rapidapi") !== null ? { shared: true } : {}) } }, myKeys: myKeysState(db) }; };
+  // asks MyKeys first, so a key added there a moment ago is here when this page opens
+  r.get("/settings/apis", requireAdmin(getDb), async (_req, res) => { await link?.sync(); res.json(apisView(getDb())); });
+  /** RapidAPI has one key for all its services, but a subscription for each: one airport shows whether it works here. */
+  r.post("/settings/apis/:id/check", requireAdmin(getDb), rateLimit("key-check", 10, 10 * 60_000), async (req, res) => {
+    const db = getDb(); apiId(String(req.params.id));
+    const key = readKey(db, settingsKey);
+    if (!key) throw new HttpError(409, "flight_key_missing", "Add your RapidAPI key in Settings → Flight data first.");
+    countCall(db);
+    await checkFlightKey(key, flightFetch);
+    res.json({ ok: true });
+  });
   r.put("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, (req, res) => {
     const db = getDb(); apiId(String(req.params.id));
     const b = parseBody(z.object({ key: z.string().trim().regex(KEY_RE, "Paste the key exactly as RapidAPI shows it (X-RapidAPI-Key).") }).strict(), req.body);

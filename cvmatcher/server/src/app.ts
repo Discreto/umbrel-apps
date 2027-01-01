@@ -3,6 +3,7 @@ import { NOTIFY_KEYS } from "./notify.js";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
+import type { MyKeysLink } from "./mykeys/client.js";
 import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
@@ -17,6 +18,8 @@ export interface AppOptions {
   db: DB;
   dataDir: string;
   settingsKey: Buffer;
+  /** Where the keys come from when MyKeys is installed. */
+  myKeys?: MyKeysLink;
   aiFactory: AiFactory;
   aiBaseUrl: string;
   trustProxy: number;
@@ -53,7 +56,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api/auth", authRouter(getDb, people));
   app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", screeningRouter(getDb, opts.dataDir, opts.aiFactory));
-  app.use("/api", settingsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiBaseUrl));
+  app.use("/api", settingsRouter(getDb, opts.dataDir, opts.settingsKey, opts.aiBaseUrl, opts.myKeys));
   app.use("/api", jobFeedRouter(getDb, opts.settingsKey, opts.aiFactory, opts.jobFetch ?? defaultJobFetch));
   app.use("/api", () => {
     throw notFound();

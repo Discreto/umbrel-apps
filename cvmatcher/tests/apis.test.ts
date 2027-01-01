@@ -9,7 +9,7 @@ describe("Settings → APIs", () => {
   afterEach(async () => { await app.close(); });
 
   it("lists the APIs with only whether a key is saved; saves and removes the fantastic.jobs key", async () => {
-    expect((await client.get("/api/settings/apis")).data).toEqual({ apis: { anthropic: { keySet: false, keyHint: "" }, fantastic: { keySet: false, keyHint: "" } } });
+    expect((await client.get("/api/settings/apis")).data).toEqual({ apis: { anthropic: { keySet: false, keyHint: "" }, fantastic: { keySet: false, keyHint: "" } }, myKeys: { managed: false, port: 0 } });
     const r = await client.put("/api/settings/apis/fantastic", { key: FANTASTIC });
     expect(r.status).toBe(200);
     expect(r.data.apis.fantastic.keySet).toBe(true);

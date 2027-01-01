@@ -11,6 +11,7 @@ const openDatabase = require("./db").openDatabase;
 const _crypto = require("./security/crypto");
 const loadSecretKey = _crypto.loadSecretKey;
 const makeCipher = _crypto.makeCipher;
+const deriveKey = _crypto.deriveKey;
 const { makeAuth, MAX_USERS, MAX_PENDING } = require("./security/auth");
 const { makeSso } = require("./security/sso");
 const makeSafeFetch = require("./security/safefetch").makeSafeFetch;
@@ -47,12 +48,19 @@ async function start(env = process.env, { silent = false } = {}) {
     policy.allowAddress = (ip) => ip === "127.0.0.1" || ip === "::1";
   }
   const safeFetch = makeSafeFetch(policy);
+  // the MyKeys client is the same code as in the other apps, which are ES modules
+  const [client, host] = await Promise.all([import("./mykeys/client.mjs"), import("./mykeys/host.mjs")]);
+  host.useLogger(logger);
 
   function initStorage() {
     const db = openDatabase(config.dataDir);
-    const cipher = makeCipher(loadSecretKey(config));
+    const secretKey = loadSecretKey(config), cipher = makeCipher(secretKey), keysKey = deriveKey(secretKey, "mykeys");
     logger.attachDb(db);
-    const settings = makeSettings({ db, cipher, logger, defaults: { homeCountry: config.homeCountry } });
+    const settings = makeSettings({ db, cipher, logger, defaults: { homeCountry: config.homeCountry },
+      keys: { shared: (s) => client.sharedKey(db, keysKey, s), forget: (s) => client.forgetShared(db, s), state: () => client.myKeysState(db) } });
+    if (services.myKeys) services.myKeys.stop();
+    const myKeys = new client.MyKeysLink({ db, settingsKey: keysKey, own: settings.ownKeys(), config: client.myKeysConfig(env), onChange: () => settings.keysChanged() });
+    myKeys.start();
     const upstream = makeUpstream({ safeFetch, logger });
     const core = makeCore({ fetchJson: upstream.fetchJson, getSettings: settings.get, bases });
     const images = makeImages({ dataDir: config.dataDir, safeFetch, logger });
@@ -63,7 +71,7 @@ async function start(env = process.env, { silent = false } = {}) {
     const alerts = makeAlerts({ db, core, notify, logger });
     if (services.alerts) services.alerts.stop();
     alerts.start();
-    Object.assign(services, { db, settings, core, images, auth, sso, recs, notify, alerts });
+    Object.assign(services, { db, settings, core, images, auth, sso, recs, notify, alerts, myKeys });
     state.db = db;
     state.clearCaches = () => upstream.clear();
     state.degraded = false;
@@ -71,7 +79,7 @@ async function start(env = process.env, { silent = false } = {}) {
 
   // Lazy proxies so the HTTP server can start (and report "degraded") before storage is ready.
   const lazy = (name) => new Proxy({}, { get: (_t, prop) => { const s = services[name]; const v = s[prop]; return typeof v === "function" ? v.bind(s) : v; } });
-  const app = createApp({ config, logger, auth: lazy("auth"), sso: lazy("sso"), settings: lazy("settings"), core: lazy("core"), images: lazy("images"), recs: lazy("recs"), notify: lazy("notify"), alerts: lazy("alerts"), state });
+  const app = createApp({ config, logger, auth: lazy("auth"), sso: lazy("sso"), settings: lazy("settings"), core: lazy("core"), images: lazy("images"), recs: lazy("recs"), notify: lazy("notify"), alerts: lazy("alerts"), myKeys: lazy("myKeys"), state });
 
   let attempt = 0;
   const tryInit = () => {
@@ -98,6 +106,7 @@ async function start(env = process.env, { silent = false } = {}) {
     stopping = true;
     clearTimeout(state.retryTimer);
     if (services.alerts) services.alerts.stop();
+    if (services.myKeys) services.myKeys.stop();
     await new Promise((resolve) => { app.server.close(() => resolve()); app.server.closeAllConnections?.(); });
     if (state.db) {
       try { logger.security("shutdown", { detail: { signal } }); } catch { /* ignore */ }

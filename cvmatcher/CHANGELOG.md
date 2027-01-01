@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.24.0 (2027-01-01)
+
+- Keys can come from the app MyKeys: `server/src/mykeys/` asks it every minute over an encrypted, per-app channel and keeps an encrypted copy, so the app works when MyKeys is stopped. Keys saved in the app are offered to MyKeys and let go only once they are safe there.
+- While MyKeys answers, Settings → APIs shows the keys without changing them (409). Without MyKeys nothing changes.
+- A key arriving from MyKeys never switches the AI on or over: CVs go to Anthropic only after an admin chooses Claude. Settings → AI offers Claude when there is a key and Ollama when it answers.
+
 ## 1.23.0 (2026-12-27)
 
 - The look of MyTrips, now in the shared UI kit: the menu in a bar at the top (a floating bar with + on a phone), the account menu, a side panel as a card that folds away, round cards, pill buttons and large covers.

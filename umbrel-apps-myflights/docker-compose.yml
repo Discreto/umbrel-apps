@@ -31,6 +31,9 @@ services:
       AI_QUEUE_URL: http://umbrel-apps-ai-queue_web_1:8080
       AI_QUEUE_TOKEN: ${APP_UMBREL_APPS_MYFLIGHTS_AI_QUEUE_TOKEN}
       OLLAMA_URL: http://ollama_ollama_1:11434
+      # The MyKeys app, which hands this app its API keys when it is installed (encrypted for this app alone).
+      MYKEYS_URL: http://umbrel-apps-mykeys_web_1:8081
+      MYKEYS_TOKEN: ${APP_UMBREL_APPS_MYFLIGHTS_MYKEYS_TOKEN}
       # E-mail import: INBOUND_EMAIL_SECRET and INBOUND_EMAIL_ADDRESS are set per install (umbrelOS app settings →
       # environment), with the same secret as the Cloudflare Email Worker (myflights/email-worker). Off without them.
     volumes:

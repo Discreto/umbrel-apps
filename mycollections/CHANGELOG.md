@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.29.1 (2027-01-01)
+
+- Settings → APIs → Check the key: one web search shows whether the RapidAPI key from MyKeys works for Real-Time Web Search (`POST /api/settings/apis/rapidapi/check`, admins, 10 in 10 minutes).
+
 ## 1.29.0 (2027-01-01)
 
 - Keys can come from the new app MyKeys: `server/src/mykeys/` (the same in every app) asks it every minute over an encrypted, per-app channel and keeps an encrypted copy, so the app works when MyKeys is stopped. Keys saved in the app are offered to MyKeys and let go only once they are safe there.

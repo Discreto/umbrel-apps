@@ -6,7 +6,8 @@
 // Each app keeps its own src/app.config.ts (name, icon, storage prefix), src/lib/changelog.ts,
 // src/assets/icon.svg, routes and screens. Everything listed in KIT is shared and must not be
 // edited in the copies: change it in app/web and run this script.
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -103,13 +104,20 @@ for (const item of ["web/public/sw.js", "web/src/lib/saved.ts", "web/src/compone
   } else { mkdirSync(dirname(dst), { recursive: true }); cpSync(src, dst); }
 }
 
-// How an app gets its keys from MyKeys: MyKeys is the source of both sides of the conversation.
-for (const app of ["mylingo", "mycollections"]) for (const item of ["server/src/mykeys/seal.ts", "server/src/mykeys/client.ts"]) {
-  const src = join(root, "mykeys", item), dst = join(root, app, item);
+// How an app gets its keys from MyKeys: MyKeys is the source of both sides of the conversation. The Express apps have
+// exact copies. MyFinances and StreamScout store things their own way, so their client imports ./host (their own file)
+// instead; StreamScout has no build step for its server, so its copies are the same code without the types.
+const same = (s) => s;
+const hosted = (ext) => (s) => s.replace(/from "\.\.\/(?:db|security\/crypto|security\/log)\.js"/g, `from "./host${ext}"`);
+const plain = (s) => stripTypeScriptTypes(hosted(".mjs")(s)).replace('from "./seal.js"', 'from "./seal.mjs"').replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n");
+const KEY_CLIENTS = [...["mylingo", "mycollections", "cvmatcher", "mysongs", "myflights", "myparcels"].map((app) => [`${app}/server/src/mykeys`, ".ts", same]),
+  ["app/server/src/mykeys", ".ts", hosted("")], ["streamscout/server/mykeys", ".mjs", plain]];
+for (const [dir, ext, change] of KEY_CLIENTS) for (const name of ["seal", "client"]) {
+  const dst = join(root, dir, name + ext), want = change(readFileSync(join(root, "mykeys/server/src/mykeys", `${name}.ts`), "utf8"));
   if (check) {
-    if (!existsSync(dst)) problems.push(`${app}/${item} is missing`);
-    else if (!readFileSync(src).equals(readFileSync(dst))) problems.push(`${app}/${item} differs from mykeys`);
-  } else { mkdirSync(dirname(dst), { recursive: true }); cpSync(src, dst); }
+    if (!existsSync(dst)) problems.push(`${dir}/${name}${ext} is missing`);
+    else if (readFileSync(dst, "utf8") !== want) problems.push(`${dir}/${name}${ext} differs from mykeys`);
+  } else { mkdirSync(dirname(dst), { recursive: true }); writeFileSync(dst, want); }
 }
 
 // One Settings layout and order in every app: each app's Settings page is the kit's SettingsPage

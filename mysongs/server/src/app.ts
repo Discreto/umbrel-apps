@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
+import type { MyKeysLink } from "./mykeys/client.js";
 import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
@@ -16,6 +17,8 @@ import { settingsRouter } from "./routes/settings.js";
 export interface AppOptions {
   db: DB;
   settingsKey: Buffer;
+  /** Where the keys come from when MyKeys is installed. */
+  myKeys?: MyKeysLink;
   trustProxy: number;
   webDir?: string;
   /** The data folder (the owner reset looks for its folder here). */
@@ -58,7 +61,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api", songsRouter(getDb, audio));
   app.use("/api", audioRouter(getDb, audio));
   app.use("/api", setlistsRouter(getDb));
-  app.use("/api", lyricsRouter(getDb, opts.settingsKey, opts.lyricsFetch));
+  app.use("/api", lyricsRouter(getDb, opts.settingsKey, opts.lyricsFetch, opts.myKeys));
   app.use("/api", settingsRouter(getDb, audio));
   app.use("/api", () => {
     throw notFound();

@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
+import { MyKeysLink } from "./mykeys/client.js";
+import { ownKeys } from "./settings.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
 import { removeOrphanUploads } from "./security/uploads.js";
 import { scheduleJobFeed } from "./jobs/feed.js";
@@ -29,6 +31,7 @@ const cfg = config;
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../web/dist");
 let db: DB | undefined;
+let link: MyKeysLink | undefined;
 let handler: http.RequestListener = degradedHandler("Starting up…");
 
 const server = http.createServer((req, res) => handler(req, res));
@@ -44,12 +47,15 @@ async function boot(attempt = 1): Promise<void> {
     fs.accessSync(config.DATA_DIR, fs.constants.W_OK);
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
     const encryption = settingsEncryption(secret);
-    db = openDatabase(config.DATA_DIR);
+    const data = (db = openDatabase(config.DATA_DIR));
+    link?.stop();
+    link = new MyKeysLink({ db: data, settingsKey: encryption, own: ownKeys(data, encryption) });
     // at start-up only, before any upload can be half-stored: files no CV refers to (merged copies)
     const inUse = new Set((db.prepare("SELECT stored_name FROM candidates").all() as { stored_name: string }[]).map((r) => r.stored_name));
     const orphans = removeOrphanUploads(config.DATA_DIR, inUse);
     if (orphans) logInfo("removed_orphan_uploads", { count: orphans });
     const app = createApp({
+      myKeys: link,
       db,
       dataDir: config.DATA_DIR,
       settingsKey: encryption,
@@ -60,6 +66,7 @@ async function boot(attempt = 1): Promise<void> {
     });
     handler = app;
     scheduleJobFeed(() => db, { settingsKey: encryption, aiFactory: defaultAiFactory(encryption, config.AI_API_BASE), fetcher: defaultJobFetch });
+    link.start();
     logInfo("ready");
   } catch (err) {
     const wait = Math.min(30, 2 ** Math.min(attempt, 5));
@@ -94,6 +101,7 @@ void boot();
 
 function shutdown(signal: string) {
   logInfo("shutting_down", { signal });
+  link?.stop();
   server.close(() => {
     try {
       db?.close();

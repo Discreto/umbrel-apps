@@ -18,7 +18,7 @@ export type OwnKeys = Record<string, { read(): string; drop(): void }>;
 const EVERY = 60_000, AGAIN = 20_000, TIMEOUT = 4000, MAX_ANSWER = 64 * 1024;
 /** After this long without an answer, the app lets an admin enter keys in the app itself again. */
 const GONE_AFTER = 60 * 60_000;
-const row = (service: string) => `mykeys:${service}`;
+const row = (service: string) => `mykeys:${service}`, hintRow = (service: string) => `mykeys_hint:${service}`;
 
 /** This app's copy of a key from MyKeys, or "". */
 export function sharedKey(db: DB, settingsKey: Buffer, service: string): string {
@@ -26,8 +26,10 @@ export function sharedKey(db: DB, settingsKey: Buffer, service: string): string 
   if (!s) return "";
   try { return decrypt(settingsKey, s.value, `setting:${row(service)}`); } catch { return ""; }
 }
+/** How this app's copy ends ("…ab12"), or null when it has none: for places that only need to know whether there is a key. */
+export const sharedHint = (db: DB, service: string): string | null => (getSetting(db, row(service)) ? getSetting(db, hintRow(service))?.value ?? "" : null);
 /** A key entered or removed in the app itself wins over an old copy. */
-export const forgetShared = (db: DB, service: string): void => deleteSetting(db, row(service));
+export const forgetShared = (db: DB, service: string): void => { deleteSetting(db, row(service)); deleteSetting(db, hintRow(service)); };
 
 export interface MyKeysState { /** keys are added and changed in MyKeys, not here */ managed: boolean; /** where its page opens on this server, 0 = unknown */ port: number }
 export function myKeysState(db: DB, now = Date.now()): MyKeysState {
@@ -66,7 +68,8 @@ export class MyKeysLink {
   private timer: NodeJS.Timeout | undefined;
   private stopped = false;
   private ok: boolean | null = null;
-  constructor(private readonly o: MyKeysOptions) { this.cfg = o.config === undefined ? myKeysConfig() : o.config; }
+  private readonly o: MyKeysOptions;
+  constructor(o: MyKeysOptions) { this.o = o; this.cfg = o.config === undefined ? myKeysConfig() : o.config; }
 
   /** Ask now and then every minute. */
   start(): void {
@@ -108,6 +111,7 @@ export class MyKeysLink {
       for (const service of Object.keys(own)) {
         const k = Object.hasOwn(a.keys, service) ? a.keys[service] : undefined, was = sharedKey(db, settingsKey, service);
         if (typeof k === "string" && k && k.length <= 1000) {
+          if (k !== was || !getSetting(db, hintRow(service))) setSetting(db, hintRow(service), `…${k.slice(k.length >= 20 ? -4 : -2)}`);
           if (k !== was) { setSetting(db, row(service), encrypt(settingsKey, k, `setting:${row(service)}`), true); changed.push(service); }
           orphans.delete(service);
         } else if (getSetting(db, row(service)) && !(orphans.has(service) && !a.taken.includes(service))) { orphans.delete(service); forgetShared(db, service); changed.push(service); }

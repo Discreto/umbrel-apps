@@ -27,5 +27,8 @@ services:
       SECRET_KEY: ${APP_UMBREL_APPS_STREAMSCOUT_SECRET_KEY}
       TRUST_PROXY: "1"
       HOME_COUNTRY: NL
+      # The MyKeys app, which hands this app its API keys when it is installed (encrypted for this app alone).
+      MYKEYS_URL: http://umbrel-apps-mykeys_web_1:8081
+      MYKEYS_TOKEN: ${APP_UMBREL_APPS_STREAMSCOUT_MYKEYS_TOKEN}
     volumes:
       - ${APP_DATA_DIR}/data:/data

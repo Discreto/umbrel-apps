@@ -20,6 +20,8 @@ const DEFAULT_NORD = VPN.NORD;
 const DEFAULT_SERVICES = Object.freeze(["Netflix", "Disney Plus", "HBO Max", "SkyShowtime", "RTP Play"]);
 
 const SECRET_FIELDS = new Set(["tmdbKey", "omdbKey", "saKey", "mdblistKey"]);
+/** What MyKeys calls each key. */
+const SERVICES = Object.freeze({ tmdbKey: "tmdb", omdbKey: "omdb", saKey: "rapidapi", mdblistKey: "mdblist" });
 const CC = /^[A-Z]{2}$/;
 
 const SCHEMA = {
@@ -57,7 +59,8 @@ function genreList(v, what) {
 
 function bad(msg) { throw new HttpError(400, msg); }
 
-function makeSettings({ db, cipher, logger, defaults }) {
+/** keys: the copies this app has from MyKeys ({ shared(service), forget(service), state() }), when it is set up (index.js). */
+function makeSettings({ db, cipher, logger, defaults, keys = { shared: () => "", forget: () => {}, state: () => ({ managed: false, port: 0 }) } }) {
   const DEFAULTS = Object.freeze({
     tmdbKey: "", homeCountry: defaults.homeCountry, myServices: DEFAULT_SERVICES,
     vpnProvider: "nordvpn", customVpnCountries: [], includeSpecials: false, hideChannels: true,
@@ -91,6 +94,8 @@ function makeSettings({ db, cipher, logger, defaults }) {
         logger.error("could not read setting; using default", { setting: row.key, error: e.message });
       }
     }
+    // a key from MyKeys comes before one saved here
+    for (const [field, service] of Object.entries(SERVICES)) s[field] = keys.shared(service) || s[field];
     const out = Object.freeze(s);
     if (cache.size > 200) cache.clear();
     cache.set(me ?? 0, out);
@@ -111,12 +116,31 @@ function makeSettings({ db, cipher, logger, defaults }) {
     }
   }
 
+  const ownKey = (field) => {
+    const row = db.prepare("SELECT value, encrypted FROM settings WHERE key = ?").get(field);
+    try { return row ? (row.encrypted ? cipher.decrypt(row.value) : row.value) : ""; } catch { return ""; }
+  };
+  /** While MyKeys looks after the keys, they can't be changed here. */
+  function refuseWhenManaged() {
+    if (keys.state().managed) throw new HttpError(409, "MyKeys looks after the keys now. Add or change them there.", "managed");
+  }
+
   return {
     get: load,
+    refuseWhenManaged,
+    /** What MyKeys may ask of this app's own keys: read them to move them, and let go of them (mykeys/client.mjs). */
+    ownKeys: () => Object.fromEntries(Object.entries(SERVICES).map(([field, service]) => [service, { read: () => ownKey(field), drop: () => q.del.run(field) }])),
+    /** The keys changed outside this file (MyKeys): read them again. */
+    keysChanged() { cache.clear(); },
+    /** Settings → APIs, for admins: which keys there are, how they end and where they come from. Never the keys. */
+    apisView() {
+      const s = load();
+      return { apis: Object.fromEntries(Object.entries(SERVICES).map(([field, service]) => [service, { keySet: Boolean(s[field]), keyHint: s[field] ? `…${s[field].slice(s[field].length >= 20 ? -4 : -2)}` : "", shared: Boolean(keys.shared(service)) }])), myKeys: keys.state() };
+    },
     // What the browser may see: never the keys themselves.
     publicView() {
       const { tmdbKey, omdbKey, saKey, mdblistKey, ...rest } = load();
-      return { ...rest, hasTmdbKey: Boolean(tmdbKey), hasOmdbKey: Boolean(omdbKey), hasSaKey: Boolean(saKey), hasMdblistKey: Boolean(mdblistKey) };
+      return { ...rest, hasTmdbKey: Boolean(tmdbKey), hasOmdbKey: Boolean(omdbKey), hasSaKey: Boolean(saKey), hasMdblistKey: Boolean(mdblistKey), myKeys: keys.state() };
     },
     update(req, session, body) {
       const me = session.userId;
@@ -138,12 +162,13 @@ function makeSettings({ db, cipher, logger, defaults }) {
         logger.security("permission_denied", { ip: req.ip, requestId: req.id, userId: me, detail: { what: "api keys" } });
         throw new HttpError(403, "Only an admin can change the API keys.", "forbidden");
       }
+      if (appWide) refuseWhenManaged();
       transaction(db, () => {
         for (const [k, v] of changes) {
-          if (SECRET_FIELDS.has(k)) q.upsert.run(k, cipher.encrypt(v), 1);
+          if (SECRET_FIELDS.has(k)) { keys.forget(SERVICES[k]); q.upsert.run(k, cipher.encrypt(v), 1); }
           else q.upsertMine.run(me, k, JSON.stringify(v));
         }
-        for (const k of clears) q.del.run(k);
+        for (const k of clears) { keys.forget(SERVICES[k]); q.del.run(k); }
       });
       if (appWide) cache.clear(); else { cache.delete(me); }
       logger.security("settings_change", { ip: req.ip, requestId: req.id, userId: session.userId, detail: { changed: changes.map(([k]) => k), cleared: clears } });

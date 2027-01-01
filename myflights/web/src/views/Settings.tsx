@@ -1,7 +1,7 @@
 /** Settings: flight data, calendar, notifications, public address, security (in the kit's Settings order) and your data. */
 import { Bell, Download, KeyRound, LogOut, MonitorSmartphone, Plane, Send, ShieldCheck, Trash2, HardDrive } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ApiMenu, type ApiDef } from "@/components/kit/apis";
+import { ApiMenu, type ApiDef, type ApiStatus, type MyKeysInfo } from "@/components/kit/apis";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { Field, FormGrid, Section, tableHead } from "@/components/kit/blocks";
 import { ACTIVITY_PAGE, ActivitySection, SettingsPage, SignedInDevices } from "@/components/kit/settings";
@@ -140,14 +140,14 @@ const CATALOG: ApiDef[] = [
 
 /** The kit's APIs menu with MyTrips' one API. */
 function ApiSettings({ onChange }: { onChange: () => void }) {
-  const [apis, setApis] = useState<Record<string, { keySet: boolean; keyHint: string }> | null>(null);
-  useEffect(() => { api<{ apis: Record<string, { keySet: boolean; keyHint: string }> }>("GET", "/api/settings/apis").then((r) => setApis(r.apis), () => {}); }, []);
+  const [apis, setApis] = useState<Record<string, ApiStatus> | null>(null), [myKeys, setMyKeys] = useState<MyKeysInfo | null>(null);
+  useEffect(() => { api<{ apis: Record<string, ApiStatus>; myKeys: MyKeysInfo }>("GET", "/api/settings/apis").then((r) => { setMyKeys(r.myKeys); setApis(r.apis); if (r.myKeys.managed) onChange(); }, () => {}); }, []);
   if (!apis) return null;
   const call = async (method: "PUT" | "DELETE", id: string, body?: unknown) => {
     try { const r = await api<{ apis: typeof apis }>(method, `/api/settings/apis/${encodeURIComponent(id)}`, body); setApis(r.apis); onChange(); notify(t(method === "PUT" ? "Key saved" : "Key removed")); }
     catch (e) { throw new Error(errorText(e)); }
   };
-  return <ApiMenu catalog={CATALOG} status={apis} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
+  return <ApiMenu catalog={CATALOG} status={apis} myKeys={myKeys} checks={["aerodatabox"]} onCheck={async (id) => { try { await api("POST", `/api/settings/apis/${encodeURIComponent(id)}/check`, {}); } catch (e) { throw new Error(errorText(e)); } }} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
     description="The outside services MyTrips can use. Keys are stored encrypted on your Umbrel and never shown again." />;
 }
 

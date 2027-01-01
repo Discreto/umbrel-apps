@@ -17,7 +17,7 @@ import { cleanPublicAddress } from "./security/public-address";
 import type { DB } from "./db/types";
 import { seed } from "./db/seed";
 import { bodyLimit } from "hono/body-limit";
-import { taxRouter } from "./tax";
+import { taxRouter, type SharedKeys } from "./tax";
 import { createAuth, MAX_PENDING, MAX_USERS, newDataKey, type Me, type OwnerFolder } from "./security/auth";
 import { createSso, SSO_SETTINGS } from "./security/sso";
 import { makeCipher, randomBytes, randomToken, sha256Hex } from "./security/crypto";
@@ -45,6 +45,8 @@ export interface AppOptions {
   /** For the owner reset: a folder created in the data folder proves control of the server. */
   ownerFolder?: OwnerFolder;
   /** Sign in with Pocket ID (security/sso.ts); off in the browser preview. */
+  /** the Anthropic key from the MyKeys app (Node only) */
+  myKeys?: SharedKeys;
   sso?: boolean;
   /** Reads the euro exchange rates (rates.ts). Without it subscriptions are in euros only (the browser preview). */
   fetchRates?: FetchRates;
@@ -80,14 +82,15 @@ const str = (v: unknown, fallback = "") => (typeof v === "string" ? v.slice(0, 5
 const DATA_TABLES = [S.transactionTags, S.tags, S.valuations, S.goals, S.subscriptionNotices, S.subscriptionLinkDismissals, S.subscriptionPayers, S.subscriptions, S.mortgageEvents, S.mortgageParts, S.transactions, S.imports, S.tripExtras, S.trips, S.holdings, S.accounts, S.merchantDomains, S.rules, S.categories];
 /** Settings that belong to the whole app (kept in the main database, never part of someone's finances). */
 const APP_SETTINGS = new Set<string>(["public_address", "public_address_redirect", "signup_open", "fx_rates", ...SSO_SETTINGS]);
+const appSetting = (key: string) => APP_SETTINGS.has(key) || key.startsWith("mykeys"); // and what MyKeys gave this app
 
-export function createApp({ db: mainDb, today = () => new Date().toISOString().slice(0, 10), fetchLogo, taxCanExtract = true, secretKey = randomBytes(32), now = Date.now, onSessionCookie, ownerFolder, people, sso = false, fetchRates, ntfy, calendarFeed = false }: AppOptions) {
+export function createApp({ db: mainDb, myKeys, today = () => new Date().toISOString().slice(0, 10), fetchLogo, taxCanExtract = true, secretKey = randomBytes(32), now = Date.now, onSessionCookie, ownerFolder, people, sso = false, fetchRates, ntfy, calendarFeed = false }: AppOptions) {
   const app = new Hono().basePath("/api");
   /** Removing the first account (whose finances are in the main database) empties those finances. */
   const wipeMainFinances = () => {
     mainDb.transaction((tx) => {
       for (const t of [...DATA_TABLES, S.taxKv, S.taxBlobs]) tx.delete(t).run();
-      for (const r of tx.select().from(S.settings).all()) if (!APP_SETTINGS.has(r.key)) tx.delete(S.settings).where(eq(S.settings.key, r.key)).run();
+      for (const r of tx.select().from(S.settings).all()) if (!appSetting(r.key)) tx.delete(S.settings).where(eq(S.settings.key, r.key)).run();
     });
     seed(mainDb);
   };
@@ -145,9 +148,11 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     app.route("/auth/oidc", s.routes);
     auth.admin.route("/", s.admin);
   }
+  /** The key from MyKeys is the owner's: it serves the first account's Taxes. Everyone else has a key of their own, or none. */
+  const sharedKeys = () => (myKeys && !people?.current() ? myKeys : null);
   app.route("/auth", auth.routes);
   app.route("/admin", auth.admin); // people and account requests (admins only)
-  app.route("/tax", taxRouter(db, { canExtract: taxCanExtract, secretKey, onEvent: (c, name, detail) => auth.event(c, name, detail) })); // Dutch Tax Helper module
+  app.route("/tax", taxRouter(db, { canExtract: taxCanExtract, secretKey, shared: sharedKeys, onEvent: (c, name, detail) => auth.event(c, name, detail) })); // Dutch Tax Helper module
 
   // ---------------------------------------------------------------- data access helpers
   const getSettings = (): Record<string, string> => Object.fromEntries(db.select().from(S.settings).all().map((r) => [r.key, r.value]));
@@ -1090,6 +1095,12 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
   // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
   // One for the whole app: kept in the main database, changed by admins.
   const publicAddress = () => { const s = Object.fromEntries(mainDb.select().from(S.settings).all().map((r) => [r.key, r.value])); return { url: s.public_address ?? "", redirect: s.public_address_redirect === "1" }; };
+  // Settings → APIs: asks MyKeys first, so a key added there a moment ago is here
+  app.get("/settings/apis", auth.requireAdmin, async (c) => {
+    const k = sharedKeys();
+    await k?.sync();
+    return c.json({ shared: Boolean(k?.key()), myKeys: k?.state() ?? { managed: false, port: 0 } });
+  });
   app.get("/settings/public-address", (c) => c.json(publicAddress()));
   app.put("/settings/public-address", auth.requireAdmin, auth.requireRecentAuth, async (c) => {
     const b = await body(c);
@@ -1102,7 +1113,7 @@ export function createApp({ db: mainDb, today = () => new Date().toISOString().s
     auth.event(c, "settings_changed", { settingKeys: ["public_address", "public_address_redirect"], redirect: !!url && b.redirect });
     return c.json(publicAddress());
   });
-  const ownSettings = () => Object.fromEntries(Object.entries(getSettings()).filter(([k]) => !APP_SETTINGS.has(k) && !PRIVATE_SETTINGS.has(k)));
+  const ownSettings = () => Object.fromEntries(Object.entries(getSettings()).filter(([k]) => !appSetting(k) && !PRIVATE_SETTINGS.has(k)));
   app.get("/settings", (c) => c.json({ ...ownSettings(), mortgage_extra_limit_bp: String(extraLimitBp()), transaction_count: allTx().length }));
   app.put("/settings", async (c) => {
     const b = await body(c);

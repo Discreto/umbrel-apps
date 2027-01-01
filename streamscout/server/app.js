@@ -49,7 +49,7 @@ const PUBLIC_API = new Set(["GET /api/auth/status", "POST /api/auth/setup", "POS
 const TYPE_RE = /^(tv|movie)$/;
 const ID_RE = /^\d{1,10}$/;
 
-function createApp({ config, logger, auth, sso, settings, core, images, recs, notify, alerts, state }) {
+function createApp({ config, logger, auth, sso, settings, core, images, recs, notify, alerts, myKeys = { sync: async () => false }, state }) {
   const staticFiles = loadStatic(WEB_DIR);
   let paFor = null, pa = null;
   const publicAddress = () => { if (!state.db) return null; if (paFor !== state.db) { pa = makePublicAddress(state.db); paFor = state.db; } return pa; };
@@ -147,6 +147,22 @@ function createApp({ config, logger, auth, sso, settings, core, images, recs, no
       json(res, 200, { events: rows.slice(0, limitN).map((r) => ({ id: r.id, ts: r.ts, event: r.event, ip: r.ip, requestId: r.request_id, detail: safeParse(r.detail), userId: r.user_id, username: r.username || "" })), page, hasMore: rows.length > limitN });
     }],
     ["GET", "/api/settings", (req, res) => json(res, 200, settings.publicView())],
+    // Where the keys come from, for admins. Asks MyKeys first, so a key added there a moment ago is here.
+    ["GET", "/api/settings/apis", async (req, res) => {
+      auth.requireAdmin(req, req.session);
+      limit("search", req.session.id, req);
+      await myKeys.sync();
+      json(res, 200, settings.apisView());
+    }],
+    // RapidAPI has one key for all its services, but a subscription for each: one title shows whether it works here.
+    ["POST", "/api/settings/apis/rapidapi/check", async (req, res) => {
+      auth.requireAdmin(req, req.session);
+      limit("settings", req.session.id, req);
+      const key = settings.get().saKey;
+      if (!key) throw new HttpError(409, "There's no RapidAPI key yet.");
+      await core.checkSaKey(key);
+      json(res, 200, { ok: true });
+    }],
     // The address the app is published at (e.g. a Cloudflare tunnel), and whether local opens go there.
     ["GET", "/api/settings/public-address", (req, res) => json(res, 200, publicAddress().read())],
     ["PUT", "/api/settings/public-address", (req, res) => {
@@ -163,7 +179,7 @@ function createApp({ config, logger, auth, sso, settings, core, images, recs, no
     ["POST", "/api/settings", async (req, res) => {
       limit("settings", req.session.id, req);
       // the API keys are app-wide: only admins (checked before any key is tried against its service)
-      if (["tmdbKey", "omdbKey", "mdblistKey", "saKey", "clear"].some((k) => req.body && req.body[k] !== undefined && req.body[k] !== "")) auth.requireAdmin(req, req.session);
+      if (["tmdbKey", "omdbKey", "mdblistKey", "saKey", "clear"].some((k) => req.body && req.body[k] !== undefined && req.body[k] !== "")) { auth.requireAdmin(req, req.session); settings.refuseWhenManaged(); }
       // New keys are tried against their service first, so a wrong key is caught right away.
       if (typeof req.body.tmdbKey === "string" && req.body.tmdbKey.trim()) {
         const key = SCHEMA.tmdbKey(req.body.tmdbKey);

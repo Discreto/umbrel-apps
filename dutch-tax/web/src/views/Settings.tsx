@@ -53,16 +53,16 @@ export default function Settings() {
         action={s.hasKey ? <Badge variant="secondary"><CheckCircle2 className="text-positive" />Key saved {s.keyHint}</Badge> : <Badge variant="outline">No key</Badge>}>
         {!s.canExtract ? <p className="text-sm text-muted-foreground">Not available in the preview. Install the app on your Umbrel to use it.</p> : <div className="flex flex-col gap-4">
           <FormGrid>
-            <Field label={s.hasKey ? "Replace API key" : "Anthropic API key"} hint={<>Create one at <a className="underline underline-offset-4" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com</a>. Billed to your Anthropic account. Stored only on your Umbrel and never shown again.</>}>
+            {s.managed ? <Field label="Anthropic API key"><p className="text-sm text-muted-foreground">{s.hasKey ? "The key comes from MyKeys. Change it there." : "MyKeys has no key for this AI now. Add the Anthropic key in MyKeys."}</p></Field> : <Field label={s.hasKey ? "Replace API key" : "Anthropic API key"} hint={<>Create one at <a className="underline underline-offset-4" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com</a>. Billed to your Anthropic account. Stored only on your Umbrel and never shown again.</>}>
               <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (key.trim()) save({ apiKey: key }); }}>
                 <Input type="password" autoComplete="off" placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value)} /><Button type="submit" disabled={busy || !key.trim()}>{busy && <Loader2 className="animate-spin" />}Save</Button></form>
-            </Field>
+            </Field>}
             <Field label="Model">
               <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); save({ model }, "Model saved"); }}>
                 <Input value={model} onChange={(e) => setModel(e.target.value)} /><Button type="submit" variant="outline" disabled={busy}>Save</Button></form>
             </Field>
           </FormGrid>
-          {s.hasKey && <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={test}>Test key</Button><Button variant="ghost" disabled={busy} onClick={() => save({ clearKey: true }, "Key removed")}>Remove key</Button></div>}
+          {s.hasKey && <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={test}>Test key</Button>{!s.managed && <Button variant="ghost" disabled={busy} onClick={() => save({ clearKey: true }, "Key removed")}>Remove key</Button>}</div>}
         </div>}
       </Section>
 

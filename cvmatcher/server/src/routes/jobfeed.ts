@@ -31,7 +31,7 @@ export function jobFeedRouter(getDb: () => DB, settingsKey: Buffer, aiFactory: A
     const run = lastRun(db);
     const last = run && !admin ? { ...run, terms: searchTerms(db, owner) } : run;
     const ai = readSettings(db);
-    const provider = ai.provider === "ollama" ? (ai.ollamaModel ? { provider: "ollama", model: ai.ollamaModel } : null) : ai.aiKeySet ? { provider: "anthropic", model: ai.model } : null;
+    const provider = ai.provider === "ollama" ? (ai.ollamaModel ? { provider: "ollama", model: ai.ollamaModel } : null) : ai.aiReady ? { provider: "anthropic", model: ai.model } : null;
     const progress = feedProgressNow();
     res.json({ ai: provider, settings: readJobSettings(db), canChange: admin, lastRun: last, running: isRunning(), progress: progress && !admin ? { ...progress, current: "" } : progress,
       aiUsedToday: aiUsedToday(db), timeZone: timeZoneOf(db), terms: searchTerms(db, owner), groups: feedGroups(db, owner), postings: recentPostings(db, owner) });

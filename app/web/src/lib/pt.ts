@@ -1047,4 +1047,6 @@ export const PT: Record<string, string> = {
   "List your investments and see what they're worth and what they earned.": "Registe os seus investimentos e veja quanto valem e quanto renderam.",
   "Overview has a list of the funds, shares and crypto you own: how many, the price, and the gain if you enter what you paid.": "Resumo tem uma lista dos fundos, ações e criptomoedas que tem: a quantidade, o preço e o ganho, se indicar quanto pagou.",
   "Update prices changes them all in one go. The account's balance and your net worth follow.": "Atualizar preços altera todos de uma vez. O saldo da conta e o seu património acompanham.",
+  "The key comes from MyKeys. Change it there.": "A chave vem do MyKeys. Altere-a lá.",
+  "MyKeys has no key for this AI now. Add the Anthropic key in MyKeys.": "O MyKeys já não tem chave para esta IA. Adicione a chave da Anthropic no MyKeys.",
 };

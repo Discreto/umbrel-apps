@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0 (2027-01-01)
+
+- Keys can come from the app MyKeys: `server/src/mykeys/` asks it every minute over an encrypted, per-app channel and keeps an encrypted copy, so the app works when MyKeys is stopped. Keys saved in the app are offered to MyKeys and let go only once they are safe there.
+- While MyKeys answers, Settings → APIs shows the keys without changing them (409). Without MyKeys nothing changes.
+- Check the key (admins): one request shows whether the RapidAPI key works for this app's service.
+
 ## 2.4.0 (2027-01-01)
 
 - Planned trips without internet, per device and off until chosen: Settings → General → Without internet. Saved: times, addresses, seats, booking references and notes; not costs, e-mails, covers or maps. They renew at start, after changes, when the connection is back and when the app is opened again.

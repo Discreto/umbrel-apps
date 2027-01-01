@@ -5,6 +5,7 @@
  * types in the search box, or the id of the song they picked, is sent. Nothing is looked up by itself.
  */
 import { deleteSetting, getSetting, setSetting, type DB } from "./db.js";
+import { forgetShared, myKeysState, sharedKey, type OwnKeys } from "./mykeys/client.js";
 import { decrypt, encrypt } from "./security/crypto.js";
 import { HttpError } from "./security/http.js";
 import { MAX_LINE, MAX_LINES } from "./shared/lyrics.js";
@@ -40,19 +41,25 @@ export const defaultLyricsFetch: LyricsFetch = async (url, init) => {
   }
 };
 
-export function lyricsKey(db: DB, settingsKey: Buffer): string {
+/** The key to use: the one from MyKeys, otherwise this app's own. */
+export const lyricsKey = (db: DB, settingsKey: Buffer): string => sharedKey(db, settingsKey, "rapidapi") || ownLyricsKey(db, settingsKey);
+/** What MyKeys may ask of this app's own key: read it to move it, and let go of it (mykeys/client.ts). */
+export const ownKeys = (db: DB, settingsKey: Buffer): OwnKeys => ({ rapidapi: { read: () => ownLyricsKey(db, settingsKey), drop: () => deleteSetting(db, SETTING) } });
+function ownLyricsKey(db: DB, settingsKey: Buffer): string {
   const s = getSetting(db, SETTING);
   if (!s) return "";
   try { return decrypt(settingsKey, s.value, `setting:${SETTING}`); } catch { return ""; }
 }
 export function saveLyricsKey(db: DB, settingsKey: Buffer, key: string | null): void {
+  if (myKeysState(db).managed) throw new HttpError(409, "managed", "MyKeys looks after the keys now. Add or change them there.");
+  forgetShared(db, "rapidapi");
   if (key === null) deleteSetting(db, SETTING);
   else setSetting(db, SETTING, encrypt(settingsKey, key, `setting:${SETTING}`), true);
 }
 /** What the page may know: whether a key is saved, and its last four characters. */
 export function lyricsApiStatus(db: DB, settingsKey: Buffer) {
   const k = lyricsKey(db, settingsKey);
-  return { spotify81: { keySet: !!k, keyHint: k ? `…${k.slice(-4)}` : "" } };
+  return { spotify81: { keySet: !!k, keyHint: k ? `…${k.slice(-4)}` : "", ...(sharedKey(db, settingsKey, "rapidapi") ? { shared: true } : {}) } };
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});

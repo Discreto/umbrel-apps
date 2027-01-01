@@ -3,6 +3,8 @@
  * against every CV with the AI. Matches from your minimum score and confidence (default 75 and 50) are shown.
  * Spending is capped: a daily limit of AI calls, and a posting is never scored twice for the same CV.
  */
+import { forgetShared, sharedHint, sharedKey } from "../mykeys/client.js";
+import { refuseWhenManaged } from "../settings.js";
 import crypto from "node:crypto";
 import { deleteSetting, getSetting, setSetting, tx, type DB } from "../db.js";
 import { decrypt, encrypt } from "../security/crypto.js";
@@ -59,7 +61,7 @@ export function readJobSettings(db: DB): JobSettings {
     auto: getSetting(db, "job_auto")?.value === "1",
     fantasticMaxJobs: Number(getSetting(db, "fantastic_max_jobs")?.value ?? 100),
     fantasticBoards: getSetting(db, "fantastic_boards")?.value === "1",
-    fantasticKeySet: !!getSetting(db, "fantastic_key"),
+    fantasticKeySet: sharedHint(db, "fantastic") !== null || !!getSetting(db, "fantastic_key"),
     minScore: Number(getSetting(db, "job_min_score")?.value ?? MIN_SCORE),
     minConfidence: Number(getSetting(db, "job_min_confidence")?.value ?? MIN_CONFIDENCE),
     timeZone: getSetting(db, "job_time_zone")?.value ?? "",
@@ -85,10 +87,14 @@ export function saveJobSettings(db: DB, s: Omit<JobSettings, "fantasticKeySet" |
 }
 /** Job-site keys are stored encrypted, like the AI key [A04-2]. */
 export function saveSourceKey(db: DB, settingsKey: Buffer, name: "fantastic_key", value: string | null): void {
+  refuseWhenManaged(db);
+  forgetShared(db, "fantastic");
   if (value === null) deleteSetting(db, name);
   else setSetting(db, name, encrypt(settingsKey, value, `setting:${name}`), true);
 }
-function sourceKey(db: DB, settingsKey: Buffer, name: "fantastic_key"): string {
+/** The key to use: the one from MyKeys, otherwise this app's own. */
+const sourceKey = (db: DB, settingsKey: Buffer, name: "fantastic_key"): string => sharedKey(db, settingsKey, "fantastic") || ownSourceKey(db, settingsKey, name);
+export function ownSourceKey(db: DB, settingsKey: Buffer, name: "fantastic_key"): string {
   const s = getSetting(db, name);
   if (!s) return "";
   try { return decrypt(settingsKey, s.value, `setting:${name}`); } catch { return ""; }
