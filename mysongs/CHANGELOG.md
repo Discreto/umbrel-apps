@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 (2027-01-01)
+
+- Keys can come from the app MyKeys: `server/src/mykeys/` asks it every minute over an encrypted, per-app channel and keeps an encrypted copy, so the app works when MyKeys is stopped. Keys saved in the app are offered to MyKeys and let go only once they are safe there.
+- While MyKeys answers, Settings → APIs shows the keys without changing them (409). Without MyKeys nothing changes.
+- Check the key (admins): one request shows whether the RapidAPI key works for this app's service.
+
 ## 1.2.0 (2027-01-01)
 
 - Song files: one sound file per song (MP3, M4A, FLAC, OGG, WAV, 60 MB each, 4 GB per person), kept in `data/audio` and backed up with the app. It plays on the song page and on stage, where it is the clock the lyrics follow; the lyrics can be shifted against it. New routes `PUT/GET/DELETE /api/songs/:id/audio` and `PUT …/audio/offset`; database migration 2 adds columns only.

@@ -215,4 +215,6 @@ export const PT: Record<string, string> = {
   "The menu is at the top, and on a phone at the bottom with a + to add something. Language, light or dark, Settings and Sign out are under your initial.": "O menu está no topo e, no telemóvel, em baixo, com um + para adicionar. O idioma, o modo claro ou escuro, as Definições e Terminar sessão estão na sua inicial.",
   "{n} needs attention": "{n} precisa de atenção",
   "{n} need attention": "{n} precisam de atenção",
+  "Add a key for pkge.net or 17TRACK in MyKeys to start tracking.": "Adicione uma chave do pkge.net ou do 17TRACK no MyKeys para começar a seguir encomendas.",
+  "MyKeys has no key for {name} now. Choose the other service, or add the key in MyKeys.": "O MyKeys já não tem chave para {name}. Escolha o outro serviço ou adicione a chave no MyKeys.",
 };

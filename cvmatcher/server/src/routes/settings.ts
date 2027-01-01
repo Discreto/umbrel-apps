@@ -6,8 +6,9 @@ import { ctx, HttpError } from "../security/http.js";
 import { logSecurityEvent } from "../security/log.js";
 import { rateLimit } from "../security/ratelimit.js";
 import { isAdmin, requireAdmin, requireRecentAuth } from "../security/auth.js";
-import { readSettings, removeApiKey, saveApiKey, saveModel, saveOllama, useAnthropic } from "../settings.js";
+import { readSettings, refuseWhenManaged, removeApiKey, saveApiKey, saveModel, saveOllama, useAnthropic } from "../settings.js";
 import { checkOllamaUrl, listOllamaModels, OLLAMA_MODEL_RE, pullState, startOllamaPull, SUGGESTED_OLLAMA_MODELS } from "../ai/ollama.js";
+import { myKeysState, sharedHint, type MyKeysLink } from "../mykeys/client.js";
 import { pagination, parseBody } from "../validation.js";
 import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../security/public-address.js";
 import { removeUpload } from "../security/uploads.js";
@@ -15,7 +16,7 @@ import { checkNtfyServer, DEFAULT_NTFY, readNotify, saveNotify, sendNote, TOPIC_
 import { notifyFetch } from "../jobs/notes.js";
 import { readJobSettings, saveSourceKey } from "../jobs/feed.js";
 
-export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiBaseUrl: string): Router {
+export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Buffer, aiBaseUrl: string, link?: MyKeysLink): Router {
   const r = Router();
   const testLimit = rateLimit("ai-test", 10, 60 * 60_000);
 
@@ -59,16 +60,18 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
   const API_IDS = ["anthropic", "fantastic"] as const;
   const apisView = (db: DB) => {
     const ai = readSettings(db);
-    return { apis: { anthropic: { keySet: ai.aiKeySet, keyHint: ai.aiKeyHint ?? "" }, fantastic: { keySet: readJobSettings(db).fantasticKeySet, keyHint: "" } } };
+    const shared = (id: string) => (sharedHint(db, id) !== null ? { shared: true } : {});
+    return { apis: { anthropic: { keySet: ai.aiKeySet, keyHint: ai.aiKeyHint ?? "", ...shared("anthropic") }, fantastic: { keySet: readJobSettings(db).fantasticKeySet, keyHint: sharedHint(db, "fantastic") ?? "", ...shared("fantastic") } }, myKeys: myKeysState(db) };
   };
   const apiId = (raw: string) => {
     if (!(API_IDS as readonly string[]).includes(raw)) throw new HttpError(404, "not_found", "This app can't use that API.");
     return raw as (typeof API_IDS)[number];
   };
-  r.get("/settings/apis", requireAdmin(getDb), (_req, res) => { res.json(apisView(getDb())); });
+  r.get("/settings/apis", requireAdmin(getDb), async (_req, res) => { await link?.sync(); res.json(apisView(getDb())); });   // asks MyKeys first, so a key added there a moment ago is here
   /** Adding a key doesn't change which AI is used (that stays under AI provider). An Anthropic key is tried first. */
   r.put("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, testLimit, async (req, res) => {
     const db = getDb(), id = apiId(String(req.params.id));
+    refuseWhenManaged(db);   // before the key is tried
     if (id === "anthropic") {
       const b = parseBody(z.object({ key: z.string().trim().min(20).max(300).regex(/^[A-Za-z0-9_-]+$/, "That doesn't look like an API key.") }).strict(), req.body);
       const client = new AnthropicClient(b.key, readSettings(db).model, aiBaseUrl);

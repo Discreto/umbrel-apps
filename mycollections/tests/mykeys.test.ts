@@ -71,3 +71,13 @@ it("while MyKeys has the keys they can't be changed here, and a false answer cha
   expect(apiKey(t.db, t.settingsKey, "gemini")).toBe(SHARED);
   expect((await new Client(t.base).get("/api/settings/apis")).status).toBe(401);
 });
+
+it("checks whether the RapidAPI key works for web search, for admins only", async () => {
+  expect((await c.post("/api/settings/apis/rapidapi/check", {})).status).toBe(409);   // no key yet
+  mk.up = true; mk.keys = { rapidapi: "r".repeat(50) };
+  await link.sync();
+  const r = await c.post("/api/settings/apis/rapidapi/check", {});
+  expect([200, 502]).toContain(r.status);
+  expect(r.text).not.toContain("rrrr");
+  expect((await new Client(t.base).post("/api/settings/apis/rapidapi/check", {})).status).toBe(401);
+});

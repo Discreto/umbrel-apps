@@ -1,7 +1,7 @@
 /** Settings: the tracking service (pkge.net or 17TRACK), how often packages are checked, security (order and layout from the kit's SettingsPage) and your data. */
 import { Download, KeyRound, LogOut, MonitorSmartphone, RefreshCw, ShieldCheck, Trash2, Truck, HardDrive } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { ApiMenu, type ApiDef } from "@/components/kit/apis";
+import { ApiMenu, type ApiDef, type MyKeysInfo } from "@/components/kit/apis";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { CheckRow, ErrorText, Field, FormGrid, Section, tableHead } from "@/components/kit/blocks";
 import { ACTIVITY_PAGE, ActivitySection, SettingsPage, SignedInDevices } from "@/components/kit/settings";
@@ -20,7 +20,7 @@ import { PocketIdSettings } from "@/components/sso";
 import { NotificationSettings } from "@/components/notifications";
 
 type Provider = "pkge" | "17track";
-interface SettingsData { provider: Provider; keys: Record<Provider, { set: boolean; hint: string | null }>; trackKeySet: boolean; checkEveryHours: number; autoCheck: boolean }
+interface SettingsData { provider: Provider; keys: Record<Provider, { set: boolean; hint: string | null; shared?: boolean }>; myKeys: MyKeysInfo; trackKeySet: boolean; checkEveryHours: number; autoCheck: boolean }
 interface Quota { total: number | null; used: number | null; remaining: number | null; carriers?: number }
 interface SessionRow { current: boolean; createdAt: number; lastSeenAt: number; ip: string; userAgent: string }
 interface EventRow { ts: number; event: string; ip: string; requestId: string }
@@ -81,9 +81,9 @@ const CATALOG: ApiDef[] = [
 
 /** Keys for the tracking services: the kit's APIs menu. A new key is checked with the service before it is saved. */
 function ApiSettings({ s, reload }: { s: SettingsData; reload: () => Promise<void> }) {
-  const status = Object.fromEntries((Object.keys(SERVICES) as Provider[]).map((p) => [p, { keySet: s.keys[p].set, keyHint: s.keys[p].hint ?? "", use: s.provider === p && s.keys[p].set ? "In use for tracking." : undefined }]));
+  const status = Object.fromEntries((Object.keys(SERVICES) as Provider[]).map((p) => [p, { keySet: s.keys[p].set, keyHint: s.keys[p].hint ?? "", shared: s.keys[p].shared, use: s.provider === p && s.keys[p].set ? "In use for tracking." : undefined }]));
   const wrap = async (f: () => Promise<unknown>, done: string) => { try { await f(); notify(done); await reload(); } catch (e) { throw new Error(errorText(e)); } };
-  return <ApiMenu catalog={CATALOG} status={status} description="The tracking services MyParcels can use. Only tracking numbers (and the postcode you enter) are sent to them. Keys are stored encrypted and never shown again."
+  return <ApiMenu catalog={CATALOG} status={status} myKeys={s.myKeys} description="The tracking services MyParcels can use. Only tracking numbers (and the postcode you enter) are sent to them. Keys are stored encrypted and never shown again."
     onSave={(id, key) => wrap(async () => { await api("POST", `/api/settings/keys/${id}/test`, { key }); await api("PUT", `/api/settings/keys/${id}`, { key }); }, "Key checked and saved")}
     onRemove={(id) => wrap(() => api("DELETE", `/api/settings/keys/${id}`), "Key removed")} />;
 }
@@ -105,11 +105,12 @@ function TrackSettings({ s, reload }: { s: SettingsData; reload: () => Promise<v
   const k = s.keys[s.provider];
   return <Section title={<><Truck className="size-4" />Tracking service</>}
     description="Where tracking updates come from: one of the tracking APIs you added in Connections → APIs.">
-    {!ready.length ? <p className="text-sm text-muted-foreground">Add pkge.net or 17TRACK in Connections → APIs to start tracking.</p> :
+    {!ready.length ? <p className="text-sm text-muted-foreground">{s.myKeys.managed ? t("Add a key for pkge.net or 17TRACK in MyKeys to start tracking.") : "Add pkge.net or 17TRACK in Connections → APIs to start tracking."}</p> :
     <form className="flex flex-col gap-4" onSubmit={save}>
       <div className="segmented self-start" role="group" aria-label="Tracking service">
         {ready.map((p) => <button key={p} type="button" aria-pressed={provider === p} onClick={() => setProvider(p)} translate="no">{SERVICES[p].name}</button>)}
       </div>
+      {!k.set && s.myKeys.managed && <p className="text-sm text-destructive">{t("MyKeys has no key for {name} now. Choose the other service, or add the key in MyKeys.", { name: SERVICES[s.provider].name })}</p>}
       {k.set && quota && <p className="text-sm">{quota.total !== null ? t("{name}: {n1} of {n2} used ({x} left).", { name: SERVICES[s.provider].name, n1: quota.used ?? 0, n2: quota.total, x: quota.remaining ?? "?" })
         : quota.carriers ? t("{name}: connected ({n} carriers enabled).", { name: SERVICES[s.provider].name, n: quota.carriers }) : t("{name}: connected.", { name: SERVICES[s.provider].name })}</p>}
       <ErrorText msg={error} />

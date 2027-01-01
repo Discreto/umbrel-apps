@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
+import type { MyKeysLink } from "./mykeys/client.js";
 import type { FetchBytes } from "./outbound.js";
 import { removeCover } from "./trips/covers.js";
 import { PhotoFinder } from "./trips/photos.js";
@@ -27,6 +28,8 @@ import type { AiConfig, AiFetch } from "./flights/ai.js";
 export interface AppOptions {
   db: DB;
   settingsKey: Buffer;
+  /** Where the keys come from when MyKeys is installed. */
+  myKeys?: MyKeysLink;
   trustProxy: number;
   webDir?: string;
   /** Where map tiles are cached (DATA_DIR). */
@@ -93,7 +96,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api", tripsRouter(getDb, opts.dataDir, new PhotoFinder(getDb, opts.dataDir, opts.photoFetch)));
   app.use("/api", expensesRouter(getDb));
   app.use("/api", statsRouter(getDb));
-  app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.dataDir, opts.notifyFetch));
+  app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.dataDir, opts.notifyFetch, opts.myKeys, opts.flightFetch));
   app.use("/api", calendarRouter(getDb, opts.settingsKey));
   app.use("/api", googleRouter(getDb, opts.settingsKey, google));
   app.use("/api", tilesRouter(opts.dataDir, opts.tileFetch));

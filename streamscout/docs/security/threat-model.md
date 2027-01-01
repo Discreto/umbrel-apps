@@ -215,3 +215,10 @@ no widgets. If any of these are added, extend this file first.
   React renders text only; IMDb ids must match `^tt\d{5,10}$` before use (tested with a hostile
   value); each key goes only to its own base URL; OMDb answers are cached 7 days and Streaming
   Availability answers 24 hours; `/api/extras` and `/api/home` are rate limited.
+
+## Keys from MyKeys (2.19.0)
+
+- Asked for every minute at an address set by the package, in AES-256-GCM boxes under this app's own secret, so no other
+  container can read or fake an answer. The copy is stored encrypted like an own key and never returned by a route.
+- The app lets go of its own key only when MyKeys says it has it. While MyKeys answers, keys can't be changed here (409).
+- A key arriving or leaving never changes which service is used. See `mykeys/docs/security/threat-model.md`.

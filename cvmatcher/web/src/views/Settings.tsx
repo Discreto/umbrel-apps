@@ -3,7 +3,7 @@ import { Flag } from "@/components/kit/flag";
 import { regionName } from "@/lib/i18n";
 import { Download, KeyRound, LogOut, MonitorSmartphone, Radar, ShieldCheck, Sparkles, Trash2, HardDrive } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { ApiMenu, type ApiDef } from "@/components/kit/apis";
+import { ApiMenu, type ApiDef, type ApiStatus, type MyKeysInfo } from "@/components/kit/apis";
 import { t } from "@/lib/i18n";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { SearchSelect } from "@/components/kit/multi-select";
@@ -26,7 +26,7 @@ import { NotificationSettings } from "@/components/notifications";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PocketIdSettings } from "@/components/sso";
 
-interface SettingsData { provider: "anthropic" | "ollama"; ollamaUrl: string; ollamaModel: string | null; ollamaUseGpu: boolean; aiKeySet: boolean; aiKeyHint: string | null; model: string; allowedModels: string[];
+interface SettingsData { provider: "anthropic" | "ollama"; ollamaUrl: string; ollamaModel: string | null; ollamaUseGpu: boolean; aiKeySet: boolean; aiKeyHint: string | null; aiReady: boolean; model: string; allowedModels: string[];
   suggestedOllamaModels: { name: string; size: string; note: string }[] }
 interface SessionRow { current: boolean; createdAt: number; lastSeenAt: number; ip: string; userAgent: string }
 interface EventRow { ts: number; event: string; ip: string; requestId: string }
@@ -58,14 +58,14 @@ export default function Settings() {
   const [s, setS] = useState<SettingsData | null>(null);
   const load = async () => { try { setS(await api<SettingsData>("GET", "/api/settings")); } catch (e) { notify(errorText(e), true); } };
   useEffect(() => { void load(); }, []);
-  const [tick, setTick] = useState(0);
+  const [tick, setTick] = useState(0), [managed, setManaged] = useState(false);
   return <SettingsPage
     app={isAdmin && <>
-      {s && <AiSettings s={s} reload={load} />}
+      {s && <AiSettings s={s} managed={managed} reload={load} />}
       <JobFeedSettings key={tick} />
     </>}
     notifications={<NotificationSettings description="Hear on your phone when the job feed finds a match for one of your CVs (at or above the match score in the job feed settings). One message per run, best match first." />}
-    apis={isAdmin && s && <ApiSettings s={s} onChange={() => { void load(); setTick((n) => n + 1); }} />}
+    apis={isAdmin && s && <ApiSettings s={s} onManaged={setManaged} onChange={() => { void load(); setTick((n) => n + 1); }} />}
     people={<PeopleSettings />}
     pocketId={<PocketIdSettings />}
     publicAddress={isAdmin && <PublicAddressSettings />}
@@ -80,28 +80,33 @@ interface OllamaModel { name: string; sizeBytes: number; parameters: string }
 interface PullState { model: string; status: "running" | "done" | "failed"; completedBytes: number; totalBytes: number; message: string }
 const gb = (b: number) => `${(b / 1e9).toFixed(1)} GB`;
 
-function AiSettings({ s, reload }: { s: SettingsData; reload: () => Promise<void> }) {
+/** managed: MyKeys has the keys, so only what works now is offered: Claude with a key, and Ollama when it answers. */
+function AiSettings({ s, managed, reload }: { s: SettingsData; managed: boolean; reload: () => Promise<void> }) {
   const [provider, setProvider] = useState<Provider>(s.provider);
-  const active = s.provider === "ollama" ? `Ollama · ${s.ollamaModel ?? "no model"}` : s.aiKeySet ? `Claude · key ${s.aiKeyHint}` : null;
+  const active = s.provider === "ollama" ? `Ollama · ${s.ollamaModel ?? "no model"}` : s.aiReady ? `Claude · key ${s.aiKeyHint}` : null;
+  const [ollama, setOllama] = useState(false);
+  useEffect(() => { if (managed) fetchModels(s.ollamaUrl).then(() => setOllama(true), () => setOllama(false)); }, [managed, s.ollamaUrl]);
+  const offered = (v: Provider) => !managed || (v === "ollama" ? ollama || s.provider === v : s.aiKeySet || (s.provider === v && !ollama));
   return <Section title={<><Sparkles className="size-4" />AI provider</>}
     description="Who reads the CVs: Anthropic's Claude in the cloud, or a model running on your own Umbrel with Ollama (nothing leaves your network, but it is slower and less precise)."
     action={active ? <Badge variant="secondary">In use: {active}</Badge> : <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">Not set up</Badge>}>
     <div className="flex flex-col gap-4">
       <div role="radiogroup" aria-label="AI provider" className="grid gap-2 sm:grid-cols-2">
         {([["anthropic", "Claude (Anthropic, cloud)", "Best results. Each CV and the criteria are sent to Anthropic. Needs an API key."],
-          ["ollama", "Ollama (on your Umbrel)", "Private: everything stays on your Umbrel. Slower on a CPU, and small models judge less well."]] as const).map(([v, title, text]) =>
+          ["ollama", "Ollama (on your Umbrel)", "Private: everything stays on your Umbrel. Slower on a CPU, and small models judge less well."]] as const).filter(([v]) => offered(v)).map(([v, title, text]) =>
           <button key={v} type="button" role="radio" aria-checked={provider === v} onClick={() => setProvider(v)}
             className={`rounded-lg border p-3 text-left text-sm transition-colors ${provider === v ? "border-primary ring-2 ring-primary/20" : "hover:bg-accent/50"}`}>
-            <div className="font-medium">{title}{s.provider === v && <span className="ml-2 text-xs font-normal text-positive">in use</span>}</div>
+            <div className="font-medium">{title}{s.provider === v && active && <span className="ml-2 text-xs font-normal text-positive">in use</span>}</div>
             <div className="mt-0.5 text-muted-foreground">{text}</div>
           </button>)}
       </div>
-      {provider === "anthropic" ? <AnthropicSettings s={s} reload={reload} /> : <OllamaSettings s={s} reload={reload} />}
+      {managed && provider === "anthropic" && !s.aiKeySet && <p className="text-sm text-destructive">{t("MyKeys has no key for this AI now. Choose another one, or add the key in MyKeys.")}</p>}
+      {provider === "anthropic" ? <AnthropicSettings s={s} managed={managed} reload={reload} /> : <OllamaSettings s={s} reload={reload} />}
     </div>
   </Section>;
 }
 
-function AnthropicSettings({ s, reload }: { s: SettingsData; reload: () => Promise<void> }) {
+function AnthropicSettings({ s, managed, reload }: { s: SettingsData; managed: boolean; reload: () => Promise<void> }) {
   const [model, setModel] = useState(s.model);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -112,12 +117,12 @@ function AnthropicSettings({ s, reload }: { s: SettingsData; reload: () => Promi
   };
   return <form className="flex flex-col gap-4" onSubmit={save}>
     <FormGrid>
-      <Field label="Model" hint={s.aiKeySet ? t("Anthropic key saved ({x}) in Connections → APIs.", { x: s.aiKeyHint ?? "" }) : t("Add your Anthropic key in Connections → APIs.")}><NativeSelect value={model} onChange={(e) => setModel(e.target.value)}>
+      <Field label="Model" hint={s.aiKeySet ? t("Anthropic key saved ({x}) in Connections → APIs.", { x: s.aiKeyHint ?? "" }) : managed ? undefined : t("Add your Anthropic key in Connections → APIs.")}><NativeSelect value={model} onChange={(e) => setModel(e.target.value)}>
         {s.allowedModels.map((m) => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}</NativeSelect></Field>
     </FormGrid>
     <ErrorText msg={error} />
     <div className="flex flex-wrap gap-2">
-      <Button type="submit" disabled={busy || !s.aiKeySet}>{s.provider === "anthropic" ? "Save" : "Use Claude"}</Button>
+      <Button type="submit" disabled={busy || !s.aiKeySet}>{s.provider === "anthropic" && s.aiReady ? "Save" : "Use Claude"}</Button>
     </div>
   </form>;
 }
@@ -279,16 +284,16 @@ const CATALOG: ApiDef[] = [
 ];
 
 /** Settings → APIs: the kit's menu with CV Matcher's outside services. Arbeitnow and Remotive need no key. */
-function ApiSettings({ s, onChange }: { s: SettingsData; onChange: () => void }) {
-  const [apis, setApis] = useState<Record<string, { keySet: boolean; keyHint: string }> | null>(null);
-  useEffect(() => { api<{ apis: Record<string, { keySet: boolean; keyHint: string }> }>("GET", "/api/settings/apis").then((r) => setApis(r.apis), () => {}); }, []);
+function ApiSettings({ s, onManaged, onChange }: { s: SettingsData; onManaged: (on: boolean) => void; onChange: () => void }) {
+  const [apis, setApis] = useState<Record<string, ApiStatus> | null>(null), [myKeys, setMyKeys] = useState<MyKeysInfo | null>(null);
+  useEffect(() => { api<{ apis: Record<string, ApiStatus>; myKeys: MyKeysInfo }>("GET", "/api/settings/apis").then((r) => { setMyKeys(r.myKeys); setApis(r.apis); if (r.myKeys.managed) { onManaged(true); onChange(); } }, () => {}); }, []);
   if (!apis) return null;
-  const status = Object.fromEntries(Object.entries(apis).map(([id, v]) => [id, { ...v, use: id === "anthropic" && s.provider === "anthropic" ? "In use for assessments." : undefined }]));
+  const status = Object.fromEntries(Object.entries(apis).map(([id, v]) => [id, { ...v, use: id === "anthropic" && s.provider === "anthropic" && s.aiReady ? "In use for assessments." : undefined }]));
   const call = async (method: "PUT" | "DELETE", id: string, body?: unknown) => {
     try { const r = await api<{ apis: typeof apis }>(method, `/api/settings/apis/${encodeURIComponent(id)}`, body); setApis(r.apis); onChange(); notify(method === "PUT" ? "Key checked and saved" : "Key removed"); }
     catch (e) { throw new Error(errorText(e)); }
   };
-  return <ApiMenu catalog={CATALOG} status={status} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
+  return <ApiMenu catalog={CATALOG} status={status} myKeys={myKeys} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
     description="The outside services CV Matcher can use. Keys are stored encrypted on your Umbrel and never shown again." />;
 }
 

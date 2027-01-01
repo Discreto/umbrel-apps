@@ -7,12 +7,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.29.0", date: "2027-01-01", title: "Your keys in one place",
+    version: "1.29.1", date: "2027-01-01", title: "Your keys in one place",
     summary: "With the new app MyKeys, you add a key once for all your apps.",
     items: [
       "Keys you saved here show up in MyKeys. Confirm them there and nothing else changes.",
       "Settings → AI offers only what works now: an AI with a key, and Ollama when it is running.",
       "Without MyKeys, you add keys here as before.",
+      "Settings → APIs can check whether your RapidAPI key works for this app's service.",
     ],
   },
   {

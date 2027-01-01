@@ -51,6 +51,6 @@ export function ApiSettings({ apis, setApis, uses, onChange, myKeys }: { myKeys:
     try { const r = await api<{ apis: ApiState }>(method, `/api/settings/apis/${encodeURIComponent(id)}`, body); setApis(r.apis); onChange(); notify(method === "PUT" ? "Key saved" : "Key removed"); }
     catch (e) { throw new Error(errorText(e)); }
   };
-  return <ApiMenu catalog={CATALOG} status={status} myKeys={myKeys} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
+  return <ApiMenu catalog={CATALOG} status={status} myKeys={myKeys} checks={["rapidapi"]} onCheck={async (id) => { try { await api("POST", `/api/settings/apis/${encodeURIComponent(id)}/check`, {}); } catch (e) { throw new Error(errorText(e)); } }} onSave={(id, key) => call("PUT", id, { key })} onRemove={(id) => call("DELETE", id)}
     description="The outside services MyCollections can use. Keys are stored encrypted on your Umbrel and never shown again." />;
 }

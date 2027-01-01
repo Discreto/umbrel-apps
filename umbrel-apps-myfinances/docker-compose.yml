@@ -20,6 +20,9 @@ services:
       # Per-install key for encrypting secrets at rest, from exports.sh (derive_entropy, U-09)
       SECRET_KEY: ${APP_UMBREL_APPS_MYFINANCES_SECRET_KEY}
       NETWORK_IP: ${NETWORK_IP}
+      # The MyKeys app, which hands this app its API keys when it is installed (encrypted for this app alone).
+      MYKEYS_URL: http://umbrel-apps-mykeys_web_1:8081
+      MYKEYS_TOKEN: ${APP_UMBREL_APPS_MYFINANCES_MYKEYS_TOKEN}
     volumes:
       - ${APP_DATA_DIR}/data:/data
     # Hardening (U-07, U-12): no extra rights, read-only root filesystem, limits for a Raspberry Pi 4/5

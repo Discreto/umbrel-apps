@@ -74,3 +74,10 @@ request id. Tracking numbers, postcodes, names and shops are redacted from logs.
 - Carrier tracking links are built from a fixed table; the number is A-Z/0-9 and the postcode a Dutch
   postcode, both URL-encoded; links open in a new tab with `noopener noreferrer`. The custom carrier name is
   plain text (60 characters) and only selects a table entry.
+
+## Keys from MyKeys (1.6.0)
+
+- Asked for every minute at an address set by the package, in AES-256-GCM boxes under this app's own secret, so no other
+  container can read or fake an answer. The copy is stored encrypted like an own key and never returned by a route.
+- The app lets go of its own key only when MyKeys says it has it. While MyKeys answers, keys can't be changed here (409).
+- A key arriving or leaving never changes which service is used. See `mykeys/docs/security/threat-model.md`.

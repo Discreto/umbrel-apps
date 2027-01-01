@@ -31,7 +31,7 @@ account): Umbrel's login lives on port 2000, which the tunnel doesn't publish.
 ## Every new app: published through the tunnel
 
 The Cloudflare tunnel "UmbrelOS Amsterdam" publishes the apps on `pinheiroferreira.com`. When a new app is
-first installed, publish it with (MyKeys is the exception: it stays at home)
+first installed, publish it with (after its first account exists, because until then the page lets anyone create it)
 
 ```sh
 NODE_USE_ENV_PROXY=1 node scripts/tunnel-route.mjs <name> <umbrel port> --dry-run   # look first

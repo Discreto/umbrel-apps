@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
+import { MyKeysLink } from "./mykeys/client.js";
+import { ownKeys } from "./settings.js";
 import { scheduleRefresh } from "./flights/refresh.js";
 import { placeAllInTrips } from "./trips/group.js";
 import { sweepCovers } from "./trips/covers.js";
@@ -31,6 +33,7 @@ const cfg = config;
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../web/dist");
 let db: DB | undefined;
+let link: MyKeysLink | undefined;
 let handler: http.RequestListener = degradedHandler("Starting up…");
 
 const server = http.createServer((req, res) => handler(req, res));
@@ -46,18 +49,22 @@ async function boot(attempt = 1): Promise<void> {
     fs.accessSync(config.DATA_DIR, fs.constants.W_OK);
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
     const encryption = settingsEncryption(secret);
-    db = openDatabase(config.DATA_DIR);
+    const data = (db = openDatabase(config.DATA_DIR));
+    link?.stop();
+    link = new MyKeysLink({ db: data, settingsKey: encryption, own: ownKeys(data, encryption) });
     // flights and bookings without a trip (all flights, after the update to 2.0.0) are put into trips
     placeAllInTrips(db);
     sweepCovers(db, config.DATA_DIR);
     const googleSync = new GoogleSync(() => db, encryption);
     handler = createApp({
+      myKeys: link,
       db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR, googleSync,
       inbound: { hmacKey: inboundKey(config.INBOUND_EMAIL_SECRET), address: config.INBOUND_EMAIL_ADDRESS ?? null },
       ai: aiConfig(),
     });
     scheduleRefresh(() => db, { settingsKey: encryption });
     scheduleGoogleSync(googleSync);
+    link.start();
     logInfo("ready");
     // costs in the e-mails kept before 2.1.0 (each once), while the app is already answering
     void readOldCosts(db, config.DATA_DIR).then((n) => { if (n) logInfo("old_costs_added", { n }); }, (e) => logError("old_costs_failed", e));
@@ -99,6 +106,7 @@ void boot();
 
 function shutdown(signal: string) {
   logInfo("shutting_down", { signal });
+  link?.stop();
   server.close(() => {
     try {
       db?.close();

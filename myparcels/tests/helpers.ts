@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { createApp } from "../server/src/app.js";
+import { createApp, type AppOptions } from "../server/src/app.js";
 import { openDatabase, type DB } from "../server/src/db.js";
 import { deriveKey, loadSecretKey } from "../server/src/security/crypto.js";
 import { defaultTrackerFactory, saveTrackKey, type TrackerFactory } from "../server/src/settings.js";
@@ -121,7 +121,7 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function startApp(opts: { withKey?: boolean; carrierLogo?: (domain: string) => Promise<{ bytes: Uint8Array; type: string } | null> } = {}): Promise<TestApp> {
+export async function startApp(opts: { withKey?: boolean; more?: (db: DB, settingsKey: Buffer) => Partial<AppOptions>; carrierLogo?: (domain: string) => Promise<{ bytes: Uint8Array; type: string } | null> } = {}): Promise<TestApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "myparcels-test-"));
   const db = openDatabase(dataDir);
   const settingsKey = deriveKey(loadSecretKey(dataDir), "settings-encryption");
@@ -141,6 +141,7 @@ export async function startApp(opts: { withKey?: boolean; carrierLogo?: (domain:
     trustProxy: 0,
     trackFetch: fetcher,
     carrierLogo: opts.carrierLogo,
+    ...opts.more?.(db, settingsKey),
   });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));

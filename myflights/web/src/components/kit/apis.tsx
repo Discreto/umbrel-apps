@@ -34,10 +34,12 @@ export interface ApiStatus { keySet: boolean; keyHint?: string; /** shown as a n
 
 /** MyKeys, when it looks after this app's keys: managed = add and change them there; port = where its page opens at home. */
 export interface MyKeysInfo { managed: boolean; port: number }
+/** One small question to a service, to see whether the key works there; throws with the reason when it doesn't. */
+export type CheckKey = (id: string) => Promise<void>;
 /** MyKeys' page on this server, when this page is open at home (http and no tunnel in between), else null. */
 export const myKeysUrl = (m?: MyKeysInfo | null) => (m?.port && location.protocol === "http:" ? `http://${location.hostname}:${m.port}` : null);
 
-export function ApiMenu({ catalog, status, onSave, onRemove, canEdit = true, title = "APIs", description, readOnlyText, myKeys, emptyText, pickText }: {
+export function ApiMenu({ catalog, status, onSave, onRemove, canEdit = true, title = "APIs", description, readOnlyText, myKeys, checks, onCheck, emptyText, pickText }: {
   catalog: ApiDef[];
   status: Record<string, ApiStatus | undefined>;
   onSave: (id: string, key: string) => Promise<void>;
@@ -49,6 +51,9 @@ export function ApiMenu({ catalog, status, onSave, onRemove, canEdit = true, tit
   readOnlyText?: string;
   /** set when the app can get its keys from MyKeys: the menu then only shows what it has */
   myKeys?: MyKeysInfo | null;
+  /** the services that can be checked with their key from MyKeys (RapidAPI: one key, but a subscription for each service) */
+  checks?: string[];
+  onCheck?: CheckKey;
   emptyText?: string;
   /** under the catalog's title */
   pickText?: string;
@@ -59,7 +64,7 @@ export function ApiMenu({ catalog, status, onSave, onRemove, canEdit = true, tit
   const [picking, setPicking] = useState(false);
   const listed = catalog.filter((a) => a.required || status[a.id]?.keySet || added.includes(a.id));
   const add = (id: string) => { setAdded((x) => (x.includes(id) ? x : [...x, id])); setOpenId(id); setPicking(false); };
-  if (myKeys?.managed) return <ManagedKeys catalog={catalog} status={status} title={title} url={myKeysUrl(myKeys)} />;
+  if (myKeys?.managed) return <ManagedKeys catalog={catalog} status={status} title={title} url={canEdit ? myKeysUrl(myKeys) : null} checks={canEdit ? checks : undefined} onCheck={onCheck} />;
   return <Section title={<><KeyRound className="size-4" />{t(title)}</>} description={description}
     action={canEdit ? <Button size="sm" variant="outline" onClick={() => setPicking(true)}><Plus />{t("Add an API")}</Button> : undefined}>
     {listed.length ? <div className="api-menu flex flex-col divide-y overflow-hidden rounded-lg border">
@@ -72,16 +77,25 @@ export function ApiMenu({ catalog, status, onSave, onRemove, canEdit = true, tit
 }
 
 /** The keys this app has from MyKeys, to look at: they are added, changed and removed there. */
-function ManagedKeys({ catalog, status, title, url }: { catalog: ApiDef[]; status: Record<string, ApiStatus | undefined>; title: string; url: string | null }) {
+function ManagedKeys({ catalog, status, title, url, checks, onCheck }: { catalog: ApiDef[]; status: Record<string, ApiStatus | undefined>; title: string; url: string | null; checks?: string[]; onCheck?: CheckKey }) {
   const has = catalog.filter((a) => status[a.id]?.keySet);
   return <Section title={<><KeyRound className="size-4" />{t(title)}</>} description={t("Your keys are in MyKeys. Add or change them there, and this app has them within a minute.")}
     action={url ? <Button size="sm" variant="outline" asChild><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink />{t("Open MyKeys")}</a></Button> : undefined}>
     {has.length ? <div className="api-menu flex flex-col divide-y overflow-hidden rounded-lg border">{has.map((a) => <div key={a.id} className="api-row flex items-center gap-3 px-4 py-3">
       <span className="min-w-0 flex-1"><span className="block truncate"><span className="font-medium" translate="no">{a.name}</span> <span className="text-sm text-muted-foreground">· {t(a.group)}</span></span>
-        <span className="block text-sm text-muted-foreground">{t(a.what)}{status[a.id]?.use ? ` ${t(status[a.id]!.use!)}` : ""}</span></span>
+        <span className="block text-sm text-muted-foreground">{t(a.what)}{status[a.id]?.use ? ` ${t(status[a.id]!.use!)}` : ""}</span>
+        {onCheck && checks?.includes(a.id) && <KeyCheck run={() => onCheck(a.id)} />}</span>
       <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", status[a.id]?.shared ? "bg-positive/10 text-positive" : "bg-muted text-muted-foreground")}>{t(status[a.id]?.shared ? "From MyKeys" : "Confirm in MyKeys")}</span>
     </div>)}</div> : <p className="text-sm text-muted-foreground">{t("MyKeys has no key for this app yet.")}</p>}
   </Section>;
+}
+
+/** Whether the key works for this app's service, asked only when someone presses it: it can count towards a plan. */
+function KeyCheck({ run }: { run: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false), [says, setSays] = useState<{ ok: boolean; text: string } | null>(null);
+  const check = async () => { setBusy(true); setSays(null); try { await run(); setSays({ ok: true, text: "The key works for this service." }); } catch (e) { setSays({ ok: false, text: (e as Error).message }); } setBusy(false); };
+  return <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1"><Button size="sm" variant="outline" disabled={busy} onClick={() => void check()}>{t(busy ? "Checking…" : "Check the key")}</Button>
+    <span role="status" className={cn("text-sm", says?.ok ? "text-positive" : "text-destructive")}>{says ? t(says.text) : ""}</span></span>;
 }
 
 /** One API: folded to a line with its state; open it to paste, replace or remove the key. */

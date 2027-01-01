@@ -10,7 +10,7 @@ import { cleanPublicAddress, readPublicAddress, savePublicAddress } from "../sec
 import fs from "node:fs";
 import path from "node:path";
 import { photoFiles } from "../photos/files.js";
-import { readSearch, saveSearch, SEARCH_PROVIDERS } from "../ai/research/search.js";
+import { readSearch, saveSearch, SEARCH_PROVIDERS, webSearch } from "../ai/research/search.js";
 import { API_IDS, API_KEYS, apiKey, keyFits, readApis, refuseWhenManaged, saveApiKey, type ApiId } from "../apis.js";
 import { myKeysState, type MyKeysLink } from "../mykeys/client.js";
 import { AI_PROVIDERS, checkOllamaUrl, CLAUDE_MODELS, DEFAULT_OLLAMA_URL, OLLAMA_MODEL_RE, ollamaModels, pullModel, pullStatus, readAi, saveAi, TEXT_MODELS, VISION_MODELS, type AiFetch } from "../ai.js";
@@ -151,6 +151,11 @@ export function settingsRouter(getDb: () => DB, dataDir: string, settingsKey: Bu
     if (chose) saveSearch(db, settingsKey, { provider: id as Exclude<ApiId, "anthropic" | "gemini" | "googlevision" | "googlelens"> });
     logSecurityEvent(db, "settings_change", ctx(req, res), { settingKeys: [API_KEYS[id].setting, ...(chose ? ["search_provider"] : [])], api: id });
     res.json(keys(db));
+  });
+  /** RapidAPI has one key for all its services, but a subscription for each: one web search shows whether it works here. */
+  r.post("/settings/apis/rapidapi/check", requireAdmin(getDb), rateLimit("key-check", 10, 10 * 60_000), async (_req, res) => {
+    await webSearch(getDb(), settingsKey, "stamp catalogue", 1, aiFetch ?? longFetch, { provider: "rapidapi" });
+    res.json({ ok: true });
   });
   r.delete("/settings/apis/:id", requireAdmin(getDb), requireRecentAuth, (req, res) => {
     const db = getDb(), id = apiId(req.params.id);

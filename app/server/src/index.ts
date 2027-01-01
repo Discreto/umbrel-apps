@@ -8,6 +8,7 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, 
 import { join, resolve } from "node:path";
 import { Hono } from "hono";
 import { createApp } from "./app";
+import { connectMyKeys } from "./mykeys/host";
 import { orderedMigrations, runMigrations } from "./db/migrate";
 import * as schema from "./db/schema";
 import { seed } from "./db/seed";
@@ -81,6 +82,9 @@ const people = peopleData({
   },
 });
 
+/** The Anthropic key from the MyKeys app, when it is installed: for the first account's Taxes, like the key saved there. */
+const myKeys = connectMyKeys(db, secretKey);
+
 const root = new Hono();
 root.use("*", securityHeaders());
 // opened through Umbrel's local link while a public address (tunnel) is set: go there [see public-address.ts]
@@ -89,7 +93,7 @@ root.use("*", publicAddressRedirect(() => {
   return { url: rows.public_address ?? "", redirect: rows.public_address_redirect === "1" };
 }));
 const ntfy = makeNtfy();
-root.route("/", createApp({ db, people, sso: true, ntfy, fetchRates: fetchEcbRates, calendarFeed: true, fetchLogo: makeLogoFetcher(DATA_DIR), secretKey, ownerFolder: {
+root.route("/", createApp({ db, people, myKeys: myKeys.keys, sso: true, ntfy, fetchRates: fetchEcbRates, calendarFeed: true, fetchLogo: makeLogoFetcher(DATA_DIR), secretKey, ownerFolder: {
   // names are made by the server ("reset-" + 8 letters/digits), never taken from a request
   exists: (name) => /^reset-[a-z0-9]{8}$/.test(name) && (() => { try { return statSync(join(DATA_DIR, name)).isDirectory(); } catch { return false; } })(),
   remove: (name) => { if (/^reset-[a-z0-9]{8}$/.test(name)) try { rmdirSync(join(DATA_DIR, name)); } catch { /* not empty: harmless, can be deleted in Files */ } },
@@ -97,6 +101,7 @@ root.route("/", createApp({ db, people, sso: true, ntfy, fetchRates: fetchEcbRat
 root.use("/*", serveStatic({ root: STATIC_DIR }));
 root.get("*", serveStatic({ path: join(STATIC_DIR, "index.html") })); // single-page app
 const server = serve({ fetch: root.fetch, port: PORT, hostname: "0.0.0.0" }, (i) => log("info", "listening", { port: i.port, dataDir: DATA_DIR }));
+myKeys.link.start();
 
 /**
  * Every hour: exchange rates (only when someone has a price in another currency) and, from 07:00 UTC, the phone
@@ -121,4 +126,4 @@ setInterval(() => void hourly(), 3600e3).unref();
 setTimeout(() => void hourly(), 60e3).unref();
 
 // Clean shutdown so SQLite's WAL is checkpointed (A10-4)
-for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => { server.close(); for (const s of [sqlite, ...[...personFiles.values()].map((p) => p.sqlite)]) try { s.close(); } catch { /* already closed */ } process.exit(0); });
+for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => { myKeys.link.stop(); server.close(); for (const s of [sqlite, ...[...personFiles.values()].map((p) => p.sqlite)]) try { s.close(); } catch { /* already closed */ } process.exit(0); });

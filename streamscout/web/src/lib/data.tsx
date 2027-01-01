@@ -1,12 +1,13 @@
 /** Settings, the VPN catalogue and the account, loaded once after sign-in and shared by every screen. */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Loading } from "@/components/kit/blocks";
+import type { MyKeysInfo } from "@/components/kit/apis";
 import { api } from "./api";
 
 export interface Settings {
   homeCountry: string; myServices: string[]; vpnProvider: string; customVpnCountries: string[];
   hideChannels: boolean; includeSpecials: boolean; hasTmdbKey: boolean; demo?: boolean;
-  hasOmdbKey: boolean; hasSaKey: boolean; hasMdblistKey: boolean;
+  hasOmdbKey: boolean; hasSaKey: boolean; hasMdblistKey: boolean; myKeys?: MyKeysInfo;
   recGenres: string[]; recAvoid: string[]; recMinRating: number; recSince: number; recOnboarded: boolean;
 }
 export interface VpnCatalog { vpns: { id: string; name: string; all?: boolean; countries: string[] }[]; special: { id: string; name: string }[]; updated: string }

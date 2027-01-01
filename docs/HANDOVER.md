@@ -21,7 +21,7 @@ work has been done so far, so a new session can carry on the same way.
 | `mylingo/` | umbrel-apps-mylingo (MyLingo; new, not installed yet) | mylingo | 1.0.0 | Express, Gemini, Claude or Ollama | `npx vitest run` |
 | `mykeys/` | umbrel-apps-mykeys (MyKeys; new, not installed yet) | mykeys | 1.0.0 | Express | `npx vitest run` |
 
-Each app but MyKeys is published through the owner's Cloudflare tunnel (`<app>.pinheiroferreira.com`, see
+Each app is published through the owner's Cloudflare tunnel (`<app>.pinheiroferreira.com`, see
 `scripts/tunnel-route.mjs`). Ollama (Umbrel App Store app) is shared by CV Matcher, MyCollections and MyLingo.
 
 App tiles: Pocket ID's **My apps** page (`/settings/apps`) replaced the Launcher app (retired December 2026).
@@ -56,9 +56,12 @@ only a name, logo and Launch URL. A new app gets a tile by adding it there.
   `ai/queue.ts` sends Ollama calls there when the queue answers and Settings has the default Ollama address
   (see `ai-queue/README.md`, "Adding an app"). New apps that use Ollama should join it.
 - **MyKeys** (`mykeys/`, Umbrel app `umbrel-apps-mykeys`): the API keys for all apps. An app asks for its keys every minute
-  and keeps an encrypted copy; `server/src/mykeys/` is the same in every app (source: `mykeys/`). MyLingo and MyCollections
-  are connected; next CV Matcher, MySongs, MyTrips and StreamScout, then MyParcels and MyFinances. See `mykeys/README.md`,
-  "Connecting an app". The owner keeps it off the Cloudflare tunnel: don't add a route for it.
+  and keeps an encrypted copy; `server/src/mykeys/` is the same in every app (source: `mykeys/`). Connected: MyLingo,
+  MyCollections, CV Matcher, MySongs, MyTrips, StreamScout, MyParcels and MyFinances. MyFinances and StreamScout store things
+  their own way: their copies import a `host` file of their own, and the sync script writes StreamScout's without types.
+  In MyFinances the key serves the first account's Taxes only; other people keep a key of their own. See `mykeys/README.md`,
+  "Connecting an app". The owner asked on 1 January 2027 to publish it through the
+  Cloudflare tunnel too. Port 8081 (the apps' door) never gets a route, and no app gets one before its first account exists.
 
 ## Release process (per app)
 

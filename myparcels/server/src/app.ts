@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import type { DB } from "./db.js";
+import type { MyKeysLink } from "./mykeys/client.js";
 import { authRouter, loadSession, requireSession, usersRouter, type AuthOptions } from "./security/auth.js";
 import { bodyLimit, csrfGuard, errorHandler, notFound, requestId, securityHeaders } from "./security/http.js";
 import { publicAddressRedirect } from "./security/public-address.js";
@@ -18,6 +19,8 @@ export interface AppOptions {
   dataDir?: string;
   db: DB;
   settingsKey: Buffer;
+  /** Where the keys come from when MyKeys is installed. */
+  myKeys?: MyKeysLink;
   tracker: TrackerFactory;
   trackBases: { track: string; pkge: string } | string;
   trustProxy: number;
@@ -67,7 +70,7 @@ export function createApp(opts: AppOptions): Express {
   app.use("/api/auth", authRouter(getDb, people));
   app.use("/api/admin", usersRouter(getDb, people));
   app.use("/api", parcelsRouter(getDb, opts.tracker, opts.carrierLogo));
-  app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.trackBases, opts.trackFetch, opts.notifyFetch));
+  app.use("/api", settingsRouter(getDb, opts.settingsKey, opts.trackBases, opts.trackFetch, opts.notifyFetch, opts.myKeys));
   app.use("/api", () => {
     throw notFound();
   });

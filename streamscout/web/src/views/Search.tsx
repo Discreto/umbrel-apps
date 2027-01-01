@@ -1,8 +1,9 @@
 /** Search: find a series or movie, then every season, home country first, otherwise every country that
  *  streams it, and whether your VPN goes there. Filters sit right above the table. */
 import { Flag } from "@/components/kit/flag";
-import { ChevronRight, Clapperboard, KeyRound, Loader2, Search as SearchIcon, Sparkles } from "lucide-react";
+import { ChevronRight, Clapperboard, ExternalLink, KeyRound, Loader2, Search as SearchIcon, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { myKeysUrl } from "@/components/kit/apis";
 import { CheckRow, EmptyState, ErrorText, Field, Loading, Notice, PageHeader, Section, tableBox, tableHead } from "@/components/kit/blocks";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
@@ -259,7 +260,7 @@ function ReportView({ report: r, onReopen }: { report: Report; onReopen: () => v
 
 /** First step after creating the account: connect TMDB (the data source). */
 export function Connect() {
-  const { save, reload } = useData();
+  const { settings, save, reload } = useData();
   const [key, setKey] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -269,6 +270,22 @@ export function Connect() {
     <Section title={<><KeyRound className="size-4" />Waiting for the TMDB key</>} className="max-w-2xl">
       <p className="text-sm text-muted-foreground">An admin of this app needs to add the TMDB key in Settings first. Once they have, StreamScout works for everyone.</p>
     </Section>
+  </>;
+  const url = myKeysUrl(settings.myKeys);
+  if (settings.myKeys?.managed) return <>
+    <PageHeader title="Connect TMDB" description="StreamScout gets its streaming data from TMDB (powered by JustWatch)." />
+    <Section title={<><KeyRound className="size-4" />{t("Add your TMDB key in MyKeys")}</>} className="max-w-2xl">
+      <p className="text-sm text-muted-foreground">{t("Your keys are in MyKeys. Add the TMDB key there, or confirm the one StreamScout already had, then check again.")}</p>
+      <ErrorText msg={error} />
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        {url && <Button variant="outline" asChild><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink />{t("Open MyKeys")}</a></Button>}
+        <Button disabled={busy} onClick={async () => {
+          setBusy(true); setError("");
+          try { const r = await api<{ apis: { tmdb: { keySet: boolean } } }>("api/settings/apis"); if (r.apis.tmdb.keySet) await reload(); else setError(t("MyKeys has no TMDB key for StreamScout yet.")); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+        }}>{t("Check again")}</Button>
+      </div>
+    </Section>
+    <TmdbCredit />
   </>;
   return <>
     <PageHeader title="Connect TMDB" description="StreamScout gets its streaming data from TMDB (powered by JustWatch)." />

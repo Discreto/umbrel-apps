@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDatabase, type DB } from "./db.js";
 import { createApp } from "./app.js";
+import { MyKeysLink } from "./mykeys/client.js";
+import { ownKeys, pinProvider } from "./settings.js";
 import { makeLogoFetcher } from "./track/logos.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
 import { scheduleRefresh } from "./track/refresh.js";
@@ -28,6 +30,7 @@ const cfg = config;
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../web/dist");
 let db: DB | undefined;
+let link: MyKeysLink | undefined;
 let handler: http.RequestListener = degradedHandler("Starting up…");
 
 const server = http.createServer((req, res) => handler(req, res));
@@ -43,10 +46,13 @@ async function boot(attempt = 1): Promise<void> {
     fs.accessSync(config.DATA_DIR, fs.constants.W_OK);
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
     const encryption = settingsEncryption(secret);
-    db = openDatabase(config.DATA_DIR);
+    const data = (db = openDatabase(config.DATA_DIR));
+    link?.stop();
+    link = new MyKeysLink({ db: data, settingsKey: encryption, own: ownKeys(data, encryption), onChange: () => pinProvider(data) });
     const tracker = defaultTrackerFactory(encryption, { track: config.TRACK_API_BASE, pkge: config.PKGE_API_BASE });
-    handler = createApp({ db, dataDir: config.DATA_DIR, settingsKey: encryption, carrierLogo: makeLogoFetcher(config.DATA_DIR), tracker, trackBases: { track: config.TRACK_API_BASE, pkge: config.PKGE_API_BASE }, trustProxy: config.TRUST_PROXY, webDir });
+    handler = createApp({ myKeys: link, db, dataDir: config.DATA_DIR, settingsKey: encryption, carrierLogo: makeLogoFetcher(config.DATA_DIR), tracker, trackBases: { track: config.TRACK_API_BASE, pkge: config.PKGE_API_BASE }, trustProxy: config.TRUST_PROXY, webDir });
     scheduleRefresh(() => db, tracker);
+    link.start();
     logInfo("ready");
   } catch (err) {
     const wait = Math.min(30, 2 ** Math.min(attempt, 5));
@@ -81,6 +87,7 @@ void boot();
 
 function shutdown(signal: string) {
   logInfo("shutting_down", { signal });
+  link?.stop();
   server.close(() => {
     try {
       db?.close();

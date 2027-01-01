@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.24.0", date: "2027-01-01", title: "Your keys in one place",
+    summary: "With the new app MyKeys, you add a key once for all your apps.",
+    items: [
+      "Keys you saved here show up in MyKeys. Confirm them there and nothing else changes.",
+      "Without MyKeys, you add keys here as before.",
+    ],
+  },
+  {
     version: "1.23.0", date: "2026-12-27", title: "A new look",
     summary: "The same look as MyTrips: a menu at the top, round cards and large covers.",
     items: [

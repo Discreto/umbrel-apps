@@ -348,4 +348,9 @@ export const PT: Record<string, string> = {
   "The start screen opens with one of today's picks as a large cover.": "O ecrã inicial abre com uma das sugestões de hoje numa capa grande.",
   "The menu is at the top, and on a phone at the bottom. Language, light or dark, Settings and Sign out are under your initial.": "O menu está no topo e, no telemóvel, em baixo. O idioma, o modo claro ou escuro, as Definições e Terminar sessão estão na sua inicial.",
   "The side panel is a card of its own; the « button folds it away.": "O painel lateral é um cartão próprio; o botão « recolhe-o.",
+  "Add your TMDB key in MyKeys": "Adicione a sua chave TMDB no MyKeys",
+  "Your keys are in MyKeys. Add the TMDB key there, or confirm the one StreamScout already had, then check again.": "As suas chaves estão no MyKeys. Adicione lá a chave TMDB, ou confirme a que o StreamScout já tinha, e verifique de novo.",
+  "MyKeys has no TMDB key for StreamScout yet.": "O MyKeys ainda não tem chave TMDB para o StreamScout.",
+  "Check again": "Verificar de novo",
+  "There's no RapidAPI key yet.": "Ainda não há chave RapidAPI.",
 };

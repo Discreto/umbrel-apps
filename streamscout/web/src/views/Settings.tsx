@@ -2,7 +2,7 @@
  *  and your data, in the kit's Settings order (SettingsPage). */
 import { KeyRound, ListFilter, LogOut, MonitorSmartphone, ShieldCheck, Sparkles, Trash2, HardDrive, Tv } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { ApiMenu, type ApiDef } from "@/components/kit/apis";
+import { ApiMenu, type ApiDef, type ApiStatus, type MyKeysInfo } from "@/components/kit/apis";
 import { RecoveryCodes } from "@/components/kit/auth";
 import { CheckRow, ConfirmButton, ErrorText, Field, FormGrid, Section } from "@/components/kit/blocks";
 import { ACTIVITY_PAGE, ActivitySection, SettingsPage, SignedInDevices } from "@/components/kit/settings";
@@ -115,11 +115,14 @@ const CATALOG: ApiDef[] = [
 ];
 
 function ApiSettings() {
-  const { settings: s, save } = useData();
+  const { settings: s, save, reload } = useData();
   const { isAdmin } = useAuth();
-  const status = { tmdb: { keySet: s.hasTmdbKey }, mdblist: { keySet: s.hasMdblistKey }, omdb: { keySet: s.hasOmdbKey }, rapidapi: { keySet: s.hasSaKey } };
+  const [from, setFrom] = useState<{ apis: Record<string, ApiStatus>; myKeys: MyKeysInfo } | null>(null);
+  useEffect(() => { if (isAdmin && !TEST_PAGE) api<{ apis: Record<string, ApiStatus>; myKeys: MyKeysInfo }>("api/settings/apis").then((r) => { setFrom(r); if (r.myKeys.managed) void reload(); }, () => {}); }, [isAdmin, reload]);
+  const status: Record<string, ApiStatus> = from?.myKeys.managed ? from.apis : { tmdb: { keySet: s.hasTmdbKey }, mdblist: { keySet: s.hasMdblistKey }, omdb: { keySet: s.hasOmdbKey }, rapidapi: { keySet: s.hasSaKey } };
   const change = async (patch: Record<string, unknown>, done: string) => { await save(patch); notify(done); };
-  return <ApiMenu catalog={CATALOG} status={status} canEdit={isAdmin}
+  return <ApiMenu catalog={CATALOG} status={status} canEdit={isAdmin} myKeys={isAdmin ? from?.myKeys : undefined}
+    checks={["rapidapi"]} onCheck={async () => { await api("api/settings/apis/rapidapi/check", { method: "POST", body: {} }); }}
     readOnlyText="The keys for TMDB, ratings and audio are the same for everyone on this app. An admin looks after them."
     description="Where StreamScout gets its data, for everyone on this app. Keys are stored encrypted and never shown again."
     onSave={(id, key) => change({ [API_FIELD[id]!]: key }, "Key saved")} onRemove={(id) => change({ clear: [API_FIELD[id]] }, "Key removed")} />;

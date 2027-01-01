@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.5.0", date: "2027-01-01", title: "Your keys in one place",
+    summary: "With the new app MyKeys, you add a key once for all your apps.",
+    items: [
+      "Keys you saved here show up in MyKeys. Confirm them there and nothing else changes.",
+      "Settings → APIs can check whether your RapidAPI key works for this app's service.",
+      "Without MyKeys, you add keys here as before.",
+    ],
+  },
+  {
     version: "2.4.0", date: "2027-01-01", title: "Trips without internet",
     summary: "Keep your planned trips on your phone and read them without a connection.",
     items: [
