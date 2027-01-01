@@ -54,7 +54,9 @@ async function start(env = process.env, { silent = false } = {}) {
 
   function initStorage() {
     const db = openDatabase(config.dataDir);
-    const secretKey = loadSecretKey(config), cipher = makeCipher(secretKey), keysKey = deriveKey(secretKey, "mykeys");
+    const masterKey = loadSecretKey(config);
+    const cipher = makeCipher(masterKey);
+    const keysKey = deriveKey(masterKey, "mykeys"); // "mykeys" is the key's purpose, not a secret
     logger.attachDb(db);
     const settings = makeSettings({ db, cipher, logger, defaults: { homeCountry: config.homeCountry },
       keys: { shared: (s) => client.sharedKey(db, keysKey, s), forget: (s) => client.forgetShared(db, s), state: () => client.myKeysState(db) } });
