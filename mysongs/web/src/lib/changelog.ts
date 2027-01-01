@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.0.1", date: "2027-01-01", title: "Your songs on stage",
+    version: "1.1.0", date: "2027-01-01", title: "Your songs on stage",
     summary: "Your lyrics, your setlists, and a teleprompter that follows the song.",
     items: [
       "Add songs by pasting their lyrics or importing text, LRC and ChordPro files.",
@@ -16,6 +16,7 @@ export const RELEASES: Release[] = [
       "Put songs in setlists by dragging them into order, with breaks and the total time.",
       "On stage: tap or press a Bluetooth pedal for the next line, hold to pause, and choose the text size and colours.",
       "Download a setlist to sing without internet.",
+      "Keep all your songs and setlists on a device at once in Settings → General → Without internet. New ones are added by themselves, and each song opens without a connection too.",
       "Offline with nothing downloaded, MySongs now says how to keep a setlist on the device.",
     ],
   },

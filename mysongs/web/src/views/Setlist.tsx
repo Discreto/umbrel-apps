@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useCrumbs } from "@/lib/crumbs";
-import { canDownload, getDownload, putDownload, removeDownload, saveApp } from "@/lib/downloads";
+import { canDownload, getDownload, putDownload, removeDownload, saveApp, useDownloads } from "@/lib/downloads";
 import { fmtDate } from "@/lib/format";
 import { dateText, plural, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
@@ -32,6 +32,7 @@ export default function SetlistView({ id }: { id: string }) {
   const [savedAt, setSavedAt] = useState<number | null>(null), [busy, setBusy] = useState(false);
   useCrumbs(list ? [{ label: t("Setlists"), onClick: () => go("setlists") }, { label: <span translate="no">{list.name}</span> }] : undefined, [list?.name]);
   const username = user?.username ?? "";
+  const here = useDownloads(), everything = !!here?.keeper && here.keeper === username;
 
   /** Brings the copy on this device up to date, if there is one. */
   const refreshCopy = async () => { if (!(await getDownload(id))) return; await putDownload(username, await getStage(id)); setSavedAt(Date.now()); };
@@ -107,11 +108,13 @@ export default function SetlistView({ id }: { id: string }) {
       <div className="flex min-w-0 flex-col gap-4">
         <Section title={<><CloudDownload className="size-4" />{t("Without internet")}</>} contentClassName="flex flex-col items-start gap-3">
           {!canDownload() ? <Notice tone="warn" title={t("Open the app at its https address")}>{t("Browsers only allow downloads, and keeping the screen on, over https. Use the address in Settings → Public address on the device you take on stage.")}</Notice>
+            : everything ? <p className="text-sm text-muted-foreground">{t("All your songs and setlists are kept on this device. You can change that in Settings → Without internet.")}</p>
             : savedAt ? <><p className="flex items-center gap-2 text-sm font-medium"><Check className="size-4 text-positive" />{t("On this device since {x}", { x: fmtDate(savedAt) })}</p>
               <p className="text-sm text-muted-foreground">{t("It updates by itself when you change it here. Anyone using this device can read it, until you remove it or sign out.")}</p>
               <Button variant="outline" onClick={() => void removeDownload(id).then(() => setSavedAt(null))}><CloudOff />{t("Remove from this device")}</Button></>
             : <><p className="text-sm text-muted-foreground">{t("Keeps the whole setlist on this phone, tablet or computer, so it opens at the venue without internet and without signing in. Anyone using this device can then read it.")}</p>
-              <Button disabled={busy || !items.length} onClick={() => void download()}>{busy ? <Loader2 className="animate-spin" /> : <CloudDownload />}{t("Download for the gig")}</Button></>}
+              <Button disabled={busy || !items.length} onClick={() => void download()}>{busy ? <Loader2 className="animate-spin" /> : <CloudDownload />}{t("Download for the gig")}</Button>
+              <p className="text-sm text-muted-foreground">{t("To keep all your songs and setlists here, open Settings → Without internet.")}</p></>}
         </Section>
         {list.note && <Section title={t("Note")}><p className="text-sm whitespace-pre-line" translate="no">{list.note}</p></Section>}
       </div>

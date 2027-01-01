@@ -54,3 +54,6 @@ which are bearer secrets (whoever has them can spend the voucher). It also holds
   left out. On screen they stay as dots until asked, as in the app.
 - The code is read through the existing `POST /vouchers/:id/reveal` (logged as "Code shown", rate limited), when saving and after a
   change, not at every start. A used or deleted voucher leaves the device at the next start with a connection (tested).
+- **Keep all (1.7.1):** one choice per device that also covers vouchers added later, asked for by the owner. The button says that
+  anyone using the device sees every code and PIN. Same storage, clearing and transaction check as above; no new route. Codes are
+  read for new and changed vouchers only, at most 40 at once, so the reveal limit (60 in 10 minutes) is neither raised nor used up.

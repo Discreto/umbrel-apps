@@ -1,6 +1,6 @@
 {
   "name": "mysongs",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "Your song lyrics, setlists and a stage teleprompter that follows the song, on Umbrel.",
   "type": "module",

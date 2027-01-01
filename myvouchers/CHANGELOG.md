@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1 (2027-01-01)
+
+- Settings → General → Without internet: keep all vouchers in use on the device, with new and changed ones added at each start. Codes are read only for new and changed vouchers, at most 40 at once (the limit is 60 in 10 minutes); the rest follow next time. Web app only.
+
 ## 1.7.0 (2027-01-01)
 
 - Vouchers without internet, chosen one by one: Keep on this device on a voucher's page saves it with its code and PIN, and the QR code or barcode is drawn without a connection. Photos, files and offers are not included.

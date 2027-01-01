@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 (2027-01-01)
+
+- Settings → General → Without internet: keep all songs and setlists on the device. New and changed ones are added at each start and after changes; every song opens on its own offline, with a search. Web app only: no server, API or data change.
+
 ## 1.0.1 (2027-01-01)
 
 - The "Can't reach MySongs" page says how to download a setlist when the device is offline with none on it.

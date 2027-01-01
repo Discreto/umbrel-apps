@@ -7,7 +7,7 @@ import { Words } from "@/components/lyrics";
 import { Notice } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { ApiError, errorText } from "@/lib/api";
-import { getDownload, listDownloads, putDownload } from "@/lib/downloads";
+import { getDownload, listDownloads, listKeptSongs, putDownload } from "@/lib/downloads";
 import { currentLang, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { getSong, getStage, type Song, type StageSet } from "@/lib/songs";
@@ -23,7 +23,7 @@ async function load(kind: "stage" | "sing", id: string): Promise<StageSet> {
   const saved = await listDownloads();
   const copy = kind === "stage" ? saved.find((d) => d.id === id)?.set : undefined;
   const lone = (s: Song): StageSet => ({ id: s.id, name: s.title, date: null, note: "", updatedAt: s.updatedAt, items: [{ song: s, breakMinutes: null }] });
-  const other = kind === "sing" ? saved.flatMap((d) => d.set.items).find((i) => i.song?.id === id)?.song : undefined;
+  const other = kind === "sing" ? (await listKeptSongs()).find((x) => x.id === id)?.song ?? saved.flatMap((d) => d.set.items).find((i) => i.song?.id === id)?.song : undefined;
   const fallback = copy ?? (other ? lone(other) : undefined);
   const fresh = kind === "stage" ? getStage(id) : getSong(id).then((r) => lone(r.song));
   if (!fallback) return fresh;

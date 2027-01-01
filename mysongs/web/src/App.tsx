@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthGate, useAuth } from "./lib/auth";
 import { CrumbsProvider, useCrumbState } from "./lib/crumbs";
-import { clearDownloads, keepOnly, listDownloads } from "./lib/downloads";
+import { clearDownloads, listDownloads, listKeptSongs, useDownloads, useRenew } from "./lib/downloads";
 import { Router, useNav, type View } from "./lib/router";
 import { ThemeProvider } from "./lib/theme";
 import { ToastProvider } from "./lib/toast";
@@ -31,12 +31,12 @@ function Shell({ view }: { view: Inside | "teach" }) {
   const { crumbs } = useCrumbState();
   const [leaving, setLeaving] = useState(0);
   const username = user?.username ?? "";
-  useEffect(() => { if (username) void keepOnly(username).catch(() => undefined); }, [username]);
+  useRenew(username);
   if (view === "teach") return <Teach key={id} id={id} />;
   const Screen = SCREENS[view];
   const inSetlists = view === "setlist" || view === "setlists";
-  // signing out removes what was downloaded for a gig, so say so first
-  const askSignOut = async () => { const n = (await listDownloads()).length; if (n) setLeaving(n); else await signOut(); };
+  // signing out removes what was downloaded, so say so first
+  const askSignOut = async () => { const n = (await listDownloads()).length + (await listKeptSongs()).length; if (n) setLeaving(n); else { await clearDownloads(); await signOut(); } };
   return <AppShell nav={NAV} view={view} go={go} crumbs={view === "song" || view === "setlist" ? crumbs ?? [] : undefined}
     activeNav={view === "song" ? "songs" : view === "setlist" ? "setlists" : undefined} user={user} onSignOut={() => void askSignOut()}
     add={<AddButton label={inSetlists ? t("New setlist") : t("Add a song")} onClick={() => { go(inSetlists ? "setlists" : "songs"); requestAdd(); }} />}>
@@ -44,7 +44,7 @@ function Shell({ view }: { view: Inside | "teach" }) {
     {leaving > 0 && <Dialog open onOpenChange={(o) => !o && setLeaving(0)}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{t("Sign out and remove downloads?")}</DialogTitle>
-          <DialogDescription>{t("Signing out also removes the setlists downloaded to this device. You can download them again after signing in.")}</DialogDescription></DialogHeader>
+          <DialogDescription>{t("Signing out also removes the songs and setlists saved on this device. You can save them again after signing in.")}</DialogDescription></DialogHeader>
         <DialogFooter className="flex-row justify-end gap-2"><Button variant="ghost" onClick={() => setLeaving(0)}>{t("Cancel")}</Button>
           <Button onClick={async () => { await clearDownloads(); setLeaving(0); await signOut(); }}>{t("Sign out")}</Button></DialogFooter>
       </DialogContent>
@@ -52,20 +52,20 @@ function Shell({ view }: { view: Inside | "teach" }) {
   </AppShell>;
 }
 
-/** Shown over the sign-in or "Can't reach" page: the way to the setlists downloaded to this device, or, offline with
+/** Shown over the sign-in or "Can't reach" page: the way to what is saved on this device, or, offline with
  *  none, how to get them. */
 function OfflineDoor() {
   const { go } = useNav();
-  const [n, setN] = useState<number | null>(null), [online, setOnline] = useState(() => navigator.onLine);
+  const saved = useDownloads(), n = saved && saved.sets.length + saved.songs.length;
+  const [online, setOnline] = useState(() => navigator.onLine);
   useEffect(() => {
-    void listDownloads().then((d) => setN(d.length));
     const on = () => setOnline(navigator.onLine);
     window.addEventListener("online", on); window.addEventListener("offline", on);
     return () => { window.removeEventListener("online", on); window.removeEventListener("offline", on); };
   }, []);
-  if (n === 0 && !online) return <p className="pointer-events-none fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md px-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] text-center text-sm text-muted-foreground">{t("No setlists are downloaded to this device. When you are online, open a setlist and press Download for the gig.")}</p>;
+  if (n === 0 && !online) return <p className="pointer-events-none fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md px-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] text-center text-sm text-muted-foreground">{t("Nothing is saved on this device. When you are online, open Settings → Without internet to keep all your songs and setlists here.")}</p>;
   return n ? <div className="pointer-events-none fixed inset-0 z-40 flex items-end justify-center px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-    <Button size="lg" variant="outline" className="pointer-events-auto bg-card shadow-md dark:bg-card" onClick={() => go("offline")}><CloudOff />{t("Open downloaded setlists")}</Button></div> : null;
+    <Button size="lg" variant="outline" className="pointer-events-auto bg-card shadow-md dark:bg-card" onClick={() => go("offline")}><CloudOff />{t("Open saved songs")}</Button></div> : null;
 }
 /** Tells Root that someone is signed in, so the door above goes away. */
 function SignedIn({ onChange }: { onChange: (on: boolean) => void }) {

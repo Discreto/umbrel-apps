@@ -27,6 +27,9 @@ a secret, but it is private: lyrics are usually someone's copyright, and notes a
     on request, per device; it holds lyrics and timings only (no session, no account data beyond the username);
     signing out removes it, and so does another person signing in on the same browser. Anyone holding the unlocked
     device can read those lyrics: accepted, and said on the button's help text.
+  - **Keep everything (1.1.0).** One choice per device that keeps all songs and setlists, also later ones, with the same
+    exposure as above and said next to the button. The choice is checked again in the transaction that writes, so a
+    renewal running during a sign-out can't bring anything back; another person signing in clears all of it. No new route.
   - Service worker: caches only the app's own static files (page, scripts, styles, font, icons), never `/api/`
     answers, and never a page that is a redirect or an error (Umbrel's login page can't take the app's place).
   - **Finding lyrics (Spotify81).** The host is fixed in code, redirects are refused, TLS is verified, and the only

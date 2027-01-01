@@ -37,7 +37,7 @@ only a name, logo and Launch URL. A new app gets a tile by adding it there.
   (`scripts/dashboard-install/`).
 - **Without internet**: MyTrips (planned trips, a choice in Settings) and MyVouchers (one by one) keep copies on the device.
   `web/public/sw.js`, `web/src/lib/saved.ts` and `web/src/components/saved.tsx` are the same in both (MyTrips is the source, `sync-ui-kit.mjs`
-  copies them); MySongs has its own older version (`lib/downloads.ts`). Needs https. Copies open without signing in.
+  copies them); MySongs has its own version (`lib/downloads.ts`). MyVouchers and MySongs can also keep everything (Settings → Without internet). Needs https. Copies open without signing in.
 - **UI kit**: `app/web/src/components/kit`, `components/ui`, `lib/i18n.tsx` (the kit's own Portuguese) are the
   source; `node scripts/sync-ui-kit.mjs` copies them into every app. Never edit an app's copy of the kit.
 - **Portuguese (pt-PT)**: each app's `web/src/lib/pt.ts` maps English text → European Portuguese. The DOM

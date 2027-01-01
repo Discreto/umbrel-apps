@@ -19,6 +19,26 @@ export async function renewed<V extends SlimVoucher & { status: string }>(had: S
   return { voucher: slimVoucher(v), ...(await reveal()) };
 }
 
+/** Codes read at once while keeping everything: the Umbrel allows 60 in 10 minutes, and some stay free for the person. */
+export const CODES_AT_ONCE = 40;
+/** The copies for "keep all": one of every voucher in `list`. Unchanged ones are taken from `had`; only new and changed
+ *  ones have their code read. When that stops (too many at once, the connection), what is done counts, an older copy
+ *  stays, and `left` says how many are missing or old: the next time goes on from there. */
+export async function keepAll<V extends SlimVoucher>(list: V[], had: SavedVoucher[], reveal: (v: V) => Promise<{ code: string; pin: string }>): Promise<{ all: { id: string; data: SavedVoucher }[]; left: number }> {
+  const old = new Map(had.map((x) => [x.voucher.id, x])), all: { id: string; data: SavedVoucher }[] = [];
+  let left = 0, read = 0, stopped = false;
+  for (const v of list) {
+    const was = old.get(v.id);
+    let now = was?.voucher.updatedAt === v.updatedAt ? was : undefined;
+    if (!now && !stopped && read < CODES_AT_ONCE) {
+      try { now = { voucher: slimVoucher(v), ...(await reveal(v)) }; if (v.hasCode || v.hasPin) read++; } catch { stopped = true; }
+    }
+    if (!now) left++;
+    if (now ?? was) all.push({ id: v.id, data: (now ?? was)! });
+  }
+  return { all, left };
+}
+
 /** Days left on a date, counted on the device's own day: the copy may be weeks old. null = no expiry date. */
 export function daysLeftOn(expiresOn: string | null, now = new Date()): number | null {
   if (!expiresOn) return null;

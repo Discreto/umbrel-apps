@@ -26,7 +26,7 @@ export default function Offline() {
     {!all ? <Loading /> : one ? <OneVoucher key={one.id} saved={one} /> : <>
       <PageHeader title={t("Saved vouchers")} description={t("On this device, ready without internet.")} />
       {!all.length ? <EmptyState icon={CloudOff} title={t("Nothing saved")}>{t("While you are online, open a voucher and press Keep on this device.")}</EmptyState>
-        : <Card className="gap-0 divide-y overflow-hidden p-0">{[...all].sort((a, b) => (a.data.voucher.expiresOn ?? "9999").localeCompare(b.data.voucher.expiresOn ?? "9999")).map(({ id: key, data: { voucher: v } }) =>
+        : <Card className="gap-0 divide-y overflow-hidden p-0">{[...all].sort((a, b) => (a.data.voucher.expiresOn ?? "9999").localeCompare(b.data.voucher.expiresOn ?? "9999") || a.data.voucher.organisation.localeCompare(b.data.voucher.organisation)).map(({ id: key, data: { voucher: v } }) =>
           <button key={key} type="button" onClick={() => go(`offline/${key}`)} className="flex w-full items-center gap-3 px-4 py-4 text-left hover:bg-accent/60">
             <OrgBadge name={v.organisation} />
             <span className="min-w-0 flex-1"><span className="block truncate font-medium" translate="no">{v.organisation}</span>
