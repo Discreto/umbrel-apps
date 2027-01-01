@@ -7,7 +7,7 @@ services:
 
   web:
     # Pinned by multi-arch index digest (scripts/release/release.sh) [U-03].
-    image: ghcr.io/discreto/mysongs:1.0.1@sha256:ae01d0ec4e2bb8b9915188b6cecf985ee9ff9473130bab086b4edd0d7da4f905
+    image: ghcr.io/discreto/mysongs:1.1.0@sha256:781750861831e604d1367bb1d7306e01ce45f5dbc6c396bdadb85699f16c62c2
     restart: on-failure
     init: true
     user: "1000:1000"
