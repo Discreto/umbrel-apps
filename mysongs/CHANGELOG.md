@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.1 (2027-01-01)
+## 1.3.1 (2027-01-01)
 
 - Stage: a next-song button beside ⋯ when a setlist has more to come. Web app only.
 

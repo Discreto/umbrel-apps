@@ -7,22 +7,22 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.3.0", date: "2027-01-01", title: "Your keys in one place",
+    version: "1.3.1", date: "2027-01-01", title: "Your keys in one place",
     summary: "With the new app MyKeys, you add a key once for all your apps.",
     items: [
       "Keys you saved here show up in MyKeys. Confirm them there and nothing else changes.",
       "Settings → APIs can check whether your RapidAPI key works for this app's service.",
       "Without MyKeys, you add keys here as before.",
+      "Skip to the next song with a button on the stage, without opening the menu.",
     ],
   },
   {
-    version: "1.2.1", date: "2027-01-01", title: "Your songs with their sound and chords",
+    version: "1.2.0", date: "2027-01-01", title: "Your songs with their sound and chords",
     summary: "Your own recordings on stage, chords for each instrument, and both offline.",
     items: [
       "Add your own recording to a song, like an MP3 you bought. It plays on stage while the lyrics follow it.",
       "Have the chords of a song file found and written over the lyrics, then correct them by tapping.",
       "See the chords for guitar (with a capo), ukulele, piano, bass, trumpet or saxophone, with how to play them, and download them as a text file.",
-      "Skip to the next song with a button on the stage, without opening the menu.",
       "Choose what a download keeps on the device: the lyrics with the song files, the chords for your instruments, or everything.",
     ],
   },
