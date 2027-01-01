@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: media
 name: StreamScout
-version: "2.18.0"
+version: "2.19.0"
 tagline: See which country streams each season, home country first
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-streamscout/icon.svg
 description: >-
@@ -23,7 +23,7 @@ description: >-
   paste into the app after creating your account. It is stored encrypted. Streaming data by
   JustWatch, via TMDB.
 releaseNotes: >-
-  The same look as MyTrips: the menu at the top (at the bottom on a phone), round cards, and Settings, language and Sign out under your initial. The start screen opens with one of today's picks as a large cover.
+  Your API keys can now come from the MyKeys app: add a key once and every app that needs it has it. Keys you saved here show up in MyKeys to confirm. Without MyKeys nothing changes. Settings → APIs can also check whether your RapidAPI key works for this app.
 
 developer: StreamScout
 website: https://github.com/Discreto/umbrel-apps
