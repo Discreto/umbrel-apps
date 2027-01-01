@@ -21,6 +21,7 @@ export function LyricsText({ items, chords, starts }: { items: Item[]; chords: b
     {items.map((i, n) => i.kind === "line"
       ? <div key={n} className={cn("flex items-end gap-3", i.gap && "mt-4")}>{starts && <span className="w-14 shrink-0 text-right text-xs leading-6 text-muted-foreground tabular-nums">{starts[i.index] != null ? fine(starts[i.index]!) : "–"}</span>}
         <span className="min-w-0"><Words line={i} chords={chords} /></span></div>
+      : i.kind === "chords" ? chords && <div key={n} className={cn("flex flex-wrap gap-x-4 font-medium text-muted-foreground", starts && "pl-[4.25rem]", i.gap && "mt-4")}>{i.names.map((c, k) => <span key={k}>{c}</span>)}</div>
       : <div key={n} className={cn("eyebrow flex items-center gap-2 text-muted-foreground", starts && "pl-[4.25rem]", (i.gap || n > 0) && "mt-4")}>{i.text}{i.kind === "break" && <span className="rounded-full bg-muted px-2 py-0.5 tracking-normal normal-case">{i.ms ? clock(i.ms) : t("break")}</span>}</div>)}
   </div>;
 }

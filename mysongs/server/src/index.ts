@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDatabase, type DB } from "./db.js";
+import { makeAudioStore } from "./audio.js";
 import { createApp } from "./app.js";
 import { loadSecretKey, settingsEncryption } from "./security/crypto.js";
 import { logError, logInfo } from "./security/log.js";
@@ -28,7 +29,8 @@ let db: DB | undefined;
 let handler: http.RequestListener = degradedHandler("Starting up…");
 
 const server = http.createServer((req, res) => handler(req, res));
-server.requestTimeout = 120_000;
+// a 60 MB song file over a slow connection takes a while; headers still have to come quickly
+server.requestTimeout = 15 * 60_000;
 server.headersTimeout = 20_000;
 server.keepAliveTimeout = 5_000;
 server.listen(config.PORT, config.HOST, () => logInfo("listening", { port: config.PORT }));
@@ -41,7 +43,11 @@ async function boot(attempt = 1): Promise<void> {
     const secret = loadSecretKey(config.DATA_DIR, config.SECRET_KEY);
     const encryption = settingsEncryption(secret);
     db = openDatabase(config.DATA_DIR);
-    handler = createApp({ db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR });
+    const audio = makeAudioStore(config.DATA_DIR);
+    handler = createApp({ audio, db, settingsKey: encryption, trustProxy: config.TRUST_PROXY, webDir, dataDir: config.DATA_DIR });
+    const sweep = () => { try { const n = audio.sweep(db!); if (n) logInfo("audio_swept", { removed: n }); } catch (e) { logError("audio_sweep_failed", e); } };
+    sweep();
+    setInterval(sweep, 6 * 3600_000).unref();
     logInfo("ready");
   } catch (err) {
     const wait = Math.min(30, 2 ** Math.min(attempt, 5));

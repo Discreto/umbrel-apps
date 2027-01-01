@@ -2,6 +2,7 @@
 import { Check, CloudDownload, CloudOff, Coffee, GripVertical, ListMusic, Loader2, Pencil, Play, Plus, Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { EmptyState, FormPanel, Loading, Notice, PageHeader, Section } from "@/components/kit/blocks";
+import { TakeAlong } from "@/components/take-along";
 import { SetlistForm } from "@/components/setlist-form";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useCrumbs } from "@/lib/crumbs";
-import { canDownload, getDownload, putDownload, removeDownload, saveApp, useDownloads } from "@/lib/downloads";
+import { ALL_PARTS, canDownload, keepAudio, partsOf, type Parts, getDownload, putDownload, removeDownload, saveApp, useDownloads } from "@/lib/downloads";
 import { fmtDate } from "@/lib/format";
 import { dateText, plural, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
@@ -29,16 +30,16 @@ export default function SetlistView({ id }: { id: string }) {
   const [list, setList] = useState<Setlist | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [missing, setMissing] = useState(false), [editing, setEditing] = useState(false), [picking, setPicking] = useState(false);
-  const [savedAt, setSavedAt] = useState<number | null>(null), [busy, setBusy] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null), [busy, setBusy] = useState(false), [parts, setParts] = useState<Parts>(ALL_PARTS), [files, setFiles] = useState<{ n: number; all: number } | null>(null);
   useCrumbs(list ? [{ label: t("Setlists"), onClick: () => go("setlists") }, { label: <span translate="no">{list.name}</span> }] : undefined, [list?.name]);
   const username = user?.username ?? "";
   const here = useDownloads(), everything = !!here?.keeper && here.keeper === username;
 
   /** Brings the copy on this device up to date, if there is one. */
-  const refreshCopy = async () => { if (!(await getDownload(id))) return; await putDownload(username, await getStage(id)); setSavedAt(Date.now()); };
+  const refreshCopy = async () => { if (!(await getDownload(id))) return; await putDownload(username, await getStage(id)); setSavedAt(Date.now()); await keepAudio(); };
   useEffect(() => {
     getSetlist(id).then((l) => { setList(l); setItems(keyed(l.items)); void refreshCopy().catch(() => undefined); }, () => setMissing(true));
-    void getDownload(id).then((d) => setSavedAt(d?.savedAt ?? null));
+    void getDownload(id).then((d) => { setSavedAt(d?.savedAt ?? null); if (d) setParts(partsOf(d)); });
   }, [id]);
 
   // changes are saved one after the other, so a quick second change can't be overtaken by the first
@@ -75,9 +76,18 @@ export default function SetlistView({ id }: { id: string }) {
 
   const songs = items.filter((i) => i.song), unknown = songs.filter((i) => !i.song!.durationMs).length;
   const total = items.reduce((a, i) => a + (i.song ? i.song.durationMs ?? 0 : i.breakMinutes! * 60_000), 0);
+  /** The sound files come after the words, so a slow connection never keeps the lyrics away. */
+  const fetchFiles = async (done: string) => {
+    try { const missed = await keepAudio((n, all) => setFiles({ n, all })); if (missed) notify(t("The lyrics are saved, but not every song file. Check your connection and the free space on this device, then open this page again."), true); else notify(done); } finally { setFiles(null); }
+  };
+  const choose = async (p: Parts) => {
+    setParts(p);
+    if (!savedAt) return;
+    try { await putDownload(username, await getStage(id), p); await fetchFiles(t("Saved")); } catch { notify(t("The download didn't finish. Check your connection and try again."), true); }
+  };
   const download = async () => {
     setBusy(true);
-    try { await saveApp(); await queue.current; await putDownload(username, await getStage(id)); setSavedAt(Date.now()); notify(t("Downloaded. It now opens on this device without internet.")); }
+    try { await saveApp(); await queue.current; await putDownload(username, await getStage(id), parts); setSavedAt(Date.now()); await fetchFiles(t("Downloaded. It now opens on this device without internet.")); }
     catch { notify(t("The download didn't finish. Check your connection and try again."), true); } finally { setBusy(false); }
   };
   const adds = <><Button size="sm" variant="outline" disabled={!items.length || items.length >= 200} onClick={() => change([...items, { song: null, breakMinutes: 15, key: ++keys }])}><Coffee />{t("Add a break")}</Button>
@@ -111,8 +121,12 @@ export default function SetlistView({ id }: { id: string }) {
             : everything ? <p className="text-sm text-muted-foreground">{t("All your songs and setlists are kept on this device. You can change that in Settings → Without internet.")}</p>
             : savedAt ? <><p className="flex items-center gap-2 text-sm font-medium"><Check className="size-4 text-positive" />{t("On this device since {x}", { x: fmtDate(savedAt) })}</p>
               <p className="text-sm text-muted-foreground">{t("It updates by itself when you change it here. Anyone using this device can read it, until you remove it or sign out.")}</p>
+              <TakeAlong parts={parts} onChange={(p) => void choose(p)} songs={songs.map((i) => i.song!)} disabled={busy || !!files} />
+              {files && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />{t("Song file {n1} of {n2}…", { n1: files.n + 1, n2: files.all })}</p>}
               <Button variant="outline" onClick={() => void removeDownload(id).then(() => setSavedAt(null))}><CloudOff />{t("Remove from this device")}</Button></>
             : <><p className="text-sm text-muted-foreground">{t("Keeps the whole setlist on this phone, tablet or computer, so it opens at the venue without internet and without signing in. Anyone using this device can then read it.")}</p>
+              <TakeAlong parts={parts} onChange={(p) => void choose(p)} songs={songs.map((i) => i.song!)} disabled={busy || !!files} />
+              {files && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />{t("Song file {n1} of {n2}…", { n1: files.n + 1, n2: files.all })}</p>}
               <Button disabled={busy || !items.length} onClick={() => void download()}>{busy ? <Loader2 className="animate-spin" /> : <CloudDownload />}{t("Download for the gig")}</Button>
               <p className="text-sm text-muted-foreground">{t("To keep all your songs and setlists here, open Settings → Without internet.")}</p></>}
         </Section>

@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { errorText } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
-import { getSong, saveTiming, type Song } from "@/lib/songs";
+import { readSongFile } from "@/lib/song-file";
+import { getSong, saveOffset, saveTiming, type Song } from "@/lib/songs";
 import { clock, fine, parseClock } from "@/lib/timing";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,10 @@ function Lesson({ song, onLeave, onTry }: { song: Song; onLeave: () => void; onT
   const audio = useRef<HTMLAudioElement>(null);
   const c = useRef({ base: 0, since: 0 });
   useWakeLock();
+  // the song's own file, when it has one, is ready to play along
+  const own = useRef("");
+  useEffect(() => { let on = true; if (song.audio) readSongFile(song).then((f) => { if (on) { own.current = URL.createObjectURL(f); setTrack({ url: own.current, name: song.audio!.name || t("Song file") }); } }, () => undefined); return () => { on = false; }; }, [song]);
+  const timedWithOwn = useRef(false);
   useEffect(() => () => { if (track) URL.revokeObjectURL(track.url); }, [track]);
 
   // a song file, when there is one, is the clock; otherwise a stopwatch
@@ -44,6 +49,7 @@ function Lesson({ song, onLeave, onTry }: { song: Song; onLeave: () => void; onT
     setError(""); setTaps([]); setPaused(false); setNow(0);
     if (track && audio.current) { audio.current.currentTime = 0; try { await audio.current.play(); } catch { setError(t("This device can't play that file. Try another, or play the song elsewhere.")); return; } }
     c.current = { base: 0, since: performance.now() };
+    timedWithOwn.current = track !== null && track.url === own.current;
     setStep("run");
   };
   const stop = () => audio.current?.pause();
@@ -62,12 +68,15 @@ function Lesson({ song, onLeave, onTry }: { song: Song; onLeave: () => void; onT
 
   const save = async (then: () => void) => {
     setError("");
-    try { await saveTiming(song.id, taps, length); notify(t("Timing saved")); then(); } catch (e) { setError(errorText(e)); }
+    try { await saveTiming(song.id, taps, length);
+      // taught with the song's own file, the two are in step
+      if (timedWithOwn.current && song.audio?.offsetMs) await saveOffset(song.id, 0);
+      notify(t("Timing saved")); then(); } catch (e) { setError(errorText(e)); }
   };
   const player = <audio ref={audio} src={track?.url} preload="auto" onEnded={() => { if (step === "run" && taps.length === lines.length) { setLength(Math.max(1000, pos())); setStep("review"); } }} />;
 
   if (step === "run") {
-    const n = taps.length, line = lines[n], label = line ? items.slice(0, items.indexOf(line)).reverse().find((i) => i.kind !== "line" || i.index < n) : undefined;
+    const n = taps.length, line = lines[n], label = line ? items.slice(0, items.indexOf(line)).reverse().find((i) => (i.kind !== "line" && i.kind !== "chords") || (i.kind === "line" && i.index < n)) : undefined;
     return <div className="flex h-full flex-col select-none" onContextMenu={(e) => e.preventDefault()}>{player}
       <div className="flex items-center justify-between gap-2 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:px-6">
         <Button variant="ghost" onClick={() => { stop(); setTaps(had ? song.timings : []); setStep(had ? "review" : "intro"); }}><X />{t("Stop")}</Button>
@@ -75,7 +84,7 @@ function Lesson({ song, onLeave, onTry }: { song: Song; onLeave: () => void; onT
         <Button variant="ghost" onClick={hold}>{paused ? <Play /> : <Pause />}{paused ? t("Go on") : t("Pause")}</Button></div>
       <button type="button" onPointerDown={(e) => { if (e.button) return; e.preventDefault(); tap(); }} className="flex min-h-0 flex-1 touch-none flex-col items-center justify-center gap-6 overflow-hidden px-6 text-center outline-none">
         <span className="line-clamp-2 min-h-8 max-w-4xl text-xl text-subdued sm:text-2xl" translate="no">{lines[n - 1]?.text ?? ""}</span>
-        <span className="eyebrow min-h-4 text-muted-foreground">{label && label.kind !== "line" ? <span translate="no">{label.text}</span> : null}</span>
+        <span className="eyebrow min-h-4 text-muted-foreground">{label && label.kind !== "line" && label.kind !== "chords" ? <span translate="no">{label.text}</span> : null}</span>
         {line ? <span className="max-w-5xl text-4xl leading-tight font-semibold tracking-tight text-balance sm:text-6xl" translate="no">{line.text}</span>
           : <span className="text-4xl font-semibold tracking-tight sm:text-6xl">{t("Tap when the song ends")}</span>}
         <span className="line-clamp-2 min-h-8 max-w-4xl text-xl text-muted-foreground sm:text-2xl" translate="no">{lines[n + 1]?.text ?? ""}</span>
@@ -95,7 +104,7 @@ function Lesson({ song, onLeave, onTry }: { song: Song; onLeave: () => void; onT
           <li>{t("Press Start at the first sound, and tap as each line begins. During a solo, wait.")}</li>
           <li>{t("After the last line, tap once more when the song ends.")}</li></ol>
         <div className="flex flex-col items-start gap-2 border-t pt-4"><div className="text-sm font-medium">{t("Play a song file from this device (optional)")}</div>
-          <p className="text-sm text-muted-foreground">{t("It starts together with the timing, which makes it exact. The file stays on this device; it isn't uploaded.")}</p>
+          <p className="text-sm text-muted-foreground">{song.audio ? t("It starts together with the timing, which makes it exact.") : t("It starts together with the timing, which makes it exact. The file stays on this device; it isn't uploaded.")}</p>
           <div className="flex max-w-full flex-wrap items-center gap-2"><Button asChild variant="outline"><label className="cursor-pointer"><FileAudio />{track ? t("Choose another") : t("Choose a file")}<input type="file" accept="audio/*" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setTrack({ url: URL.createObjectURL(f), name: f.name }); setError(""); } e.target.value = ""; }} /></label></Button>
             {track && <><span className="max-w-60 truncate text-sm" translate="no">{track.name}</span><Button size="icon-sm" variant="ghost" aria-label={t("Remove file")} onClick={() => setTrack(null)}><X /></Button></>}</div></div>
         <ErrorText msg={error} />
