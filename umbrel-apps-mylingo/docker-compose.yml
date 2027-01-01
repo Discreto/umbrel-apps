@@ -7,7 +7,7 @@ services:
 
   web:
     # Pinned by multi-arch index digest (scripts/release/release.sh) [U-03].
-    image: ghcr.io/discreto/mylingo:1.0.0@sha256:0bbcdf5596ff0e23975a698ceb892156e6111e50211a200dfcd203b9a18262bf
+    image: ghcr.io/discreto/mylingo:1.1.0@sha256:507b1e7c6b63cc5d4b8147c64c308192b246e1ad47294cc9f98e8c57158e70bd
     restart: on-failure
     init: true
     user: "1000:1000"

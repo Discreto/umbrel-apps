@@ -5,7 +5,7 @@ storage:
 category: ai
 name: MyLingo
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mylingo/icon.svg
-version: "1.0.0"
+version: "1.1.0"
 tagline: Learn Dutch and other languages by talking with an AI
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password. Then choose an AI in Settings → AI: Gemini or Claude with your own key, or Ollama on your Umbrel.
@@ -32,7 +32,7 @@ description: >-
 
   With Gemini or Claude your conversations go to Google or Anthropic; with Ollama they stay on your Umbrel.
 releaseNotes: >-
-  The first version: roleplays and free conversation with an AI, corrections with explanations, speaking and listening, saved words with review, and a daily goal.
+  Your keys in one place: with the new app MyKeys, you add a key once for all your apps. Keys you saved here show up in MyKeys, where you confirm them. Without MyKeys, you add keys here as before.
 
 developer: MyLingo
 website: https://github.com/Discreto/umbrel-apps
