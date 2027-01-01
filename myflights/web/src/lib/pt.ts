@@ -613,4 +613,5 @@ export const PT: Record<string, string> = {
   "Keep your planned trips on your phone and read them without a connection.": "Guarde as suas viagens planeadas no telemóvel e leia-as sem ligação.",
   "Settings → General → Without internet keeps your planned trips on this device: times, addresses, seats, booking references and notes. They update by themselves when you open the app with a connection.": "Definições → Geral → Sem internet guarda as suas viagens planeadas neste dispositivo: horas, moradas, lugares, códigos de reserva e notas. Atualizam-se sozinhas quando abre a app com ligação.",
   "Without a connection, open MyTrips and choose Open saved trips. They open without signing in; signing out removes them from the device.": "Sem ligação, abra o MyTrips e escolha Abrir viagens guardadas. Abrem sem iniciar sessão; terminar sessão remove-as do dispositivo.",
+  "A trip's photo, flag and map now show the place where you stay longest, not a stop of a few days on the way.": "A fotografia, a bandeira e o mapa de uma viagem mostram agora o sítio onde fica mais tempo, e não uma paragem de alguns dias pelo caminho.",
 };

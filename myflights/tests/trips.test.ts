@@ -47,10 +47,12 @@ describe("grouping into trips", () => {
     expect(destinationOf(far, "ams").city).toBe("auckland");
     // the last flight home isn't in the app: still not the place passed on the way back
     expect(destinationOf(far.slice(0, 4), "ams").city).toBe("auckland");
-    // one way with a change of planes, a day trip, and two long stops (the first one)
+    // a stop of two days on the way, and a last stretch over land (Auckland to Queenstown)
+    expect(destinationOf([leg("2027-01-22T08:40Z", 11, "ams", "los angeles"), leg("2027-01-25T04:00Z", 13, "los angeles", "auckland"), leg("2027-02-14T22:00Z", 2, "queenstown", "auckland"), leg("2027-02-15T07:00Z", 12, "auckland", "los angeles"), leg("2027-02-16T22:00Z", 10, "los angeles", "ams")], "ams").city).toBe("auckland");
+    // one way with a change of planes, a day trip, and two long stops (the longer one)
     expect(destinationOf([leg("2030-01-22T08:00Z", 2, "lis", "ams"), leg("2030-01-22T12:00Z", 9, "ams", "new york")], "lis").city).toBe("new york");
     expect(destinationOf([leg("2030-01-22T06:00Z", 1, "ams", "oslo"), leg("2030-01-22T18:00Z", 2, "oslo", "ams")], "ams").city).toBe("oslo");
-    expect(destinationOf([leg("2030-01-01T06:00Z", 2, "ams", "rome"), leg("2030-01-04T06:00Z", 2, "rome", "athens"), leg("2030-01-12T06:00Z", 3, "athens", "ams")], "ams").city).toBe("rome");
+    expect(destinationOf([leg("2030-01-01T06:00Z", 2, "ams", "rome"), leg("2030-01-04T06:00Z", 2, "rome", "athens"), leg("2030-01-12T06:00Z", 3, "athens", "ams")], "ams").city).toBe("athens");
   });
 
   it("works out local times in a time zone, around a DST change too, and refuses unknown zones", () => {

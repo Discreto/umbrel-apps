@@ -13,6 +13,7 @@ export const RELEASES: Release[] = [
       "Keys you saved here show up in MyKeys. Confirm them there and nothing else changes.",
       "Settings → APIs can check whether your RapidAPI key works for this app's service.",
       "Without MyKeys, you add keys here as before.",
+      "A trip's photo, flag and map now show the place where you stay longest, not a stop of a few days on the way.",
       "E-mail import finds the total price in more e-mails (such as KILROY's) and no longer adds a hotel or car from an advert in a flight e-mail.",
     ],
   },
