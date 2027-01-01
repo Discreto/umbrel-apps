@@ -21,8 +21,9 @@ const AMOUNT = new RegExp(`(${CUR})[\\s):]{0,4}(${NUM})|(?<![\\d.,])(${NUM})[ \\
 
 /** Labels that say it is the whole price. */
 const STRONG = /\b(?:grand total|total (?:price|amount|cost|paid|charged|fare|due|to pay)|(?:amount|total) (?:paid|charged)|total (?:a pagar|pago|da reserva|geral)|(?:pre[çc]o|valor|montante|custo|importe|precio|prix|montant) total|valor pago|totaal(?:bedrag|prijs)|totale prijs|gesamt(?:preis|betrag|summe))(?![\p{L}])/giu;
-/** Just "total", but not a subtotal or a total of taxes, discounts, miles… */
-const PLAIN = /(?<![\p{L}]|sub[\s-])(?:total|totaal|gesamt)(?![\p{L}])(?!\s*(?:(?:of|de|do|das|dos|van)\s+)?(?:tax|vat|iva|btw|impost|taxa|discount|descont|korting|saving|poupan|mile|milha|point|ponto|night|noite|guest|passenger|passageir|time|duration|dura))/giu;
+/** Just "total", but not a subtotal or a total of taxes, discounts, miles… on the same line (a "Taxes" line under
+ *  a "Total" row, as in KILROY's table, is a new line, not the total's subject). */
+const PLAIN = /(?<![\p{L}]|sub[\s-])(?:total|totaal|gesamt)(?![\p{L}])(?![^\S\n]*(?:(?:of|de|do|das|dos|van)\s+)?(?:tax|vat|iva|btw|impost|taxa|discount|descont|korting|saving|poupan|mile|milha|point|ponto|night|noite|guest|passenger|passageir|time|duration|dura))/giu;
 
 /** A written number in the currency's smallest unit, or null. The last . or , with 1-2 digits after it is the decimal mark. */
 export function parseAmount(raw: string, currency: string): number | null {

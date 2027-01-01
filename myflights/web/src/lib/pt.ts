@@ -1,5 +1,6 @@
 /** Portuguese (Portugal) for MyTrips' own texts; shared texts are in the kit (src/lib/i18n.tsx). */
 export const PT: Record<string, string> = {
+  "E-mail import finds the total price in more e-mails (such as KILROY's) and no longer adds a hotel or car from an advert in a flight e-mail.": "A importação por e-mail encontra o preço total em mais e-mails (como os da KILROY) e deixa de adicionar um hotel ou carro a partir de um anúncio num e-mail de voos.",
   "This account protects your flights, even when someone reaches the app without your Umbrel login.": "Esta conta protege os seus voos, mesmo quando alguém chega à app sem o início de sessão do Umbrel.",
   "How": "Como",
   "Your flights stay on your Umbrel.": "Os seus voos ficam no seu Umbrel.",
