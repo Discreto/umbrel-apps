@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "2.4.0", date: "2027-01-01", title: "Trips without internet",
+    summary: "Keep your planned trips on your phone and read them without a connection.",
+    items: [
+      "Settings → General → Without internet keeps your planned trips on this device: times, addresses, seats, booking references and notes. They update by themselves when you open the app with a connection.",
+      "Without a connection, open MyTrips and choose Open saved trips. They open without signing in; signing out removes them from the device.",
+    ],
+  },
+  {
     version: "2.3.0", date: "2026-12-27", title: "Map styles and trip photos",
     summary: "Choose how your maps look, and see a photo of where each trip goes.",
     items: [

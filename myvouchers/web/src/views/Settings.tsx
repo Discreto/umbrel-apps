@@ -13,6 +13,7 @@ import { api, download, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { notify } from "@/lib/toast";
+import { vouchersChanged } from "@/lib/vouchers";
 import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PocketIdSettings } from "@/components/sso";
@@ -202,7 +203,7 @@ function YourData() {
     <div><Button onClick={() => void download("/api/export/all", "myvouchers-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {
       e.preventDefault();
-      try { await api("POST", "/api/data/delete-all", { confirm }); setConfirm(""); notify("All vouchers were deleted"); } catch (err) { notify(errorText(err), true); }
+      try { await api("POST", "/api/data/delete-all", { confirm }); setConfirm(""); notify("All vouchers were deleted"); vouchersChanged(); } catch (err) { notify(errorText(err), true); }
     }}>
       <Field label="Type DELETE to confirm" hint="This removes all your vouchers. It can't be undone." className="w-full sm:w-96"><Input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></Field>
       <Button type="submit" variant="destructive" disabled={confirm !== "DELETE"}><Trash2 />Delete all data</Button>

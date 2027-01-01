@@ -13,11 +13,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { api, download, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
+import { flightsChanged } from "@/lib/flights";
 import { notify } from "@/lib/toast";
 import { CalendarSettings } from "@/components/calendar";
 import { GoogleCalendarSettings } from "@/components/google-calendar";
 import { EmailImportSettings } from "@/components/email-import";
 import { MapSettings } from "@/components/map-settings";
+import { OfflineSettings } from "@/components/offline-settings";
 import { PeopleSettings } from "@/components/people";
 import { PublicAddressSettings } from "@/components/public-address";
 import { PocketIdSettings } from "@/components/sso";
@@ -61,7 +63,7 @@ export default function Settings() {
   const { isAdmin } = useAuth();
   const fs = useFlightSettings();
   return <SettingsPage
-    app={<>{isAdmin && fs.s && <FlightData fs={{ ...fs, s: fs.s }} />}<MapSettings /><EmailImportSettings /><GoogleCalendarSettings /><CalendarSettings /></>}
+    app={<>{isAdmin && fs.s && <FlightData fs={{ ...fs, s: fs.s }} />}<OfflineSettings /><MapSettings /><EmailImportSettings /><GoogleCalendarSettings /><CalendarSettings /></>}
     notifications={fs.s && <FlightNotifications fs={{ ...fs, s: fs.s }} />}
     apis={isAdmin && <ApiSettings onChange={() => void fs.load()} />}
     people={<PeopleSettings />}
@@ -227,7 +229,7 @@ function YourData() {
     <div><Button onClick={() => void download("/api/export/all", "mytrips-export.json").catch((e) => notify(errorText(e), true))}><Download />Everything as JSON</Button></div>
     <form className="flex flex-wrap items-end gap-2 border-t pt-4" onSubmit={async (e) => {
       e.preventDefault();
-      try { await api("POST", "/api/data/delete-all", { confirm }); setConfirm(""); notify("All flights were deleted"); } catch (err) { notify(errorText(err), true); }
+      try { await api("POST", "/api/data/delete-all", { confirm }); setConfirm(""); notify("All flights were deleted"); flightsChanged(); } catch (err) { notify(errorText(err), true); }
     }}>
       <Field label="Type DELETE to confirm" hint="This removes all flights. It can't be undone." className="w-full sm:w-96"><Input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></Field>
       <Button type="submit" variant="destructive" disabled={confirm !== "DELETE"}><Trash2 />Delete all data</Button>

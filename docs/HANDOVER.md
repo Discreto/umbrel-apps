@@ -34,6 +34,9 @@ only a name, logo and Launch URL. A new app gets a tile by adding it there.
   `tests/installable.test.ts` checks it. To test in Chromium use Playwright's `channel: "chromium"`: the default headless
   build reports no install errors for any page. The dashboard gets its missing app name from a small Cloudflare Worker
   (`scripts/dashboard-install/`).
+- **Without internet**: MyTrips (planned trips, a choice in Settings) and MyVouchers (one by one) keep copies on the device.
+  `web/public/sw.js`, `web/src/lib/saved.ts` and `web/src/components/saved.tsx` are the same in both (MyTrips is the source, `sync-ui-kit.mjs`
+  copies them); MySongs has its own older version (`lib/downloads.ts`). Needs https. Copies open without signing in.
 - **UI kit**: `app/web/src/components/kit`, `components/ui`, `lib/i18n.tsx` (the kit's own Portuguese) are the
   source; `node scripts/sync-ui-kit.mjs` copies them into every app. Never edit an app's copy of the kit.
 - **Portuguese (pt-PT)**: each app's `web/src/lib/pt.ts` maps English text → European Portuguese. The DOM

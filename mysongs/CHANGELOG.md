@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 (2027-01-01)
+
+- The "Can't reach MySongs" page says how to download a setlist when the device is offline with none on it.
+
 ## 1.0.0
 
 - Songs: paste the words or import text, LRC and ChordPro files; key, tempo, length and a note.

@@ -52,11 +52,18 @@ function Shell({ view }: { view: Inside | "teach" }) {
   </AppShell>;
 }
 
-/** Shown over the sign-in or "Can't reach" page when this device holds downloaded setlists. */
+/** Shown over the sign-in or "Can't reach" page: the way to the setlists downloaded to this device, or, offline with
+ *  none, how to get them. */
 function OfflineDoor() {
   const { go } = useNav();
-  const [n, setN] = useState(0);
-  useEffect(() => { void listDownloads().then((d) => setN(d.length)); }, []);
+  const [n, setN] = useState<number | null>(null), [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    void listDownloads().then((d) => setN(d.length));
+    const on = () => setOnline(navigator.onLine);
+    window.addEventListener("online", on); window.addEventListener("offline", on);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", on); };
+  }, []);
+  if (n === 0 && !online) return <p className="pointer-events-none fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md px-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] text-center text-sm text-muted-foreground">{t("No setlists are downloaded to this device. When you are online, open a setlist and press Download for the gig.")}</p>;
   return n ? <div className="pointer-events-none fixed inset-0 z-40 flex items-end justify-center px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
     <Button size="lg" variant="outline" className="pointer-events-auto bg-card shadow-md dark:bg-card" onClick={() => go("offline")}><CloudOff />{t("Open downloaded setlists")}</Button></div> : null;
 }
