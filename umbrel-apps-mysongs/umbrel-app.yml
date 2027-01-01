@@ -5,7 +5,7 @@ storage:
 category: media
 name: MySongs
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mysongs/icon.svg
-version: "1.1.0"
+version: "1.2.0"
 tagline: Your lyrics, setlists and a teleprompter that follows the song
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -29,7 +29,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Keep all your songs and setlists on a phone or tablet with one button, for use without internet: Settings, General, Without internet. New and changed songs are added by themselves.
+  Add your own song file and sing along while the lyrics follow it, find its chords and see them for guitar, ukulele, piano, bass, trumpet or sax, and choose what to download for use without internet.
 
 developer: MySongs
 website: https://github.com/Discreto/umbrel-apps
