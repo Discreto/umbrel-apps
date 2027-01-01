@@ -422,17 +422,20 @@ const DEFAULT_TIMES: Partial<Record<BookingGuess["kind"], [string, string]>> = {
  * kind, date and code or name) isn't added again.
  */
 /** Words a real stay or car rental has next to its name, which an advert for one doesn't ("book a hotel with us"). */
-const EVIDENCE: Partial<Record<BookingGuess["kind"], RegExp>> = {
-  hotel: /check[\s-]?(?:in|out)|\bnights?\b|\bnoites?\b|\bnachten?\b|\brooms?\b|\bquartos?\b|\bkamers?\b|\bzimmer\b|\bhabitaci/,
-  car: /pick[\s-]?up|drop[\s-]?off|levantamento|devolu[cç]|ophalen|inleveren|abholung|ruckgabe|recogida/,
+const EVIDENCE: Partial<Record<BookingGuess["kind"], string[]>> = {
+  hotel: ["check-in", "check in", "checkin", "check-out", "check out", "checkout", "night", "noite", "nacht", "room", "quarto", "kamer", "zimmer", "habitaci"],
+  car: ["pick-up", "pick up", "pickup", "drop-off", "drop off", "dropoff", "levantamento", "devoluc", "ophalen", "inleveren", "abholung", "ruckgabe", "recogida"],
 };
 /** A hotel or car is kept only with such a word within 400 characters of where the e-mail names it (or its ref). */
 export function booked(folded: string, g: Pick<BookingGuess, "kind" | "name" | "ref">): boolean {
-  const word = EVIDENCE[g.kind];
-  if (!word) return true;
+  const words = EVIDENCE[g.kind];
+  if (!words) return true;
   for (const needle of [g.name.length >= 3 ? fold(g.name) : "", g.ref.length >= 4 ? fold(g.ref) : ""].filter(Boolean)) {
     for (let at = folded.indexOf(needle); at !== -1; at = folded.indexOf(needle, at + 1))
-      if (word.test(folded.slice(Math.max(0, at - 400), at + needle.length + 400))) return true;
+    {
+      const near = folded.slice(Math.max(0, at - 400), at + needle.length + 400);
+      if (words.some((w) => near.includes(w))) return true;
+    }
   }
   return false;
 }
