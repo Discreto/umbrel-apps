@@ -1049,4 +1049,5 @@ export const PT: Record<string, string> = {
   "Update prices changes them all in one go. The account's balance and your net worth follow.": "Atualizar preços altera todos de uma vez. O saldo da conta e o seu património acompanham.",
   "The key comes from MyKeys. Change it there.": "A chave vem do MyKeys. Altere-a lá.",
   "MyKeys has no key for this AI now. Add the Anthropic key in MyKeys.": "O MyKeys já não tem chave para esta IA. Adicione a chave da Anthropic no MyKeys.",
+  "On your phone's home screen, the app is now called MyFinances and its icon fills the circle like the other apps.": "No ecrã principal do telemóvel, a app chama-se agora MyFinances e o ícone preenche o círculo, como nas outras apps.",
 };

@@ -15,6 +15,12 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(e.request).then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put("/", copy)); return r; }).catch(() => caches.match("/")));
     return;
   }
+  if (!url.pathname.startsWith("/assets/")) {
+    // the name and icons keep their address when they change: network first, or a phone keeps the old ones for good
+    e.respondWith(fetch(e.request).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); } return r; })
+      .catch(() => caches.match(e.request).then((hit) => hit || Response.error())));
+    return;
+  }
   // hashed build assets never change: cache first
   e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
