@@ -5,7 +5,7 @@ storage:
 category: files
 name: MyCollections
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-mycollections/icon.svg
-version: "1.29.1"
+version: "1.30.0"
 tagline: Your pins, lanyards and other collections, with photos
 description: >-
   ⚠️ On first open you create the app's own account and get 10 recovery codes. Save them: they are the only way back in if you forget your password.
@@ -22,7 +22,7 @@ description: >-
 
   - English (UK) and Portuguese (Portugal); Settings → Public address for opening it through your tunnel
 releaseNotes: >-
-  Your API keys can now come from the MyKeys app: add a key once and every app that needs it has it. Keys you saved here show up in MyKeys to confirm. Without MyKeys nothing changes. Settings → APIs can also check whether your RapidAPI key works for this app.
+  Rename a series from its own page. Only the details that fit what you collect are shown. Lanyards and pins can have an area, such as Football clubs, and albums can be seen by area. A series no longer needs an order.
 
 developer: MyCollections
 website: https://github.com/Discreto/umbrel-apps
