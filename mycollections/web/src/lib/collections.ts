@@ -4,9 +4,9 @@ import { api, request } from "./api";
 
 /** Google's 429 on a search (1.25.1), tidied by the server. */
 export interface GoogleRefusal { at: number; model: string; kind: "minute" | "daily" | "blocked"; reason?: "zero" | "spend" | "month" | "tier"; http: number; status: string; quota: string; limit: string; retryAfterS: number | null; message: string; body: string }
-export interface Collection { id: string; name: string; description: string; owned: number; wished: number; spentCents: number; covers: string[] }
+export interface Collection { id: string; name: string; description: string; /** "" = by its name (kinds.ts) */ kind: string; owned: number; wished: number; spentCents: number; covers: string[] }
 export interface Item {
-  id: string; collectionId: string; name: string; category: string; quantity: number; description: string; acquiredOn: string; how: string;
+  id: string; collectionId: string; name: string; category: string; /** e.g. "Football clubs" (1.30.0) */ area: string; quantity: number; description: string; acquiredOn: string; how: string;
   priceCents: number | null; condition: string; keptAt: string; notes: string; wishlist: boolean; photos: string[]; createdAt: number; updatedAt: number;
   rarity: string; valueCents: number | null; extra: Record<string, string>; aiReport: string;
   year: string; maker: string; series: string; /** its number in the series (1.28.0) */ seriesNo: number | null; catalogueRef: string; catalogueUrl: string;
@@ -14,10 +14,10 @@ export interface Item {
   collectionName?: string;
 }
 /** What a catalogue says about a series (1.28.0); `maker` and `series` as seriesKey gives them. */
-export interface SeriesInfo { maker: string; series: string; total: number | null; ref: string; size: string; date: string; weight: string; closure: string; printer: string; packer: string; logo: string; colour: string }
+export interface SeriesInfo { maker: string; series: string; total: number | null; /** null = by the kind of collection */ numbered: boolean | null; ref: string; size: string; date: string; weight: string; closure: string; printer: string; packer: string; logo: string; colour: string }
 /** A collection's own field (e.g. "Country"); its values are in Item.extra under its id. */
 export interface FieldDef { id: string; name: string }
-export interface CollectionInfo { id: string; name: string; description: string; fields: FieldDef[]; columns: string[] }
+export interface CollectionInfo { id: string; name: string; description: string; kind: string; fields: FieldDef[]; columns: string[] }
 /** A confidence level and its reason: fixed English texts with values, translated on the page. */
 export interface Rating { level: string; why: string; parts?: { k: string; v?: Record<string, string | number> }[] }
 /** What the AI suggests for an item; nothing is kept until you use it. */
@@ -72,7 +72,7 @@ export function groupItems(items: Item[], sort: string, monthLabel: (ym: string)
 export { makerAlbums, seriesGroups, seriesKey, type MakerAlbum, type SeriesGroup } from "./series";
 export const labelOf = (list: readonly (readonly [string, string])[], v: string) => list.find(([k]) => k === v)?.[1] ?? "";
 /** The columns any collection's table can show (name and photo always show), with their headings. */
-export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["quantity", "Quantity"],
+export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["area", "Area"], ["quantity", "Quantity"],
   ["country", "Country"], ["year", "Year"], ["maker", "Maker"], ["series", "Series"], ["catalogue", "Catalogue ref."],
   ["condition", "Condition"], ["rarity", "Rarity"], ["value", "Estimated value"],
   ["acquiredOn", "Got it"], ["how", "How"], ["price", "Price"], ["keptAt", "Kept where"], ["notes", "Notes"]];
@@ -82,7 +82,7 @@ export const BUILTIN_COLUMNS: [string, string][] = [["category", "Category"], ["
  * "Your fields".
  */
 export const GROUPS: { id: string; title: string; columns: string[] }[] = [
-  { id: "what", title: "What it is", columns: ["category", "quantity"] },
+  { id: "what", title: "What it is", columns: ["category", "area", "quantity"] },
   { id: "origin", title: "Origin", columns: ["country", "year", "maker", "series", "catalogue"] },
   { id: "state", title: "Condition and value", columns: ["condition", "rarity", "value"] },
   { id: "got", title: "How you got it", columns: ["acquiredOn", "how", "price"] },

@@ -185,7 +185,7 @@ function Scrubber({ base, groups }: { base: string; groups: { label: string; cou
 export function AlbumCard({ label, items, valueCents, extra, onOpen, muted }: { label: string; items: Item[]; valueCents: number | null; extra?: string; onOpen: () => void; muted?: boolean }) {
   const covers = items.filter((i) => i.photos[0]).slice(0, 4);
   return <button type="button" onClick={onOpen} title={label} className="group flex min-w-0 flex-col gap-1.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-    <span className={cn("grid aspect-square w-full gap-0.5 overflow-hidden rounded-lg bg-muted ring-1 ring-border", covers.length > 1 ? "grid-cols-2 grid-rows-2" : "grid-cols-1")}>
+    <span className={cn("grid aspect-square w-full gap-0.5 overflow-hidden rounded-lg bg-muted ring-1 ring-border", covers.length > 2 ? "grid-cols-2 grid-rows-2" : covers.length === 2 ? "grid-cols-2" : "grid-cols-1")}>
       {covers.length ? covers.map((i, n) => <img key={i.id} src={photoUrl(i.photos[0]!)} alt="" loading="lazy"
           className={cn("size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]", covers.length === 3 && n === 0 && "row-span-2")} />)
         : <span className="flex size-full items-center justify-center text-muted-foreground"><FolderOpen className="size-8" /></span>}

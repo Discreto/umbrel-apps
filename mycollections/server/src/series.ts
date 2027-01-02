@@ -20,12 +20,16 @@ const LOGO_SIDE = 192, MAX_LOGO = 48 * 1024;
 export const MAX_SERIES_NO = 9999, MAX_SERIES_TOTAL = 1000, MAX_SERIES = 2000;
 export const SERIES_TEXTS = ["ref", "size", "date", "weight", "closure", "printer", "packer"] as const;
 type Texts = Record<(typeof SERIES_TEXTS)[number], string>;
-export type SeriesInfo = Texts & { maker: string; series: string; total: number | null; logo: string; colour: string };
-type Row = Texts & { maker_key: string; series_key: string; total: number | null; logo: string; colour: string };
+export type SeriesInfo = Texts & { maker: string; series: string; total: number | null; /** whether its items have an order; null = by the kind of collection */ numbered: boolean | null; logo: string; colour: string };
+type Row = Texts & { maker_key: string; series_key: string; total: number | null; numbered: number | null; logo: string; colour: string };
 
 export const seriesInput = (plain: (max: number) => z.ZodType<string>) => z.object({
   maker: plain(120), series: plain(120),
   total: z.number().int().min(1).max(MAX_SERIES_TOTAL).nullable(),
+  /** whether its items have an order (1.30.0); null = by the kind of collection, left out to keep what it has */
+  numbered: z.boolean().nullable().optional(),
+  /** its new name and maker (1.30.0): every item of the series gets them */
+  rename: z.object({ maker: plain(120), series: plain(120) }).strict().optional(),
   ref: plain(60), size: plain(40), date: plain(30), weight: plain(40), closure: plain(60), printer: plain(60), packer: plain(60),
   /** a new logo as base64, null to remove it, left out to keep it */
   logo: z.string().min(1).max(Math.ceil(MAX_LOGO / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/, "Send the logo as an image.").nullable().optional(),
@@ -52,21 +56,40 @@ export async function readLogo(b64: string, imageType: (b: Buffer) => string | n
   } catch { throw new HttpError(415, "unsupported_type", "This picture can't be read."); }
 }
 
-const view = (r: Row): SeriesInfo => ({ maker: r.maker_key, series: r.series_key, total: r.total, logo: r.logo, colour: r.colour, ...(Object.fromEntries(SERIES_TEXTS.map((k) => [k, r[k]])) as Texts) });
+const view = (r: Row): SeriesInfo => ({ maker: r.maker_key, series: r.series_key, total: r.total, numbered: r.numbered === null ? null : r.numbered === 1, logo: r.logo, colour: r.colour, ...(Object.fromEntries(SERIES_TEXTS.map((k) => [k, r[k]])) as Texts) });
 /** Every series with details in a collection (the caller has checked whose it is). */
 export const seriesOf = (db: DB, collectionId: string): SeriesInfo[] =>
   (db.prepare("SELECT * FROM series_info WHERE collection_id = ? ORDER BY maker_key, series_key").all(collectionId) as unknown as Row[]).map(view);
 
+/**
+ * Gives a series another name or maker (1.30.0): on all its items, wishlist too, and its details move along. Refused when
+ * that name is already another series', because the two couldn't be told apart again. Call it inside a transaction.
+ */
+export function renameSeries(db: DB, collectionId: string, from: { maker: string; series: string }, to: { maker: string; series: string }): void {
+  const a = [seriesKeyOf(from.maker), seriesKeyOf(from.series)] as const, b = [seriesKeyOf(to.maker), seriesKeyOf(to.series)] as const;
+  if (!a[1] || !b[1]) throw new HttpError(400, "invalid", "Give the series a name.");
+  const tidy = (s: string) => s.trim().replace(/\s+/g, " "), moved = a[0] !== b[0] || a[1] !== b[1];
+  const items = db.prepare("SELECT id, maker, series FROM items WHERE collection_id = ? AND series <> ''").all(collectionId) as { id: string; maker: string; series: string }[];
+  const of = (k: readonly [string, string]) => items.filter((i) => seriesKeyOf(i.maker) === k[0] && seriesKeyOf(i.series) === k[1]);
+  if (moved && of(b).length) throw new HttpError(409, "exists", "Another series already has this name.");
+  const set = db.prepare("UPDATE items SET maker = ?, series = ?, updated_at = ? WHERE id = ?"), now = Date.now();
+  for (const i of of(a)) set.run(tidy(to.maker), tidy(to.series), now, i.id);
+  if (!moved) return;
+  // details left behind by a series that has no items any more
+  db.prepare("DELETE FROM series_info WHERE collection_id = ? AND maker_key = ? AND series_key = ?").run(collectionId, ...b);
+  db.prepare("UPDATE series_info SET maker_key = ?, series_key = ? WHERE collection_id = ? AND maker_key = ? AND series_key = ?").run(...b, collectionId, ...a);
+}
+
 /** Saves a series' details, over what was there. `logo` undefined keeps the one it has. */
-export function saveSeries(db: DB, collectionId: string, b: Omit<z.infer<ReturnType<typeof seriesInput>>, "logo">, logo: { logo: string; colour: string } | undefined): SeriesInfo {
+export function saveSeries(db: DB, collectionId: string, b: Omit<z.infer<ReturnType<typeof seriesInput>>, "logo" | "rename">, logo: { logo: string; colour: string } | undefined): SeriesInfo {
   const maker = seriesKeyOf(b.maker), series = seriesKeyOf(b.series);
   if (!series) throw new HttpError(400, "invalid", "Give the series a name.");
   const old = db.prepare("SELECT * FROM series_info WHERE collection_id = ? AND maker_key = ? AND series_key = ?").get(collectionId, maker, series) as Row | undefined;
   if (!old && (db.prepare("SELECT COUNT(*) AS n FROM series_info WHERE collection_id = ?").get(collectionId) as { n: number }).n >= MAX_SERIES) throw new HttpError(409, "too_many", "This collection has too many series.");
   const l = logo ?? { logo: old?.logo ?? "", colour: old?.colour ?? "" };
-  db.prepare(`INSERT INTO series_info (id, collection_id, maker_key, series_key, total, ref, size, date, weight, closure, printer, packer, logo, colour, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  db.prepare(`INSERT INTO series_info (id, collection_id, maker_key, series_key, total, ref, size, date, weight, closure, printer, packer, logo, colour, numbered, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (collection_id, maker_key, series_key) DO UPDATE SET total = excluded.total, ref = excluded.ref, size = excluded.size, date = excluded.date, weight = excluded.weight, closure = excluded.closure,
-      printer = excluded.printer, packer = excluded.packer, logo = excluded.logo, colour = excluded.colour, updated_at = excluded.updated_at`)
-    .run(newId(), collectionId, maker, series, b.total, b.ref, b.size, b.date, b.weight, b.closure, b.printer, b.packer, l.logo, l.colour, Date.now());
+      printer = excluded.printer, packer = excluded.packer, logo = excluded.logo, colour = excluded.colour, numbered = excluded.numbered, updated_at = excluded.updated_at`)
+    .run(newId(), collectionId, maker, series, b.total, b.ref, b.size, b.date, b.weight, b.closure, b.printer, b.packer, l.logo, l.colour, b.numbered === undefined ? old?.numbered ?? null : b.numbered === null ? null : Number(b.numbered), Date.now());
   return seriesOf(db, collectionId).find((x) => x.maker === maker && x.series === series)!;
 }

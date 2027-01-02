@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
+    version: "1.30.0", date: "2027-01-02", title: "Details that fit what you collect",
+    summary: "Lanyards by area, series you can rename, and only the fields each kind of collection needs.",
+    items: [
+      "Rename a series, or change its maker, from its own page: tap the pencil. All its items change with it.",
+      "Only the details that fit what you collect are shown: seal and packer for sugar packets, width and clip for lanyards, and so on. Edit collection lets you choose the kind yourself.",
+      "Lanyards and pins can have an area, such as Football clubs or Telecommunications. Albums can then be seen By maker or By area.",
+      "A series doesn't need an order any more: lanyards have none unless you say so, and any series can turn its numbers on or off.",
+    ],
+  },
+  {
     version: "1.29.1", date: "2027-01-01", title: "Your keys in one place",
     summary: "With the new app MyKeys, you add a key once for all your apps.",
     items: [

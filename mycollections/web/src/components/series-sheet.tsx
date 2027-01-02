@@ -4,6 +4,7 @@
  */
 import { ImagePlus, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ErrorText, Field, FormGrid } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,10 +12,12 @@ import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
 import { euros, logoFrom, photoUrl, type Item, type SeriesInfo } from "@/lib/collections";
 import { locale, plural, t } from "@/lib/i18n";
-import { seriesMonth, seriesSheet } from "@/lib/sheet";
+import { KINDS, type Kind, type SeriesDetail } from "@/lib/kinds";
+import { seriesMonth, seriesSheet, type SheetPlace } from "@/lib/sheet";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
+/** The strip of details under the header, in order; the kind of collection says which ones its series have (kinds.ts). */
 const DETAILS = [["weight", "Weight"], ["closure", "Seal"], ["printer", "Printer"], ["packer", "Packer"]] as const;
 const FRAME = "border-2 border-foreground/70";
 /** "2007-06" → "Jun 2007", "jun. 2007": short, so the three facts fit beside each other on a phone. */
@@ -24,9 +27,9 @@ const Logo = ({ src, maker, className }: { src: string; maker: string; className
   ? <span className={cn("flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-border", className)}><img src={src} alt="" className="size-full object-contain" /></span>
   : <span className={cn("flex shrink-0 items-center justify-center rounded-lg bg-muted text-xl font-semibold text-muted-foreground", className)} aria-hidden="true" translate="no">{initials(maker)}</span>;
 
-export function SeriesSheet({ name, maker, items, valueCents, info, whole, onOpen, onAdd, onEdit }: { name: string; maker: string; items: Item[]; valueCents: number | null; info?: SeriesInfo; whole: boolean;
-  onOpen: (i: Item, list: Item[]) => void; onAdd: (no: number) => void; onEdit: () => void }) {
-  const total = info?.total ?? null, sheet = seriesSheet(items, total, whole);
+export function SeriesSheet({ name, maker, items, valueCents, info, kind, whole, onOpen, onAdd, onEdit }: { name: string; maker: string; items: Item[]; valueCents: number | null; info?: SeriesInfo; kind: Kind; whole: boolean;
+  onOpen: (i: Item, list: Item[]) => void; onAdd: (no: number | null) => void; onEdit: () => void }) {
+  const total = info?.total ?? null, numbered = info?.numbered ?? KINDS[kind].numbered, sheet = seriesSheet(items, total, whole, numbered);
   const inOrder = sheet.places.flatMap((p) => (p.item ? [p.item] : []));
   const month = info ? seriesMonth(info.date) : null;
   const facts = [whole && total && sheet.have <= total ? t("{n} of {m}", { n: sheet.have, m: total }) : plural(items.length, "{n} item", "{n} items"), info?.size, month ? shortMonth(month) : info?.date].filter((x): x is string => !!x);
@@ -48,31 +51,42 @@ export function SeriesSheet({ name, maker, items, valueCents, info, whole, onOpe
         {details.map(([k, v]) => <div key={k} className="flex min-w-0 gap-1"><dt className="font-semibold whitespace-nowrap">{t(k)}:</dt><dd className="truncate" translate="no" title={v}>{v}</dd></div>)}</dl>}
     </section>
     {whole && total && sheet.unnumbered > 0 ? <Hint>{plural(sheet.unnumbered, "{n} item has no number in the series yet. Edit it to add the number, and the ones you miss show here.", "{n} items have no number in the series yet. Edit them to add the number, and the ones you miss show here.")}</Hint>
-      : whole && !total ? <Hint>{t("Add how many items the series has, under Series details, to see the ones you miss.")}</Hint> : null}
-    <section className={cn("rounded-xl bg-card p-2.5 sm:p-4", FRAME)}>
-      <ol className="grid grid-cols-3 gap-x-2.5 gap-y-2 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-x-4">
-        {sheet.places.map(({ no, item }) => <li key={item?.id ?? `no-${no}`} className="flex min-w-0 flex-col items-center gap-0.5">
-          {item ? <button type="button" onClick={() => onOpen(item, inOrder)} title={item.name} className={cn("w-full bg-white p-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring", FRAME)}>
-              <span className="flex aspect-[4/5] w-full items-center justify-center overflow-hidden border border-neutral-300">{item.photos[0] ? <img src={photoUrl(item.photos[0])} alt={item.name} loading="lazy" className="size-full object-contain" />
-                : <span className="line-clamp-4 px-1 text-xs break-words text-neutral-600" translate="no">{item.name}</span>}</span></button>
-            : <button type="button" onClick={() => onAdd(no!)} title={t("Add number {n}", { n: no! })} aria-label={t("Add number {n}", { n: no! })}
-                className="w-full border-2 border-dashed border-foreground/25 p-[3px] text-muted-foreground outline-none hover:border-foreground/50 focus-visible:ring-2 focus-visible:ring-ring"><span className="flex aspect-[4/5] w-full items-center justify-center border border-transparent"><Plus className="size-5 opacity-60" /></span></button>}
-          {no !== null && <span className={cn("text-xs tabular-nums", item ? "font-semibold" : "text-muted-foreground")} translate="no">{String(no).padStart(2, "0")}</span>}
-          {item && <span className="w-full truncate text-center text-[11px] leading-tight text-muted-foreground" translate="no" title={item.name}>{item.name}</span>}
-        </li>)}
-      </ol>
-    </section>
+      : whole && numbered && !total ? <Hint>{t("Add how many items the series has, under Series details, to see the ones you miss.")}</Hint> : null}
+    <Frames places={sheet.places} onOpen={(i) => onOpen(i, inOrder)} onAdd={onAdd} more={whole && !numbered} />
     {valueCents !== null && <p className="text-right text-xs text-muted-foreground tabular-nums">{t("worth about {x}", { x: euros(valueCents) })}</p>}
   </div>;
+}
+/** Items framed like a catalogue's pictures, with their number (if they have one) and name; `sub` is a second line (1.30.0). */
+export function Frames({ places, onOpen, onAdd, more = false, sub }: { places: SheetPlace<Item>[]; onOpen: (i: Item) => void; onAdd?: (no: number | null) => void; /** a last empty place, to add one more */ more?: boolean; sub?: (i: Item) => string }) {
+  const empty = (no: number | null) => { const label = no === null ? t("Add an item") : t("Add number {n}", { n: no }); return <button type="button" onClick={() => onAdd?.(no)} title={label} aria-label={label}
+    className="w-full border-2 border-dashed border-foreground/25 p-[3px] text-muted-foreground outline-none hover:border-foreground/50 focus-visible:ring-2 focus-visible:ring-ring"><span className="flex aspect-[4/5] w-full items-center justify-center border border-transparent"><Plus className="size-5 opacity-60" /></span></button>; };
+  return <section className={cn("rounded-xl bg-card p-2.5 sm:p-4", FRAME)}>
+      <ol className="grid grid-cols-3 gap-x-2.5 gap-y-2 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-x-4">
+        {places.map(({ no, item }) => <li key={item?.id ?? `no-${no}`} className="flex min-w-0 flex-col items-center gap-0.5">
+          {item ? <button type="button" onClick={() => onOpen(item)} title={item.name} className={cn("w-full bg-white p-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring", FRAME)}>
+              <span className="flex aspect-[4/5] w-full items-center justify-center overflow-hidden border border-neutral-300">{item.photos[0] ? <img src={photoUrl(item.photos[0])} alt={item.name} loading="lazy" className="size-full object-contain" />
+                : <span className="line-clamp-4 px-1 text-xs break-words text-neutral-600" translate="no">{item.name}</span>}</span></button>
+            : empty(no)}
+          {no !== null && <span className={cn("text-xs tabular-nums", item ? "font-semibold" : "text-muted-foreground")} translate="no">{String(no).padStart(2, "0")}</span>}
+          {item && <span className="w-full truncate text-center text-[11px] leading-tight text-muted-foreground" translate="no" title={item.name}>{item.name}</span>}
+          {item && sub?.(item) && <span className="w-full truncate text-center text-[11px] leading-tight text-muted-foreground/80" translate="no">{sub(item)}</span>}
+        </li>)}
+        {more && <li className="flex min-w-0 flex-col">{empty(null)}</li>}
+      </ol>
+    </section>;
 }
 const Hint = ({ children }: { children: ReactNode }) => <p className="px-1 text-xs text-muted-foreground">{children}</p>;
 const Facts = ({ list, className }: { list: string[]; className?: string }) => <ul className={cn("text-center text-sm", className)}>
   {list.map((x) => <li key={x} className="min-w-0 rounded-md border border-foreground/50 px-2 py-0.5 tabular-nums" translate="no" title={x}><span className="block truncate">{x}</span></li>)}</ul>;
 
 /** The series' own details: what a catalogue says of it, and the maker's logo. */
-export function SeriesDialog({ collectionId, name, maker, info, onClose, onSaved }: { collectionId: string; name: string; maker: string; info?: SeriesInfo; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState({ total: info?.total ? String(info.total) : "", ref: info?.ref ?? "", size: info?.size ?? "", date: info?.date ?? "", weight: info?.weight ?? "", closure: info?.closure ?? "", printer: info?.printer ?? "", packer: info?.packer ?? "" });
+export function SeriesDialog({ collectionId, name, maker, info, kind, onClose, onSaved }: { collectionId: string; name: string; maker: string; info?: SeriesInfo; kind: Kind; onClose: () => void; onSaved: (name: string, maker: string) => void }) {
+  const k = KINDS[kind];
+  const [f, setF] = useState({ name, maker, total: info?.total ? String(info.total) : "", ref: info?.ref ?? "", size: info?.size ?? "", date: info?.date ?? "", weight: info?.weight ?? "", closure: info?.closure ?? "", printer: info?.printer ?? "", packer: info?.packer ?? "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const [numbered, setNumbered] = useState(info?.numbered ?? k.numbered);
+  // the details this kind of series has, and any it already has a value for
+  const has = (x: SeriesDetail) => k.series.includes(x) || !!info?.[x];
   // undefined = keep the logo it has, null = remove it
   const [logo, setLogo] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -82,9 +96,11 @@ export function SeriesDialog({ collectionId, name, maker, info, onClose, onSaved
   const save = async () => {
     setError(""); setBusy(true);
     try {
-      const { total, ...texts } = f;
-      await api("PUT", `/api/collections/${encodeURIComponent(collectionId)}/series`, { maker, series: name, total: total ? Number(total) : null, ...Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, v.trim()])), ...(logo !== undefined ? { logo } : {}) });
-      notify(t("Saved")); onSaved(); onClose();
+      const { total, name: newName, maker: newMaker, ...texts } = f;
+      if (!newName.trim()) throw new Error("Give the series a name.");
+      const rename = newName.trim() !== name || newMaker.trim() !== maker ? { series: newName.trim(), maker: newMaker.trim() } : undefined;
+      await api("PUT", `/api/collections/${encodeURIComponent(collectionId)}/series`, { maker, series: name, ...(rename ? { rename } : {}), numbered: numbered === k.numbered ? null : numbered, total: total ? Number(total) : null, ...Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, v.trim()])), ...(logo !== undefined ? { logo } : {}) });
+      notify(t("Saved")); onSaved(newName.trim(), newMaker.trim()); onClose();
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
   return <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -95,11 +111,14 @@ export function SeriesDialog({ collectionId, name, maker, info, onClose, onSaved
           {shown && <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => setLogo(null)} title={t("Remove the logo")} aria-label={t("Remove the logo")}><Trash2 /></Button>}</div>
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { const x = e.target.files?.[0]; e.target.value = ""; if (x) { setError(""); logoFrom(x).then(setLogo, fail); } }} /></div>
       <form id="series-form" onSubmit={(e) => { e.preventDefault(); void save(); }}><FormGrid className="grid-cols-2 sm:grid-cols-2 lg:grid-cols-2 [&>label]:min-w-0">
+        <Field label={t("Series name")} className="col-span-2"><Input value={f.name} onChange={set("name")} maxLength={120} required /></Field>
+        <Field label={t("Maker or issuer")} className="col-span-2"><Input value={f.maker} onChange={set("maker")} maxLength={120} /></Field>
+        <label className="col-span-2 flex items-center gap-2 text-sm"><Checkbox checked={numbered} onCheckedChange={(v) => setNumbered(v === true)} />{t("Its items are numbered")}</label>
         <Field label={t("Items in the series")}><Input inputMode="numeric" value={f.total} onChange={(e) => set("total")({ target: { value: e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 4) } })} placeholder={t("e.g. {x}", { x: "18" })} /></Field>
-        <Field label={t("Series reference")}><Input value={f.ref} onChange={set("ref")} maxLength={60} placeholder={t("e.g. {x}", { x: "S.2007.24" })} /></Field>
-        <Field label={t("Item size")}><Input value={f.size} onChange={set("size")} maxLength={40} placeholder={t("e.g. {x}", { x: "70 × 55 mm" })} /></Field>
-        <Field label={t("Series date")}><Input value={f.date} onChange={set("date")} maxLength={30} placeholder={t("e.g. {x}", { x: "06/2007" })} /></Field>
-        {DETAILS.map(([k, label]) => <Field key={k} label={t(label)}><Input value={f[k]} onChange={set(k)} maxLength={k === "weight" ? 40 : 60} /></Field>)}
+        {has("ref") && <Field label={t("Series reference")}><Input value={f.ref} onChange={set("ref")} maxLength={60} placeholder={t("e.g. {x}", { x: "S.2007.24" })} /></Field>}
+        {has("size") && <Field label={t(k.size)}><Input value={f.size} onChange={set("size")} maxLength={40} placeholder={t("e.g. {x}", { x: k.sizeHint })} /></Field>}
+        <Field label={t("Series date")}><Input value={f.date} onChange={set("date")} maxLength={30} placeholder="06/2007" /></Field>
+        {DETAILS.filter(([x]) => has(x)).map(([x, label]) => <Field key={x} label={t(label)}><Input value={f[x]} onChange={set(x)} maxLength={x === "weight" ? 40 : 60} /></Field>)}
       </FormGrid></form>
       <ErrorText msg={error} />
       <DialogFooter><Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button><Button type="submit" form="series-form" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{t("Save")}</Button></DialogFooter>

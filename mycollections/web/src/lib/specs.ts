@@ -3,7 +3,9 @@
  * the collection's name (English or Portuguese, "Pins", "Selos"…) or else the item's category; other collections
  * show none, but an item keeps and shows any it has. No browser APIs, so the tests use it too.
  */
-export type SpecKey = "material" | "hardware" | "denomination" | "status" | "perforation" | "metal" | "mintMark" | "colours" | "attachment";
+import { KINDS, kindOf } from "./kinds.js";
+
+export type SpecKey = "material" | "hardware" | "denomination" | "status" | "perforation" | "metal" | "mintMark" | "colours" | "attachment" | "width" | "packaging" | "contents";
 export const SPEC_FIELDS: Record<SpecKey, { label: string; placeholder: string }> = {
   material: { label: "Material / finish", placeholder: "e.g. hard enamel, gilt" },
   hardware: { label: "Hardware / backing", placeholder: "e.g. rubber clutch" },
@@ -14,22 +16,12 @@ export const SPEC_FIELDS: Record<SpecKey, { label: string; placeholder: string }
   mintMark: { label: "Mint mark / edge", placeholder: "e.g. INCM, reeded edge" },
   colours: { label: "Colours", placeholder: "e.g. red, white, blue" },
   attachment: { label: "Clip / attachment", placeholder: "e.g. metal lobster clip, safety breakaway" },
+  width: { label: "Width", placeholder: "e.g. 20 mm" },
+  packaging: { label: "Packaging", placeholder: "e.g. packet, stick or cube" },
+  contents: { label: "Contents", placeholder: "e.g. white sugar, sweetener" },
 };
-// 1.19.1: lanyards have a clip, not a pin's backing; pins, lanyards and stamps show their colours
-const KINDS: { words: string[]; keys: SpecKey[] }[] = [
-  { words: ["stamp", "selo", "postzegel", "philatel*", "filatel*"], keys: ["denomination", "status", "perforation", "colours"] },
-  { words: ["coin", "moeda", "munt", "munten", "numismat*", "banknote", "nota"], keys: ["denomination", "metal", "mintMark"] },
-  { words: ["lanyard", "keycord", "fita", "fitas", "koord", "cordao", "cordon"], keys: ["material", "colours", "attachment"] },
-  { words: ["pin", "cracha", "badge", "emblema", "patch", "speld", "speldje", "speldjes"], keys: ["material", "hardware", "colours"] },
-];
-/** The specification fields for a collection (and item category), in order. */
-export function specsFor(collection: string, category = ""): SpecKey[] {
-  const words = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-z]+/).filter(Boolean);
-  // a word, its plural ("pins", "selos"), or a stem marked with * ("philatelic")
-  const fits = (w: string, x: string) => (x.endsWith("*") ? w.startsWith(x.slice(0, -1)) : w === x || w === `${x}s` || w === `${x}es`);
-  const match = (s: string) => KINDS.find((k) => words(s).some((w) => k.words.some((x) => fits(w, x))))?.keys;
-  return match(collection) ?? match(category) ?? [];
-}
+/** The specification fields for a collection (by its kind, or its name) and item category, in order (kinds.ts). */
+export const specsFor = (collection: string, category = "", kind = ""): SpecKey[] => KINDS[kindOf({ name: collection, kind }, category)].specs;
 
 /**
  * The photo's words for a specification in European Portuguese (1.19.1): colours and common materials, word by word;
