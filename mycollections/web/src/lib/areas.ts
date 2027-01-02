@@ -2,9 +2,15 @@
  * The area a lanyard or pin belongs to (1.30.0): football clubs, telecommunications, conferences… The item keeps the
  * English name of a known area (shown in the page's language); any other area is kept as typed. No browser APIs.
  */
-export const AREAS = ["Agriculture", "Airlines and airports", "Banks and insurance", "Cars and motorsport", "Charities and associations", "Conferences and trade fairs", "Construction and property", "Culture and museums",
-  "Education", "Energy", "Festivals and concerts", "Food and drink", "Football clubs", "Government and public services", "Health", "Hotels and tourism", "Industry", "Media", "Other sports", "Police, fire and military",
-  "Religion", "Science and research", "Shops and brands", "Technology", "Telecommunications", "Transport"] as const;
+export const AREAS = [
+  "Advertising", "Agriculture", "Airlines and airports", "Animals", "Banks and insurance", "Beer, wine and spirits",
+  "Cafés, bars and restaurants", "Cars and motorsport", "Charities and associations", "Cities and countries", "Clothing and footwear", "Conferences and trade fairs",
+  "Construction and property", "Culture and museums", "Education", "Energy", "Environment", "Festivals and concerts",
+  "Food and drink", "Football clubs", "Games and children", "Government and public services", "Health", "Hotels and tourism",
+  "Industry", "Jobs and training", "Media", "Nightlife and parties", "Other sports", "Pharmaceuticals",
+  "Plain, no print", "Police, fire and military", "Politics", "Radio and television", "Religion", "Science and research",
+  "Security", "Shops and brands", "Supermarkets and shopping centres", "Technology", "Telecommunications", "Transport",
+] as const;
 const KNOWN = new Map(AREAS.map((a) => [a.toLowerCase(), a as string]));
 const keyOf = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
 /** The area as kept: a known one in its own spelling, else as typed. */

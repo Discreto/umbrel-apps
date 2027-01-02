@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.30.1 (2027-01-02)
+
+- Sixteen more areas to choose from, such as Pharmaceuticals, Politics, Cities and countries, and Plain, no print.
+- Inside an area, and in a series without numbers, the pictures are larger and shown whole, so a long lanyard is easy to see.
+
 ## 1.30.0 (2027-01-02)
 
 - Rename a series, or change its maker, from its own page: tap the pencil. All its items change with it.
