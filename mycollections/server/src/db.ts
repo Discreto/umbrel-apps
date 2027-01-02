@@ -203,6 +203,15 @@ const MIGRATIONS: { version: number; sql: string; rebuild?: boolean }[] = [
       );
     `,
   },
+  {
+    // 1.30.0: a collection's kind ('' = by its name), an item's area, and whether a series' items are numbered (NULL = by kind)
+    version: 12,
+    sql: `
+      ALTER TABLE collections ADD COLUMN kind TEXT NOT NULL DEFAULT '';
+      ALTER TABLE items ADD COLUMN area TEXT NOT NULL DEFAULT '';
+      ALTER TABLE series_info ADD COLUMN numbered INTEGER CHECK (numbered IN (0, 1));
+    `,
+  },
 ];
 
 export function openDatabase(dataDir: string): DB {

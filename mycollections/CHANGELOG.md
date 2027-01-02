@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.30.0 (2027-01-02)
+
+- Rename a series, or change its maker, from its own page: tap the pencil. All its items change with it.
+- Only the details that fit what you collect are shown: seal and packer for sugar packets, width and clip for lanyards, and so on. Edit collection lets you choose the kind yourself.
+- Lanyards and pins can have an area, such as Football clubs or Telecommunications. Albums can then be seen By maker or By area.
+- A series doesn't need an order any more: lanyards have none unless you say so, and any series can turn its numbers on or off.
+- The list's Country column can be chosen again (the server didn't know it).
+- Server (migration 12): `collections.kind`, `items.area` and `series_info.numbered`. PUT /collections/:id/series takes `rename`, which moves the items and the details in one transaction and answers 409 when the name is already another series. Web: `lib/kinds.ts` says which details each kind has; `lib/areas.ts` the known areas, kept in English and shown in the page's language.
+
 ## 1.29.1 (2027-01-01)
 
 - Settings → APIs → Check the key: one web search shows whether the RapidAPI key from MyKeys works for Real-Time Web Search (`POST /api/settings/apis/rapidapi/check`, admins, 10 in 10 minutes).

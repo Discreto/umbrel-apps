@@ -5,6 +5,7 @@
  * at the top left and Info and Edit at the top right. Info opens the details beside the photo (below it on a phone).
  * Swipe or the arrow keys go to the next item of the list you opened it from; I shows or hides Info.
  */
+import { areaName } from "@/lib/areas";
 import { PlaceText } from "@/lib/countries";
 import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Heart, Info, Package, Pencil, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -83,6 +84,7 @@ function ItemDetails({ item, collections, fields, onClose }: { item: Item; colle
   const groups: [string, Row[]][] = [
     [GROUPS[0]!.title, [
       { label: t("Category"), value: item.category, raw: true },
+      { label: t("Area"), value: item.area ? areaName(item.area, t) : "", raw: true },
       { label: t("Quantity"), value: item.quantity > 1 ? String(item.quantity) : "" },
     ]],
     [GROUPS[1]!.title, [

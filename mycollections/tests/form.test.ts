@@ -70,8 +70,8 @@ describe("specifications by kind of collection (1.8.0)", () => {
     // 1.19.1: colours for pins, lanyards and stamps; a lanyard has a clip, not a pin's backing
     expect(specsFor("Pins")).toEqual(["material", "hardware", "colours"]);
     expect(specsFor("Crachás")).toEqual(["material", "hardware", "colours"]);
-    expect(specsFor("Lanyards")).toEqual(["material", "colours", "attachment"]);
-    expect(specsFor("Fitas")).toEqual(["material", "colours", "attachment"]);
+    expect(specsFor("Lanyards")).toEqual(["material", "colours", "attachment", "width"]);
+    expect(specsFor("Fitas")).toEqual(["material", "colours", "attachment", "width"]);
     expect(specsFor("Selos de Portugal")).toEqual(["denomination", "status", "perforation", "colours"]);
     expect(specsFor("Munten")).toEqual(["denomination", "metal", "mintMark"]);
     expect(specsFor("Moedas")).toEqual(["denomination", "metal", "mintMark"]);

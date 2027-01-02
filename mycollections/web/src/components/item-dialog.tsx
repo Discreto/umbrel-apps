@@ -18,9 +18,12 @@ import { ItemView } from "@/components/item-view";
 import { RetrySearch } from "@/components/retry-search";
 import { GoogleAnswer, GoogleBlocked } from "@/components/google-refusal";
 import { Report } from "@/components/report";
+import { AreaField } from "@/components/area-field";
+import { areaValue } from "@/lib/areas";
+import { KINDS, kindOf } from "@/lib/kinds";
 import { CountryField } from "@/components/country-field";
 import { catalogueCode, catalogueName } from "@/lib/catalogue";
-import { CONDITION, CONDITION_HELP, GROUPS, HOW, OLD_RARITY, RARITY, RARITY_HELP, SPEC_FIELDS, specInPortuguese, specsFor, type SpecKey, centsFrom, centsText, euros, labelOf, photoUrl, safeUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
+import { CONDITION, CONDITION_HELP, GROUPS, HOW, OLD_RARITY, RARITY, RARITY_HELP, SPEC_FIELDS, specInPortuguese, seriesKey, type SeriesInfo, type SpecKey, centsFrom, centsText, euros, labelOf, photoUrl, safeUrl, uploadPhoto, type Collection, type FieldDef, type Item, type Rating, type Suggestion } from "@/lib/collections";
 import { currentLang, t, translateShown, useLang } from "@/lib/i18n";
 import { num } from "@/lib/format";
 import { notify } from "@/lib/toast";
@@ -36,7 +39,7 @@ function stageText(stage: string, step?: AiStep): string {
 }
 const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : t("Something went wrong."));
 
-type ItemDialogProps = { item: Item | null; collectionId: string; collections: Collection[]; fields?: FieldDef[]; wishlist?: boolean; /** a new item's first details (1.28.0): the empty place it fills in a series */ start?: Partial<Pick<Item, "maker" | "series" | "seriesNo" | "country" | "category">>; onClose: () => void; onSaved: () => void };
+type ItemDialogProps = { item: Item | null; collectionId: string; collections: Collection[]; fields?: FieldDef[]; wishlist?: boolean; /** a new item's first details (1.28.0): the empty place it fills in a series */ start?: Partial<Pick<Item, "maker" | "series" | "seriesNo" | "country" | "category" | "area">>; /** its collection's series with details (1.30.0) */ series?: SeriesInfo[]; onClose: () => void; onSaved: () => void };
 
 /**
  * An item opens read-only (its photos and details); Edit shows the form. A new item goes straight to the form.
@@ -49,11 +52,11 @@ export function ItemDialog(props: ItemDialogProps & { list?: Item[] }) {
   return <ItemForm {...props} item={item} collectionId={item?.collectionId ?? props.collectionId} />;
 }
 
-function ItemForm({ item, collectionId, collections, fields, wishlist = false, start, onClose, onSaved }: ItemDialogProps) {
+function ItemForm({ item, collectionId, collections, fields, wishlist = false, start, series, onClose, onSaved }: ItemDialogProps) {
   const [id, setId] = useState(item?.id ?? "");
   const [photos, setPhotos] = useState<string[]>(item?.photos ?? []);
   const [f, setF] = useState({
-    name: item?.name ?? "", description: item?.description ?? "", category: (item ?? start)?.category ?? "", quantity: String(item?.quantity ?? 1), acquiredOn: item?.acquiredOn ?? "",
+    name: item?.name ?? "", description: item?.description ?? "", category: (item ?? start)?.category ?? "", area: (item ?? start)?.area ?? "", quantity: String(item?.quantity ?? 1), acquiredOn: item?.acquiredOn ?? "",
     how: item?.how ?? "", price: centsText(item?.priceCents ?? null), condition: item?.condition ?? "", keptAt: item?.keptAt ?? "", notes: item?.notes ?? "",
     wishlist: item?.wishlist ?? wishlist, collectionId: item?.collectionId ?? collectionId,
     rarity: item?.rarity ?? "", value: centsText(item?.valueCents ?? null),
@@ -74,6 +77,10 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, s
   const file = useRef<HTMLInputElement>(null);
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
 
+  // what this kind of item has (1.30.0), and whether its series has an order
+  const kind = kindOf(collections.find((c) => c.id === f.collectionId), f.category);
+  const numbered = !!f.seriesNo || !!start?.seriesNo || (series?.find((x) => x.series === seriesKey(f.series) && x.maker === seriesKey(f.maker))?.numbered ?? KINDS[kind].numbered);
+
   const body = () => {
     const price = centsFrom(f.price);
     if (price === "bad") throw new Error(t("Enter the price like 12,50, or leave it empty."));
@@ -82,7 +89,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, s
     const qty = /^\d{1,6}$/.test(f.quantity.trim()) ? Number(f.quantity.trim()) : NaN;
     if (!(qty >= 1 && qty <= 100_000)) throw new Error(t("Enter how many you have, from 1 to 100,000."));
     if (f.catalogueUrl.trim() && !safeUrl(f.catalogueUrl.trim())) throw new Error(t("Enter the catalogue link as a web address that starts with https://, or leave it empty."));
-    return { name: f.name.trim(), description: f.description.trim(), category: f.category.trim(), quantity: qty, acquiredOn: f.acquiredOn.trim(),
+    return { name: f.name.trim(), description: f.description.trim(), category: f.category.trim(), area: areaValue(f.area, t), quantity: qty, acquiredOn: f.acquiredOn.trim(),
       how: f.how, priceCents: price, condition: f.condition, keptAt: f.keptAt.trim(), notes: f.notes.trim(), wishlist: f.wishlist, rarity: f.rarity, valueCents: value, aiReport,
       year: f.year.trim(), maker: f.maker.trim(), series: f.series.trim(), seriesNo: Number(f.seriesNo) || null, catalogueRef: f.catalogueRef.trim(), catalogueUrl: f.catalogueUrl.trim(),
       country: f.country.trim(), specs: Object.fromEntries(Object.entries(specs).filter(([, v]) => v?.trim()).map(([k, v]) => [k, v!.trim()])),
@@ -243,6 +250,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, s
           <Group title={t(GROUPS[0]!.title)}>
             <Field label={t("Name")} className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name")(e.target.value)} maxLength={120} placeholder={t("e.g. Lisbon 2025")} autoFocus={!item} /></Field>
             <Field label={t("Category")}><Input value={f.category} onChange={(e) => set("category")(e.target.value)} placeholder={t("e.g. Lanyard")} maxLength={60} /></Field>
+            {(KINDS[kind].area || f.area) && <Field label={t("Area")}><AreaField value={f.area} onChange={set("area")} /></Field>}
             <Field label={t("Quantity")}><Input inputMode="numeric" value={f.quantity} onChange={(e) => set("quantity")(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="1" /></Field>
           </Group>
           <Group title={t(GROUPS[1]!.title)}>
@@ -250,9 +258,9 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, s
             <Field label={t("Year or period")}><Input value={f.year} onChange={(e) => set("year")(e.target.value)} maxLength={30} placeholder={t("e.g. 1998 or c. 1990s")} /></Field>
             <Field label={t("Maker or issuer")}><Input value={f.maker} onChange={(e) => set("maker")(e.target.value)} maxLength={120} placeholder={t("e.g. Vista Alegre")} /></Field>
             <Field label={t("Series or edition")}><Input value={f.series} onChange={(e) => set("series")(e.target.value)} maxLength={120} placeholder={t("e.g. Expo 98 official")} /></Field>
-            <Field label={t("Number in the series")}><Input inputMode="numeric" value={f.seriesNo} onChange={(e) => set("seriesNo")(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 4))} placeholder={t("e.g. {x}", { x: "3" })} /></Field>
+            {numbered && <Field label={t("Number in the series")}><Input inputMode="numeric" value={f.seriesNo} onChange={(e) => set("seriesNo")(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 4))} placeholder={t("e.g. {x}", { x: "3" })} /></Field>}
             {/* one field for the catalogue (1.8.0): its code, and pasting the page's address keeps the link and reads the code from it */}
-            <Field label={t("Catalogue ID / link")} hint={f.catalogueUrl.trim() ? <span className="flex min-w-0 items-center gap-1"><span className="truncate" translate="no" title={f.catalogueUrl}>{f.catalogueUrl}</span>
+            <Field label={t("Catalogue ID / link")} className={numbered ? undefined : "sm:col-span-2"} hint={f.catalogueUrl.trim() ? <span className="flex min-w-0 items-center gap-1"><span className="truncate" translate="no" title={f.catalogueUrl}>{f.catalogueUrl}</span>
                 <button type="button" className="shrink-0 rounded p-0.5 hover:bg-accent" title={t("Remove the link")} aria-label={t("Remove the link")} onClick={(e) => { e.preventDefault(); set("catalogueUrl")(""); }}><X className="size-3" /></button></span> : undefined}><div className="flex gap-2">
               <Input value={f.catalogueRef} maxLength={500} placeholder={t("e.g. Colnect 123456, or paste the catalogue page's address")}
                 onChange={(e) => { const v = e.target.value; if (/^https?:\/\//i.test(v.trim())) setF((x) => ({ ...x, catalogueUrl: v.trim(), catalogueRef: catalogueCode(v.trim()) || catalogueName(v.trim()) || x.catalogueRef })); else set("catalogueRef")(v.slice(0, 80)); }} />
@@ -261,7 +269,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, s
           </Group>
           {(() => {
             // the specifications for this kind of collection, plus any the item already has
-            const keys = [...new Set([...specsFor(collections.find((c) => c.id === f.collectionId)?.name ?? "", f.category), ...(Object.keys(specs) as SpecKey[]).filter((k) => specs[k]?.trim())])];
+            const keys = [...new Set([...KINDS[kind].specs, ...(Object.keys(specs) as SpecKey[]).filter((k) => specs[k]?.trim())])];
             return keys.length ? <Group title={t("Specifications")} three={keys.length === 3}>
               {keys.map((k) => <Field key={k} label={t(SPEC_FIELDS[k].label)}><Input value={specs[k] ?? ""} maxLength={80} placeholder={t(SPEC_FIELDS[k].placeholder)} onChange={(e) => setSpecs((x) => ({ ...x, [k]: e.target.value }))} /></Field>)}
             </Group> : null;
@@ -281,7 +289,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, s
           </Group>}
           <Group title={t(GROUPS[5]!.title)}>
             <Field label={t("Kept where")}><Input value={f.keptAt} onChange={(e) => set("keptAt")(e.target.value)} maxLength={120} placeholder={t("e.g. Board 2")} /></Field>
-            <Field label={t("Collection")}><NativeSelect value={f.collectionId} onChange={(e) => set("collectionId")(e.target.value)}>{collections.map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}</NativeSelect></Field>
+            <Field label={t("Collection")}><NativeSelect value={f.collectionId} onChange={(e) => set("collectionId")(e.target.value)}>{collections.map((c) => <NativeSelectOption key={c.id} value={c.id} translate="no">{c.name}</NativeSelectOption>)}</NativeSelect></Field>
             <Field label={t("Notes")} className="sm:col-span-2"><Textarea rows={2} value={f.notes} onChange={(e) => set("notes")(e.target.value)} maxLength={2000} /></Field>
           </Group>
           <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.wishlist} onCheckedChange={(v) => set("wishlist")(v === true)} />{t("On my wishlist (I don't have it yet)")}</label>
@@ -310,7 +318,7 @@ function ItemForm({ item, collectionId, collections, fields, wishlist = false, s
             catalogueRef: got(s.catalogueRef) ? got(s.catalogueRef).slice(0, 80) : x.catalogueRef,
             catalogueUrl: safeUrl(got(s.catalogueUrl)) ? got(s.catalogueUrl) : got(s.catalogueRef) ? "" : x.catalogueUrl }));
           // the specifications this kind of item has (1.19.1), from the photo, in the form's language
-          const kinds = specsFor(collections.find((c) => c.id === f.collectionId)?.name ?? "", got(s.category) || f.category);
+          const kinds = KINDS[kindOf(collections.find((c) => c.id === f.collectionId), got(s.category) || f.category)].specs;
           const fromPhoto: Partial<Record<SpecKey, string>> = { material: s.specs?.material, colours: s.specs?.colours, hardware: s.specs?.hardware, attachment: s.specs?.attachment };
           setSpecs((x) => { const y = { ...x }; for (const k of kinds) { const v = fromPhoto[k]?.trim(); if (v) y[k] = (lang === "pt-PT" ? specInPortuguese(v) : v).slice(0, 80); } return y; });
           if (s.report) setAiReport(s.report);
