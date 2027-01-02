@@ -2,7 +2,6 @@
 import { Archive, ArrowDownAZ, CalendarClock, ChevronDown, ChevronsDownUp, ChevronsUpDown, History, LayoutGrid, Plus, Rows3, Search, Ticket } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAddRequest } from "@/components/kit/app-shell";
-import { Cover, Hero, HeroCell } from "@/components/kit/cover";
 import { OrgBadge, VoucherCard } from "@/components/voucher-bits";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { VoucherForm } from "@/components/voucher-form";
@@ -10,7 +9,7 @@ import { EmptyState, Loading, PageHeader, Stat } from "@/components/kit/blocks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorText } from "@/lib/api";
-import { dateText, plural, t } from "@/lib/i18n";
+import { plural, t } from "@/lib/i18n";
 import { useNav } from "@/lib/router";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -41,19 +40,6 @@ function groups(list: Voucher[], order: GroupOrder) {
   }
   const all = [...by.values()]; // a Map keeps the order in which each organisation first appears
   return order === "expiry" ? all : all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-}
-
-/** The voucher to use first: the one that expires soonest. */
-function UseFirst({ v }: { v: Voucher }) {
-  const { go } = useNav();
-  const d = v.daysLeft ?? 0, value = valueOf(v);
-  return <Hero cover={<Cover seed={v.organisation.toLowerCase()} icon={Ticket} />} label={t("Use this one first")}
-    kicker={<><OrgBadge name={v.organisation} website={v.website} size="sm" /><span className="truncate" translate="no">{v.title || (v.codeHint ? `…${v.codeHint}` : t("Voucher"))}</span></>}
-    title={v.organisation} translateTitle={false} onOpen={() => go(`voucher/${v.id}`)}>
-    <HeroCell label={t("Left on it")} value={value !== null ? money(value, v.currency) : "–"} />
-    <HeroCell label={t("Expires in")} value={d === 0 ? t("Today") : d} unit={d === 0 ? undefined : d === 1 ? t("day") : t("days")} />
-    <HeroCell label={t("Valid until")} value={dateText(v.expiresOn)} className="hidden sm:flex" />
-  </Hero>;
 }
 
 function Figures({ list }: { list: Voucher[] }) {
@@ -87,13 +73,13 @@ export default function Vouchers({ archive = false }: { archive?: boolean }) {
     return () => window.removeEventListener("vouchers-changed", load);
   }, [archive]);
   useAddRequest(() => setAdding(true));
-  const first = archive ? undefined : list?.find((v) => v.daysLeft !== null && !v.expired);
+  const figures = !archive && !!list?.length;
   const needle = q.trim().toLowerCase();
   const shown = (list ?? []).filter((v) => !needle || `${v.organisation} ${v.title} ${v.note}`.toLowerCase().includes(needle));
 
   return <>
-    {!archive && !!list?.length && <div className="mb-6 flex flex-col gap-6">{first && <UseFirst v={first} />}<Figures list={list} /></div>}
-    <PageHeader under={!!first} title={archive ? t("Used & expired") : t("Vouchers")} description={list ? plural(list.length, "{n} voucher", "{n} vouchers") : undefined}
+    {figures && <div className="mb-6"><h1 className="sr-only">{t("MyVouchers")}</h1><Figures list={list} /></div>}
+    <PageHeader under={figures} title={archive ? t("Used & expired") : t("Vouchers")} description={list ? plural(list.length, "{n} voucher", "{n} vouchers") : undefined}
       action={!archive && <Button onClick={() => setAdding(true)}><Plus />{t("Add a voucher")}</Button>} />
     {list && list.length > 0 && <div className="mb-4 flex flex-wrap items-center gap-3">
       {list.length > 6 && <div className="relative w-full max-w-sm min-w-48 flex-1"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
