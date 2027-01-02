@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.2 (2027-01-02)
+
+- The start screen starts with the figures: the banner of the voucher that expires first is gone, as in MyCollections. Web app only.
+- Portuguese: the label "A expirar" fits on a narrow phone.
+
 ## 1.7.1 (2027-01-01)
 
 - Settings → General → Without internet: keep all vouchers in use on the device, with new and changed ones added at each start. Codes are read only for new and changed vouchers, at most 40 at once (the limit is 60 in 10 minutes); the rest follow next time. Web app only.

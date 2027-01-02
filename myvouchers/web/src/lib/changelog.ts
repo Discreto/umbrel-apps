@@ -7,12 +7,13 @@ export interface Release { version: string; date: string; title: string; summary
 
 export const RELEASES: Release[] = [
   {
-    version: "1.7.1", date: "2027-01-01", title: "Vouchers without internet",
+    version: "1.7.2", date: "2027-01-02", title: "Vouchers without internet",
     summary: "Keep a voucher on your phone and use it in a shop without a connection.",
     items: [
       "Open a voucher and press Keep on this device: its code, PIN and barcode then work without internet. You choose which vouchers; photos and files are not included.",
       "Keep all your vouchers on a device at once in Settings → General → Without internet. New ones are added by themselves, and used ones go away.",
       "Without a connection, open MyVouchers and choose Open saved vouchers. They open without signing in. Marking a voucher as used or signing out removes it from the device.",
+      "The start screen starts with your figures: the big banner of the voucher that expires first is gone.",
     ],
   },
   {

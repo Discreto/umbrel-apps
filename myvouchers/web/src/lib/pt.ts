@@ -21,7 +21,7 @@ export const PT: Record<string, string> = {
   "Nothing here yet": "Ainda não há nada aqui",
   "Vouchers you mark as used, and the ones that expire, move here.": "Os vales que marcar como usados, e os que expirarem, passam para aqui.",
   "Total value": "Valor total",
-  "Expiring soon": "A expirar em breve",
+  "Expiring soon": "A expirar",
   "Nothing expires in the next 60 days.": "Nada expira nos próximos 60 dias.",
   "No amount": "Sem valor",
   "Code": "Código",
@@ -248,12 +248,7 @@ export const PT: Record<string, string> = {
   "By organisation, you can now order the organisations by expiry date (the voucher that expires first leads) instead of A–Z; the archive by most recent. Remembered in this browser.": "Por organização, pode agora ordenar as organizações por data de validade (à frente a do vale que expira primeiro) em vez de A–Z; o arquivo pelas mais recentes. Fica guardado neste navegador.",
   "Install MyVouchers on your phone: in Chrome on Android, open the ⋮ menu and choose Install app (or Add to home screen). It opens full screen, with its own icon.": "Instale o MyVouchers no telemóvel: no Chrome para Android, abra o menu ⋮ e escolha Instalar app (ou Adicionar ao ecrã principal). Abre em ecrã inteiro, com o seu próprio ícone.",
   // 1.6.0: the look of MyTrips
-  "Use this one first": "Use este primeiro",
-  "Expires in": "Expira em",
-  "day": "dia",
-  "days": "dias",
   "Today": "Hoje",
-  "Valid until": "Válido até",
   "at {n} organisation": "em {n} organização",
   "at {n} organisations": "em {n} organizações",
   "in the next 60 days": "nos próximos 60 dias",
@@ -304,4 +299,5 @@ export const PT: Record<string, string> = {
   "Keep a voucher on your phone and use it in a shop without a connection.": "Guarde um vale no telemóvel e use-o numa loja sem ligação.",
   "Open a voucher and press Keep on this device: its code, PIN and barcode then work without internet. You choose which vouchers; photos and files are not included.": "Abra um vale e escolha Guardar neste dispositivo: o código, o PIN e o código de barras passam a funcionar sem internet. Escolhe que vales guardar; as fotografias e os ficheiros não estão incluídos.",
   "Without a connection, open MyVouchers and choose Open saved vouchers. They open without signing in. Marking a voucher as used or signing out removes it from the device.": "Sem ligação, abra o MyVouchers e escolha Abrir vales guardados. Abrem sem iniciar sessão. Marcar um vale como usado ou terminar sessão remove-o do dispositivo.",
+  "The start screen starts with your figures: the big banner of the voucher that expires first is gone.": "O ecrã inicial começa com os seus números: a faixa grande do vale que expira primeiro foi retirada.",
 };
