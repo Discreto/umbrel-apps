@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: finance
 name: MyFinances
-version: "1.11.0"
+version: "1.11.1"
 tagline: Bank uploads, spending by category and country, your mortgage and your taxes
 icon: https://raw.githubusercontent.com/Discreto/umbrel-apps/main/umbrel-apps-myfinances/icon.svg
 description: >-
@@ -27,7 +27,7 @@ description: >-
   another currency), and what you set up yourself: an ntfy server for reminders on your
   phone, and the Anthropic API to read tax documents.
 releaseNotes: >-
-  Your API keys can now come from the MyKeys app: add a key once and every app that needs it has it. Keys you saved here show up in MyKeys to confirm. Without MyKeys nothing changes.
+  On your phone's home screen, the app is now called MyFinances and its icon fills the circle like your other apps.
 
 developer: MyFinances
 website: https://github.com/Discreto/umbrel-apps
