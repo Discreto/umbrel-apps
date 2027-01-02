@@ -11,7 +11,7 @@ import { AlbumCard, AlbumGrid, PhotoGrid } from "@/components/collection-bits";
 import { CollectionDialog } from "@/components/collection-dialog";
 import { areaAlbums, areaName } from "@/lib/areas";
 import { KINDS, kindOf, type Kind } from "@/lib/kinds";
-import { Frames, SeriesDialog, SeriesSheet } from "@/components/series-sheet";
+import { ItemCards, SeriesDialog, SeriesSheet } from "@/components/series-sheet";
 import { ItemDialog } from "@/components/item-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -174,7 +174,7 @@ function Albums(p: AlbumsProps) {
       <button type="button" aria-pressed={area} onClick={() => pick("area")}>{t("By area")}</button></div>
     {area ? <AreaAlbums {...p} /> : <MakerAlbums {...p} />}</div>;
 }
-/** An album per area; inside one, its items framed, each with its maker. */
+/** An album per area; inside one, its items, each with its maker. */
 function AreaAlbums({ items, whole, at, setAt, onAdd, onOpen }: AlbumsProps) {
   const list = areaAlbums(items, t, locale()), open = at.area === undefined || at.area === null ? undefined : list.find((a) => a.key === at.area);
   const name = (a: { key: string; label: string }) => (a.key ? a.label : t("No area yet"));
@@ -183,7 +183,7 @@ function AreaAlbums({ items, whole, at, setAt, onAdd, onOpen }: AlbumsProps) {
     <nav aria-label={t("Albums")} className="flex min-w-0 items-center gap-1 text-sm">
       <button type="button" onClick={() => setAt({ maker: null, series: null })} className="text-muted-foreground hover:text-foreground">{t("All areas")}</button><ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="truncate font-medium" translate="no">{name(open)}</span><span className="ml-auto shrink-0 text-muted-foreground tabular-nums">{plural(open.items.length, "{n} item", "{n} items")}</span></nav>
-    <Frames places={open.items.map((item) => ({ no: null, item }))} onOpen={(i) => onOpen(i, open.items)} sub={(i) => i.maker} more={whole && !!open.key} onAdd={() => onAdd({ area: open.items[0]!.area })} /></div>;
+    <ItemCards items={open.items} onOpen={(i) => onOpen(i, open.items)} sub={(i) => i.maker} onAdd={whole && open.key ? () => onAdd({ area: open.items[0]!.area }) : undefined} /></div>;
 }
 
 /**

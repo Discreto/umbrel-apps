@@ -2,7 +2,7 @@
  * A series as a collector's catalogue shows it (1.28.0): its details on top, then its items framed and in number order, the
  * ones you miss as empty places. Pressing an item opens it; pressing an empty place adds that one.
  */
-import { ImagePlus, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ImageOff, ImagePlus, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ErrorText, Field, FormGrid } from "@/components/kit/blocks";
@@ -52,13 +52,27 @@ export function SeriesSheet({ name, maker, items, valueCents, info, kind, whole,
     </section>
     {whole && total && sheet.unnumbered > 0 ? <Hint>{plural(sheet.unnumbered, "{n} item has no number in the series yet. Edit it to add the number, and the ones you miss show here.", "{n} items have no number in the series yet. Edit them to add the number, and the ones you miss show here.")}</Hint>
       : whole && numbered && !total ? <Hint>{t("Add how many items the series has, under Series details, to see the ones you miss.")}</Hint> : null}
-    <Frames places={sheet.places} onOpen={(i) => onOpen(i, inOrder)} onAdd={onAdd} more={whole && !numbered} />
+    {numbered ? <Frames places={sheet.places} onOpen={(i) => onOpen(i, inOrder)} onAdd={onAdd} /> : <ItemCards items={inOrder} onOpen={(i) => onOpen(i, inOrder)} onAdd={whole ? () => onAdd(null) : undefined} />}
     {valueCents !== null && <p className="text-right text-xs text-muted-foreground tabular-nums">{t("worth about {x}", { x: euros(valueCents) })}</p>}
   </div>;
 }
-/** Items framed like a catalogue's pictures, with their number (if they have one) and name; `sub` is a second line (1.30.0). */
-export function Frames({ places, onOpen, onAdd, more = false, sub }: { places: SheetPlace<Item>[]; onOpen: (i: Item) => void; onAdd?: (no: number | null) => void; /** a last empty place, to add one more */ more?: boolean; sub?: (i: Item) => string }) {
-  const empty = (no: number | null) => { const label = no === null ? t("Add an item") : t("Add number {n}", { n: no }); return <button type="button" onClick={() => onAdd?.(no)} title={label} aria-label={label}
+/**
+ * Items without an order (1.30.1): larger pictures, whole, two beside each other on a phone, with the name and `sub` below.
+ * A lanyard is long and thin, so it needs more room than a sugar packet. `onAdd` gives a last empty place.
+ */
+export function ItemCards({ items, onOpen, onAdd, sub }: { items: Item[]; onOpen: (i: Item) => void; onAdd?: () => void; sub?: (i: Item) => string }) {
+  return <ul className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]">
+    {items.map((i) => <li key={i.id} className="min-w-0"><button type="button" onClick={() => onOpen(i)} title={i.name} className="group flex w-full min-w-0 flex-col gap-1.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <span className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-muted ring-1 ring-border">{i.photos[0] ? <img src={photoUrl(i.photos[0])} alt="" loading="lazy" className="size-full object-contain transition-transform duration-300 group-hover:scale-[1.03]" />
+        : <ImageOff className="size-8 text-muted-foreground" />}</span>
+      <span className="line-clamp-2 text-sm font-medium break-words" translate="no">{i.name}</span>
+      {sub?.(i) && <span className="-mt-1 truncate text-xs text-muted-foreground" translate="no">{sub(i)}</span>}</button></li>)}
+    {onAdd && <li><button type="button" onClick={onAdd} title={t("Add an item")} aria-label={t("Add an item")} className="flex aspect-square w-full items-center justify-center rounded-lg border-2 border-dashed border-foreground/25 text-muted-foreground outline-none hover:border-foreground/50 focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-6 opacity-60" /></button></li>}
+  </ul>;
+}
+/** Items framed like a catalogue's pictures, with their number (if they have one) and name; the ones missing are empty places. */
+function Frames({ places, onOpen, onAdd }: { places: SheetPlace<Item>[]; onOpen: (i: Item) => void; onAdd: (no: number) => void }) {
+  const empty = (no: number) => { const label = t("Add number {n}", { n: no }); return <button type="button" onClick={() => onAdd(no)} title={label} aria-label={label}
     className="w-full border-2 border-dashed border-foreground/25 p-[3px] text-muted-foreground outline-none hover:border-foreground/50 focus-visible:ring-2 focus-visible:ring-ring"><span className="flex aspect-[4/5] w-full items-center justify-center border border-transparent"><Plus className="size-5 opacity-60" /></span></button>; };
   return <section className={cn("rounded-xl bg-card p-2.5 sm:p-4", FRAME)}>
       <ol className="grid grid-cols-3 gap-x-2.5 gap-y-2 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-x-4">
@@ -66,12 +80,10 @@ export function Frames({ places, onOpen, onAdd, more = false, sub }: { places: S
           {item ? <button type="button" onClick={() => onOpen(item)} title={item.name} className={cn("w-full bg-white p-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring", FRAME)}>
               <span className="flex aspect-[4/5] w-full items-center justify-center overflow-hidden border border-neutral-300">{item.photos[0] ? <img src={photoUrl(item.photos[0])} alt={item.name} loading="lazy" className="size-full object-contain" />
                 : <span className="line-clamp-4 px-1 text-xs break-words text-neutral-600" translate="no">{item.name}</span>}</span></button>
-            : empty(no)}
+            : empty(no!)}
           {no !== null && <span className={cn("text-xs tabular-nums", item ? "font-semibold" : "text-muted-foreground")} translate="no">{String(no).padStart(2, "0")}</span>}
           {item && <span className="w-full truncate text-center text-[11px] leading-tight text-muted-foreground" translate="no" title={item.name}>{item.name}</span>}
-          {item && sub?.(item) && <span className="w-full truncate text-center text-[11px] leading-tight text-muted-foreground/80" translate="no">{sub(item)}</span>}
         </li>)}
-        {more && <li className="flex min-w-0 flex-col">{empty(null)}</li>}
       </ol>
     </section>;
 }
